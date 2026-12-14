@@ -395,8 +395,10 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
                         if (!uber || uber->sections.empty()) {
                             if (model && !decoded[model].empty()) {
                                 o.meshes = decoded[model];
-                                for (const uint32_t k : rigidBodyModelsOnBody(*d)) // (its sceptre on the Xibalba throne)
-                                    if (k < ids.size() && ids[k]) o.meshes.insert(o.meshes.end(), decoded[ids[k]].begin(), decoded[ids[k]].end());
+                                // The articulated models need independent transforms. The same section upload path
+                                // used by uber objects handles their authored hinges (World::uberSectionBody).
+                                for (const uint32_t k : rigidBodyModelsOnBody(*d, true))
+                                    if (k < ids.size() && ids[k] && !decoded[ids[k]].empty()) o.sections.push_back({k, decoded[ids[k]]});
                             } else {
                                 o.problem = model ? "model has no drawable batches" : "object has no render model";
                             }

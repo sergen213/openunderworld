@@ -235,7 +235,10 @@ struct Object {
     std::vector<glm::mat4> animPose;
     bool hidden = false;    // instance.fn60 visibility; saved
     bool dead = false;      // instance.fn10 Kill: hidden, and its trigger no longer fires; saved
+    bool hiddenAtIntro = false; // intro +0x72 bit 0x10 also suppresses physical contacts on introduction
+    uint32_t hiddenGroups = 0; // instance.fn61, bit n-1 hides model draw group n (+0x23C)
     int32_t engagement = -1; // instance.fn59 engagement-property selector; saved
+    bool interactionDisabled = false; // instance.fn16(false): multibody message 0x2F, undone by 0x31
     // Portables placed in a receptacle (intro data: the first 0x405 instance reference, {u16 1, u16 uid}): tru.exe's
     // message 0x23 hands it to 0x6A6DC0 Portable_PlaceInReceptacle, which posts 0x165 (insert) to the portable with that instance; 0 = none.
     int32_t placedIn = 0;
@@ -261,7 +264,9 @@ struct Object {
     // watch starts "inside", so one added outside its range reports leaving on the first check [O]. World moves
     // `position` (Runtime::setJointPosition): plate units, hinge degrees.
     struct Joint {
-        struct Range { float lo, hi; int32_t id; bool inside; };
+        // 0x49A5C0 registers on one joint and one of its one-based limit axes. A planar joint has two
+        // independent slides in game units and a turn in degrees. They can use the same range id.
+        struct Range { float lo, hi; int32_t id; bool inside; uint32_t axis = 1, joint = 0; };
         bool prismatic = false;
         float position = 0; // saved
         float speed = 0;    // `multibody` 89 motor target (0x4AA250 Multibody_SetJointMotorSpeed -> joint +0x108 motorSpeed), units per 30 Hz frame [I]; saved
@@ -270,12 +275,13 @@ struct Object {
     std::optional<Joint> joint;
     // Anim state graph (formats::AnimGraph, docs/formats/ANIMGRAPH.md) of a scripted object with a `modifiable` or
     // `animated` member: its anim component (Instance +0x294 animComponent_294) plays the state / transition clips; stimuli and the
-    // modifiable natives drive it, vt 19 / 20 hear of transitions / states. Without a graph only `animated` 1 plays.
+    // modifiable natives drive it, vt 19 / 20 hear of transitions / states. Without a graph only `animated` 0/1 play.
     struct GraphSet {
         std::optional<formats::AnimGraph> graph;
         std::shared_ptr<const scene::Skeleton> skeleton;
         std::vector<anim::Clip> clips;  // by animation-list index
         std::vector<std::string> names; // animation-list names (clip effect lists), same index
+        uint32_t laraClip = 0;          // the graph object's paired lara_engage animation
     };
     struct Graph {
         std::shared_ptr<const GraphSet> set;
@@ -425,6 +431,10 @@ public:
     // Movies the scripts played (unlockablemovie 3: Movies\<name>.bik, then the frontend), oldest first. The endgame
     // (l7_monastery 8138's end) plays "credits": the game's ending.
     std::vector<std::string> takeMovies() { return std::exchange(movies_, {}); }
+    // A checkpoint and an autosave can be posted in the very dispatch that queues the credits. The game
+    // consumes them immediately so they commit before leaving gameplay. Keep events() intact for inspection.
+    using SaveRequest = std::function<void(EventKind, int32_t /* source */, uint16_t /* destination stream unit, if set */)>;
+    void setSaveRequest(SaveRequest hook) { saveRequest_ = std::move(hook); }
     // enemybase / generatorbase natives and health 1/2 on a non-player script, on the intro `uid` (World -> ai::Enemies).
     using EnemyNative = std::function<bool(int32_t uid, std::string_view type, uint32_t function,
                                            std::span<const vm::Value> args, uint32_t& result)>;
@@ -471,6 +481,8 @@ public:
     void setMemberBits(int32_t uid, uint32_t offset, uint32_t bits);
     // The clock natives Stop, SetAlarm(seconds), Start on the clock member at `offset` of `uid` (3523 function 6 re-arms the skip clock so).
     void restartClock(int32_t uid, uint32_t offset, float alarmSeconds);
+    const auto& clocks() const { return clocks_; }
+    const auto& sensors() const { return sensors_; }
     // globaleffect FadeOut (`out`) / FadeIn over `frames` 30 fps frames, as the natives (frames < 2: at once).
     void screenWipe(bool out, int32_t frames);
     // gamebase natives 4-7 = the global music variables (0x4A3E00 Script_GetMusicVariable/10/30/50 -> 0x583D40 Music_GetVariable/30, array 0xCCB560 g_MusicVariables).
@@ -489,6 +501,8 @@ public:
     std::vector<Popup> takePopups() { return std::exchange(popups_, {}); }
     // Script instance uid of `unit`'s NsUnit script (unitref.Get), 0 = none.
     int32_t unitScriptUid(const std::string& unit) const;
+    const std::set<std::string>& overlayUnits() const { return overlayUnits_; }
+    uint64_t overlayVersion() const { return overlayVersion_; }
     // Keeps objects of units still present, adds new units, drops missing ones. Throws cdc::FormatError.
     void setUnits(const std::vector<UnitRef>& units);
     // Instances that left their birth unit. tru.exe keeps an instance's unit in instance +0xE0: 0x5B3A20 INSTANCE_SetUnitRecursive sets it, and
@@ -513,12 +527,27 @@ public:
     std::vector<int32_t> summon(const std::string& object, const std::string& birth, const std::string& unit);
     void setHidden(int32_t uid, bool hidden); // the instance's draw flag (instance 12 / 60; a stowed portable, message 0x1A9)
     void addObject(Object o, bool start = true); // setUnits and tests; applies pending restored state
-    void endCinematic(int32_t uid); // run the object's non-virtual post-stream helper
+    // Physics keeps the first spawn under its generator UID for older saves. Each child still
+    // needs an independent script instance, including that first one.
+    static constexpr int32_t kGeneratedEnemy = 0x10000000;
+    static bool generatedEnemy(int32_t uid) { return uid > 0 && (uid & 0x30000000) == kGeneratedEnemy; }
+    void introduceEnemy(int32_t uid, const cdc::Drm& drm, std::string_view unit, const std::string& name, vec3 pos, float yaw);
+    void generatorBirth(int32_t generator, int32_t child);
+    void instanceDeath(int32_t uid);
+    void removeGenerated(int32_t uid); // instance prototype 29 on removal, distinct from prototype 44 on death
+    void endCinematic(int32_t uid);
+    // A release handler can sleep before requesting the next chapter (Croft Manor).
+    std::optional<std::string> takeLevelRequest() { return std::exchange(levelRequest_, std::nullopt); }
     // Message channels: messagechannel Send (tru.exe 0x4A2E70 MessageChannel_Send -> 0x5D0670 MessageChannel_Post) posts {id, payload} to the channel's
     // subscribers. Ours [I: the subscriber modes, IMessageChannelReferrer +8]: every other script instance with a
     // messagechannel member on `channel` runs its vt 0 override OnMessage(channel, id, payload). Queued; delivered at
     // the start of the next tick, after a load's units and their scripts exist. Script Sends queue here too.
     void sendMessage(uint32_t channel, uint32_t id, std::string payload = {}, int32_t sender = 0);
+    // A PDA open is delivered while the world is paused. Its subscribers publish the named sonar
+    // markers for the resident units, including any portable she picked up and then left behind.
+    struct PdaMarker { vec3 position{0}, color{0}; };
+    void openPda();
+    const std::map<std::string, PdaMarker>& pdaMarkers() const { return pdaMarkers_; }
     // A cinematic_object's stream event: its vt 45 override runs with the cinematicevent id (members hold 0, 1, 2, 5-8,
     // 10-24; World sends 0 when the stream starts and 1 when it ends [I]).
     void cinematicEvent(int32_t uid, uint32_t id);
@@ -545,6 +574,8 @@ public:
     // grapple lever posts' state 1 does from vt 46 ("attached") until she lets go (l4_trailstart 6695): World keeps such a
     // target roped after the heave instead of letting go.
     bool pollsRope(int32_t uid) const;
+    // Class 50 posts stimulus messages to its own graph on changes of holder (0x6B5890).
+    void portableEvent(int32_t uid, uint32_t mask);
     // Lara inserts the portable she carries into a receptacle (her chart action 0x4D posts INSTANCE message 0x165 to the
     // portable, 0x716F30 Player_HandleAnimEvent): the portable's anim graph takes the insert stimulus (0x6B5890 Portable_MessageHandler: message 0x33, mask 0x20,
     // any), then it posts 0x165 to the receptacle (0x6C2530 AnimGraphObject_MessageHandler), which calls its script's instance prototype 67 (vt 49,
@@ -567,6 +598,9 @@ public:
     float pullStrength() const { return pullStrength_; }
     // larabase 19 / 20: the "gauntlet charged" flag (tru.exe global byte 0xECFC88 g_GauntletCharged, shader constant 6 of the gear; saved).
     bool gauntletCharged() const { return gauntletCharged_; }
+    enum class PlayerAction { FillAdrenaline, ResetFallOrigin };
+    std::function<void(PlayerAction)> onPlayerAction;
+    uint32_t playerVariationMask() const { return playerVariationMask_; }
     // Receptacles: objects whose anim graph takes the insert stimulus 0x20; null otherwise.
     std::shared_ptr<const Object::GraphSet> receptacleGraph(const std::string& name);
     const std::string* objectName(uint16_t id) const { const auto n = objectNames_.find(id); return n == objectNames_.end() ? nullptr : &n->second; }
@@ -588,6 +622,7 @@ public:
     // Lara was moved, not walked (teleport, cinematic end position): no plane crossings across the jump [I] (else
     // 260_ship_intro's warp onto the deck crosses kill plane 7650).
     void playerJumped() { hasLast_ = false; }
+    void playerSpawned() { playerJumped(); spawnFrame_ = playerVariationMask_ = 0; }
 
     const std::vector<Object>& objects() const { return objects_; }
     const Object* find(int32_t uid) const;
@@ -633,7 +668,12 @@ public:
     }
     // Script weather (globaleffect 8 / 11 / 12, docs/formats/EFFECTS.md "Weather"): snow / rain % and lightning
     // interval seconds (tru.exe's defaults 20 / 30 s, 0x53AB30 Weather_SetRain's init).
-    struct Weather { int32_t snow = 0, rain = 0, lightningMin = 20, lightningMax = 30; };
+    struct Weather {
+        int32_t snow = 0, rain = 0, lightningMin = 20, lightningMax = 30;
+        int32_t rainRamp = 0;
+        bool suppressRainSoak = false;
+        float rainSoak() const;
+    };
     const Weather& weather() const { return weather_; }
     // A level load (World::enterUnit): tru.exe's loads reset the effects system (0x5DDED0 GAMELOOP_ResetAndLoadLevel / 0x5DE480 GAMELOOP_LevelLoadWait / 0x5D5680 MAIN_State7_ResetEffectsAndReload ->
     // 0x53CAF0 FX_ResetEffectsSystem -> 0x539A60 Weather_Reset: rain, snow 0, lightning 600 / 900 frames), and the new level's scripts set their own.
@@ -692,7 +732,7 @@ public:
     void setBody(int32_t uid, const glm::mat4& model); // physics door transform (Object::body); unknown uids ignored
     void setAnimPose(int32_t uid, std::vector<glm::mat4> palette); // Object::animPose; unknown uids ignored
     // Moves a joint object's prismatic position; each range newly entered runs vt 34 with its id, in range order.
-    void setJointPosition(int32_t uid, float position);
+    void setJointPosition(int32_t uid, float position, uint32_t axis = 1, uint32_t joint = 0);
     // Volume and plane outlines, world frame, ABGR colour (render::DebugLine).
     std::vector<std::pair<std::pair<vec3, vec3>, uint32_t>> debugLines() const;
 
@@ -706,7 +746,12 @@ private:
     // One intro's object (none for intros without a behaviour or script); `start`: run its constructor now (a birth).
     void introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& program, const formats::Intro& in, bool start);
     void introduceBorn(bool start); // the born intros of the loaded units without an object yet, in birth order
-    struct Dormant { UnitRef unit; std::shared_ptr<vm::Program> program; formats::Intro intro; };
+    struct Dormant {
+        UnitRef unit;
+        std::shared_ptr<vm::Program> program;
+        formats::Intro intro;
+        std::shared_ptr<vm::Instance> pending; // enemy visible to a Get immediately after Birth
+    };
     std::map<int32_t, Dormant> dormant_; // dormant intros of the loaded units, born or not
     // Dormant intros introduced (any unit), in birth order; saved as "born". Their objects follow every unit's own
     // (setUnits / restore create them last, in this order), as when they were born during play.
@@ -759,6 +804,11 @@ private:
     };
     SwitchUse switchUsed(Object& o);
     uint32_t graphSeed_ = 0; // tru.exe 0xA038E0 g_AnimGraphRandomSeed (0x48CA30 AnimGraph_RandomRange), drawn among several eligible transitions; saved
+    struct ScriptRandom {
+        std::array<uint32_t, 55> values{};
+        uint32_t source = 0, target = 0; // one-based as in the executable, zero until the first draw
+        uint32_t next();
+    } scriptRandom_;
     void tickGraph(int32_t uid);
     // `graphOnly`: also an object without a skeleton (its graph, no clips; cached apart).
     std::shared_ptr<const Object::GraphSet> graphSet(const std::string& name, bool graphOnly = false);
@@ -792,6 +842,7 @@ private:
     std::vector<MusicRequest> musicRequests_;
     AudioState audio_;
     std::vector<std::string> movies_;
+    SaveRequest saveRequest_;
     CameraNative camera_;
     TimeNative time_;
     double dt_ = 1.0 / 60.0;
@@ -813,6 +864,8 @@ private:
     std::set<std::pair<int32_t, uint32_t>> stickyNotifying_;
     bool flushingStickies_ = false;
     struct Message { uint32_t channel, id; std::string payload; int32_t sender; };
+    void deliverMessage(Message msg);
+    std::map<std::string, PdaMarker> pdaMarkers_;
     std::vector<Message> messages_;
     std::set<std::string> payloads_; // delivered payload texts (handler arguments point at them)
     std::vector<int32_t> mounts_;
@@ -823,6 +876,10 @@ private:
     EnemyNative enemy_;
     WaterNative water_;
     std::array<uint8_t, 256> gameValues_{};
+    // One GameGlobals owner across the unit DRMs. The VM instances still own their program-local object references.
+    std::map<uint32_t, uint32_t> globalStickies_; // member offset -> value
+    std::map<std::pair<int32_t, uint16_t>, bool> boolProperties_; // intro UID and symbol, even while the owner is streamed out
+    void bindBoolProperties(vm::Instance& owner);
     std::vector<Popup> popups_; // takePopups
     std::map<uint16_t, std::string> objectNames_;
     struct AnimSet { std::shared_ptr<const scene::Skeleton> skeleton; std::shared_ptr<const std::vector<anim::Clip>> clips;
@@ -840,16 +897,20 @@ private:
     // Units present only as residents (setUnits): tru.exe has not loaded them, so their volumes, planes, switches and
     // blocks do not see the player (their cinematic objects are still found by uid).
     std::set<std::string> residentOnly_;
+    std::set<std::string> overlayUnits_; // stream unit +5, hides the terrain, not its collision
+    uint64_t overlayVersion_ = 0;
     void startUnitScript(const std::string& unit);
     nlohmann::json stash_ = nlohmann::json::object(); // state of objects not currently loaded
     std::vector<Event> events_;
     std::optional<std::pair<uint32_t, std::optional<uint32_t>>> playerUnit_; // setPlayerUnit
     void notifyPlayerUnit(int32_t uid);
     std::optional<std::pair<int32_t, int32_t>> teleport_;
+    std::optional<std::string> levelRequest_;
     std::vector<std::array<int32_t, 3>> placements_; // takePlacements
     uint64_t visibilityVersion_ = 0;
     uint32_t playerHiddenGroups_ = 0, playerGearGroups_ = 0; // current / default (setBigfile) hidden draw groups
     uint32_t playerHiddenSlots_ = 0; // playerHiddenSlots
+    uint32_t playerVariationMask_ = 0; // +0xEFC, one-based animation variation selectors (0x6F0890)
     Experience experience_;
     bool experienceSet_ = false; // a script set one this tick
     std::set<std::string> playerObjects_; // Thor gear objects Lara carries (larabase 37/38/42)
@@ -875,6 +936,7 @@ private:
     float fade_ = 0, fadeTarget_ = 0, fadeStep_ = 0;
     vec3 lastPos_{0};
     bool hasLast_ = false, interactHeld_ = false;
+    uint8_t spawnFrame_ = 3; // level-local frames 0..2 only, independent of the persistent script clock
     int32_t used_ = 0;
 };
 

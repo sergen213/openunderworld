@@ -301,3 +301,59 @@ address,name,confidence,evidence
 0x472ad0,FileSystems_Shutdown,high,decomp: deletes 0x9CE280/284/288/g_diskFileSystem/0x9CE28C; SHUTDOWN.md §3
 0x5237d0,PCDeviceManager_Release,high,decomp: refcount g_pcDeviceManager+0xC; destroy at 0; SHUTDOWN.md §3
 0x4a1730,JobSystem_StopThreads,high,decomp: ReleaseSemaphore; WaitForSingleObject + CloseHandle per worker; SHUTDOWN.md §3
+
+# Puzzle and progression bindings, PC GOG 1fdbd345. Script slots in docs/re/db/script_natives.tsv.
+0x48d0f0,Collision_PairFilter_Rigid_Terrain,high,src/collision/Collision.hpp:63 terrain flag 0x20000 requires body class 11 even for the rigid registrations
+0x48d2d0,Collision_PairFilter_Lara_Terrain,high,src/collision/Collision.hpp:63 class 7 vs 0 registration at 0x4964EB tests extra flags including 0x20000
+0x69ce70,Collision_PairFilter_Vehicle_Terrain,high,src/collision/Collision.hpp:63 registration 0x4964AF class 11 vs 0 body class from 0x4D93C0
+0x4d93c0,PhysBody_GetCollisionClass,high,src/collision/Collision.hpp:63 reads byte +0x9D tested against class 11 at 0x69CE70
+0x795e50,ScriptNative_corebase_RandomIntInclusive,high,src/script/Script.cpp:1462 corebase 8 calls 0x4A2CA0
+0x795e70,ScriptNative_corebase_RandomFloatInclusive,high,src/script/Script.cpp:1462 corebase 9 calls 0x4A2CD0
+0x4a2ca0,CoreBase_RandomIntInclusive,high,src/script/Script.cpp:1462 unsigned remainder by upper minus lower plus one
+0x4a2cd0,CoreBase_RandomFloatInclusive,high,src/script/Script.cpp:1462 low 23 bits divided by 8388607 before scaling
+0x5976f0,Rng_SeedLaggedFibonacci,high,src/script/Script.cpp:1434 initializes the 55 words consumed in 0x597780
+0xa13ec8,g_LaggedFibonacciRng,high,src/script/Script.cpp:1434 generator pointer initialized with seed 12345 in 0x598550
+0x79b780,ScriptNative_multibody_GetJointVelocity,high,src/game/Objects.cpp:2119 multibody 81 calls 0x4A9E10
+0x4a9e10,Multibody_GetJointVelocity,high,src/game/Objects.cpp:2119 validates limits then reads joint velocity via query 0xFC and 0x4A5F60
+0x4a5f60,PhysJoint_GetAxisVelocity,high,src/game/Objects.cpp:2119 planar axes scaled by 30 for translation or 1718.873 for rotation at 0x4A6034
+0x79b7f0,ScriptNative_multibody_SetJointMotorEnabled,high,src/game/Objects.cpp:2095 multibody 84 calls 0x4A9FC0
+0x4a9fc0,Multibody_SetJointMotorEnabled,high,src/game/Objects.cpp:2095 forwards the axis and enable flag to 0x4DA0C0
+0x4da0c0,RigidBodyJoint_SetMotorEnabled,high,src/game/Objects.cpp:2095 toggles +0x174 bit 0x10 shifted by axis minus one
+0x79b850,ScriptNative_multibody_SetJointMotorBound,high,src/game/Objects.cpp:2095 multibody 87 calls 0x4AA140
+0x4aa140,Multibody_SetJointMotorBound,high,src/game/Objects.cpp:2095 calls 0x4DA190 with axis and bound
+0x4da190,RigidBodyJoint_SetMotorBound,high,src/game/Objects.cpp:2095 float at joint +0x10C +8 times zero-based axis
+0x798d80,ScriptNative_instance_SetInteractionEnabled,medium,src/game/Objects.cpp instance 16 forwards bool via 0x4A3F10 to messages 0x2F and 0x31
+0x4a3f10,Instance_SetInteractionEnabled,medium,src/game/Objects.cpp multibody handler 0x6B8720 toggles flag 0x2000 and instance +0x18 bit 1
+0x4d27f0,UberJoint_ApplyLimit2Ang,high,src/formats/Uber.cpp type 5 reads two angular intervals and mask via 0x4D4510
+0x4da930,PhysJoint_GetAngle,high,src/game/Objects.cpp:1509 0x48F1D0 via 0x4E1EF0 reports the principal angle from atan2 at 0x8133CA
+0x79ce80,NsTriggerVolumeBase_CallOnSpawned,high,src/script/Script.cpp 0x5CD6CB dispatches prototype 14 for frame 2 inside volume. Type 3515 maps to vt 62 named OnSpawned in scripts 16033 and 17411
+0x797d30,ScriptNative_gamebase_AddOrUpdatePdaMarker,high,src/script/Script.cpp:1733 gamebase 25 via 0x7760F0
+0x797d70,ScriptNative_gamebase_FlagPdaMarker,high,src/script/Script.cpp:1733 gamebase 26 via 0x776120
+0x6e37b0,PDAMap_AddOrUpdateMarker,high,src/script/Script.cpp:1733 hashes name and clears +0x24 at 0x6E3935
+0x776120,thunk_PDAMap_SetEntryFlagByName,high,src/script/Script.cpp:1733 gamebase 26 calls 0x6DF010
+0x6df010,PDAMap_SetEntryFlagByName,high,src/script/Script.cpp:1733 sets +0x24 of the matching 0x30-byte entry at 0x6DF043
+0x6e1e00,PDAMap_DrawOctahedron,high,src/ui/Pda.cpp marker octahedron vertices at 0x8B0050 extend 200 units from the origin
+0x8aff28,g_PdaMarkerCount,high,src/script/Script.cpp:1733 iteration bound in 0x6DF010
+0x8aff30,g_PdaMarkers,high,src/script/Script.cpp:1733 entry buffer pointer used with stride 0x30 in 0x6E37B0
+0x79a890,ScriptNative_marker_CreateAnchor,high,docs/re/db/script_natives.tsv marker 1 invokes 0x4A5600
+0x799e30,ScriptNative_jumphelper_SetEnabled,high,docs/re/db/script_natives.tsv jumphelper 1 calls 0x4A5440
+0x4a5440,JumpHelper_SetEnabled,high,docs/re/db/script_natives.tsv forwards the link id at +8 to 0x48C3B0
+0x48c3b0,NavLink_SetEnabledById,high,docs/re/db/script_natives.tsv finds the matching link in 0xA035DC and calls 0x41B760
+0x79be60,ScriptNative_plannerobstacle_Enable,high,docs/re/db/script_natives.tsv plannerobstacle 0 sends true to 0x48C220 via 0x778800
+0x79be70,ScriptNative_plannerobstacle_Disable,high,docs/re/db/script_natives.tsv plannerobstacle 1 sends false to 0x48C220 via 0x778810
+0x778800,PlannerObstacle_Enable,high,docs/re/db/script_natives.tsv plannerobstacle 0 enables the unit obstacle
+0x778810,PlannerObstacle_Disable,high,docs/re/db/script_natives.tsv plannerobstacle 1 disables the unit obstacle
+0x48c220,NavObstacle_SetEnabledForUnit,high,docs/re/db/script_natives.tsv plannerobstacle resolves the 0x60-byte record then creates or removes an obstacle at 0x48AA30 or 0x41B6C0
+0x797c90,ScriptNative_gamebase_NullCamera,medium,src/script/Script.cpp:2192 gamebase 20 initializes a two-word result via 0x775FE0
+0x775fe0,GameBase_NullCamera,medium,src/script/Script.cpp:2192 0x528DF0 initializes a zero pair used as the l5_valaskjalf 6862 camera
+0x7a0d40,ScriptNative_uigamedata_ChangeLevelByName,high,src/script/Script.cpp:2183 uigamedata 27 forwards four parameters to 0x77E170
+0x77e170,UIGameData_ChangeLevelByName,high,src/script/Script.cpp:2183 calls 0x5DFB20 with the unit name. The optional fourth argument clears the save and retains options
+0x79a6c0,ScriptNative_larabase_SuppressRainSoak,high,src/script/Script.cpp larabase 69 normalizes the boolean for 0x778160
+0x778160,LaraBase_SuppressRainSoak,high,src/script/Script.cpp calls 0x6ED5B0 on g_LaraWetness
+0x6ed5b0,Wetness_SuppressRainSoak,high,src/game/World.cpp writes byte +0x48 that 0x709D10 tests before Weather_GetRainSoakAmount
+0x52e180,Weather_GetRainSoakAmount,high,src/script/Script.cpp Weather::rainSoak ramp times rain scaled to percent with a nonzero minimum of one
+0x79d410,ScriptNative_unit_SetOverlay,high,docs/re/db/script_natives.tsv unit 14 forwards its boolean to 0x776C50
+0x776c50,StreamUnit_SetOverlay,high,src/script/Script.cpp writes +5 initialized to 1 at 0x5D2610 and 0 at 0x5D23F0 and tested in TerrainCallback::RegisterReflection
+0x5b58c0,Player_PlaceOnGroundNearPoint,high,src/game/Stream.cpp CinematicHandler_PlaceInstancesAtTails calls this on Lara. Terrain cast from z+96 to z-96 then 0x5C55B0
+0x5c55b0,Instance_SetPositionAndSyncPhysics,high,src/game/Stream.cpp 0x5B58C0 and 0x455D90 pass world coordinates. Subtracts +0x20 translates then resets proxy and body
+0x5c5550,Instance_TranslateWithAttachments,high,src/game/Stream.cpp 0x5C55B0 passes position delta in EDI. Moves the instance matrices cloth and world hit primitives

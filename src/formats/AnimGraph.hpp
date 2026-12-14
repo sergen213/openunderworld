@@ -1,4 +1,4 @@
-// Object animation state graph (docs/formats/ANIMGRAPH.md): the physob anim state machine of physical class 6 objects
+// Object animation state graph (docs/formats/ANIMGRAPH.md): the physob anim state machine of physical class 6 and 50 objects
 // (ObjectBase +0xC8 data record), run by the instance's anim component (Instance +0x294 animComponent_294, tru.exe 0x6A5660 AnimGraph_EnterState / 0x6B3DD0 AnimGraph_StartTransition_6B3DD0).
 // No TR8 object uses the cdc AnimGraph (ObjectBase +0x64 hasAnimGraph / +0x68 graph, 0x453100 AnimComponent_InitAnimGraph): 0 in every object.
 #pragma once
@@ -14,6 +14,9 @@ namespace ou::formats {
 inline constexpr uint32_t kStimulusUse = 0x1;      // Lara uses the object (switches, buttress mounts)
 // A portable inserted into / removed from a receptacle: INSTANCE messages 0x165 / 0x186 (0x6C2530 AnimGraphObject_MessageHandler, 0x6B5890 Portable_MessageHandler) post them.
 inline constexpr uint32_t kStimulusInsert = 0x20, kStimulusRemove = 0x40;
+// Portable_MessageHandler (0x6B5890), messages 0x17B, 0x156, 0x1AF, 0x1A9 and 0x188.
+inline constexpr uint32_t kStimulusPickup = 4, kStimulusDrop = 8, kStimulusThrow = 0x10;
+inline constexpr uint32_t kStimulusStow = 0x80, kStimulusUnstow = 0x100;
 inline constexpr uint32_t kStimulusEvent = 0x800;  // an animation event (transition +0x1C/+0x20 event ids)
 inline constexpr uint32_t kStimulusTimer = 0x8000; // every update, with the 30 Hz frames spent in the state
 
@@ -32,12 +35,14 @@ struct AnimGraphTransition { // 0x34-byte record, tag 0x2776
     int32_t target = -1; // +0x14: state (index into AnimGraph::states); null = the current one again (0x6A5660 AnimGraph_EnterState)
     std::vector<uint32_t> events; // +0x1C eventIds/+0x20 damageClasses: hit damage classes (message 0x11C +0x50) that start it (mask 0x800)
     float window = 0;             // +0x10: > 0: the stimulus' running total since the state's entry must reach this
+    bool awardsReward = false;    // +0x30: 0x6B3BD0 calls Rewards_Collect on this transition
     // +8: clip the exe plays when this is the nearest unreached transition (0x6B3DD0 AnimGraph_StartTransition_6B3DD0 / 0x6A52E0 AnimGraph_PickHitTransition); -1 in all data
 };
 struct AnimGraph {
     std::vector<AnimGraphState> states;
     std::vector<AnimGraphTransition> transitions;
-    int initial = 0;                      // record +0x2C startState: the state (index into `states`) an instance starts in
+    int initial = 0;                      // record +0x2C (portable +0x70) startState, an index into `states`
+    bool portable = false;                // class 50 also takes insert/remove when carried, but isn't a receptacle
     int stateById(int32_t id) const;      // -1 if none
     int transitionById(int32_t id) const; // -1 if none
 

@@ -1299,9 +1299,12 @@ rule in code: the level scripts run in the VM and call general natives).
   [I: which flag admits an instance to the original's shot test]; a fired weapon object's ball passes the shapes of the
   instance that carries it. No lock-on: she is not an enemy [I]; Manual Aim reaches her.
   `CombatReal.NatlaCountsMjolnirHits`.
-- **Yetis** [O scripts]. Lower ring: the four `yeti_thrall_pool_generator`s 8675-8678 are enabled when Lara enters a
-  lower zone (`generatorbase` 3) and each `yeti_dead` message asks for the next (manager vt 65 → 8451 vt 69) until ten
-  have died. Upper rings: 8451 gives birth to dormant yetis: vt 63 three (8667, 8668, 8669: volume 8650, the page's "1 +
+- **Yetis** [O scripts]. On the lower ring, 8448 vt64 starts the fight. 8451 vt68 enables generators
+  8675–8678 (`generatorbase` 3). Each first birth drives a reveal on 8359 through 8356 respectively.
+  While field +108 is set, `yeti_dead` messages on channel 13 call 8448 vt65. That increments +120,
+  waits two seconds, then tests `10 < count`. On success 8451 vt69 disables future births
+  (`generatorbase` 4). The generator delay controls replacement timing.
+  On the upper rings 8451 gives birth to dormant yetis: vt 63 three (8667, 8668, 8669: volume 8650, the page's "1 +
   2"), vt 64 one (8667), vt 65 one (8672), vt 67 one (8674), each once, with a reveal camera (8339 / 8341).
 - **The pool** [O scripts]. Ten flow volumes (8209-8218, 8438-8446; surface −316.2) lie under the lower ring; 8209's
   thread polls `larabase` 3 for each every 0.1 s and kills (`health` 2 (12345), "Goo death") when Lara is in one. The
@@ -3453,7 +3456,10 @@ Evidence:
   Add(bike): "bike inside" / "bike outside"), 6389 (190_mex end: larabase 53), l4_ragnarok_room 5671 / 5681 and
   l5_valgrind 7403 / 7464 (larabase 54), l5_valaskjalf_entry 7232 / _entryb 7194. The bike's own script (13919 ->
   13593) kills itself (`instance` 10, "Destroy me due to reload") when its level number 4 is below the globals'
-  stickyint +16; `revisit_motorcycle_spawner` then makes another (uber command 657) [not modelled].
+  stickyint +16. On a revisit the corresponding spawn trigger activates `revisit_motorcycle_spawner` (657).
+  The Mexican volume 6700 calls 6699 and the Jan Mayen volume 7402 calls 6715. The script evaluates the
+  shared ReachedLevel value during OnSpawned (prototype 14, vt 62) on level frame 2, while Lara is inside
+  [O-data and 0x5CD6B6]. The spawner's uber command 0 emits action 0x13, creating object 658 at its section.
   Ours: the Bike re-homes to her unit while she rides (`tickVehicles`), and its script instance lives where the bike
   is and moves with it (`World::syncBikeObjects` -> `script::Runtime::travel`, an away instance as a carried
   portable: "Carrying and close combat"), so those scripts find it after l4_trailstart streamed out (before, its
@@ -3472,7 +3478,9 @@ Evidence:
   at (38051, -51966, 1463) rot z 0.93, `l5_startsnow` 7528, `l5_valgrind_tunnel` 7229; `revisit_motorcycle_spawner`
   (657) in `l4_trailstart` 6699 and `l5_valgrind_tunnel` 6715; `co_motorcycle` (641, a cinematic copy) in
   `l4_ballcourt` 6403 and `l7_thin_ice` 9078. No Thailand (l2) unit places a bike. `UnitData::vehicles` keeps the
-  `motorcycle` intros; spawners and cinematic copies are not instantiated [U: the spawner's script for revisits].
+  `motorcycle` intros. `World::birthVehicle` handles `revisit_motorcycle` from spawners and keys it by the
+  spawner's dynamic ID. A live slot keeps that motorcycle's position and the level-entry trigger phase.
+  Cinematic copies are excluded from the rideable set.
 - Placed by script [O bytecode]: `instance` 26 (0x4A4140 InstanceScript_SetTransformFrom: the receiver takes its argument's transform) with a bike as
   the receiver. l5_valgrind's 235_val_shaft (cinematic object 7403, plane 7472 behind the tunnel's Thor door): its
   start handler (vt 58) asks `larabase` 54 whether she rode in on 7229 and keeps the answer in a member, hides the
@@ -3642,7 +3650,7 @@ Not done [U/I]: gears beyond the record's one, engine/skid/landing sounds, the l
 both-wheels-on-steep-ground torques of 0x793680 Bike::Update (+0x15C steepGroundTorque1 / +0x160 steepGroundTorque2 when two wheels hit slopes past the limit), crash
 braces (a crash is only the simulation's), the jump dismounts, PDA on the bike, aiming to her left from the bike, hit
 reactions while riding (damage applies without a clip), dismount clearance checks (`PSCCF_Vehicle_DismountClearance`),
-the revisit spawner, water, the rear tyre's burnout smoke.
+water, the rear tyre's burnout smoke.
 
 ## Driving the yacht (src/game/Boat.cpp)
 
@@ -4154,13 +4162,57 @@ radii. Panther `run_forward_2` root speed 2323 units/s [O].
 | Hit window | 35–60 % of the attack clip, 0.5 s cooldown (bats 1.5 s); the records' +0x34 cooldowns are used for fire only, as we play one melee attack | [I] |
 | Shots | rec+0x154 shotDamage per hit; shots/gap/start delay from the record in 1/30 s; cooldown rec+0x34 ms | [O] values; units [I] |
 | Stagger | after `block +0xC` damage (panther 80); 0 (thralls, spiders, sharks) = never; a reaction is not restarted by hits during it | [I] |
-| Generator trigger | Lara within 2528 (8 m), ±2000 z, once | [I] the real trigger is scripted/EnemySpawnData 0x614FB0 EnemySpawnData::Update [U] |
+| Generator trigger | Authored enable, range, timing and count checks below | [O] type 0x400 and `0x780D20`, `0x780EB0`, `0x781510` |
+
+#### Enemy generators
+
+All 79 campaign generator intros in the surveyed units have type `0x400`. At `0x780D54`, bit 0 of
+intro data +0x5C sets bit 0 at generator +0x84. All 79 start disabled. The chapel entrance, for example,
+uses volume 4890 vt72 and dispatcher 4850 vt62 to enable bat generators 4846, 4847 and 4848.
+`generatorbase` 3 and 4 enable and disable future births. Functions 1 and 2 request a direct birth.
+
+Seventy of those intros have +0x72 bit 0x10. The notifier at `0x5BCC30` hides these instances,
+setting +0x18 bit 0x20000000. `0x48D780` excludes their shapes from enemy contacts. In the
+chapel the bat generator has two radius-158 spheres. Their native contact proxies were blocking
+the very actors they generated. `Runtime::introduce` now applies the same initial visibility as
+the scene loader. An explicit later show is saved independently of the intro default.
+
+The 79 spawn tables at +0x64 contain one entry each. `0x781176` obtains its object ID at table +4.
+For 75 generators this agrees with ObjectBase +0xDE. Four in `l7_yggdrasil_end` (8675–8678)
+use object 791 `yeti_thrall_yggdrasil` in place of 705 `yeti_thrall`. The entry's pointer at
+table +0x1C supplies the child intro data (`0x781237` and `0x780ABB`). A type-13 record there uses
+the same patrol parser as a placed enemy. The PC data supplies one patrol path for 60 generators
+and no path for 19.
+
+All 79 table entries have a zero script override at +0x18. `0x5B7260` and `0x5B70A0` then select
+the script at ObjectBase +0xD8. The generator keeps its own script and receives the new script in
+prototype 0 (`0x781354` to `0x798770`). On a final death `0x66C327` calls `0x4B0850`, which
+invokes instance prototype 44 (`0x799390`) followed by dispatcher prototype 4 (`0x797260`).
+The same dispatch occurs at the start of a break action (`0x6D2BF0`). A knockdown followed by
+regeneration does not constitute a final death.
+
+| Intro offset | Meaning | Windows evidence |
+|---|---|---|
+| +0x30, +0x34 | Concurrent limit and signed total limit. A negative total allows further births. | `0x781099` and `0x7810A6` |
+| +0x38 | Number of births before starting the group pause | `0x78129A` |
+| +0x3C, +0x40 | Shortest and longest delay between births, in seconds | `0x7812B7` |
+| +0x44, +0x48 | Shortest and longest pause between groups, in seconds | `0x7812AB` |
+| +0x50, +0x54, +0x58 | Inner radius and two outer radii. The outer threshold for a birth uses 90% of the selected radius. | `0x780F04` through `0x780FBF`, 3D distance at `0x780B20` |
+
+The port uses the undrawn generator radius at +0x58 and the player position. All 79 surveyed reference
+selectors at +0x6C are zero. The range cleanup at `0x781400` uses the child's position and the full
+radius even when its generator is disabled. It and generator function 5 (`0x779350`) set instance
++0x14 bit 0x20. `0x5BCC10` removes that actor, with prototype 29 at `0x798FA0`. A removal emits
+no final-death event and does not refund the birth. The drawn-instance condition (including +0x5C
+bit 1 on four Helheim generators) needs runtime comparison. The Linux delay draws use the existing per-entity random
+sequence. This preserves repeatability across saves. The Windows draw at `0x7812E7` uses a shared sequence.
 
 Checkpoints and streaming: a death restores the checkpoint save ("Checkpoints and respawn"), so every enemy is back
 as that save holds it (`World::restoreEnemies`): dead ones dead, the others where they were at that moment, generator
 spawns included. `Enemies::checkpoint()` / `Enemies::reset()` (the dead-at-checkpoint set; the others back at their
-placement with full health, generators re-armed) remain for a World without units. Generator spawns are stashed with
-their generator's uid when their unit streams out and re-spawned when it streams back in.
+placement with full health, generators re-armed) remain for a World without units. The first child retains
+the generator UID for existing slots. Additional children get distinct UIDs. The enabled flag, remaining
+delay, random state, children and each child's own state survive streaming and save/load.
 
 Sharks [O]: enemy family, class 1, behaviour 2 (the CreatureVolumetric tree 0x612BD0 EnemyBehaviorTree_CreatureVolumetric::Build, as bats), health 500 / 800,
 senses above, death record with four type-2 entries, no attack records (+0x68..+0x9C attackRecordsEnd); clips
@@ -4449,10 +4501,13 @@ Ours (`World::respawn`, `World::serializeCheckpoint` / `restoreCheckpointSave`, 
 
 - The checkpoint save is an in-memory save body (`World::checkpointSave()`): the clock, `collected` / `born` /
   `found`, grenades, the light, the script runtime (with music and reverb requests), enemies, vehicles, weapons with
-  clips / reserves / adrenaline, objects with the physics scene, hinge limits and scripted water levels. It is taken
-  at the end of the tick in which a checkpoint was activated (the script event of `checkpointbase` 3, every time; or
-  Lara within 250 / 400 units of a checkpoint intro not yet active [I]), in which a treasure or relic was collected
-  with a checkpoint active, and at the end of a level's first tick (the level start). Never of a dead Lara.
+  clips / reserves / adrenaline, object physics, hinge limits, water levels, terrain, lights and disabled markup.
+  `checkpointbase` 3 nominates a checkpoint. If several activate during a tick, the last call selects the
+  respawn point. The engine commits that point with the world after cinematic and scripted callbacks, provided
+  Lara survived the tick. It also commits on
+  approaching an inactive checkpoint intro within 250 horizontal and 400 vertical units [I], on collecting a treasure
+  or relic with a checkpoint active, and on the first tick of a new level. A chapter transition defers its destination
+  snapshot to that first tick. A dead player never replaces the snapshot.
 - Death: the clip plays, the screen fades for 90 frames (`kDeathFade`), then `respawn()` when the next tick starts
   (between ticks, as the original's game loop does it; the restore replaces the units and the physics scene, and
   with the scene the object colliders and hinges of the world before it, `World::restoreObjects`): the clock goes back, the
@@ -4464,8 +4519,9 @@ Ours (`World::respawn`, `World::serializeCheckpoint` / `restoreCheckpointSave`, 
 - [I] / differences: the PDA map's revealed points are kept (the original's save block holds its map); a bike she
   was riding at the checkpoint comes back at its saved place with Lara on foot beside it; the 210-frame wipe and
   the scripted death requests are not used (no death of ours asks for them).
-- Saves: the checkpoint save travels inside a save game (`checkpointSave`, format version 3, docs/SAVES.md), so a
-  loaded game dies back to the same world as the game it was saved from.
+- Menu saves and autosaves write the committed checkpoint. F5 retains the live world and its checkpoint, including
+  a pending puzzle interaction. Both keep the level start for a death before any checkpoint activation. See
+  [checkpoint validation](puzzles/CHECKPOINT_VALIDATION.md).
 - Tests: `Stream.DeathRestoresTheCheckpointSave` (synthetic: collected / found / grenades / light / weapons / clock,
   twice, after a load, and with no checkpoint), `StreamReal.DeathRestoresTheCheckpointSave` (l3_chapel: switch 4819's
   pillars 4837 and the shotgun's rounds come back, the switch works again, a save game carries it, a treasure
@@ -5067,17 +5123,19 @@ between two 0x1B: on the keyboard its key name, drawn in the highlight 0x7D6932 
   QUIT GAME. Navigation as tru.exe: Left from the centre to the last ring item (first time SAVE GAME, the one level with
   the centre), Right back to the centre, Up/Down along the ring and off either end to the centre.
 - Autosave and profile [I]: a game started from the main menu autosaves (slot `autosave`) at every chapter start and
-  checkpoint, and when a script requests one (`uisavemenu` 5, after the chapter-start cutscenes) (key: chapter +
+  checkpoint, when a reward refreshes one and when a script requests one (`uisavemenu` 5 or 6) (key: chapter +
   checkpoint + requests; loads do not re-save). `<saveDir>/profile.json` (`save::Profile`) keeps the
   chapters ended (a level end's cinematic), whether the ending played, and whether every treasure / relic was found by a
   chapter end (EXTRAS unlocks). The ending [O bytecode, docs/PROGRESSION.md chapter 7]: 342_hel_endgame's end handler
   (l7_monastery 8138 vt 60) requests the end game save (`uisavemenu` 6, our autosave of what was found) and plays the
   credits (`unlockablemovie` 3 "credits"); ou-game marks the game finished, plays `credits.bik` and returns to the main
   menu, whose centre is then TREASURE HUNT.
-- Treasure Hunt [O start unit l1_seatop; I rules]: starts chapter 1 keeping the autosave's `collected` / `found` (what the
-  finished game picked up stays picked up), `World::treasureHunt` set and saved (its autosave reads "<AREA> - TREASURE
-  HUNT"); the PDA's REVISIT LOCATION is enabled only then and lists the chapters 52–58 (a PDA list page as JOURNAL
-  ENTRIES, the chapter's loading-screen story 59 + n beside [I: not captured]); Return starts that chapter, finds kept.
+- Treasure Hunt starts at `l1_seatop` with the ending's committed world, rewards and shared game globals [I]. The
+  completed campaign and subsequent Treasure Hunt saves have a separate archive under the save directory. A later
+  New Game can reuse the autosave. The PDA's REVISIT LOCATION page follows `g_pda.drm` script 3364 vt 17 [O-data].
+  Its six choices are the Mediterranean, Thailand, Croft Manor, Mexico, Jan Mayen and the Arctic Sea. Jan Mayen
+  starts in `l5_valgrind_tunnel`. Revisits bypass story opening movies, preserve earlier script state, and run
+  the level-entry trigger checks, including the two motorcycle spawners.
 - EXTRAS [O extras, extras_sel, extras_env, extras_gear, x0/x1; generalbank DTP 36 reward lists, `ui::loadRewards`]: as
   Load/Save, the ring stays (EXTRAS circled, the centre still labelled) and a mirrored ring at positions 2..6 holds the
   categories 146 ENVIRONMENT (icon 43), 147 CHARACTER (44), 148 GEAR CONCEPTS (45), 149 STORYBOARDS (46), 151 TRAILERS &

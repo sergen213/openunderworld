@@ -97,7 +97,8 @@ bool roped(game::State s) {
 // Probe names with no id in them.
 const std::set<std::string_view>& fixedProbes() {
     static const std::set<std::string_view> k = {
-        "player.state", "player.clip", "player.clip_time", "player.pos.x", "player.pos.y", "player.pos.z", "player.unit_pos.x",
+        "player.state", "player.clip", "player.clip_time", "player.upper_clip", "player.upper_weight",
+        "player.pos.x", "player.pos.y", "player.pos.z", "player.unit_pos.x",
         "player.unit_pos.y", "player.unit_pos.z", "player.yaw", "player.pitch", "player.vel.x", "player.vel.y", "player.vel.z",
         "player.speed", "player.vspeed", "player.grounded", "player.airborne", "player.swimming", "player.hanging", "player.dead",
         "player.health", "player.health_max", "player.air", "player.adrenaline", "player.sprint_used", "player.sprint_left",
@@ -110,7 +111,7 @@ const std::set<std::string_view>& fixedProbes() {
         "combat.time_scale", "combat.world_scale", "combat.manual_aim", "combat.headshot", "combat.headshot_ready", "combat.second_target",
         "grapple.attached", "grapple.state", "grapple.target", "grapple.offered", "grapple.rope", "grapple.rope_max", "grapple.kind",
         "grapple.bends", "grapple.on_wall", "grapple.rappel", "grapple.wall_run", "grapple.swinging", "grapple.pulling",
-        "water.in", "water.under", "water.air", "water.depth",
+        "water.in", "water.under", "water.air", "water.depth", "water.volume", "water.flow_speed",
         "bike.count", "bike.mounted", "bike.uid", "bike.phase", "bike.speed", "bike.airborne", "bike.wheels", "bike.steer", "bike.stunt",
         "bike.throttle", "bike.rpm", "bike.yaw", "bike.pitch", "bike.roll", "bike.brake_time", "bike.mounts", "bike.pos.x", "bike.pos.y",
         "bike.pos.z",
@@ -291,7 +292,7 @@ const std::vector<std::string_view>& selftest::measurementNames() {
     static const std::vector<std::string_view> k = {
         "start.x", "start.y", "start.z", "end.x", "end.y", "end.z", "moved", "distance", "horizontal", "height_gain", "peak_height", "drop",
         "peak_speed", "peak_rise_speed", "peak_fall_speed", "air_time", "air_ticks", "ticks", "seconds", "teleports", "health_start",
-        "health_end", "health_min", "health_lost", "states", "clips", "calls", "events", "pickups", "hazards", "sounds", "toasts", "titles",
+        "health_end", "health_min", "health_lost", "states", "clips", "calls", "events", "pickups", "pickup_frames", "hazards", "sounds", "toasts", "titles",
         "hints", "rope_change"};
     return k;
 }
@@ -323,6 +324,7 @@ Value Measurements::get(std::string_view n) const {
     if (n == "calls") return calls;
     if (n == "events") return events;
     if (n == "pickups") return pickups;
+    if (n == "pickup_frames") return pickupFrames;
     if (n == "hazards") return hazards;
     if (n == "sounds") return sounds;
     if (n == "toasts") return toasts;
@@ -349,7 +351,7 @@ const std::vector<std::string_view>& selftest::engineProbeNames() {
         "engine.ao_requested", "engine.ao_as_requested", "engine.rt_requested", "engine.rt_supported", "engine.rt_active",
         "engine.rt_as_requested", "engine.hair_requested", "engine.hair_active", "engine.hair_reason", "engine.hair_strands", "hud.frames", "hud.health_alpha", "hud.weapons_alpha", "hud.gear_alpha", "hud.health", "hud.bar",
         "hud.bar_kind", "hud.health_packs", "hud.clip", "hud.reticle", "hud.reticle_slowmo", "hud.toast", "hud.title", "hud.hint", "audio.on",
-        "audio.voices", "audio.music", "audio.music_state"};
+        "audio.voices", "audio.music", "audio.music_state", "engine.fx_underwater"};
     return k;
 }
 
@@ -385,6 +387,7 @@ Value selftest::engineProbe(const Engine& e, std::string_view n) {
         if (n == "hud.hint") return e.hint;
         return {};
     }
+    if (n == "engine.fx_underwater") return e.fxUnderwater;
     if (e.frames == 0) return {}; // the rest describe the last drawn frame (none with --draw-last)
     if (n == "engine.water") return e.water;
     if (n == "engine.water_surfaces") return num(e.waterSurfaces);
@@ -585,12 +588,18 @@ bool SelfTest::probeKnown(std::string_view name) {
     const auto p = split(name);
     if (p[0] == "step") return std::ranges::find(selftest::measurementNames(), name.substr(std::min<size_t>(5, name.size()))) != selftest::measurementNames().end();
     if (p[0] == "pose" && p.size() == 3 && p[1] == "arms") return p[2] == "hand" || p[2] == "wrist" || p[2] == "elbow";
-    if (p[0] == "pose") return p.size() == 4 && p[1] == "bone" && integer(p[2]) && axisName(p[3]);
+    if (p[0] == "pose") return p.size() == 4 && p[1] == "bone" && integer(p[2]) && (axisName(p[3]) || p[3] == "held_distance");
     if (p.size() == 3 && p[0] == "weapon" && game::weaponByName(std::string(p[1]))) return p[2] == "clip" || p[2] == "reserve";
     if (p.size() < 3 || !integer(p[1])) return false;
     const std::string_view f = p[2];
     if (p[0] == "object") {
-        if (p.size() == 3) return f == "exists" || f == "name" || f == "graph" || f == "joint" || f == "hidden" || f == "dead" || f == "broken" || f == "in" || f == "stowed" || f == "unit";
+        if (p.size() == 3) return f == "exists" || f == "name" || f == "graph" || f == "joint" || f == "interactive" ||
+                                  f == "hidden" || f == "hidden_groups" || f == "dead" || f == "broken" || f == "in" ||
+                                  f == "stowed" || f == "unit";
+        if (p.size() == 5 && f == "rigidjoint") {
+            const auto joint = integer(p[3]), axis = integer(p[4]);
+            return joint && *joint >= 0 && *joint <= 0xFFFF && axis && *axis >= 1 && *axis <= 3;
+        }
         if (p.size() == 5) return f == "uberslide" && integer(p[3]) && axisName(p[4]);
         return p.size() == 4 && ((f == "pos" || f == "body" || f == "lara" || f == "feature") ? axisName(p[3]) : (f == "uber" || f == "uberjoint") && integer(p[3]));
     }
@@ -616,6 +625,8 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "state") return str(game::stateName(s.state));
         if (f == "clip") return s.clip;
         if (f == "clip_time") return s.clipTime;
+        if (f == "upper_clip") return str(w.upperClip());
+        if (f == "upper_weight") return num(w.flinch().weight);
         if (f == "pos") return component(s.pos, p[2]);
         if (f == "unit_pos") return w.units().empty() ? component(s.pos, p[2]) : component(s.pos - w.currentUnit().offset, p[2]);
         if (f == "yaw") return degrees(s.yaw);
@@ -680,8 +691,13 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         const auto gaps = game::armSeparation(w.anims().skeleton, w.pose(1.0), w.anims().ik);
         return p[2] == "hand" ? num(gaps[0]) : p[2] == "wrist" ? num(gaps[1]) : p[2] == "elbow" ? num(gaps[2]) : Value();
     }
-    if (p[0] == "pose") { // pose.bone.<segment>.x|y|z: the bone's origin in the world
+    if (p[0] == "pose") {
         const auto b = w.boneWorld(int(std::strtol(std::string(p[2]).c_str(), nullptr, 10)));
+        if (p[3] == "held_distance") {
+            if (b && w.heldPortable())
+                if (const auto item = w.objectOrigin(w.heldPortable())) return num(glm::distance(*b, *item));
+            return {};
+        }
         return b ? component(*b, p[3]) : Value();
     }
     if (p[0] == "combat") {
@@ -736,11 +752,12 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (p[1] == "in") return swimming(s.state) || s.water >= 0;
         if (p[1] == "under") return w.submerged();
         if (p[1] == "air") return num(w.air());
-        if (p[1] == "depth") { // her root under her volume's wave surface (game::waterSurface), null out of the water
-            const auto& mk = w.collision().markup;
-            if (s.water < 0 || size_t(s.water) >= mk.size()) return {};
-            return num(game::waterSurface(mk[size_t(s.water)], glm::vec2(s.pos), double(w.ticks()) * game::kTickSeconds) - s.pos.z);
-        }
+        const auto& mk = w.collision().markup;
+        if (s.water < 0 || size_t(s.water) >= mk.size()) return {};
+        const auto& volume = mk[size_t(s.water)];
+        if (p[1] == "volume") return num(volume.id);
+        if (p[1] == "flow_speed") return num(glm::length(game::waterFlow(volume, s.pos)));
+        if (p[1] == "depth") return num(game::waterSurface(volume, glm::vec2(s.pos), double(w.ticks()) * game::kTickSeconds) - s.pos.z);
         return {};
     }
     if (p[0] == "bike") {
@@ -920,7 +937,9 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "exists") return o != nullptr;
         if (!o) return {};
         if (f == "name") return o->name;
+        if (f == "interactive") return !o->dead && !o->hidden && !o->interactionDisabled; // instance 16, independent of reach
         if (f == "hidden") return o->hidden;
+        if (f == "hidden_groups") return num(o->hiddenGroups);
         if (f == "dead") return o->dead;
         if (f == "broken") { // a class-30 breakable broken (World::breakablePhase), null for other objects
             const auto phase = w.breakablePhase(*id);
@@ -943,6 +962,11 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "graph") return o->graph && o->graph->set->graph ? num(o->graph->set->graph->states[size_t(o->graph->state)].index) : Value();
         if (f == "joint") return o->joint ? num(o->joint->position) : Value();
         const auto n = integer(p[3]);
+        if (f == "rigidjoint" && n && p.size() == 5) { // class 34: joint index, one-based axis, script units
+            const auto axis = integer(p[4]);
+            const auto* j = axis ? w.rigidJoint(*id, *n, *axis) : nullptr;
+            return j ? num(j->hinge ? glm::degrees(j->x) : j->x) : Value();
+        }
         if (f == "uber" && n) { // section state; -1 while it is in a transition
             const auto* st = w.uberState(*id);
             if (!st || *n < 0 || size_t(*n) >= st->size()) return {};
@@ -1170,8 +1194,8 @@ game::Actions SelfTest::actions(game::World& w, const game::Actions& devices) {
 
 void SelfTest::observe(game::World& w) {
     // The first tick after a save / load (also between steps): the World's state, compared by save.restored.
-    if (save_.afterSave) save_.saved = w.stateParts(), save_.haveSaved = true, save_.afterSave = false;
-    if (save_.afterLoad) save_.loaded = w.stateParts(), save_.haveLoaded = true, save_.afterLoad = false;
+    if (save_.afterSave) save_.saved = w.stateParts(true), save_.haveSaved = true, save_.afterSave = false;
+    if (save_.afterLoad) save_.loaded = w.stateParts(true), save_.haveLoaded = true, save_.afterLoad = false;
     if (done() || !started_) return;
     const Step& s = steps_[cur_];
     const auto& st = w.player().state();
@@ -1180,7 +1204,11 @@ void SelfTest::observe(game::World& w) {
     if (roped(st.state)) m_.rope(st.ropeLength);
     for (const auto& e : w.script().events())
         m_.note(m_.events, std::string(script::eventName(e.kind)) + ":" + std::to_string(e.source) + ">" + std::to_string(e.target));
-    for (const auto& pk : w.pickedUp()) m_.note(m_.pickups, std::string(game::pickupKindName(pk.kind)) + ":" + std::to_string(pk.id));
+    for (const auto& pk : w.pickedUp()) {
+        const auto id = std::to_string(pk.id);
+        m_.note(m_.pickups, std::string(game::pickupKindName(pk.kind)) + ":" + id);
+        m_.note(m_.pickupFrames, id + "@" + std::to_string(std::lround(st.clipTime * 30)));
+    }
     if (engine_) { // what ou-game showed / played after the last tick
         for (const auto& snd : engine_->sounds) m_.note(m_.sounds, snd);
         if (!engine_->toast.empty()) m_.note(m_.toasts, engine_->toast);

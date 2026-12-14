@@ -1,0 +1,177 @@
+# Checkpoints, live saves and Treasure Hunt
+
+**Status: partially implemented.** The measurements below cover save subsystems, scripted room fixtures and
+chapter-entry fixtures. They do not establish a complete campaign playthrough or timing parity with Windows.
+All file tests used temporary directories or isolated XDG paths. The original game data was read only.
+
+## PC behavior and native implementation
+
+The [PC controls and save notes](https://tombraiders.net/stella/walks/controls/TR8controls.html) describe returning
+to a checkpoint when loading a manual save. The [PC reward guide](https://tombraiders.net/stella/walks/TR8walk/rewards.html)
+describes revisiting completed locations with persistent puzzles, exceptions for required traversal and
+respawning enemies, and no return to the ships or the finale.
+
+| Evidence in the supplied GOG PC build | Native behavior under test |
+|---|---|
+| `0x776CB0` posts checkpoint message `0x196 / 1`. `0x5570F0` commits the world and `0x78A3F0` copies the committed save payload. | The script callback in `src/game/Stream.cpp` records the requested checkpoint. `World::tick` commits the last request with the world after that tick's cinematic callbacks, provided Lara survives. |
+| `0x5DB6A0` checks the reward bit before posting the same activation to the active checkpoint. | A newly collected treasure or relic refreshes the checkpoint. Used ammunition and health packs follow the saved inventory. |
+| `0x5D40C0` and `0x698180` place Lara at an intro. `0x556E90` restores the checkpoint and `0x700060` resets health. | Pause-menu saves and autosaves use `save::captureCheckpoint`. Loading them and dying share `World::loadCheckpoint`. Before the first checkpoint the saved start unit and spawn determine the return point. |
+| `uisavemenu` 5 and 6 call `0x788A70` via `0x77D880` or `0x77D8A0`. The latter supplies a destination unit. | In `l7_monastery` intro 8138 vt 60, the script sets ReachedLevel to 8, requests the end save with unitref +700 and queues the credits. The `l1_seafloor` portal identifies the target, stream ID 3, as `l1_seatop`. The main menu and the ending autosave both use this destination. |
+| Trigger processing at `0x5CD520`, especially `0x5CD6B6`, tests the level frame and whether the player remains inside. `0x79CE80` dispatches prototype 14, registered at `0x7B6509`. | `script::Runtime` tracks level frames 0 through 2. A live save retains the pending entry check. A checkpoint respawn starts a new check. The actor's own script determines the outcome. |
+
+The native format remains version 3. Older live saves remain readable. A new committed save has
+`player.state = checkpoint` and a required `checkpointSave`. The parser cross-checks the header and inventory
+before a slot can be used. F5 keeps the port's existing live-save behavior, including the next death's
+checkpoint. Airborne F5 loads still resume on an intro. [Save format](../SAVES.md) and
+[PC save layout](../re/SAVEGAME.md) give field details and migration rules.
+
+## Checkpoint placement survey
+
+`ChaptersReal.CheckpointListMatchesTheData` and `ChaptersReal/CheckpointRespawn.PlacesLaraOnSolidGround/chN`
+cover [the route table](../CHECKPOINTS.md). The survey contains 319 chapter placements for 309 unique
+checkpoint intros in 73 units. Ten Croft Manor placements occur in two chapters. The epilogue has no checkpoint.
+Each test starts a fresh world with the chapter's gear, restores the specified intro and observes 60 ticks.
+This deliberately omits the script and physics history a player would carry into that location.
+
+| Chapter | Placements | Stayed near initial support | Observed exceptions in the fresh scene |
+|---|---:|---:|---|
+| Prologue | 10 | 10 | None |
+| Mediterranean Sea | 57 | 56 | The yacht settles with Lara on its deck at 1000. Checkpoints 672–675 stay on the floor. At 781 and 782 she stays underwater. |
+| Coastal Thailand | 78 | 77 | A spider reaches her at 3833. |
+| Croft Manor | 24 | 23 | The power-down cinematic moves her from 4598. |
+| Southern Mexico | 68 | 55 | A cinematic moves her from five trial-room intros. The initial Eitr covers eight pool intros. |
+| Jan Mayen Island | 31 | 29 | The gate cinematic moves her from 7329 and 7281. |
+| Andaman Sea | 16 | 16 | None |
+| Arctic Sea | 35 | 28 | One slide, one cinematic displacement, four drops to handholds and a fall at 8248. |
+
+The 64 progress tests passed in 510.849 seconds with the original PC data. Of the 319 placements,
+294 stayed near the original support and 25 followed the exceptions listed above.
+An expected exception counts as a successful observation only. It cannot establish that a real save is safe.
+In particular the pool needs the water state at activation and the Arctic arena needs the authored machinery state.
+
+## Persistence fixtures
+
+| Test | Actions and observations |
+|---|---|
+| `Stream.SaveBeforeNeighbourJoinsPreservesFrameAndDeadline` | Save between crossing the portal and the next room loading. The same rooms and offsets return in the same order, and the queued room joins on the original tick. Duplicate rooms and impossible deadlines fail validation. |
+| `StreamReal.PoolToRagnarokOnFootThenSaveLoad` | Cross from the pool into Ragnarok. The loaded camera target matches immediately. The next 40 inputs reproduce every position and simulation hash. |
+| `PickupsReal.KrakenEntranceUrnGivesItsTreasure` | Break Mediterranean urn 679 using a damage event. Reload with reward 17 on the ground, collect it, reload again and check that no second pickup occurs. |
+| `StreamReal.YggdrasilBirthAndDeathMessagesSurviveReload` | Call 8448 vt64 in the final room and inject a lethal hit to child 8675. The four birth effects occur once. Load before posting, while the notification is queued and after delivery. Manager field +120 reaches one exactly once in each branch. Loading the initial state removes all generated actors and their script instances. |
+| `StreamReal.RestoreWithHingedDoorsLoaded` | The first death at 5486 restores the scene before the scripted mount. At 5485 the checkpoint contains motorcycle 5482, but Lara respawns on foot. Check the bike, hinge count and Jolt recording acceptance after both deaths and a live reload. |
+| `Stream.DetachedLedgeControllerSurvivesReload` | Save after releasing a grip. Restore all three segment parameters without recreating an attachment, load a legacy slot and reject a truncated tuple. |
+| `StreamReal.PoolCheckpointsFollowSerpentsAndHammer` | Call the serpent and hammer handlers. Save during each drain and refill. Load seven lowered-pool checkpoints after replacing the water state and check 150 ticks each. The eighth, 5506, stays unavailable over the gap. |
+| `StreamReal.PoolFallAnimationSurvivesCheckpoint` | Call the animated falls handler, save at 5502 during the second clip, then check manual load, death restore, normal completion and interruption by the closing animation. |
+| `ScriptVm.NativeSequenceRemembersLaunchUntilItFinishesOrIsReplaced` | Save a waiting script, resume it and check that the active animation starts only once. |
+| `ch11_study_gauntlet` | KWin and Vulkan, 1,480 ticks and 51 assertions. A placed start at 4698 leads through seven spider kills, 4699, 4621, the tape and 4622. F5 and F9 preserve the right gauntlet, grounded control and all compared state. |
+| `Stream.LoadingBeforeFirstCheckpointRestoresTheCorrectStart` and `Stream.LoadingRemovesBikesFromThePreviousSession` | Load an older world in a reused instance. Check start position, enemy population, vehicle set and legacy defaults. |
+| `StreamReal.TerrainAndLightsFollowTheSavedScript` | Thailand plane 2571 changes terrain groups 5 and 1 and lights 4 and 3. Check merged collision and lights after loading before and after the change, streaming away and back, and loading a legacy slot. |
+| `StreamReal.NorsehubGemPickupAndCheckpoint` | Approach and collect 2388 or 2398 from a placed starting pose. Compare live saves during reach and carry, stow, notifications to the corresponding arm, checkpoint 2082, death and manual load. |
+| `StreamReal.PoleRemovalAndMarkupSurviveLiveSave` | The pan's callback switches markup 475. Check the removal of pole 2967 from hole 2969 across a live load and the animation's release event. |
+| `StreamReal.CalendarWalkAndInsertionSurviveLiveSave` | Load during alignment and during the hosted animation for 6498 into 6506. Assert the socket stays empty until the same event tick and compare clip time, feet position and yaw. |
+| `StreamReal.DeathRestoresTheCheckpointSave` | Use the chapel switch after the plate callback. Compare the pillar, ammunition, health, inventory and clock after a death, a pause-menu load, an F5 load and a reward refresh at 4738. |
+| `ChaptersReal.CroftManorEndingRunsBothCinematics` | The preload and plane fixture releases from the Manor at tick 206 with synchronous movie callbacks. A live save at tick 90 releases on the same tick without replaying the movies. The destination takes its own checkpoint on its next tick. |
+| `Save.TreasureHuntArchiveSurvivesNewGameAndInterruptedWrites` | Retain the ending across autosave rotation, reject reward loss from an older slot, recover damaged primary files and keep a good backup across the next write. |
+
+## Streaming and scripted checkpoints
+
+The pool crossing establishes an origin of (−20475.40625, −2872.170898, 12591.376953) for
+`l4_ragnarok_room`. Previously the camera target jumped from 433.53 to 24,386.34 units from Lara on load.
+The player had been rebased while the camera and physics still used the previous frame. A new live save or
+checkpoint records `runtime.stream`. Existing slots without this field load at the zero origin.
+`save.restored` compares full per-object mechanism records, including parked objects from unloaded rooms.
+Ordinary frame hashes are unchanged.
+
+### Motorcycle and hinge restore order
+
+In `l4_trailstart` the stored rider changes during the first tick after a death. Applying Jolt's recording
+after the mount created a constraint mismatch at 5486. Applying it after the dismount lost 19 bodies
+at 5485, including the motorcycle, terrain and proxies. In both cases Jolt discarded the state for the
+entire scene, even though the number of hinges looked correct. The engine now rebuilds the recorded
+motorcycle and player proxy, restores Jolt, then applies this tick's riding changes. The regression
+checks the return value of `PhysicsSystem::RestoreState` through `Scene::lastRestoreApplied()`.
+
+### Croft Manor
+
+`ch11_crypt_to_chapel` starts at the ordinary chapter spawn. All 118 checks passed in 19 steps
+and 7,858 simulation ticks with KWin, Vulkan and ray tracing. Interact kicks urns 4305 and 4306 and collects
+their newly spawned pickups, rewards 80 and 79. After the pillar, perch, tunnel and checkpoint 4303,
+volume 4890 invokes 4850 vt62. Generators 4846–4848 produce bats, 4849 stays disabled. The live save
+at 4735 preserves both urns, both rewards and all three actors. On reloading, Lara descends to
+beam 1028 and reaches the high ledge. Fighting spiders 4879 and 4880 leaves treasure 4754
+accessible. Traversing and swinging from pole 1078 leads to treasure 4753. The fourth pickup
+raises the running total to four. Lara then jumps back to 1078, traverses and swings in the opposite
+direction, lands on the original high ledge and jumps back to beam 1028. Three drops put her on the
+chapel floor. After the spider attack she breaks urn 4749 on the right side, picks up its spawned
+object 536875661 and reaches five treasures. This run skips movie playback.
+
+Saving a bat as a float in the chapel's local coordinates moved its world position by 0.00048828125
+on reload. The comparison now passes without a tolerance. `AiReal.ChapelBatRetainsExactFractionalStreamPosition`
+checks the position and AI goals across a stream-out, disk-format round trip and stream-in. The native
+slot stores local coordinates with a double-precision subtraction and the original stream offset. Old
+slots still load with their local positions. The runtime retains the original world position until
+the room actually changes frame.
+
+The [PC study route](https://tombraiders.net/stella/walks/TR8walk/10manor.html) places the tape after the
+stair hall. In the supplied scripts volume 4669 preloads 4654. Plane 4666 starts vt57, 62, 58 and 60.
+Script 12371 vt60 word 68 activates checkpoint 4622 after granting the right gauntlet. A trace of the older
+4699 fixture still reported 4621 on tick 231 and 4622 on tick 232. Holding the old checkpoint beyond the
+release had been an incorrect test expectation. The extended fixture checks both sides of the transition.
+Video is skipped while callbacks run. The 0.77.0 engine log records both panther thralls
+at tick 1134 before the save. Presence alone leaves the descent and pursuit open under OU-CMB-005.
+
+### Southern Mexico pool
+
+The dry placement sweep cannot supply the missing water and hammer history. In `l4_pool`, serpent handlers
+5612 and 5613 call `watervolumebase` function 1 on volume 5608. Their vt56 sequence takes the surface
+from 2022.5 to 950 and then 400. Their vt55 sequence in reverse order raises it through 950 to 2022.
+Checkpoint 5507 is available at the low level. Handler 5606 vt55 removes the lethal falling stream at 5628.
+The manual checkpoint fixture restores 5498, 5499, 5500, 5501, 5503, 5504 and 5507 at the low surface.
+
+The former proximity test could activate 5506 while its support was absent. Checkpoint script 13991
+consults sticky value 12543 on startup. Hammer 5620 event 2 enables the checkpoint and event 1 disables it
+through `instance` function 16. The proximity test now honors that state. This fixture isolates callbacks
+and checkpoint placement. Pulling the hammer and standing on its extended geometry still need a gameplay run.
+
+Animation 5593 vt54 starts clip 7, waits two seconds and launches clip 0. On the supplied Windows binary,
+`animated` function 0 at `0x7968C0` creates a sequence through `0x4ADA50`. Startup calls `0x4ABB10`.
+Polling goes through `0x4A46C0` and `0x5B1FE0` to the channel completion flag. The VM saves whether the
+native call has already started. On restore it waits for completion or replacement. Handler vt55 can
+replace clip 0 with clip 5 without the waiting call launching clip 0 again.
+
+## Treasure Hunt
+
+`g_pda.drm` script 3364 vt 17 names six destinations. `ChaptersReal.TreasureHuntEntriesFromPda` checks the
+list against the authored program. `ChaptersReal.EndgameSaveAndRevisit` exercises the ending callback, loads
+the committed slot and opens all six entries. It checks the spawners in Mexico and Jan Mayen through their
+actual trigger and uber-object programs. The level-entry setup is a fixture. Walking, Interact, mounting and
+the seat handoff use ordinary simulation input from the actual spawn.
+
+| Location | Entry unit | Revisit mechanism |
+|---|---|---|
+| Mediterranean Sea | `l1_seatop` | First destination from the completed campaign |
+| Coastal Thailand | `l2_cliffclimb` | Direct location entry |
+| Croft Manor | `l3_caverns_start` | Direct location entry |
+| Southern Mexico | `l4_trailstart` | Volume 6700 calls 6699 vt 55. Spawner 657 births motorcycle 658. |
+| Jan Mayen Island | `l5_valgrind_tunnel` | Volume 7402 calls 6715 vt 55. The same action creates a rideable replacement. |
+| Arctic Sea | `l7_arctic_sea` | Direct location entry |
+
+The archive lives in `treasure-hunt/checkpoint.ousave` under the native save directory. It is independent
+of the ordinary autosave. A saved ending and an in-progress hunt retain world state, including previously
+collected reward IDs. An older branch missing previously archived rewards cannot replace that archive.
+
+## Running the checks
+
+Set `OU_GAME_DIR` to the read-only imported data tree and use an isolated XDG data directory. Run these
+commands from a configured build directory. Check skipped tests as well as failures.
+
+```sh
+./ou_save_tests --gtest_output=json:save.json
+./ou_progress_tests --gtest_output=json:progress.json
+./ou_script_tests --gtest_output=json:script.json
+./ou_ai_tests --gtest_output=json:ai.json
+```
+
+The remaining evidence includes real campaign activations for every exceptional placement, the complete
+Treasure Hunt route, all alternative puzzle orders, and Windows comparisons of the restore timing and media.
+The script fixtures intentionally place Lara or call specific handlers to isolate a save boundary. They
+cannot substitute for those runs.

@@ -303,6 +303,64 @@ TEST(PhysicsRealData, AllObjectsParse) {
 // stops there, its linked follower at half its travel; a motor whose impulse bound exceeds the body's weight per step
 // (mass 100, 395: tru.exe's hallway ramps) lifts it to the upper limit; a weaker one (250 < m * g per step, 286) lets it
 // slide down; same steps, same result.
+TEST(Physics, FractionalGearLinkPreservesPhaseAcrossTurnsAndReengagement) {
+    // The inner calendar ring can rotate past 180° and move independently while the lever is out.
+    physics::Scene scene;
+    physics::Joint1 driver;
+    driver.hinge = true, driver.mass = 100, driver.inertia = 100 * 300.0f * 300.0f;
+    physics::Joint1 follower = driver;
+    constexpr float ratio = 2.0f / 3.0f;
+    auto turn = [&](int ticks, float velocity, std::optional<float> offset) {
+        std::vector<physics::Scene::JointLink> links;
+        if (offset) links.push_back({1, 2, ratio, *offset});
+        for (int i = 0; i < ticks; ++i) {
+            driver.grip = true, driver.push = velocity;
+            scene.setJoints({{1, &driver}, {2, &follower}}, links);
+            scene.step(kDt);
+            if (offset) ASSERT_NEAR(follower.x, ratio * driver.x + *offset, 0.1f * kDeg) << i;
+        }
+    };
+    turn(320, 2 * kDeg, 0.0f);
+    ASSERT_GT(driver.x, 300 * kDeg);
+    turn(20, 0, 0.0f);
+    const float before = follower.x;
+    turn(150, -2 * kDeg, std::nullopt);
+    EXPECT_NEAR(follower.x, before, 0.1f * kDeg);
+    const float phase = follower.x - ratio * driver.x;
+    ASSERT_GT(phase, 90 * kDeg);
+    turn(390, -2 * kDeg, phase);
+    EXPECT_LT(driver.x, -180 * kDeg);
+}
+
+TEST(Physics, IdleLinkageSleepsAndWakesFromEitherEnd) {
+    physics::Scene scene;
+    physics::Joint1 slider;
+    slider.mass = 100, slider.axis = glm::normalize(vec3(-1, 0, -0.00015f)), slider.allowSleep = true;
+    physics::Joint1 wheel;
+    wheel.hinge = true, wheel.mass = 100, wheel.inertia = 100 * 300.0f * 300.0f, wheel.allowSleep = true;
+    constexpr float ratio = 0.15f * kDeg;
+    auto step = [&](int ticks, bool slide, bool rotate) {
+        for (int i = 0; i < ticks; ++i) {
+            if (slide) slider.grip = true, slider.push = 1;
+            if (rotate) wheel.grip = true, wheel.push = -ratio;
+            scene.setJoints({{1, &slider}, {2, &wheel}}, {{1, 2, ratio}});
+            scene.step(kDt);
+        }
+    };
+    step(1800, false, false);
+    EXPECT_NEAR(slider.x, 0, 0.3f);
+    EXPECT_NEAR(wheel.x, 0, 0.05f * kDeg);
+    step(120, true, false);
+    EXPECT_GT(wheel.x, 7 * kDeg);
+    slider.motor = true;
+    step(180, false, false);
+    const float atRest = slider.x;
+    slider.motor = false;
+    step(120, false, true);
+    EXPECT_LT(slider.x, atRest - 45.0f);
+    EXPECT_NEAR(wheel.x, slider.x * ratio, 0.1f * kDeg);
+}
+
 TEST(Physics, UberJointFallsLiftsAndLinks) {
     physics::Scene s;
     physics::Joint1 ramp;

@@ -30,7 +30,8 @@ void NavMesh::add(const formats::NavGraph& g, vec3 offset) {
         float twice = 0;
         for (size_t k = 0; k < a.verts.size(); ++k) {
             n.verts.push_back(a.verts[k] + offset);
-            n.adj.push_back(a.adj[k] < 0 ? -1 : a.adj[k] + base);
+            if (a.adj[k] >= 0)
+                n.portals.push_back({a.adj[k] + base, n.verts.back(), a.verts[(k + 1) % a.verts.size()] + offset});
             twice += cross(glm::vec2(a.verts[k]), glm::vec2(a.verts[(k + 1) % a.verts.size()]));
         }
         n.ccw = twice > 0;
@@ -39,14 +40,134 @@ void NavMesh::add(const formats::NavGraph& g, vec3 offset) {
     }
 }
 
+// [I] Reproduce the effect of bfx_CreateObstacle on our convex mesh. Each box plane
+// peels off a walkable polygon. Only the part inside all six planes is discarded.
+void NavMesh::carve(const formats::NavObstacle& box, vec3 offset) {
+    if (areas_.empty()) return;
+    const vec3 centre = offset + vec3(box.frame[3]);
+    const glm::mat3 frame(box.frame);
+    const vec3 extent = glm::abs(frame[0]) * box.half.x + glm::abs(frame[1]) * box.half.y + glm::abs(frame[2]) * box.half.z;
+    const glm::vec2 lo = glm::vec2(centre - extent) - radius, hi = glm::vec2(centre + extent) + radius;
+    using Polygon = std::vector<vec3>;
+    const auto solid = [](const Polygon& p) {
+        float twiceArea = 0;
+        for (size_t i = 2; i < p.size(); ++i)
+            twiceArea += cross(glm::vec2(p[i - 1] - p[0]), glm::vec2(p[i] - p[0]));
+        return std::abs(twiceArea) > 0.01f;
+    };
+    std::map<int, std::vector<Polygon>> cuts;
+    for (size_t index = 0; index < areas_.size(); ++index) {
+        const Area& a = areas_[index];
+        if (a.hi.x <= lo.x || a.hi.y <= lo.y || a.lo.x >= hi.x || a.lo.y >= hi.y) continue;
+        Polygon inside = a.verts;
+        std::vector<Polygon> pieces;
+        for (int face = 0; face < 6 && !inside.empty(); ++face) {
+            const vec3 axis = frame[face / 2] * (face % 2 ? -1.f : 1.f);
+            const float half = box.half[face / 2] + radius * glm::length(glm::vec2(axis));
+            const auto distance = [&](vec3 p) { return glm::dot(axis, p - centre) - half; };
+            Polygon next, outside;
+            vec3 prev = inside.back();
+            float dp = distance(prev);
+            for (const vec3 v : inside) {
+                const float d = distance(v);
+                if ((d < 0 && dp > 0) || (d > 0 && dp < 0)) {
+                    const vec3 hit = prev + (v - prev) * (dp / (dp - d));
+                    next.push_back(hit);
+                    outside.push_back(hit);
+                }
+                if (d <= 0) next.push_back(v);
+                if (d >= 0) outside.push_back(v);
+                prev = v, dp = d;
+            }
+            if (solid(outside)) pieces.push_back(std::move(outside));
+            inside = std::move(next);
+        }
+        if (solid(inside)) cuts.emplace(int(index), std::move(pieces));
+    }
+    if (cuts.empty()) return;
+    std::vector<Area> cells;
+    std::vector<int> first;
+    for (size_t i = 0; i < areas_.size(); ++i) {
+        first.push_back(int(cells.size()));
+        const auto cut = cuts.find(int(i));
+        Area& a = areas_[i];
+        if (cut == cuts.end()) {
+            Area& cell = cells.emplace_back();
+            cell.centre = a.centre, cell.normal = a.normal, cell.ccw = a.ccw;
+            cell.verts = std::move(a.verts), cell.lo = a.lo, cell.hi = a.hi;
+            continue;
+        }
+        for (auto& p : cut->second) {
+            Area& cell = cells.emplace_back();
+            cell.normal = a.normal, cell.ccw = a.ccw;
+            cell.lo = cell.hi = glm::vec2(p.front());
+            for (vec3 v : p) {
+                cell.centre += v;
+                cell.lo = glm::min(cell.lo, glm::vec2(v));
+                cell.hi = glm::max(cell.hi, glm::vec2(v));
+            }
+            cell.centre /= float(p.size());
+            cell.verts = std::move(p);
+        }
+    }
+    first.push_back(int(cells.size()));
+    // A split can leave several crossings along one edge. Clip each old portal
+    // to the surviving neighbours and connect siblings only along shared edges.
+    const auto clip = [](const Area& cell, vec3& p, vec3& q) {
+        for (size_t k = 0; k < cell.verts.size(); ++k) {
+            const vec3 start = cell.verts[k];
+            const glm::vec2 edge(cell.verts[(k + 1) % cell.verts.size()] - start);
+            const auto side = [&](vec3 v) { return (cell.ccw ? 1.f : -1.f) * cross(edge, glm::vec2(v - start)); };
+            const float a = side(p), b = side(q);
+            const float eps = -0.01f * glm::length(edge);
+            if (a < eps && b < eps) return false;
+            if (a < eps || b < eps) {
+                const vec3 hit = p + (q - p) * std::clamp(a / (a - b), 0.f, 1.f);
+                (a < eps ? p : q) = hit;
+            }
+        }
+        return glm::distance(p, q) > 0.05f;
+    };
+    for (size_t i = 0; i < areas_.size(); ++i)
+        for (int x = first[i]; x < first[i + 1]; ++x) {
+            Area& cell = cells[size_t(x)];
+            for (auto edge : areas_[i].portals) {
+                const size_t j = size_t(edge.area);
+                if (cuts.contains(int(i)) && !clip(cell, edge.a, edge.b)) continue;
+                for (int y = first[j]; y < first[j + 1]; ++y) {
+                    auto [p, q] = std::pair{edge.a, edge.b};
+                    if (!cuts.contains(int(j)) || clip(cells[size_t(y)], p, q))
+                        cell.portals.push_back({y, p, q});
+                }
+            }
+            for (int y = first[i]; y < first[i + 1]; ++y) {
+                if (x == y) continue;
+                for (size_t k = 0; k < cell.verts.size(); ++k) {
+                    vec3 p = cell.verts[k], q = cell.verts[(k + 1) % cell.verts.size()];
+                    if (clip(cells[size_t(y)], p, q)) {
+                        cell.portals.push_back({y, p, q});
+                        break;
+                    }
+                }
+            }
+        }
+    areas_ = std::move(cells);
+}
+
 // NavPower snaps each end to the nearest area of every layer in the link's layer mask (all: 0x48B770 NavLink_Create keeps the
 // default -1) within maxSnapDist [I: nearest by horizontal distance among areas whose floor is within kNavZ].
-void NavMesh::addLink(const formats::NavLink& l, vec3 offset) {
+void NavMesh::addLink(const formats::NavLink& l, vec3 offset, LinkId id, bool enabled) {
     Link n;
+    n.id = std::move(id), n.enabled = enabled;
     n.a = {l.a[0] + offset, l.a[1] + offset}, n.b = {l.b[0] + offset, l.b[1] + offset};
     n.fromA = l.fromA, n.fromB = l.fromB, n.usage = l.usage, n.penalty = l.penalty;
     n.areaA = snap((n.a[0] + n.a[1]) * 0.5f, l.maxSnap), n.areaB = snap((n.b[0] + n.b[1]) * 0.5f, l.maxSnap);
     if (n.areaA >= 0 && n.areaB >= 0 && n.areaA != n.areaB) links_.push_back(n);
+}
+
+void NavMesh::setLinkEnabled(const LinkId& id, bool enabled) {
+    for (auto& l : links_)
+        if (l.id == id) l.enabled = enabled;
 }
 
 float NavMesh::floorZ(const Area& a, vec3 p) const {
@@ -94,9 +215,8 @@ std::vector<vec3> NavMesh::funnel(vec3 from, const std::vector<int>& route, vec3
     std::vector<std::pair<vec3, vec3>> portals{{from, from}};
     for (size_t i = 0; i + 1 < route.size(); ++i) {
         const Area& a = areas_[size_t(route[i])];
-        for (size_t k = 0; k < a.adj.size(); ++k)
-            if (a.adj[k] == route[i + 1]) {
-                const vec3 p = a.verts[k], q = a.verts[(k + 1) % a.verts.size()];
+        for (const auto& [neighbour, p, q] : a.portals)
+            if (neighbour == route[i + 1]) {
                 portals.push_back(a.ccw ? std::pair{q, p} : std::pair{p, q}); // interior on the edge's left when ccw
                 break;
             }
@@ -135,7 +255,6 @@ std::vector<NavStep> NavMesh::route(vec3 from, vec3 to, uint16_t usage) const {
     if (s == t) return {{to}};
     // A* (areas; g measured through the portal midpoints and over the links' take-off -> landing, times the link's
     // penalty multiplier [I: NavPower's cost]), ties by area index so the route is deterministic.
-    const auto mid = [&](int a, size_t k) { return (areas_[size_t(a)].verts[k] + areas_[size_t(a)].verts[(k + 1) % areas_[size_t(a)].verts.size()]) * 0.5f; };
     const size_t n = areas_.size();
     std::vector<float> g(n, INFINITY);
     std::vector<int> came(n, -1), via(n, -1); // via: link index entered over, -1 a portal
@@ -156,12 +275,14 @@ std::vector<NavStep> NavMesh::route(vec3 from, vec3 to, uint16_t usage) const {
         if (a == t) break;
         if (f > g[size_t(a)] + glm::distance(at[size_t(a)], to) + 1e-3f) continue; // stale
         const Area& area = areas_[size_t(a)];
-        for (size_t k = 0; k < area.adj.size(); ++k)
-            if (const int b = area.adj[k]; b >= 0) relax(a, b, mid(a, k), glm::distance(at[size_t(a)], mid(a, k)), -1, {});
+        for (const auto& [b, p, q] : area.portals) {
+            const vec3 mid = (p + q) * 0.5f;
+            relax(a, b, mid, glm::distance(at[size_t(a)], mid), -1, {});
+        }
         if (!usage) continue;
         for (size_t i = 0; i < links_.size(); ++i) {
             const Link& l = links_[i];
-            if (!(l.usage & usage)) continue;
+            if (!l.enabled || !(l.usage & usage)) continue;
             for (int dir = 0; dir < 2; ++dir) {
                 if (!(dir ? l.fromB : l.fromA) || (dir ? l.areaB : l.areaA) != a) continue;
                 const auto& S = dir ? l.b : l.a;

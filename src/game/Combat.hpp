@@ -135,6 +135,11 @@ public:
     float value() const { return value_; }
     float max() const { return t_.max; }
     bool dead() const { return value_ <= 0; }
+    // INSTANCE message 9 requests the death state directly, without a
+    // damage type, difficulty multiplier or invulnerability check. Keep
+    // its distinction from damage deaths in the saved health clocks.
+    void requestScriptDeath() { if (!dead()) hurt(value_, kScriptDeath); }
+    bool scriptDeath() const { return dead() && lastType_ == kScriptDeath; }
     int lastType() const { return lastType_; }
     const HealthTuning& tuning() const { return t_; }
 
@@ -166,6 +171,7 @@ public:
     void raiseMax(float m) { if (m > 0) t_.max = m; }
 
 private:
+    static constexpr int kScriptDeath = -2; // internal, outside the damage type table
     void hurt(float amount, int type); // common tail of damage()/fall()
     HealthTuning t_;
     float value_;
@@ -368,6 +374,7 @@ struct CombatState {
     float adrenaline = 0;     // meter 0..1 (x 500)
     bool adrenalineMode = false;
     bool headShotReady = false; // the meter reached its max (flag 0x400000): the Grapple button starts the head shot
+    void fillAdrenaline() { adrenaline = 1; if (!adrenalineMode) headShotReady = true; } // 0x6E6630
     // The head shot move in progress: real seconds since it began, -1 none; the enemy's clip she plays ("<enemy>:<clip>"
     // in the animation library), its length and the aim window [open, close) (events 5 / 4), all in clip seconds.
     float headShot = -1;
@@ -526,9 +533,16 @@ struct PortableDef {
         std::string clip;
         std::vector<std::string> partners;
         uint8_t blendType = 0;
+        int startFrame = 0; // pattern's first frame, including its blend lead
+        uint8_t blendFrames = 0;
     };
     std::map<uint16_t, StateClip> table[2];
+    // Class 6 rewards carry named pickup patterns instead of the class 50 request tables.
+    std::map<std::string, StateClip, std::less<>> rewardClips;
+    bool rewardOnStow = false;
     int pickupMarker = -1; // +0xC: the HInfo marker 0x76CE90 Player_UpdateStowTargetHeightBlend_guess measures its height at (-1: the instance's origin)
+    int carryMarker = -1; // +0xE, on Lara. The submerged gears use root marker 80.
+    bool snapToReceptacle = false; // +0x1A, 0x6B5F84 gates the query for the socket's marker (0x173)
     const StateClip* stateClip(bool swim, uint16_t key) const {
         const auto it = table[swim].find(key);
         return it == table[swim].end() ? nullptr : &it->second;

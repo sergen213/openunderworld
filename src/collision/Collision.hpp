@@ -60,7 +60,11 @@ inline constexpr uint8_t kCameraMask = 0xA2;
 // l2_puzzleroom ledge 476: open, COLLISION.md). [U] the classes of rigid bodies and of the bike (Jolt still builds
 // its terrain from every face).
 inline constexpr uint8_t kSolidMask = 0x77;
-inline constexpr uint8_t kSkipPlayerRays = 0x01; // Face::rays: TerrainGroupExtra 0x800
+// 0x4964EB registers 0x48D2D0 for class 7 (Lara) against terrain. It rejects 0x20000
+// groups even though the bike (class 11, 0x69CE70) meets them. Keep these terrain faces in
+// the general solid mask for the bike's probes but outside kLaraMask and kTerrainMask.
+inline constexpr uint8_t kBikeTerrainBit = 0x10;
+inline constexpr uint8_t kSkipPlayerRays = 0x01; // Face::rays: TerrainGroupExtra 0x800 or 0x20000
 // Objects tru.exe's player rays meet (0x493330 COLLIDE_RayQuery flags 0x2C19E7 query instances with flags & 0x180 through the filter
 // 0x48EBC0 Collision_PlayerRayObjectFilter [O disassembly]): an instance body passes only with ObjectBase oflags bit 0x08 (flags & 0x40 -> (*data) & 8),
 // the bit physics::solidShape marks as kSightObjectMask; Lara's own / attached / held instances, instances with +0x18

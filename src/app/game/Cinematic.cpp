@@ -2,6 +2,7 @@
 #include "app/game/Cinematic.hpp"
 #include "app/game/CineInspect.hpp"
 #include "app/game/Sound.hpp"
+#include "engine/FrameClock.hpp"
 
 #include <array>
 #include <algorithm>
@@ -626,7 +627,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     CineResult r;
     locale::SubtitleTicker ticker;
     cine::Clock clock;
-    double t = 0, fxTime = 0;
+    double t = 0;
     uint64_t last = SDL_GetTicksNS();
     std::vector<std::string> overlay;
     std::vector<scene::Light> posedLights = lights;
@@ -709,7 +710,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     // strip "<jump> RESUME" (locals.bin 103) shows; only jump resumes. The track then plays on from the stream time (voiceStart).
     bool paused = false;
     double voiceStart = 0;
-    double worldTime = 0; // stream seconds not yet ticked into the world (tickWorld)
+    // A stream is finite and audio can catch up in chunks. Keep every tick through its last decoded frame.
+    engine::FrameClock simulation(game::kTickSeconds, INT_MAX);
     // The camera's unit (tru.exe's cinematic handler +0xE0, CINEMATICS.md "Missing environment"): empty from the start (the handler's constructor
     // zeroes it, 0x454347); the probe updates it, a frame without a hit keeps it. Held by name: the world may load / drop units under the stream.
     std::string heldCameraUnit;
@@ -773,8 +775,14 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             t = inspectTiming->seconds, step = inspectTiming->step;
         }
         const bool more = player.seek(t * cine::kFps);
-        if (v.tickWorld && step > 0) { // the game loop under the stream: a 60 Hz world tick per 1/60 s of stream time
-            for (worldTime += step; worldTime >= 1.0 / 60.0 && !v.world.cinematicReplaced(); worldTime -= 1.0 / 60.0) v.tickWorld();
+        if (!more && !inspect.drivesStreamTime()) {
+            const double end = double(player.frame()) / cine::kFps;
+            step = std::max(0.0, end - (t - step));
+            t = end;
+        }
+        const int ticks = simulation.advance(step);
+        if (v.tickWorld && step > 0) {
+            for (int i = 0; i < ticks && !v.world.cinematicReplaced(); ++i) v.tickWorld();
             syncHiddenObjects();
             if (v.world.cinematicReplaced()) { replaced = true; break; } // nothing of this frame runs (its stream events, the draw)
         }
@@ -863,7 +871,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         // posing (0x5B3090 INSTANCE_ProcessAll) and drawing her where play left her [O Wine 330 frames 159 / 1115: Lara in front of the thrall].
         // Her meshes take the world's pose as play's LaraMeshes::pose does (the blend into the next 60 Hz world tick tickWorld runs).
         if (!laraTrack) {
-            const double alpha = std::clamp(worldTime * 60.0, 0.0, 1.0);
+            const double alpha = simulation.alpha();
             const auto model = v.world.pose(alpha);
             const auto state = v.world.interpolated(alpha);
             const glm::mat4 toWorld = v.world.player().modelMatrix(state.pos, state.yaw, state.pitch, state.roll);
@@ -944,7 +952,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         if (v.mixer) v.mixer->setListener({pose.position, pose.forward, pose.up});
         if (v.fx) {
-            for (fxTime += step; fxTime >= 1.0 / 60; fxTime -= 1.0 / 60) v.fx->tick(pose.position);
+            for (int i = 0; i < ticks; ++i) v.fx->tick(pose.position);
             // OU_CINE_FX_STATS=F1,F2,...: the live effects at those stream frames (fx::System::inventory, as play's OU_FX_STATS), logging only.
             if (static const char* fxStats = std::getenv("OU_CINE_FX_STATS"); fxStats)
                 for (const char* p = fxStats; *p;) {
@@ -1016,7 +1024,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             inspect.draw(player, posedLights, ticker, pendingEventFrames, overlay, inspectLines);
         }
         render::FrameOptions fo = v.frame;
-        if (v.worldFrame) v.worldFrame(cam, worldTime * 60.0, fo); // the water, its waves and the clocks, as in play
+        if (v.worldFrame) v.worldFrame(cam, simulation.alpha(), fo); // the water, its waves and the clocks, as in play
         if (v.hair && !hairPalette.empty()) { // Lara's strand hair on the stream's pose; play's resets plus the stream's cuts
             hair::Inputs in{.palette = hairPalette, .toWorld = hairToWorld, .cineFrame = player.decodedFrame(),
                             .cineCut = laraTrack ? player.clothResetFrame() : -1, .head = hairHead};

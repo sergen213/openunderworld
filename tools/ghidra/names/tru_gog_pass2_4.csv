@@ -1806,7 +1806,6 @@ address,name,confidence,evidence
 0x77e080,UIDialogYesNo_SetString2_guess,low,writes DAT_00fae914
 0x77e090,UI_GetGlobal8B40F4_guess,low,returns DAT_008b40f4
 0x77e0a0,UI_SetGlobal8B40F4_guess,low,writes DAT_008b40f4
-0x77e170,FrontEnd_ResetSaveKeepOptions_guess,low,SAVE_ClearMemory while preserving options/HUD settings; caller MAIN_FrontEnd
 0x77e460,Game_QuitToFrontEnd_guess,low,sets g_GameTrackerLevelState=2 after HUD menu shutdown; callers leave game
 0x77e560,UI_DebugReturnFalse,high,debug print return 0
 0x77e580,UI_DebugReturnTrue,high,debug print return 1

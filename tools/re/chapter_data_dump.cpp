@@ -1,5 +1,5 @@
 // Dumps per-unit progression data from the game files for tools/re/chapter_data.py (docs/CHECKPOINTS.md):
-//   checkpoint <unit> <uid> <object> <x> <y> <z> <yaw deg>  every `checkpoint` / `invis_checkpoint` intro (unit frame,
+//   checkpoint <unit> <uid> <object> <x> <y> <z> <yaw deg>  generic and directional checkpoint intros (unit frame,
 //                                                          tru.exe 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint respawns on them; yaw as game::Checkpoint)
 //   condition  <unit> <hint_NN>                            help conditions a unit's scripts name ("hint_NN" strings in
 //                                                          its DRM; trigger volumes hand them to the unit script, AUDIO.md §9.5)
@@ -74,7 +74,7 @@ int main() {
             }
             for (const auto& in : u.intros) {
                 const auto n = names.find(in.objectId);
-                if (n == names.end() || (n->second != "checkpoint" && n->second != "invis_checkpoint")) continue;
+                if (n == names.end() || !formats::isCheckpointIntro(n->second)) continue;
                 const float yaw = (in.rotation[2] - std::numbers::pi_v<float> / 2) * 180 / std::numbers::pi_v<float>;
                 std::printf("checkpoint\t%s\t%d\t%s\t%.1f\t%.1f\t%.1f\t%.1f\n", unit.c_str(), in.uniqueId, n->second.c_str(),
                             in.position[0], in.position[1], in.position[2], std::remainder(yaw, 360.0f));

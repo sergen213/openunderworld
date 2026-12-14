@@ -394,18 +394,19 @@ Pcm oscillator(uint8_t wave, float hz, float seconds, uint32_t rate, uint32_t se
     return p;
 }
 
-float SoundPlayer::vary(float v, float var) { // 0x582D50 Sound_RandomVaryClampZero: v ± var, clamped at 0
+static float vary(float v, float var, std::mt19937& rng) { // 0x582D50 Sound_RandomVaryClampZero: v ± var, clamped at 0
     if (var == 0) return v;
-    return std::max(0.0f, v + std::uniform_real_distribution<float>(-var, var)(rng_));
+    return std::max(0.0f, v + std::uniform_real_distribution<float>(-var, var)(rng));
 }
 
-float SoundPlayer::varySemitones(float v, float var) { // 0x582CA0 Sound_VarySemitones: v ± var, clamped to ±60
+static float varySemitones(float v, float var, std::mt19937& rng) { // 0x582CA0 Sound_VarySemitones: v ± var, clamped to ±60
     if (var == 0) return v;
-    return std::clamp(v + std::uniform_real_distribution<float>(-var, var)(rng_), -60.0f, 60.0f);
+    return std::clamp(v + std::uniform_real_distribution<float>(-var, var)(rng), -60.0f, 60.0f);
 }
 
 double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, const Mods& mods, int depth) {
     if (depth > 32) return 0;
+    auto& rng = in.source == Source::Script ? scriptRng_ : rng_;
     PlayParams pp{.volume = volume, .position = in.position, .minDistance = kSoundMinDistance, .maxDistance = kSoundMaxDistance};
     uint32_t category = 0;
     float semitones = in.semitones;
@@ -451,9 +452,9 @@ double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, c
     }
     case PlexType::Assignment: {
         if (p.children.empty()) return 0;
-        const float v = volume * vary(p.volume, p.volumeVar), d = vary(p.delay, p.delayVar);
+        const float v = volume * vary(p.volume, p.volumeVar, rng), d = vary(p.delay, p.delayVar, rng);
         Mods m = mods;
-        const float st = varySemitones(p.semitones, p.semitonesVar);
+        const float st = varySemitones(p.semitones, p.semitonesVar, rng);
         if (p.maxDistance > 0 || p.category || st != 0) m.push_back({&p, at, st});
         if (d > 0) { // SoundPlexTimeIn before the child
             in.pending.push_back({at + d, &p.children[0], v, SIZE_MAX, m});
@@ -475,7 +476,7 @@ double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, c
     }
     case PlexType::Oscillator: { // 0x5839E0 SoundPlexOscillator_PlayDSP: System::playDSP(oscillator); 0x587CC0 cdc::SoundPlexOscillator::Update runs it for `delay` s at the volume
         if (!(p.delay > 0) || !(p.rate > 0)) return 0; // the retail Oscillators have no duration: silent
-        play(mixer_.play(std::make_shared<const Pcm>(oscillator(p.mode, p.rate, p.delay, mixer_.outputRate(), rng_())), pp));
+        play(mixer_.play(std::make_shared<const Pcm>(oscillator(p.mode, p.rate, p.delay, mixer_.outputRate(), rng())), pp));
         return p.delay;
     }
     case PlexType::MaterialList: case PlexType::Selector: { // the entry for the key, else the default (material 0 / key -1)
@@ -490,19 +491,20 @@ double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, c
     case PlexType::ChoiceList: {
         const uint32_t n = uint32_t(p.children.size());
         if (!n) return 0;
+        auto& counter = p.counter[size_t(in.source)];
         uint32_t pick = 0;
-        auto rnd = [&](uint32_t m) { return std::uniform_int_distribution<uint32_t>(0, m - 1)(rng_); };
+        auto rnd = [&](uint32_t m) { return std::uniform_int_distribution<uint32_t>(0, m - 1)(rng); };
         switch (n == 1 ? 3 : (p.mode == 2 && n > 32 ? 1 : p.mode)) {
-        case 1: pick = rnd(n); if (pick == p.counter) pick = (pick + 1) % n; p.counter = pick; break;
+        case 1: pick = rnd(n); if (pick == counter) pick = (pick + 1) % n; counter = pick; break;
         case 2: { // shuffle: every child once before repeating
             std::vector<uint32_t> left;
-            for (uint32_t k = 0; k < n; ++k) if (!(p.counter >> k & 1)) left.push_back(k);
-            if (left.empty()) { p.counter = 0; for (uint32_t k = 0; k < n; ++k) left.push_back(k); }
+            for (uint32_t k = 0; k < n; ++k) if (!(counter >> k & 1)) left.push_back(k);
+            if (left.empty()) { counter = 0; for (uint32_t k = 0; k < n; ++k) left.push_back(k); }
             pick = left[rnd(uint32_t(left.size()))];
-            p.counter = left.size() == 1 ? 0 : p.counter | 1u << pick;
+            counter = left.size() == 1 ? 0 : counter | 1u << pick;
             break;
         }
-        case 3: pick = p.counter % n; p.counter = pick + 1 == n ? 0 : pick + 1; break;
+        case 3: pick = counter % n; counter = pick + 1 == n ? 0 : pick + 1; break;
         default: pick = rnd(n); break;
         }
         return fire(in, p.children[pick], volume, at, mods, depth + 1);
@@ -516,7 +518,7 @@ double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, c
     case PlexType::Overlap: {
         double longest = 0;
         for (size_t k = 0; k < p.children.size(); ++k) {
-            const float d = k < p.delays.size() ? vary(p.delays[k].first, p.delays[k].second) : 0;
+            const float d = k < p.delays.size() ? vary(p.delays[k].first, p.delays[k].second, rng) : 0;
             if (d > 0) in.pending.push_back({at + d, &p.children[k], volume, SIZE_MAX, mods}), longest = std::max(longest, double(d));
             else longest = std::max(longest, fire(in, p.children[k], volume, at, mods, depth + 1));
         }
@@ -608,10 +610,10 @@ bool SoundPlayer::apply(Instance& in, Voice& v) {
 }
 
 SoundPlayer::Handle SoundPlayer::start(const Plex& p, std::optional<glm::vec3> position, float volume, uint16_t material,
-                                       float semitones, double delay) {
+                                       float semitones, double delay, Source source) {
     const Handle h = next_++;
     Instance& in = instances_[h];
-    in.position = position, in.material = material, in.semitones = semitones;
+    in.position = position, in.material = material, in.semitones = semitones, in.source = source;
     double end = now_;
     if (delay > 0) in.pending.push_back({now_ + delay, &p, volume, SIZE_MAX, {}}), end += delay;
     else end += fire(in, p, volume, now_, {});

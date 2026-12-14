@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "name": "ch19_arctic_sea_left_tower",
+  "chapter": "19 Helheim · Left tower ascent from the underwater entrance to the upper power stone (C19-11 through C19-13)",
+  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/18helheim.html",
+  "note": "Room input replay from checkpoint 9112. Climb the tower from below using the narrow ledge, both beams and the wall ladder. At the top a neutral jump should reach the upper landing. The lower beam behind the landing must never intercept that jump.",
+  "level": "l7_arctic_sea",
+  "spawn": [5667.6, -35588.5, -23576.4, -90],
+  "steps": [
+    {
+      "step": "dive_to_the_tower",
+      "duration": 60,
+      "plan": ["wait 1", "swim 16327 -41828 -24616 220", "swim 16327 -42348 -26176 180", "swim 16426 -42874 -26522 170"],
+      "expect": [
+        {"probe": "portable.stowed", "eq": 0},
+        {"probe": "portable.9272.in", "eq": 9277},
+        {"probe": "portable.9273.in", "eq": 9278},
+        {"probe": "object.9137.uber.0", "eq": 0},
+        {"probe": "object.9136.uber.0", "eq": 0},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "surface_and_climb_out",
+      "duration": 65,
+      "plan": ["swim 16426 -45374 -25772 140", "swim 16426 -47124 -24272 170", "swim 16426 -45560 -21020 345", "wait 0.35", "wait 0.5", "run -90 1.5", "hold jump 1", "wait 2"],
+      "expect": [
+        {"clips": ["swim_climbout_B"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "portable.9270.in", "eq": 9276},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "corner_block_and_shelf",
+      "duration": 28,
+      "plan": ["go 15515 -46062 80 walk", "run 90 1.6", "wait 1", "hold jump 1", "wait 1.2", "run 90 0.7 jump 0.12", "wait 1.5", "run 90 1.5", "wait 1"],
+      "expect": [
+        {"clips": ["hurdle_ground_attach_mid_100", "ledgeb_attach_S"]},
+        {"probe": "player.hanging", "eq": true},
+        {"probe": "player.ledge", "eq": 2055},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "ledge_to_first_beam",
+      "duration": 25,
+      "plan": ["press jump", "wait 1.5", "run 0 1", "wait 1", "run 0 1.25", "wait 0.5", "run 0 0.8 jump 0.14", "wait 1.5", "press jump", "wait 1.7"],
+      "expect": [
+        {"visits": ["wallhug", "hangjump", "hang", "beam"]},
+        {"clips": ["Wall_Hug_Shimmy_Left", "Wall_Hug_jump_left", "bbeam_ledgeu_climbup"]},
+        {"probe": "player.ledge", "eq": 2043},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "perpendicular_beam",
+      "duration": 15,
+      "plan": ["run -90 1.75", "wait 0.5", "run -90 0.8 jump 0.12", "wait 1.6"],
+      "expect": [
+        {"clips": ["bbeam_jumpland"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2042},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_ladder",
+      "duration": 15,
+      "plan": ["run -90 1 jump 0.14", "wait 1.5", "run -90 3", "wait 1"],
+      "expect": [
+        {"clips": ["ladder_attach_M", "ladder_climb_up"]},
+        {"probe": "player.state", "eq": "ladder"},
+        {"probe": "player.ledge", "eq": 2044},
+        {"probe": "player.pos.z", "min": -17900},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_back_to_upper_ledge",
+      "duration": 7,
+      "plan": ["press jump", "wait 1.5"],
+      "expect": [
+        {"clips": ["ladder_jump_back", "ledgeb_attach_F"]},
+        {"probe": "player.hanging", "eq": true},
+        {"probe": "player.ledge", "eq": 2075},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_and_retrieve_power_stone",
+      "duration": 26,
+      "plan": ["press jump", "wait 1.7", "go 16451 -44250 60", "face 90", "press", "wait 3"],
+      "expect": [
+        {"clips": ["ledgeb_jumpuptostand", "hosted:3081"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "world.checkpoint", "eq": 9223},
+        {"probe": "portable.9270.in", "eq": 0},
+        {"probe": "object.9270.stowed", "eq": true},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "portable.held", "eq": 0},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    }
+  ]
+}

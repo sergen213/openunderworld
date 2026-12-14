@@ -34,6 +34,9 @@ Local patches (marked `ou patch N`):
    (VK_ERROR_OUT_OF_DEVICE_MEMORY) after a second scene load.
 8. `backend/vk/ffx_vk.cpp` `findMemoryTypeIndex`: a device-local-only request falls back to a host-visible type when
    the device has no other (UMA: lavapipe, APUs); upstream found none and the context failed to create.
+9. `ffx_provider_fsr3upscale.cpp` aligns the embedded upscaler buffer to
+   `FfxFsr3UpscalerContext_Private`. The 17 shared resource indices preceding
+   it left its pointer fields misaligned on x86-64. See OU-VK-008.
 
 Upgrading: replace the upstream directories, re-apply the patches, rerun the build; the renderer only talks ffx-api
 (`src/render/vk/VkFsr.cpp`).

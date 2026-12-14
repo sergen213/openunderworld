@@ -82,6 +82,7 @@ struct Measurements {
     std::vector<std::string> calls;         // script virtual calls "callee:vt", first-call order
     std::vector<std::string> events;        // script events "kind:source>target", in order (repeats kept once)
     std::vector<std::string> pickups;       // "kind:id" collected
+    std::vector<std::string> pickupFrames;  // "id@frame" on the active clip's 30 Hz clock
     std::vector<std::string> hazards;       // "object name:damage" of each contact-hazard hit that hurt her, in order
     // What ou-game around the World did (from selftest::Engine, first-seen order): sound events started ("script:<owner>:
     // <member>", "anim:<object>:<dtp>", ...; app/game/Sound.hpp GameSound::started), HUD toasts / title cards / hints shown.
@@ -124,6 +125,7 @@ struct Engine {
     bool reticleSlowMo = false;              // it shows the head-shot window (adrenaline slow motion)
     std::string toast, title, hint;          // the HUD's notification, title card and hint shown now ("" none)
     std::vector<std::string> sounds;         // sound events GameSound started during the last tick (GameSound::started)
+    bool fxUnderwater = false;               // 0x540B80 emitter gate at the simulation camera
     bool audioOn = false;                    // a device (or --music-wav) is open
     size_t voices = 0;                       // the mixer's active voices
     std::vector<std::string> music;          // tracks playing in the music player's slots, slot order

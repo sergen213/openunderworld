@@ -119,6 +119,7 @@ Enemy::Enemy(std::shared_ptr<const EnemyType> type, int32_t uid, vec3 pos, float
     s_.health = type_->tuning.healthAt(healthLevel);
     s_.lastSeen = pos;
     s_.rng = uint32_t(uid) * 2654435761u + 1u;
+    s_.birthPending = spawning;
     if (spawning && type_->clip(Role::Spawn)) {
         s_.mode = Mode::Spawning;
         play(Role::Spawn, false);
@@ -295,15 +296,33 @@ void Enemy::hear(vec3 at) {
     setMode(Mode::Investigate);
 }
 
-const std::vector<PatrolPoint>* Enemy::patrolPoints() const {
-    return s_.path >= 0 && size_t(s_.path) < patrolPaths.size() && !patrolPaths[size_t(s_.path)].empty() ? &patrolPaths[size_t(s_.path)] : nullptr;
+std::span<const PatrolPoint> Enemy::patrolPoints() const {
+    if (s_.scriptedPoint) return {&*s_.scriptedPoint, 1};
+    if (s_.path >= 0 && size_t(s_.path) < patrolPaths.size()) return patrolPaths[size_t(s_.path)];
+    return {};
+}
+
+void Enemy::moveToNode(PatrolPoint point) {
+    // 0x62F7A0 sets a single point and forbids looping. Let normal patrol movement
+    // and the enemy's senses decide what happens on the way there.
+    s_.scriptedPoint = point;
+    s_.patrolIndex = 0, s_.patrolStep = 1, s_.visited = 0;
+    if (s_.mode == Mode::Patrol) setMode(Mode::Idle);
+}
+
+// 0x779290 clamps the priority. 0x664950 marks just the new entry with 0x80000,
+// then 0x653D50 stores the candidate (+0x28) and score (+0x30).
+void Enemy::prefer(int32_t uid, float score) {
+    s_.preferredTarget = uid != uid_ ? uid : 0;
+    s_.targetScore = s_.preferredTarget ? std::clamp(score, 0.0f, 100.0f) : 0;
 }
 
 // 0x63AC40 EnemyAI_SelectPatrolPath -> 0x63A410 EnemyPatrol_PickStartPoint: the first point (modes 3 / 4: 0x637870 EnemyAI_NextPatrolPoint mode 3, a random free one). Also the placement state,
 // so a respawn patrols again [I].
 void Enemy::setPatrol(int path) {
+    s_.scriptedPoint.reset();
     s_.path = path, s_.patrolIndex = -1, s_.patrolStep = 1, s_.visited = 0;
-    if (patrolPoints()) {
+    if (!patrolPoints().empty()) {
         if (patrolMode == 3 || patrolMode == 4) nextPatrolPoint(3);
         else s_.patrolIndex = 0;
     }
@@ -315,8 +334,9 @@ void Enemy::setPatrol(int path) {
 // other point no other enemy has claimed (0x633F10 PatrolClaim_FindOwner; ours: one another enemy walks to or idles at), 4 a random point
 // not visited this round ([I] done when all are).
 bool Enemy::nextPatrolPoint(uint32_t mode) {
-    const auto* p = patrolPoints();
-    const int n = p ? int(p->size()) : 0, i = s_.patrolIndex;
+    const auto p = patrolPoints();
+    const int n = int(p.size()), i = s_.patrolIndex;
+    if (s_.scriptedPoint) mode = std::clamp(mode, 1u, 4u);
     s_.patrolIndex = -1;
     if (!n) return false;
     const auto pick = [&](auto&& ok) {
@@ -335,7 +355,7 @@ bool Enemy::nextPatrolPoint(uint32_t mode) {
         break;
     case 3:
         s_.patrolIndex = n < 2 ? -1 : pick([&](int k) {
-            return k != i && std::none_of(claimed.begin(), claimed.end(), [&](vec3 c) { return glm::distance(c, (*p)[size_t(k)].pos) < 1.0f; });
+            return k != i && std::none_of(claimed.begin(), claimed.end(), [&](vec3 c) { return glm::distance(c, p[size_t(k)].pos) < 1.0f; });
         });
         break;
     case 4:
@@ -461,6 +481,7 @@ bool Enemy::seekCover(const collision::CollisionMesh& col, const Target& lara) {
     std::optional<vec3> best;
     float bestDist = kCoverReach;
     for (const auto& node : nodes) {
+        if (node.angle == 0 && node.depth == 0 && node.height == 0) continue;
         const vec3 n = node.pos();
         const float d = flatDist(s_.pos, n);
         if (d >= bestDist || d < type_->tuning.radius || std::abs(n.z - s_.pos.z) >= kZoneHeight) continue;
@@ -732,6 +753,7 @@ void Enemy::die(const Hit& hit) {
     const bool running = s_.clip == type_->clipName(Role::Run) && s_.mode == Mode::Chase;
     if (s_.tilt != glm::vec2(0)) s_.pos += up() * type_->tuning.radius, s_.tilt = glm::vec2(0); // falls off the wall
     setMode(Mode::Dead);
+    s_.deathPending = true;
     s_.killAt = hit.point - s_.pos, s_.killDir = hit.dir;
     s_.ragdollAt = 0;
     const float a = std::atan2(-hit.dir.y, -hit.dir.x), rel = wrapAngle(a - s_.yaw); // bearing to the attacker
@@ -931,6 +953,25 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
     // on a bridge does not bite a swimmer 1000 below it; before, the flat distance alone let the blow land).
     const float gap = std::max({0.0f, lara.pos.z - (s_.pos.z + t.height), s_.pos.z - (lara.pos.z + lara.height)});
     const float blowDist = flyer ? dist : std::hypot(dist, gap);
+    // 0x634F20 EnemyBehavior_Melee::CanRun tests the selected attack's
+    // +8 bit 0x400000 independently of senses.skipLineOfSight. It casts
+    // between both actors' Geom positions (0x63507A / 0x6350B8) with ray
+    // flags 3 (0x635118). [I] Use our capsule centres for the two Geoms
+    // and recheck at contact since the target may have gone over a lip.
+    const auto clearBlow = [&](const Attack* attack = nullptr) {
+        if (!attack) {
+            const auto& clip = type_->clipName(Role::Attack);
+            const auto a = std::find_if(t.attacks.begin(), t.attacks.end(), [&](const Attack& a) {
+                return !a.ranged() && a.clip == clip;
+            });
+            if (a == t.attacks.end()) return true;
+            attack = &*a;
+        }
+        if (!attack->contactRay) return true;
+        const vec3 to = lara.pos + vec3(0, 0, lara.height * 0.5f) - centre;
+        const float d = glm::length(to);
+        return d < 1 || !col.raycast(centre, to / d, d, 1, true);
+    };
     takeoff_.reset();
     if (leapTick(dt)) {
         updatePose(dt, false);
@@ -938,6 +979,16 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
     }
     vec3 delta = advanceClip(dt);
     vec3 flight = aquatic ? delta : vec3(0); // aquatic clips keep their 3D root motion; bats hover except when chasing
+
+    // 0x6364D4 EnemyBehavior_Close::CanRun -> 0x611391 -> 0x660640 tests a navigable
+    // destination separately from sight. Wine: the cats keep the visible sense (0x80F7)
+    // but search while Lara crosses the jungle gallery, without a direct run at the ledge.
+    // [I] Require the same layer/height check as route() when acquiring a distant target.
+    // Preserve contact at mesh edges, existing pursuits, patrol orders and actors without a layer.
+    const bool searchAtEdge = sees && (s_.mode == Mode::Idle || s_.mode == Mode::Search) &&
+        type_->enemyClass == 3 && !s_.scriptedPoint && nav && blowDist > t.attackRange &&
+        nav->locate(lara.pos) < 0 && nav->locate(s_.pos) >= 0;
+    if (searchAtEdge && s_.mode == Mode::Idle) setMode(Mode::Search);
 
     switch (s_.mode) {
     case Mode::Cling: // holds on, no gravity, until it notices Lara, then crawls (or lets go)
@@ -979,20 +1030,20 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
     case Mode::Idle: // NonCombat: Patrol (priority 15) before MoveToGuardZone (10) before Idle (soldier tree 0x612030 EnemyBehaviorTree_Soldier::Register)
         if (sees) {
             notice();
-        } else if (patrolPoints() && s_.patrolIndex >= 0) {
+        } else if (!patrolPoints().empty() && s_.patrolIndex >= 0) {
             setMode(Mode::Patrol);
         } else if (!inZone(false)) {
             setMode(Mode::Return);
         }
         break;
     case Mode::Patrol: { // PatrolMove to the point (pulled into the guard zone, 0x61F990 EnemyAI_ClampGoalToGuardZone), PatrolLookTurn, PatrolAnim, PatrolIncr
-        const auto* p = patrolPoints();
-        if (!p || s_.patrolIndex < 0 || size_t(s_.patrolIndex) >= p->size()) {
+        const auto p = patrolPoints();
+        if (s_.patrolIndex < 0 || size_t(s_.patrolIndex) >= p.size()) {
             if (sees) notice();
             else setMode(Mode::Idle);
             break;
         }
-        const PatrolPoint& point = (*p)[size_t(s_.patrolIndex)];
+        const PatrolPoint& point = p[size_t(s_.patrolIndex)];
         const PatrolStyle& ps = type_->patrol;
         if (sees) { // PatrolAttack (priority 20, 0x635920 EnemyBehavior_PatrolAttack_vf4): a point of mode 2 / 3 attacks with record +0x10 attackMode2 / +0x14 attackMode3 at once
             const int a = point.mode == 2 || point.mode == 3 ? ps.attack[size_t(point.mode - 2)] : -1;
@@ -1000,7 +1051,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
             if (rec && rec->ranged() && type_->clips.count(rec->shotClip) && dist <= senses().eye.range && size_t(a) < s_.fireCooldown.size()) {
                 s_.fire = a, s_.lastSeen = lara.pos;
                 setMode(Mode::Fire);
-            } else if (rec && !rec->ranged() && type_->clips.count(rec->clip) && dist <= t.attackRange) { // [I] the 0x634B20 EnemyPatrolAttack_CanAttack range
+            } else if (rec && !rec->ranged() && type_->clips.count(rec->clip) && dist <= t.attackRange && clearBlow(rec)) {
                 s_.melee = a;
                 setMode(Mode::Attack);
             } else {
@@ -1034,6 +1085,12 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         break;
     }
     case Mode::Search: { // 0x61E570 EnemyBehavior_Search::OnStepDone steps 0 start, 1 to last known, 2 idle, 3 to a possible position, then 2 / 3 again
+        if (searchAtEdge) {
+            delta = vec3(0);
+            turnTowards(s_.lastSeen, dt);
+            if (clipDone() && !s_.loop) play(Role::Alert, true);
+            break;
+        }
         if (sees) {
             notice();
             break;
@@ -1123,7 +1180,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         } else if (swimBy) {
             play(Role::Run, true);
             flight = vec3(std::cos(s_.yaw), std::sin(s_.yaw), 0) * (t.flySpeed * dt);
-        } else if (sees && blowDist <= t.attackRange && facing && s_.cooldown <= 0 && type_->clip(Role::Attack)) {
+        } else if (sees && blowDist <= t.attackRange && facing && s_.cooldown <= 0 && type_->clip(Role::Attack) && clearBlow()) {
             s_.melee = -1;
             setMode(Mode::Attack);
         } else if (type_->spit >= 0 && sees && dist > t.attackRange && dist <= kSpitRange && facing && s_.cooldown <= 0 &&
@@ -1161,7 +1218,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         const bool spit = rec && s_.melee == type_->spit; // reaches as far as it sees
         if (f < t.hitStart) turnTowards(lara.pos, dt);
         if (!s_.blowLanded && lara.alive && f >= t.hitStart && f <= t.hitEnd && (spit ? dist <= kSpitRange : blowDist <= t.attackReach) &&
-            aimError(lara.pos) <= kBlowCone && (!spit || sees)) {
+            aimError(lara.pos) <= kBlowCone && (spit ? sees : clearBlow(rec))) {
             s_.blowLanded = true;
             if (hurt) hurt(rec ? rec->damage : t.attackDamage, s_.pos, rec ? (rec->type == 2 ? kDamageHeavy : kDamageLight) : t.attackType);
         }
@@ -1390,7 +1447,7 @@ void Enemies::checkpoint() {
     for (const auto& e : enemies_)
         if (!e->alive()) deadAtCheckpoint_.insert(e->uid());
     for (const auto& [uid, s] : stash_)
-        if (s.health <= 0) deadAtCheckpoint_.insert(uid);
+        if (s.state.health <= 0) deadAtCheckpoint_.insert(uid);
 }
 
 void Enemies::reset() {
@@ -1398,24 +1455,60 @@ void Enemies::reset() {
     std::erase_if(enemies_, [&](const auto& e) { return e->generator && !keep(e->uid()); });
     for (auto& e : enemies_)
         if (!keep(e->uid())) e->restore(e->start());
-    for (auto& g : generators_) g.fired = g.fired && keep(g.uid);
-    std::erase_if(firedGenerators_, [&](int32_t uid) { return !keep(uid); });
+    const auto resetGroup = [&](Generator::State& s) {
+        std::erase_if(s.children, [&](int32_t uid) { return !keep(uid); });
+        s.pendingRemoval = 0;
+        s.delay = 0;
+    };
+    for (auto& g : generators_) resetGroup(g.state);
+    for (auto& [uid, state] : generatorStash_) resetGroup(state);
     std::erase_if(stash_, [&](const auto& kv) { return !keep(kv.first); }); // streamed back in from their intros
     ++version_;
     sync();
 }
 
-// tru.exe 0x781510 Generator_Update: an enabled generator spawns on its own; ours when Lara is within range [I].
-void Enemies::tick(const collision::CollisionMesh& col, const Target& lara, const HurtFn& hurt, float dt) {
-    for (auto& g : generators_)
-        if (!g.fired && g.enabled && flatDist(g.pos, lara.pos) <= g.range && std::abs(g.pos.z - lara.pos.z) <= 2000.0f)
-            spawn(g);
+// 0x781510 Generator_Update: disabled generators pause their timer. A ready generator attempts one birth per tick.
+void Enemies::tick(const collision::CollisionMesh& col, const Target& lara, const HurtFn& hurt, float dt,
+                   const std::function<void(const Enemy&)>& removed) {
+    // Generator_Update calls 0x781400 even while disabled. Its +0x58 outer limit applies to the
+    // child's current position, without the 0.9 spawn margin. This and generatorbase 5 remove
+    // instances rather than damaging them, so a thrall cannot regenerate or notify a final kill.
+    std::vector<std::unique_ptr<Enemy>> gone;
+    for (auto& g : generators_) {
+        auto& s = g.state;
+        if (s.children.empty()) continue;
+        std::erase_if(s.children, [&](int32_t uid) {
+            const bool flagged = s.pendingRemoval > 0;
+            if (flagged) --s.pendingRemoval;
+            const auto it = std::ranges::lower_bound(enemies_, uid, {}, [](const auto& e) { return e->uid(); });
+            if (it == enemies_.end() || (*it)->uid() != uid) return false;
+            const vec3 delta = (*it)->position() - lara.pos;
+            if (!flagged && (g.range <= 0 || glm::dot(delta, delta) <= g.range * g.range)) return false;
+            gone.push_back(std::move(*it));
+            enemies_.erase(it);
+            ++s.retired;
+            return true;
+        });
+    }
+    if (!gone.empty()) {
+        ++version_;
+        sync();
+        // List changes are complete before callbacks that can request new actors. Keep the old
+        // allocations alive while the world clears their non-owning references.
+        if (removed) for (const auto& e : gone) removed(*e);
+    }
+    for (auto& g : generators_) {
+        if (!g.state.enabled) continue;
+        g.state.delay = std::max(0.0f, g.state.delay - dt);
+        if (g.state.delay == 0) spawn(g, lara.pos);
+    }
     shots.clear();
     // Claims (0x633F10 PatrolClaim_FindOwner / 0x633F60 PatrolClaim_Add / 0x61F5D0 EnemyAI_IsNodeClaimed reserve a planner node): the patrol point each patrolling enemy walks to
     // or idles at, a flanker's node; kept current within the tick so two enemies never pick the same one.
     const auto claim = [](const Enemy& e) {
         const auto& s = e.state();
         if (e.alive() && s.mode == Mode::Flank) return s.goal;
+        if (e.alive() && (s.mode == Mode::Patrol || s.mode == Mode::Idle) && s.scriptedPoint) return s.scriptedPoint->pos;
         const bool on = e.alive() && (s.mode == Mode::Patrol || s.mode == Mode::Idle) && s.patrolIndex >= 0 && s.path >= 0 &&
                         size_t(s.path) < e.patrolPaths.size() && size_t(s.patrolIndex) < e.patrolPaths[size_t(s.path)].size();
         return on ? e.patrolPaths[size_t(s.path)][size_t(s.patrolIndex)].pos : vec3(std::nanf(""));
@@ -1431,7 +1524,25 @@ void Enemies::tick(const collision::CollisionMesh& col, const Target& lara, cons
         e->ragdolls = e->chunkSets = 0;
         for (const auto& o : enemies_)
             if (o != e) e->ragdolls += o->state().ragdollPhase == 1 || o->state().ragdollPhase == 2, e->chunkSets += o->state().ragdollPhase == 4;
-        e->tick(col, lara, hurt, dt, &shots);
+        // l4_temple 5261 pairs actors before Lara reaches them. Keep normal senses,
+        // collision and attack timing. 0x669890 compares candidate scores. We model
+        // the two authored extremes [I]: 100 takes priority, 1 yields to a visible
+        // player. The other hostility scores and their decay remain undecoded.
+        const auto& s = e->state();
+        Enemy* rival = s.preferredTarget && s.targetScore > 0 ? find(s.preferredTarget) : nullptr;
+        if (rival && !rival->alive()) {
+            e->prefer(0, 0);
+            rival = nullptr;
+        }
+        if (rival && (s.targetScore >= 100 || !lara.alive || !e->perceives(col, lara))) {
+            const Target target{rival->position(), true, rival->height(), rival->radius()};
+            const auto first = shots.size();
+            e->tick(col, target, [rival](float damage, vec3 from, int) {
+                const vec3 dir = rival->position() - from;
+                rival->onHit({damage, rival->position(), glm::length(dir) > 0 ? glm::normalize(dir) : vec3(0, 0, -1), Team::Enemy});
+            }, dt, &shots);
+            for (size_t i = first; i < shots.size(); ++i) shots[i].hit = false; // hit denotes damage to Lara
+        } else e->tick(col, lara, hurt, dt, &shots);
         claims_[k] = claim(*e);
     }
     // [I] EnemyFireTeam (0x62E590 EnemyFireTeam::Update) links soldiers; ours: a soldier that spots Lara alerts the idle soldiers within
@@ -1494,12 +1605,37 @@ void Enemies::guard(int32_t uid, uint32_t record, uint32_t node, float r1, float
         if (e->uid() == uid) resolveZones(*e);
 }
 
+void Enemies::clearGuards(int32_t uid) {
+    // 0x7772F0 clears both fields checked by 0x61F7A0, count at
+    // guard data +0xC0 and the alternate-zone flag at +0xF0.
+    guards_.erase(uid);
+    for (auto& e : enemies_)
+        if (e->uid() == uid) e->zones.clear();
+}
+
 // 0x63AC40 EnemyAI_SelectPatrolPath: n < 1 the intro's own path, 1..count an alternative, else none (the point list is cleared first).
 bool Enemies::selectPatrol(int32_t uid, int path) {
     bool found = false;
     for (auto& e : enemies_)
         if (e->uid() == uid) e->setPatrol(std::max(path, 0)), found = true;
     return found;
+}
+
+bool Enemies::moveToNode(int32_t uid, const std::string& unit, uint32_t record, uint32_t node) {
+    // 0x777080 -> 0x62F7A0. The planner record matrix is already applied in parseUnit.
+    for (auto& e : enemies_) {
+        if (e->uid() != uid) continue;
+        const auto& source = unit.empty() ? e->unit : unit;
+        const auto n = nodes_.find(source);
+        const auto o = offsets_.find(source);
+        if (n == nodes_.end() || o == offsets_.end() || record >= n->second.size() || node >= n->second[record].size()) return false;
+        const auto& target = n->second[record][node];
+        // 0x62F89F stores zero in the look flag. Unlike an intro patrol this
+        // path does not copy the node's +0x50 flags.
+        e->moveToNode({target.pos() + o->second, -vec3(target.frame[1]), false, target.mode});
+        return true;
+    }
+    return false;
 }
 
 void Enemies::resolveZones(Enemy& e) const {
@@ -1513,43 +1649,58 @@ void Enemies::resolveZones(Enemy& e) const {
             e.zones.push_back({n->second[z.record][z.node].pos() + o->second, z.inner, z.outer});
 }
 
-void Enemies::spawn(Generator& g) {
-    g.fired = true;
+void Enemies::spawn(Generator& g, vec3 player) {
+    // 0x780EB0 EnemyGenerator_Spawn, 0x780B20: compare squared XYZ distance against the intro's inner
+    // and outer radii. There is no separate height check. The 0.9 margin is applied only to the outer limit.
+    auto& s = g.state;
+    if (g.total >= 0 && s.births() >= size_t(g.total)) return;
+    const vec3 d = player - g.pos;
+    const float r2 = glm::dot(d, d), outer = g.range * 0.9f;
+    if ((g.inner > 0 && r2 < g.inner * g.inner) || (outer > 0 && r2 > outer * outer)) return;
+    if (std::ranges::count_if(enemies_, [&](const auto& e) { return e->generator == g.uid && e->alive(); }) >= g.simultaneous) return;
     if (auto type = typeOf(g.object)) {
-        auto& e = add(std::move(type), g.uid, g.pos, g.yaw, true);
+        if (s.births() && (nextChild_ & script::Runtime::kGeneratedEnemy)) return;
+        const int32_t id = s.births() ? nextChild_++ : g.uid;
+        auto& e = add(std::move(type), id, g.pos, g.yaw, true);
         e.unit = g.unit;
         e.generator = g.uid;
-        e.patrolPaths = g.patrolPaths, e.patrolMode = g.patrolMode; // the generator intro's own enemy data
+        e.patrolPaths = g.patrolPaths, e.patrolMode = g.patrolMode;
         e.setPatrol(0);
+        s.children.push_back(id);
+        // 0x78128B..0x78130C: the last birth in a group starts the longer pause. The ranges are authored.
+        // The port's per-entity RNG preserves the next draw over a save or stream-out.
+        const auto& interval = g.burst && s.births() % g.burst ? g.interval : g.pause;
+        s.delay = interval[0];
+        if (interval[1] > interval[0]) s.delay += (interval[1] - interval[0]) * frand(s.rng);
     }
 }
 
-// 1/2 Spawn (0x780EB0 EnemyGenerator_Spawn; ours: once per generator), 3 Enable, 4 Disable (flag 0x84 bit 0, read by the update
+// 1/2 Spawn (0x777550 / 0x777590 call 0x780EB0 directly), 3 Enable, 4 Disable (flag 0x84 bit 0, read by the update
 // 0x781510 Generator_Update), 5 kill every spawn (0x779350 EnemyGenerator_KillAllSpawns flags them 0x20), 6 spawn count (+0x70 spawnCount).
-bool Enemies::generatorNative(int32_t uid, uint32_t function, uint32_t& result) {
+bool Enemies::generatorNative(int32_t uid, uint32_t function, uint32_t& result, vec3 player) {
     const auto g = std::find_if(generators_.begin(), generators_.end(), [&](const Generator& x) { return x.uid == uid; });
     if (g == generators_.end()) return false;
     const auto spawned = [&](const auto& e) { return e->generator == uid && e->alive(); };
     switch (function) {
-    case 1: case 2: if (!g->fired) spawn(*g); return true;
-    case 3: g->enabled = true; return true;
-    case 4: g->enabled = false; return true;
-    case 5:
-        for (auto& e : enemies_)
-            if (spawned(e)) e->onHit({e->health() + 1, e->position(), {0, 0, -1}});
-        return true;
+    case 1: case 2: spawn(*g, player); return true;
+    case 3: g->state.enabled = true; return true;
+    case 4: g->state.enabled = false; return true;
+    case 5: g->state.pendingRemoval = uint32_t(g->state.children.size()); return true;
     case 6: result = uint32_t(std::count_if(enemies_.begin(), enemies_.end(), spawned)); return true;
     default: return false;
     }
 }
 
+Enemy* Enemies::find(int32_t uid) {
+    for (const auto& e : enemies_) if (e->uid() == uid) return e.get();
+    return nullptr;
+}
+
 bool Enemies::damage(int32_t uid, float amount) {
-    for (auto& e : enemies_)
-        if (e->uid() == uid) {
-            e->onHit({amount, e->position(), {0, 0, -1}});
-            return true;
-        }
-    return false;
+    auto* e = find(uid);
+    if (!e) return false;
+    e->onHit({amount, e->position(), {0, 0, -1}});
+    return true;
 }
 
 } // namespace ou::game::ai

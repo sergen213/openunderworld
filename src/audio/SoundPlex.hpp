@@ -67,7 +67,7 @@ struct Plex {
         std::vector<std::pair<float, float>> keys;
     };
     std::vector<Map> maps;
-    mutable uint32_t counter = 0; // ChoiceList state (last pick / shuffle mask), as data +0x10 in the exe
+    mutable std::array<uint32_t, 2> counter{}; // per-source ChoiceList state (last pick / shuffle mask), as data +0x10 in the exe
 };
 // Node {i32 type, ptr data} at `offset` of drm.sections[section]. Throws FormatError.
 Plex parsePlex(const cdc::Drm& drm, uint32_t section, uint32_t offset);
@@ -150,11 +150,13 @@ public:
     using LoadStream = std::function<std::shared_ptr<const Mul>(const std::string& path)>; // null = missing
     SoundPlayer(Mixer& mixer, Resolve resolve, LoadStream stream) : mixer_(mixer), resolve_(std::move(resolve)),
                                                                  stream_(std::move(stream)) {}
+    // A script can wait for the chosen clip's end. Render-dependent effects must not advance its choices.
+    enum class Source { World, Script };
     using Handle = uint32_t; // 0 = nothing started
     // `material`: the surface material MaterialList nodes pick by (sound instance +0x44, AUDIO.md §9.7); `semitones`: a
     // pitch offset of the whole sound (instance +0x18); `delay`: seconds before it starts (0x5935D0 Sound_CreateInstance's time-in).
     Handle start(const Plex& p, std::optional<glm::vec3> position = {}, float volume = 1, uint16_t material = 0,
-                 float semitones = 0, double delay = 0);
+                 float semitones = 0, double delay = 0, Source source = Source::World);
     void stop(Handle h, float fadeSeconds = 0.2f);
     void stopAll(float fadeSeconds = 0); // every sound, pending parts too (leaving play: tru.exe 0x593D10 SOUND_StopAllWorldSounds)
     bool active(Handle h) const; // a voice still plays or a delayed/sequenced part is pending
@@ -185,6 +187,7 @@ private:
     struct Pending { double at; const Plex* plex; float volume; size_t index; Mods mods; };
     struct Voice { VoiceId id; float volume; Mods mods; };
     struct Instance {
+        Source source = Source::World;
         std::optional<glm::vec3> position;
         uint16_t material = 0;
         std::array<float, 16> params{};  // Reaction inputs (sound instance +0x28)
@@ -196,8 +199,6 @@ private:
     bool apply(Instance& in, Voice& v); // the voice's Envelope / Reaction volume and pitch; false when an envelope ended
     float mapValue(const Plex::Map& m, float x);
     double fire(Instance& in, const Plex& p, float volume, double at, const Mods& mods, int depth = 0); // returns the duration
-    float vary(float v, float var);
-    float varySemitones(float v, float var);
     Mixer& mixer_;
     Resolve resolve_;
     LoadStream stream_;
@@ -207,7 +208,7 @@ private:
     Handle next_ = 1;
     double now_ = 0;
     std::vector<SoundCategory> categories_;
-    std::mt19937 rng_{0x50D}; // fixed seed: replays pick the same variations
+    std::mt19937 rng_{0x50D}, scriptRng_{0x50D}; // fixed seed: replays pick the same variations
 };
 
 } // namespace ou::audio

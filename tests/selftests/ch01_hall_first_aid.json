@@ -11,7 +11,8 @@
   "steps": [
     {"step": "pick_up", "plan": ["go -6190 -11433 40", "press", "wait 2"], "duration": 30,
      "expect": [{"probe": "step.pickups", "has": ["healthpack:4364"]},
-                {"clips": ["gear_weapon_pickup"]},
+                {"clips": ["hosted:2409"]},
+                {"probe": "step.pickup_frames", "has": ["4364@14"]},
                 {"probe": "world.health_packs", "eq": 1},
                 {"probe": "player.health", "eq": 400, "note": "stored, not used"},
                 {"probe": "step.toasts", "has": ["HEALTH PACKS  1"], "note": "the HUD notification: the pickup string and the count carried"},

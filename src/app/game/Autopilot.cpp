@@ -429,8 +429,8 @@ game::Actions Autopilot::step(uint64_t tick, game::World& w) {
             set(tick, "fire", 0, a), set(tick, "interact", 0, a), set(tick, "heal", 0, a), set(tick, "aim", 1, a), centre();
             if (tick - clearSince_ >= 60) {
                 release();
-                std::fprintf(stderr, "ou-game: autopilot tick %llu fight: none left within %.0f, health %.0f, shots %d\n", (unsigned long long)tick,
-                             range, w.health().value(), c.shotsFired);
+                std::fprintf(stderr, "ou-game: autopilot tick %llu fight: none left within %.0f, health %.0f, shots %llu\n", (unsigned long long)tick,
+                             range, w.health().value(), (unsigned long long)c.shotsFired);
                 next(tick, nullptr);
             }
         } else if (t > limit) {

@@ -18,9 +18,12 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <set>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ou::cdc { class BigfileSet; }
@@ -55,6 +58,7 @@ struct Attack {
     int shots = 0, gap = 0, startDelay = 0; // s16 +0x13E shots per burst, +0x144 gap, +0x13A start delay ([I] 30 Hz counts)
     float cooldown = 0;             // rec+0x34 ([I] ms), seconds
     float maxYaw = 0;               // byte +0x1F0 degrees, rad: fires only facing Lara this closely
+    bool contactRay = false;        // +8 flags & 0x400000, 0x634F20 EnemyBehavior_Melee::CanRun
     bool ranged() const { return !shotClip.empty(); }
 };
 // Death record (list node +0x64, tru.exe 0x66C500 EnemyState_Death_vf7): count +0xC8 clipCount, 0x14-byte entries at +0xCC clips {clip ref, s32 min,
@@ -325,6 +329,14 @@ struct Shot {
 };
 using HurtFn = std::function<void(float damage, vec3 from, int type)>; // type: game::kDamageLight / kDamageHeavy
 
+// A patrol point: its planner node's position, facing (cdc -Y of the node frame), PatrolLookTurn flag (node +0x50
+// bit 1) and point mode (node +0x40, < 1: the path's; Intro::PatrolPath::pointMode).
+struct PatrolPoint {
+    vec3 pos{0}, facing{0, -1, 0};
+    bool look = false;
+    int mode = 0;
+};
+
 struct EnemyState {
     Mode mode = Mode::Idle;
     vec3 pos{0}; // feet
@@ -339,6 +351,7 @@ struct EnemyState {
     float unseenTime = 0; // s since Lara was last perceived
     float cooldown = 0;
     bool blowLanded = false; // this attack already hurt Lara
+    bool birthPending = false, deathPending = false; // generator and instance script notifications
     float damageSinceReaction = 0;
     vec3 lastSeen{0};
     int fire = -1;           // Fire / Reload: index into tuning.attacks
@@ -380,6 +393,10 @@ struct EnemyState {
     int leap = 0;
     vec3 leapFrom{0}, leapTo{0}; // take-off and landing points
     float leapTime = 0, leapLength = 0; // s in the air, flight time
+    std::optional<PatrolPoint> scriptedPoint; // enemybase 24 / 25, replaces the current path with one planner node
+    // enemybase 20 sets a scored actor candidate. Store the UID so streaming and saves never retain an address.
+    int32_t preferredTarget = 0;
+    float targetScore = 0;
 };
 
 // A guard zone (enemybase 27 GuardNode, tru.exe 0x61F7A0 EnemyAI_AddGuardZone: up to six {point, inner, outer = max(r1, r2)}).
@@ -404,7 +421,10 @@ struct NavStep {
 class NavMesh {
 public:
     void add(const formats::NavGraph& g, vec3 offset); // appends the graph's areas (adjacency stays within it)
-    void addLink(const formats::NavLink& l, vec3 offset); // after the graphs: both ends snapped to areas, else dropped
+    using LinkId = std::pair<std::string, uint32_t>; // unit and index in the authored record array, before snapping
+    void addLink(const formats::NavLink& l, vec3 offset, LinkId id = {}, bool enabled = true);
+    void setLinkEnabled(const LinkId& id, bool enabled);
+    void carve(const formats::NavObstacle& box, vec3 offset); // after loading the areas, before snapping links
     bool empty() const { return areas_.empty(); }
     size_t size() const { return areas_.size(); }
     size_t links() const { return links_.size(); }
@@ -421,7 +441,8 @@ private:
     struct Area {
         vec3 centre{0}, normal{0, 0, 1};
         std::vector<vec3> verts;
-        std::vector<int> adj;
+        struct Portal { int area; vec3 a, b; };
+        std::vector<Portal> portals;
         glm::vec2 lo{0}, hi{0};
         bool ccw = true;
     };
@@ -431,20 +452,14 @@ private:
         bool fromA = false, fromB = false;
         uint16_t usage = 0;
         float penalty = 1;
+        LinkId id;
+        bool enabled = true;
     };
     float floorZ(const Area& a, vec3 p) const;
     int snap(vec3 p, float maxDist) const; // locate, else the nearest area within maxDist
     std::vector<vec3> funnel(vec3 from, const std::vector<int>& route, vec3 to) const;
     std::vector<Area> areas_;
     std::vector<Link> links_;
-};
-
-// A patrol point: its planner node's position, facing (cdc -Y of the node frame), PatrolLookTurn flag (node +0x50
-// bit 1) and point mode (node +0x40, < 1: the path's; Intro::PatrolPath::pointMode).
-struct PatrolPoint {
-    vec3 pos{0}, facing{0, -1, 0};
-    bool look = false;
-    int mode = 0;
 };
 
 class Enemy final : public Damageable {
@@ -480,6 +495,8 @@ public:
     const EnemyState& previous() const { return prev_; }
     std::string unit;     // owning unit (streaming); "" = added by hand
     int32_t generator = 0; // spawned by this generator intro (0 = placed)
+    bool takeBirth() { return std::exchange(s_.birthPending, false); }
+    bool takeDeath() { return std::exchange(s_.deathPending, false); }
     std::vector<GuardZone> zones;     // world frame; empty: guards nothing
     // Planner nodes of the loaded units (world frame) and the nav mesh of its layer (null: none, straight lines), set by
     // Enemies each tick.
@@ -495,6 +512,8 @@ public:
     std::vector<std::vector<PatrolPoint>> patrolPaths;
     uint32_t patrolMode = 0;
     void setPatrol(int path);
+    void moveToNode(PatrolPoint point);
+    void prefer(int32_t uid, float score);
     // Points other enemies walk to or stand at this tick (patrol points, flank nodes; mode 3 and flanks pick a free
     // one: 0x633F10 PatrolClaim_FindOwner / 0x61F5D0 EnemyAI_IsNodeClaimed), set by Enemies.
     std::span<const vec3> claimed;
@@ -547,7 +566,7 @@ private:
     bool flank(const Target& lara);  // picks a flank node and runs (Mode::Flank); false: none
     bool dodge(const collision::CollisionMesh& col, const Target& lara); // a sidestep (Mode::Dodge); false: none now
     bool crawl(const collision::CollisionMesh& col, const Target& lara, float dt);
-    const std::vector<PatrolPoint>* patrolPoints() const; // the current path, null without one
+    std::span<const PatrolPoint> patrolPoints() const;
     bool nextPatrolPoint(uint32_t mode);            // 0x637870 EnemyAI_NextPatrolPoint in that order mode; false: the path is done
     void playIdle(const std::vector<IdleAnim>& idles); // a weighted pick; sets phaseLength
     // The next nav corner towards goal (goal itself without a nav mesh); at a link's take-off, its landing (and the
@@ -582,10 +601,19 @@ struct Generator {
     std::string object; // spawned enemy object name
     vec3 pos{0};
     float yaw = 0;
-    float range = 2528.45f; // [I] spawns when Lara comes this close (8 m), at most 2000 units above/below
-    bool fired = false;
-    bool enabled = true; // generatorbase Enable (3) / Disable (4): tru.exe generator flag 0x84 bit 0 clear / set
-    // The generator intro's own enemy data (type 13): its spawn walks these paths (as a placed enemy's).
+    // Type 0x400 intro data. The unit supplies the radii, limits, timing and initial enabled state.
+    float range = 0, inner = 0; // outer and inner radii in 3D, zero bound is unused
+    uint16_t simultaneous = 1, burst = 1;
+    int16_t total = 1; // negative means unlimited
+    std::array<float, 2> interval{}, pause{}; // seconds between children and between groups
+    struct State {
+        bool enabled = true;
+        float delay = 0;
+        uint32_t rng = 1;
+        std::vector<int32_t> children; // first uses the generator UID, subsequent births get distinct IDs
+        uint32_t retired = 0, pendingRemoval = 0; // lifetime count removed, then number of oldest children flagged by fn5
+        size_t births() const { return children.size() + retired; }
+    } state;
     std::vector<std::vector<PatrolPoint>> patrolPaths;
     uint32_t patrolMode = 0;
 };
@@ -601,6 +629,13 @@ public:
     void setHealthLevel(int level) { healthLevel_ = level; } // Tailoring::enemyHealth for enemies added from now on
     // Spawns the enemies and generators of newly loaded units; drops (and remembers) those of unloaded ones.
     void setUnits(const std::vector<script::UnitRef>& units);
+    // jumphelper 1 affects this record in every agent layer where both ends snapped.
+    void setLinkEnabled(const NavMesh::LinkId& id, bool enabled);
+    const std::set<NavMesh::LinkId>& disabledLinks() const { return disabledLinks_; }
+    void setObstacleEnabled(const NavMesh::LinkId& id, bool enabled);
+    bool obstacleEnabled(const NavMesh::LinkId& id) const;
+    void disableCover(const NavMesh::LinkId& id);
+    std::span<const formats::PlannerNode> plannerNodes() const { return worldNodes_; }
     // Dormant intros (formats::dormant; tru.exe 0x5C2360 Unit_IntroduceInstancesAtLoad skips intro +0x72 flags_72 & 0x82 at the unit load) are not spawned
     // until birth(uid), or at the load when `born` says a script already birthed them (World: script::Runtime::born,
     // instanceref Birth). l2_cliffclimb: placed sharks 4020-4022, dormant 4023 absent in tru.exe as here.
@@ -611,22 +646,24 @@ public:
     // enemybase 27 GuardNode(unitref, noderef {record, node}, r1, r2) on the intro `uid` (resolved against its unit's
     // planner nodes once the enemy exists; at most six, repeats ignored).
     void guard(int32_t uid, uint32_t record, uint32_t node, float r1, float r2);
+    void clearGuards(int32_t uid);
     // enemybase 22 n (0x63AC40 EnemyAI_SelectPatrolPath): patrol path n of the intro `uid` (0 its own); false: no such enemy.
     bool selectPatrol(int32_t uid, int path);
+    bool moveToNode(int32_t uid, const std::string& unit, uint32_t record, uint32_t node);
     void addType(std::shared_ptr<const EnemyType> t) { types_[t->name] = std::move(t); } // spawnable by name without a bigfile
-    // A checkpoint was reached: remembers which enemies (by uid; generator spawns by their generator's) are dead.
+    // A checkpoint was reached: remembers which enemies (by uid) are dead.
     void checkpoint();
     // Lara respawned at that checkpoint [I]: enemies dead then stay dead (their generators stay fired); every
     // other enemy is back at its placement with full health, generator spawns are removed and generators re-armed.
     void reset();
-    // Save games: every unit-spawned enemy's full state in its unit's frame (loaded and streamed out; generator
-    // spawns by their generator's uid), fired generators and the checkpoint's dead set.
+    // Save games: unit-spawned enemies in their unit's frame, generator schedules and the checkpoint's dead set.
     nlohmann::json serialize() const;
     // Replaces all unit-spawned state with a serialize() result. The enemies come back from it on the next
     // setUnits() (World::restoreEnemies calls it at once). Throws std::runtime_error on a malformed value.
     void restore(const nlohmann::json& j);
     // Ticks every enemy; `shots` then holds this tick's enemy shots.
-    void tick(const collision::CollisionMesh& col, const Target& lara, const HurtFn& hurt, float dt);
+    void tick(const collision::CollisionMesh& col, const Target& lara, const HurtFn& hurt, float dt,
+              const std::function<void(const Enemy&)>& removed = {});
     // A disturbance message (tru.exe 0xBF, broadcast to every enemy by 0x655280 Message_Broadcast; Lara's shots): calm enemies with an
     // investigate record that hear it walk there (Enemy::hear).
     void disturb(vec3 at);
@@ -638,26 +675,32 @@ public:
     const std::vector<Generator>& generators() const { return generators_; }
     // Script natives on an enemy or generator intro (tru.exe NsEnemyBase / NsGeneratorBase bind tables 0x7B4060 NsEnemyBase_ScriptType::BindNatives,
     // 0x7B4B60 NsGeneratorBase_ScriptType::BindNatives; docs/formats/SCRIPTS.md). False: no such object, or a function not modelled.
-    bool generatorNative(int32_t uid, uint32_t function, uint32_t& result);
+    bool generatorNative(int32_t uid, uint32_t function, uint32_t& result, vec3 player);
     bool damage(int32_t uid, float amount); // health 1/2 on an enemy's own script
+    Enemy* find(int32_t uid);
     uint64_t version() const { return version_; } // bumped whenever all() gains or loses an enemy
     std::vector<std::string> warnings;
 
 private:
     std::shared_ptr<const EnemyType> typeOf(const std::string& name);
     void sync(); // targets_ <- enemies_
-    void spawn(Generator& g);
-    void spawnIntro(const std::string& unit, const formats::Intro& in); // one intro of a loaded unit (setUnits / birth)
-    std::map<int32_t, std::pair<std::string, formats::Intro>> dormant_; // unborn intros of the loaded units: unit, intro
+    void spawn(Generator& g, vec3 player);
+    void spawnIntro(const std::string& unit, const formats::Intro& in, const cdc::Drm& drm);
+    struct Dormant { std::string unit; formats::Intro intro; std::shared_ptr<const cdc::Drm> drm; };
+    std::map<int32_t, Dormant> dormant_; // unborn intros of the loaded units
 
     const cdc::BigfileSet* bigfile_ = nullptr;
     std::map<std::string, std::shared_ptr<const EnemyType>, std::less<>> types_;
     std::map<uint16_t, std::string> objectNames_;
     std::vector<std::unique_ptr<Enemy>> enemies_;
     std::vector<Generator> generators_;
-    // state (pos in its unit's frame) of enemies whose unit streamed out, by uid (generator spawns: generator uid)
-    std::map<int32_t, EnemyState> stash_;
-    std::set<int32_t> firedGenerators_;   // of units that streamed out
+    // Keep the original frame until a unit really moves. Rounding through a fractional stream
+    // offset on each unload and reload moves a bat at the Croft chapel by one float step.
+    struct SavedEnemy { EnemyState state; vec3 offset{0}; };
+    std::map<int32_t, SavedEnemy> stash_;
+    std::map<int32_t, Generator::State> generatorStash_;
+    static constexpr int32_t kFirstChild = 0x40000000; // distinct from introductions and formats::bornUid
+    int32_t nextChild_ = kFirstChild;
     std::set<int32_t> deadAtCheckpoint_;  // checkpoint()
     std::vector<std::string> units_;      // units whose intros were spawned
     std::map<std::string, glm::vec3> offsets_; // their stream offsets
@@ -666,6 +709,12 @@ private:
     std::map<std::string, std::vector<formats::NavGraph>> graphs_;                // their nav graphs (unit frame)
     std::map<std::string, std::vector<formats::NavLink>> links_;                  // their nav links (unit frame)
     std::map<uint32_t, NavMesh> navs_;                                            // all of them by layer, world frame
+    std::set<NavMesh::LinkId> disabledLinks_;
+    std::set<NavMesh::LinkId> disabledCover_;
+    void applyDisabledCover();
+    std::map<std::string, std::vector<formats::NavObstacle>> obstacles_;
+    std::map<NavMesh::LinkId, bool> obstacleOverrides_;
+    void rebuildNav();
     std::vector<vec3> claims_; // patrol points / flank nodes enemies walk to / idle at this tick
     struct Guard { uint32_t record = 0, node = 0; float inner = 0, outer = 0; auto operator<=>(const Guard&) const = default; };
     std::map<int32_t, std::vector<Guard>> guards_; // by intro uid; saved

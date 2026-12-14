@@ -128,6 +128,7 @@ std::shared_ptr<Instance> Program::instantiate(int32_t uid, uint32_t typeId) {
         for (const auto& m : (*it)->members) {
             const uint8_t base = m.type & 0x0F;
             const bool channel = !std::strcmp(nativeName(m.typeId), "messagechannel");
+            if (base == 4 && m.init) out->strings[m.offset] = m.initText;
             if (m.init && (base <= 4 || m.typeId == kInstanceRefType || channel || !std::strcmp(nativeName(m.typeId), "terraingroup")))
                 out->fields[m.offset] = channel && !m.initText.empty() ? channelId(m.initText) : *m.init;
             // uberobjectcommand / uberobjectevent: {uber object DTP id, command / event index}
@@ -216,6 +217,13 @@ bool Machine::push(Instance& object, const Function& f, std::span<const Value> a
     for (const Member& l : f.locals) {
         const char* type = object.program->nativeName(l.typeId);
         const bool symbol = l.init && !std::strcmp(type, "symbol"), music = l.initAt && !std::strcmp(type, "music");
+        // enemybase 24/25 receive a planner record and node. The dispatcher may pass a
+        // waypointnode local (l4_traprooms 5919 vt66, record 0 node 71) by address.
+        if (l.init && l.init2 && !std::strcmp(type, "waypointnode")) {
+            if (l.offset >= fr.locals.size()) fr.locals.resize(l.offset + 1);
+            fr.locals[l.offset] = Value::scalar((*l.init << 16) | (*l.init2 & 0xFFFF));
+            continue;
+        }
         // uberobjectevent / uberobjectcommand locals {object, index} (l5_valaskjalf_entryb 7187 vt 54, l7_arctic_sea
         // 9115's constructor): natives receive the local's value, so it holds the index.
         if (l.init2 && (!std::strcmp(type, "uberobjectevent") || !std::strcmp(type, "uberobjectcommand") ||
@@ -361,10 +369,12 @@ int Machine::invoke(Instance& current, const Function& f, Value receiver, Frame&
         for (Value& a : args) a = deref(a); // natives get values, not addresses of the caller's locals (a cameraspline argument held in a local)
         NativeContext nc{type, index, receiver, args, {}};
         nc.name = current.program->nativeName(nc.typeId);
+        nc.resuming = frame.nativeWait;
         if (!native_(nc)) {
             failure_ = std::string("native ") + nc.name + " fn " + std::to_string(nc.function);
             return 0;
         }
+        frame.nativeWait = nc.wait;
         if (nc.wait) return 3; // blocking native (e.g. WaitUntilBirthed): stack untouched, retried next tick
         frame.stack.resize(frame.stack.size() - f.argCount - hasResult);
         if (!hasResult) return 1;
@@ -416,6 +426,9 @@ Value Machine::valueAt(Value a) const {
 //         no shipped bytecode calls them).
 bool Machine::valueNative(const char* type, uint32_t fn, const Value& receiver, std::span<const Value> args,
                           const Value* resultAddress, bool& ok) {
+    auto isNull = [](const Value& v) { return v.kind == Value::Kind::Scalar && v.bits == 0 && !v.text; };
+    // 0x798F50 checks the address before loading the waypoint. A local containing record 0, node 0 is valid.
+    if (fn == 63 && args.size() == 1 && isNull(args.front()) && !std::strcmp(type, "instance")) return true;
     const bool vector = !std::strcmp(type, "vector"), rotation = !std::strcmp(type, "rotation");
     if (!vector && !rotation) return false;
     const Value self = valueAt(receiver);
@@ -426,7 +439,6 @@ bool Machine::valueNative(const char* type, uint32_t fn, const Value& receiver, 
     auto setVec = [&](const Value& at, glm::vec4 v) { return set(at, 0, v.x) && set(at, 1, v.y) && set(at, 2, v.z) && set(at, 3, v.w); };
     auto returns = [&](float v) { return !resultAddress || store(*resultAddress, fromFloat(v)); };
     auto returnsVec = [&](glm::vec4 v) { return !resultAddress || setVec(valueAt(*resultAddress), v); };
-    auto isNull = [](const Value& v) { return v.kind == Value::Kind::Scalar && v.bits == 0 && !v.text; };
     const auto argf = [&](size_t i) { return i < args.size() ? asFloat(load(args[i])) : 0.0f; };
     // rotation -> matrix rows (0x49D500 cdc_Matrix_Build_XYZOrder): column-vector R = Rx * Ry * Rz, row i of the exe's matrix = R e_i.
     auto rows = [&](const Value& at) {
@@ -948,6 +960,7 @@ nlohmann::json Machine::save() const {
         for (const Value& v : fr.stack) stack.push_back(value(v));
         const Program& p = *fr.object->program;
         frames.push_back({fr.object->uid, p.owner(fr.function), p.functionIndex(fr.function), fr.pc, std::move(locals), std::move(stack)});
+        if (fr.nativeWait) frames.back().push_back(true);
     }
     return {{"frames", std::move(frames)}, {"steps", steps_}, {"wait", wait_}};
 }
@@ -970,6 +983,7 @@ bool Machine::load(const nlohmann::json& j) {
             if (!type || index >= type->functions.size()) throw std::runtime_error("frame function");
             Frame& fr = frames_.emplace_back();
             fr.object = object.get(), fr.function = &type->functions[index], fr.pc = f.at(3);
+            fr.nativeWait = f.size() > 6 && f.at(6).get<bool>();
             for (const auto& v : f.at(4)) fr.locals.push_back(value(v));
             for (const auto& v : f.at(5)) fr.stack.push_back(value(v));
         }

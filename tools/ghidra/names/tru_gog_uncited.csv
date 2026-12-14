@@ -687,7 +687,6 @@ address,name,confidence,evidence
 0x4a99b0,Multibody_EngageLinkJoint,medium,string: Trying to engage non link joint
 0x4a9a30,Multibody_DisengageLinkJoint,medium,string: Trying to disengage non link joint
 0x4a9b30,Multibody_GetJointLimitBool_unk_4A9B30,low,string: Limit index out of range; returns bool from joint limit query
-0x4a9e10,Multibody_GetJointLimitValue,low,string: Limit index out of range; returns float via FUN_004a5f60
 0x4a9ea0,Multibody_AddJointLimitRangeWatch,medium,callee PhysJoint_AddRangeWatch with limit index; string Limit index out of range
 0x4a9f40,Multibody_RemoveJointLimitRangeWatch,medium,callee RangeWatch_Remove with limit index
 0x4a9fc0,Multibody_SetJointMotorEnabled,medium,callee RigidBodyJoint_SetMotorEnabled; Motor index out of range

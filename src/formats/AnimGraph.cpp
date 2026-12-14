@@ -104,24 +104,32 @@ std::optional<AnimGraph> loadAnimGraph(const cdc::Drm& drm) {
     if (!base) return std::nullopt;
     const auto& ob = drm.sections[*base];
     const auto rec = cdc::internalPointer(ob, 0xC8);
-    if (!rec || at<uint16_t>(ob, *rec + 4) != 0xB00B || at<uint16_t>(ob, *rec + 2) != 6) return std::nullopt;
+    if (!rec || at<uint16_t>(ob, *rec + 4) != 0xB00B) return std::nullopt;
+    const auto kind = at<uint16_t>(ob, *rec + 2);
+    if (kind != 6 && kind != 50) return std::nullopt;
+    // [O] 0x6C5A00 Portable_Init tests +0x70 before installing the same component (0x6B4B10) as
+    // class 6. The two pointer tables in portable DRMs follow a spare word after the start state.
+    const auto start = cdc::internalPointer(ob, *rec + (kind == 50 ? 0x70 : 0x2C));
+    if (kind == 50 && !start) return std::nullopt;
     // Query 0xE6 / 0xE7 (0x6C7A60 AnimGraph_QueryMessage): record +0x30 states / +0x34 transitions -> pointer to the first state / transition.
     const auto deref = [&](uint32_t off) -> std::optional<uint32_t> {
         const auto p = cdc::internalPointer(ob, off);
         return p ? cdc::internalPointer(ob, *p) : std::nullopt;
     };
-    const auto states = records(ob, deref(*rec + 0x30), 0x2714, 0x28);
-    const auto transitions = records(ob, deref(*rec + 0x34), 0x2776, 0x34);
+    const auto states = records(ob, deref(*rec + (kind == 50 ? 0x78 : 0x30)), 0x2714, 0x28);
+    const auto transitions = records(ob, deref(*rec + (kind == 50 ? 0x7C : 0x34)), 0x2776, 0x34);
     if (states.empty()) return std::nullopt;
     const auto position = [](const std::vector<uint32_t>& rs, uint32_t o, const char* what) {
         for (size_t i = 0; i < rs.size(); ++i) if (rs[i] == o) return uint32_t(i);
         throw FormatError(std::string("anim graph: pointer outside the ") + what);
     };
     AnimGraph g;
+    g.portable = kind == 50;
     for (const uint32_t o : transitions) {
         AnimGraphTransition t;
         t.index = at<int16_t>(ob, o + 2), t.mask = at<uint32_t>(ob, o + 4), t.anim = at<int8_t>(ob, o + 9);
         t.after = at<float>(ob, o + 0xC), t.window = at<float>(ob, o + 0x10);
+        t.awardsReward = at<uint8_t>(ob, o + 0x30) != 0;
         if (const auto target = cdc::internalPointer(ob, o + 0x14)) t.target = int32_t(position(states, *target, "states"));
         if (const uint32_t n = at<uint32_t>(ob, o + 0x1C); n) {
             const auto list = cdc::internalPointer(ob, o + 0x20);
@@ -148,7 +156,7 @@ std::optional<AnimGraph> loadAnimGraph(const cdc::Drm& drm) {
     assignIds(g.states), assignIds(g.transitions);
     // Record +0x2C startState -> the state an instance starts in (set in all 95 graph objects; 25 start in another than the first:
     // the receptacles' empty state, ma_ani_foor_collapse's `idle` before its `idle_collapsed`, the artifacts, ...).
-    if (const auto start = cdc::internalPointer(ob, *rec + 0x2C))
+    if (start)
         for (size_t i = 0; i < states.size(); ++i)
             if (states[i] == *start) g.initial = int(i);
     return g;

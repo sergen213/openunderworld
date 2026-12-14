@@ -1,4 +1,4 @@
-# tru.exe names: functions, globals, classes and structure fields
+# Names for tru.exe functions, variables, globals, classes and structure fields
 
 Every tru.exe function, global, class method and structure field the project has found should read as a name,
 not as `FUN_0072B5C0`, `DAT_008ABE94` or a bare `+0x1E4`. This file says where the names live, how they are
@@ -124,11 +124,25 @@ Several lines naming the same (struct, offset) vote for the field name.
      -scriptPath tools/ghidra/scripts \
      -postScript ApplyNames.java $N/tru_gog_{library,uncited,rtti,globals,cited}.csv $N/tru_gog_pass2_*.csv $N/tru_gog.csv \
      -postScript ApplyStructs.java $N/tru_gog_fields.csv $N/tru_gog_types.csv docs/re/db/functions.tsv \
+     -postScript ApplyVariables.java $N/puzzle_variables.csv \
      -postScript ExportGraph.java $W/re-baseline/FunctionDb
    flock -u 9
    ```
    (`tools/ghidra/analyze.sh --exports-only` runs the same post-scripts.)
 3. Regenerate the tables: `tools/re/function_db.py --work $W` and `tools/re/struct_db.py --work $W`.
+
+## Reviewed parameters and locals
+
+`tools/ghidra/names/puzzle_variables.csv` pairs each reviewed name with the PC function address, storage,
+definition site, prior decompiler name and evidence. Apply it after the structure types. For example,
+`Player_PlaceOnGroundNearPoint` receives `endPosition` from `CinematicHandler_PlaceInstancesAtTails`.
+The segment endpoints `probeStartZ` and `probeEndZ` bound the ground check before placement.
+
+The script leaves ambiguous storage, changed names and changed definitions untouched. A second pass
+on the same analysis should keep each name, including temporaries whose decompiler hash changed.
+Review any skipped row against a fresh decompilation. Renaming a parameter can also commit inferred
+sibling parameters, so compare the complete signature and calling convention on a project copy first.
+The PC GOG project stores the durable names. The Zword disassembly serves as an independent check.
 
 ## Counts (2026-12-04)
 

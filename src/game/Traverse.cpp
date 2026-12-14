@@ -322,11 +322,18 @@ Player::JumpTarget Player::ladderJumpTarget(vec3 from, vec3 v, vec2 dir) const {
             }
         }
     }
-    // A beam the leap lands on wins over a ledge met on the way (beams are flanked by ledges: l7_arctic_sea beam 2042
-    // lies between ledges 2065 / 2066, 47 to each side, which the ledge capsule meets first) [I: tru.exe keeps its hit
-    // list's first, the list order is not traced]; ladders and ledges by the frame met.
-    const bool beam = best.frames < 1e9f && col_.markup[size_t(best.markup)].type == 14;
-    if (!beam && ledge.markup >= 0 && ledge.frames < best.frames) best = ledge;
+    // Only a beam's own side ledges should lose to its landing. In l7_arctic_sea
+    // 2065/2066 flank 2042 by 47, but from the top of ladder 2044 the first
+    // contact is shelf 2075 at frame 16.8, well before the lower beam 2043 (32).
+    if (ledge.markup >= 0 && ledge.frames < best.frames) {
+        const auto point = [&](const JumpTarget& j) {
+            const auto& m = col_.markup[size_t(j.markup)];
+            const vec3 a = m.points[size_t(j.seg)], b = m.points[size_t(j.seg) + 1];
+            return glm::mix(a, b, std::clamp(j.t / std::max(glm::length(xy(b - a)), 1e-3f), 0.0f, 1.0f));
+        };
+        if (best.markup < 0 || col_.markup[size_t(best.markup)].type != 14 ||
+            glm::distance(point(ledge), point(best)) > kBeamCatch) best = ledge;
+    }
     if (best.frames >= 1e9f) best = {};
     return best;
 }
@@ -935,7 +942,9 @@ bool Player::tryPerch(bool fromAir) {
             const vec2 seg = xy(p1 - p0);
             const float len2 = glm::dot(seg, seg);
             if (len2 < 1e-4f) continue;
-            const float u = std::clamp(glm::dot(xy(s_.pos - p0), seg) / len2, 0.0f, 1.0f);
+            const bool aimed = fromAir && s_.jumpQuery == 102 && s_.jumpAimed && s_.aimMarkup == int(li);
+            if (aimed && (s_.aimSeg != int(si) || s_.aimLeft > 1e-4f)) continue;
+            const float u = aimed ? s_.aimT / std::sqrt(len2) : std::clamp(glm::dot(xy(s_.pos - p0), seg) / len2, 0.0f, 1.0f);
             const vec3 q = glm::mix(p0, p1, u);
             if (glm::length(xy(s_.pos - q)) > 90.0f || s_.pos.z < q.z - 600.0f || s_.pos.z > q.z + 200.0f) continue;
             const vec2 dir = seg / std::sqrt(len2);
@@ -943,7 +952,7 @@ bool Player::tryPerch(bool fromAir) {
             if (glm::dot(xy(s_.pos - q), out) < 0) out = -out;
             s_.ledge = int(li), s_.ledgeSeg = int(si), s_.ledgeT = u * std::sqrt(len2);
             s_.pos = q;
-            s_.yaw = yawOf(-out);
+            if (!aimed) s_.yaw = yawOf(-out); // PC S829 keeps the landing heading on a targeted jump
             s_.vel = vec3(0);
             s_.state = State::Perch;
             // S872 perch_attach_air_bad: the same saving grab (Player::badAttach) as the other holds [O: chart T1465 / T1466]
@@ -995,12 +1004,31 @@ void Player::perch(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
     }
     if (jumpPressed) {
         const bool stick = glm::length(move) > 0.5f;
-        s_.ledge = -1;
-        s_.state = State::Jump;
+        s_.jumpQuery = stick ? 37 : 36;
         s_.fallStartZ = s_.pos.z;
         if (stick) {
+            if (const auto* p = anims_.traversalQuery(37)) {
+                const auto found = markupSearch(*p, false, yawOf(move), true);
+                const auto& j = found.target;
+                if (j.markup >= 0 && col_.markup[size_t(j.markup)].type == 1) {
+                    // S850 holds the result over request 663's root motion. With the
+                    // old free jump the wall probe took over one tick before the grip.
+                    s_.ledge = j.markup, s_.ledgeSeg = j.seg, s_.ledgeT = j.t, s_.ledgeSide = j.side;
+                    s_.aimFlags = found.flags, s_.aimClass = found.cls, s_.polePara = false;
+                    s_.state = State::HangJump;
+                    s_.vel = vec3(0);
+                    s_.yaw = yawOf(move);
+                    play("perch_jump_forward", false);
+                    s_.pos += advanceRoot(dt); // request 663 already moves on its first tick
+                    return;
+                }
+            }
+        }
+        s_.ledge = -1;
+        s_.state = State::Jump;
+        if (stick) {
             s_.vel = forward() * (74.32f * 30.0f) + vec3(0, 0, 42.54f * 30.0f);
-            aimGroundJump({74.32f, 42.54f}, 0.0f, false, glm::radians(90.0f));
+            s_.jumpAimed = aimGroundJump({74.32f, 42.54f}, 0.0f, false, glm::radians(90.0f));
             play("perch_jump_forward", false);
         } else {
             s_.vel = vec3(0, 0, 63.21f * 30.0f);
@@ -1145,15 +1173,16 @@ void Player::startHangToWallHug() {
 constexpr float kLedgeOutReach = 250.0f; // [I] tru.exe attached from 214 out
 constexpr float kLedgeOutIn = 62.0f;     // [O-runtime] her root's distance in from the line after _C
 constexpr float kLedgeOutHigh = 500.0f;  // [I] the band's top: 936 lies 94..464 over a treading root as the swell runs
-bool Player::tryClimbOutToLedge() {
+bool Player::tryClimbOutToLedge(float dt) {
     const anim::Clip* c = anims_.find("swim_climbout_C");
-    if (!c || !anims_.find("swim_climbout_A") || !anims_.find("swim_climbout_B")) return false;
+    const bool high = c && anims_.find("swim_climbout_A") && anims_.find("swim_climbout_B");
+    const auto* low = anims_.find("swim_climbout");
+    if (!high && !low) return false;
     const vec2 fwd = xy(forward());
-    const double start = clipBlend("swim_climbout_B", "swim_climbout_C").startSeconds;
-    const vec3 cRoot = rootTranslation(*c, c->durationSeconds(), false) - rootTranslation(*c, start, false);
-    const float cIn = -cRoot.y, cUp = cRoot.z; // model -Y is ahead
     int bestL = -1, bestS = 0;
-    float bestT = 0, bestD = kLedgeOutReach;
+    // PC S242 at l1_kraken_entrance 186 starts 298 units from the line.
+    constexpr float lowReach = 300.0f;
+    float bestT = 0, bestD = std::max(kLedgeOutReach, lowReach);
     for (size_t li = 0; li < col_.markup.size(); ++li) {
         const auto& m = col_.markup[li];
         if (m.type != 1) continue;
@@ -1164,7 +1193,8 @@ bool Player::tryClimbOutToLedge() {
             const float t = std::clamp(glm::dot(xy(s_.pos - m.points[size_t(si)]), d), 0.0f, len);
             const vec3 q = ledgePoint(m, si, t);
             const float h = q.z - s_.pos.z, side = glm::dot(xy(q - s_.pos), in), dist = glm::length(xy(q - s_.pos));
-            if (h < 90.0f || h > kLedgeOutHigh || side <= 0 || dist >= bestD) continue;
+            if (h < t_.swimSurfaceDepth || h > kLedgeOutHigh || side <= 0 || dist >= bestD) continue;
+            if (h < 90.0f ? !low || dist >= lowReach : !high || dist >= kLedgeOutReach) continue;
             bestL = int(li), bestS = si, bestT = t, bestD = dist;
         }
     }
@@ -1173,6 +1203,22 @@ bool Player::tryClimbOutToLedge() {
     const vec2 d = ledgeDir(m, bestS), in(-d.y, d.x);
     const vec3 q = ledgePoint(m, bestS, bestT);
     s_.climbFrom = s_.pos;
+    if (q.z - s_.pos.z < 90.0f) {
+        // S242, request 891. The root lands 95 units in, with the hands on
+        // the lip at frames 6..16. Blend the approach during the clip lead.
+        s_.climbTo = q + vec3(in * 95.0f, 0);
+        s_.climbYawFrom = s_.yaw;
+        s_.climbYawTo = yawOf(in);
+        s_.climbWarp = true;
+        s_.vel = vec3(0);
+        s_.state = State::SwimClimbOut;
+        play("swim_climbout", false);
+        lowClimbStep(dt);
+        return true;
+    }
+    const double start = clipBlend("swim_climbout_B", "swim_climbout_C").startSeconds;
+    const vec3 cRoot = rootTranslation(*c, c->durationSeconds(), false) - rootTranslation(*c, start, false);
+    const float cIn = -cRoot.y, cUp = cRoot.z; // model -Y is ahead
     s_.climbTo = q + vec3(in * (kLedgeOutIn - cIn), -cUp);
     s_.yaw = yawOf(in);
     s_.vel = vec3(0);

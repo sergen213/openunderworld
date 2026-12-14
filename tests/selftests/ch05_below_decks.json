@@ -27,9 +27,19 @@
      "probe": "step.events",
      "has": [
       "activate:1531>1529",
-      "activate:1536>1537"
+      "firstin:1536>1536"
      ],
-     "note": "volume 1531 opens door 1529; volume 1536 inside starts the mercenary generator 1537"
+     "note": "volume 1531 opens door 1529. Volume 1536 changes the route for the guard already aboard."
+    },
+    {
+     "probe": "step.sounds",
+     "has": ["bark:1537:EAR"],
+     "note": "the guard spots Lara after the passage opens"
+    },
+    {
+     "probe": "enemy.1537.pos.x",
+     "max": 0,
+     "note": "guard 1537 advances from x=571 across the passage"
     },
     {
      "calls": [

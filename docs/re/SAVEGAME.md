@@ -143,7 +143,7 @@ SaveFile_Update state 10 requires game version 0x100, game id 0x54525553, one bl
 |---|---|---|---|
 | 1 | Binary memory image (1.25 MB) in an RGMH/PCUD container with CRC-32/BZIP2 | Text header + JSON body, zlib crc32, versioned with migration | docs/SAVES.md "Format"; src/save |
 | 2 | Version mismatch (≠ 0xC2C) → save discarded, memory cleared | Older versions migrated, newer rejected | 0x556E90 SAVE_RestoreCheckpoint; SAVES.md "Versions and migration" |
-| 3 | A disk save writes the committed (last checkpoint) buffer [I, high] | A slot saves the live world (`World::serialize…`) plus `checkpointSave` | SAVES.md "Body fields" |
+| 3 | A disk save writes the committed (last checkpoint) buffer [I, high] | Menu saves and autosaves use `save::captureCheckpoint`. F5 keeps the live world and its checkpoint. | SAVES.md "What each save resumes" |
 | 4 | Files `<name>.TRUSave` / `Autosave.TRUSave` in `My Documents\Eidos\Tomb Raider - Underworld\`; the `savegame%02d.sav` ×10 table (0x7744E0 Storage_RegisterCategories) is the generic storage-category registration | docs/SAVES.md:220-223 names `savegame%02d.sav` (10 slots) as the PC slot files | strings `.TRUSave`, `*.TRUSave` in tru.exe; 0x78A3F0 SaveFile_BeginWrite / 0x78AB60 SaveFile_Update. **SAVES.md correction needed** |
 | 5 | The autosave is copied to a read-only `<area> - <title>.TRUSave` | `autosave` slot named "<AREA> - <TITLE>", protected from overwriting by the menus | SAVES.md "Where saves live"; src/ui/Ui.hpp:122 |
 | 6 | RestoreGame keeps the subtitle language (+0x208 subtitleLanguage) and the larger +0x1D8 counter1D8 counter | Options live outside saves (config) [I: no conflict] | 0x557130 SAVE_RestoreGame |

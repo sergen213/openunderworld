@@ -128,16 +128,21 @@ bool Player::tryWallJump() {
     return true;
 }
 
-// q12 from where she holds on: the root's arc starts 79.01 out along the wall's normal, the hands' 372.95 over that.
+// PC records q12 on entry to S1295 before the half turn. The start is 79.01 along the facing
+// (toward the wall), while heading 19 launches along the stored outward normal. At 865, PC
+// y=22939.79 and +0x9C4=23018.80 after undoing the unit offset. The hands start 372.95 higher.
 Player::JumpQuery Player::wallJumpQuery() const {
     const vec2 out = xy(s_.climbNormal);
     JumpQuery q;
     q.base = s_.pos;
-    q.start = q.root = s_.pos + vec3(out * kQueryOut, 0), q.hang = q.start + vec3(0, 0, kQueryHang);
+    q.start = q.root = s_.pos - vec3(out * kQueryOut, 0), q.hang = q.start + vec3(0, 0, kQueryHang);
     q.v = vec3(out * (t_.wallJumpOut / 30.0f), t_.wallJumpVz / 30.0f), q.dir = out, q.cone = glm::radians(90.0f);
     // Ours [I]: ledges out of sight do not count. The query's capsule (radius 316) reaches through l2_junglehub's 320
     // thick column to ledge 804 behind it, which the original's climb there plainly does not go for.
     q.record = JumpRecord::HangLadder, q.classify = true, q.sight = true;
+    // q12 carries score terms 0, 1 and 4. The time and heading terms in ledgeOnArc select
+    // the face on 865 that she is flying toward. Term 4 is still unmodelled there.
+    if (const auto* profile = anims_.traversalQuery(12)) q.score = profile->score;
     return q;
 }
 

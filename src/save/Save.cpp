@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -54,7 +55,8 @@ json toJson(const SaveGame& s) {
     return {
         {"unit", s.unit},
         {"ticks", s.ticks},
-        {"player", {{"state", std::string(game::stateName(p.state))}, {"pos", vec(p.pos)}, {"yaw", p.yaw}, {"vel", vec(p.vel)},
+        // An older build must reject a checkpoint-only save instead of placing Lara at a fictitious live position.
+        {"player", {{"state", s.resumeAtCheckpoint ? "checkpoint" : std::string(game::stateName(p.state))}, {"pos", vec(p.pos)}, {"yaw", p.yaw}, {"vel", vec(p.vel)},
                     {"clip", p.clip}, {"clipTime", p.clipTime}, {"clipRate", p.clipRate}, {"loop", p.loop},
                     {"ledge", ledge}, {"runJump", p.runJump}, {"regrabCooldown", p.regrabCooldown},
                     {"water", water}, {"pitch", p.pitch}, {"fallStartZ", p.fallStartZ}, {"controller", s.controller}}},
@@ -103,6 +105,31 @@ json migrate2to3(json j) {
     return j;
 }
 
+void validateStream(const json& runtime, uint64_t ticks, const std::string& unit = {}) {
+    if (!runtime.contains("stream")) return;
+    const auto& stream = runtime.at("stream");
+    const auto& loaded = stream.at("loaded");
+    if (!loaded.is_array() || loaded.empty()) throw SaveError("empty saved stream");
+    std::set<std::string> names;
+    for (const auto& row : loaded) {
+        if (!row.is_array() || row.size() != 2 || !names.insert(row.at(0).get<std::string>()).second)
+            throw SaveError("bad saved stream unit");
+        const auto p = vec(row.at(1));
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) throw SaveError("bad saved stream origin");
+    }
+    if (names.contains("") || (!unit.empty() && !names.contains(unit))) throw SaveError("missing saved stream unit");
+    if (stream.contains("pending")) {
+        if (!stream.at("pending").is_array()) throw SaveError("bad saved stream queue");
+        for (const auto& row : stream.at("pending")) {
+            if (!row.is_array() || row.size() != 3 || !row.at(1).is_string() || !row.at(2).is_number_unsigned() ||
+                !names.insert(row.at(0).get<std::string>()).second)
+                throw SaveError("bad pending stream unit");
+            const auto due = row.at(2).get<uint64_t>();
+            if (due > ticks && due - ticks > game::World::kStreamTicks) throw SaveError("bad pending stream deadline");
+        }
+    }
+}
+
 SaveGame fromJson(const json& j) {
     SaveGame s;
     s.unit = j.at("unit").get<std::string>();
@@ -110,7 +137,9 @@ SaveGame fromJson(const json& j) {
     s.ticks = j.value("ticks", uint64_t(0));
     const json& p = j.at("player");
     auto& ps = s.player;
-    ps.state = stateFromName(p.at("state").get<std::string>());
+    const auto state = p.at("state").get<std::string>();
+    s.resumeAtCheckpoint = state == "checkpoint";
+    if (!s.resumeAtCheckpoint) ps.state = stateFromName(state);
     ps.pos = vec(p.at("pos"));
     ps.yaw = p.at("yaw").get<float>();
     if (p.contains("vel")) ps.vel = vec(p["vel"]);
@@ -133,12 +162,19 @@ SaveGame fromJson(const json& j) {
         ps.ledgeSeg = l->at("seg").get<int>();
         ps.ledgeT = l->at("t").get<float>();
         ps.ledgeSide = l->at("side").get<float>();
+    } else if (s.controller.contains("detachedLedge")) {
+        const auto& last = s.controller.at("detachedLedge");
+        if (!last.is_array() || last.size() != 3) throw SaveError("invalid detached ledge");
+        ps.ledgeSeg = last.at(0).get<int>();
+        ps.ledgeT = last.at(1).get<float>();
+        ps.ledgeSide = last.at(2).get<float>();
     }
     if (const auto c = j.find("camera"); c != j.end()) {
         s.cameraYaw = c->at("yaw").get<float>();
         s.cameraPitch = c->at("pitch").get<float>();
         if (const auto seen = c->find("seen"); seen != c->end()) s.cameraSeenYaw = seen->get<float>();
         s.runtime = j.value("runtime", json(nullptr)); // written beside the camera angles
+        validateStream(s.runtime, s.ticks, s.unit);
         s.chart = j.value("chart", json(nullptr));
     } else {
         s.cameraYaw = ps.yaw;
@@ -176,6 +212,7 @@ SaveGame fromJson(const json& j) {
     s.objects = j.value("objects", json(nullptr));
     if (!s.objects.is_null() && !s.objects.is_object()) throw SaveError("object state is not an object");
     s.checkpointSave = j.value("checkpointSave", json(nullptr));
+    if (s.resumeAtCheckpoint && s.checkpointSave.is_null()) throw SaveError("missing checkpoint save");
     if (!s.checkpointSave.is_null()) { // World::serializeCheckpoint's shape (World::respawn reads it)
         const json& c = s.checkpointSave;
         const auto has = [&](const char* key, bool (json::*is)() const noexcept) { return c.contains(key) && (c[key].*is)(); };
@@ -184,6 +221,25 @@ SaveGame fromJson(const json& j) {
                   has("flashlight", &json::is_boolean);
         for (const char* key : {"script", "enemies", "vehicles", "combat", "objects", "runtime"}) ok = ok && has(key, &json::is_object);
         ok = ok && c["runtime"].contains("playerUnit") && c["runtime"]["playerUnit"].is_string() && c["runtime"].contains("hingeLimits");
+        if (ok) validateStream(c["runtime"], c["ticks"].get<uint64_t>());
+        if (c.contains("startUnit")) {
+            const auto unit = c["startUnit"].get<std::string>();
+            ok = ok && !unit.empty() && unit.find_first_of("/\\") == std::string::npos;
+        }
+        if (c.contains("startSpawn")) {
+            const auto& p = c["startSpawn"];
+            ok = ok && p.is_array() && p.size() == 5 && p[0].is_number() && p[1].is_number() && p[2].is_number() &&
+                 p[3].is_number() && p[4].is_boolean();
+        }
+        if (c.contains("saveTarget"))
+            ok = ok && c["saveTarget"].is_number_integer() && c["saveTarget"] > 0 && c["saveTarget"] <= 65535;
+        if (s.resumeAtCheckpoint) {
+            // These fields also drive menu previews and Treasure Hunt protection. A mismatched header must
+            // not be allowed to replace a completed archive with a different inventory on load.
+            ok = ok && s.unit == (s.checkpoint ? s.checkpoint->unit : c.at("startUnit").get<std::string>()) &&
+                 c.at("ticks") == s.ticks && c.at("collected") == json(s.collected) && c.at("born") == json(s.born) &&
+                 c.at("found") == json(s.found) && s.grenades && c.at("grenades") == *s.grenades && c.at("flashlight") == s.flashlight;
+        }
         if (!ok) throw SaveError("bad checkpoint save");
     }
     if (const auto r = j.find("reveal"); r != j.end() && r->is_object())
@@ -209,15 +265,15 @@ json vec2j(game::vec2 v) { return json::array({v.x, v.y}); }
 game::vec2 vec2j(const json& j) { return {j.at(0).get<float>(), j.at(1).get<float>()}; }
 
 // player.controller: the PlayerState fields the player block above leaves out. `p` in the world frame.
-json controllerJson(const game::World& w, const game::PlayerState& p, game::vec3 offset) {
+json controllerJson(const game::World& w, const game::PlayerState& p) {
     const game::Buttons& b = p.buttons;
     const auto& h = p.hurdle;
     json bends = json::array();
     for (size_t i = 0; i < p.ropeBends; ++i) // a bend on an object: that object and the bend in its collider frame
-        bends.push_back(p.ropeBendOn[i] ? json::array({vec(p.ropeBend[i] - offset), p.ropeBendClear[i], p.ropeBendOn[i], vec(p.ropeBendLocal[i])})
-                                        : json::array({vec(p.ropeBend[i] - offset), p.ropeBendClear[i]}));
+        bends.push_back(p.ropeBendOn[i] ? json::array({vec(p.ropeBend[i]), p.ropeBendClear[i], p.ropeBendOn[i], vec(p.ropeBendLocal[i])})
+                                        : json::array({vec(p.ropeBend[i]), p.ropeBendClear[i]}));
     return {{"clipMix", p.clipMix}, {"mix", p.mix}, {"mirror", p.mirror},
-            {"hurdle", {int(h.next), h.mix, h.alt, h.draw, vec2j(h.drawOff), vec(h.edge - offset), vec2j(h.out), h.h, h.endZ - offset.z,
+            {"hurdle", {int(h.next), h.mix, h.alt, h.draw, vec2j(h.drawOff), vec(h.edge), vec2j(h.out), h.h, h.endZ,
                         markupRef(w, h.farLedge), h.farSeg, h.farT, h.farSide}},
             {"savingGrab", p.savingGrab}, {"flight", p.flight}, {"fallHeight", p.fallHeight},
             {"buttons", {{b.jump.down, b.jump.edge, b.jump.time, b.jump.buffer}, {b.interact.down, b.interact.edge, b.interact.time, b.interact.buffer}, {b.drop.down, b.drop.edge, b.drop.time, b.drop.buffer}, {b.grapple.down, b.grapple.edge, b.grapple.time, b.grapple.buffer}}},
@@ -230,18 +286,18 @@ json controllerJson(const game::World& w, const game::PlayerState& p, game::vec3
             {"airBrake", {vec2j(p.jumpVel0), p.jumpStick0}},
             {"aim", {markupRef(w, p.aimMarkup), p.aimSeg, p.aimT, p.aimSide, p.aimLeft, p.aimPerch}},
             {"jumpQuery", p.jumpQuery},
-            {"climb", {markupRef(w, p.climbHold), p.climbStance, p.climbWarp, vec(p.climbNormal), vec(p.climbFrom - offset),
-                       vec(p.climbTo - offset), p.climbYawFrom, p.climbYawTo}},
-            {"grapple", {p.grappleUid, vec(p.grappleAnchor - offset), p.ropeLength, int(p.grappleKind), bends, p.ropeMax}},
+            {"climb", {markupRef(w, p.climbHold), p.climbStance, p.climbWarp, vec(p.climbNormal), vec(p.climbFrom),
+                       vec(p.climbTo), p.climbYawFrom, p.climbYawTo}},
+            {"grapple", {p.grappleUid, vec(p.grappleAnchor), p.ropeLength, int(p.grappleKind), bends, p.ropeMax}},
             {"sprintUsed", p.sprintUsed}, {"polePara", p.polePara}, {"swimSpeed", p.swimSpeed},
-            {"wallJump", {vec(p.jumpStart - offset), p.jumpTime, p.jumpAimed, p.wallJumps, p.wallTime,
-                          vec(p.jumpFromLedge ? p.jumpLedge - offset : game::vec3(0)), p.jumpFromLedge}},
+            {"wallJump", {vec(p.jumpStart), p.jumpTime, p.jumpAimed, p.wallJumps, p.wallTime,
+                          vec(p.jumpFromLedge ? p.jumpLedge : game::vec3(0)), p.jumpFromLedge}},
             {"balance", {p.balance.build, p.balance.aboutFall, p.balance.grace, p.balance.unbal, p.balance.bal, p.balance.notImprove,
                          p.balance.full, p.balance.clock, p.balance.lastFlip, p.balance.period, p.balance.ref, p.balance.stickYaw,
                          p.balance.blend, p.balance.lean, p.balance.side, p.balance.osc, p.balance.fall}}};
 }
 
-// Into `p` (the save's unit at offset 0, as apply loads it). Throws json / SaveError on a malformed block.
+// Into `p` (the saved world frame). Throws json / SaveError on a malformed block.
 void applyController(const json& c, const game::World& w, game::PlayerState& p) {
     const auto ref = [&](const json& r) {
         if (r.is_null()) return -1;
@@ -329,10 +385,13 @@ SaveGame capture(const game::World& world) {
     SaveGame s;
     s.unit = unit.data.name;
     s.player = world.player().state();
-    s.player.pos -= unit.offset;
-    s.player.fallStartZ -= unit.offset.z;
     if (const auto owner = world.markupOwner(s.player.ledge)) s.ledgeUnit = owner->first, s.ledgeIndex = owner->second;
-    s.controller = controllerJson(world, world.player().state(), unit.offset);
+    s.controller = controllerJson(world, s.player);
+    // Leaving a pillar or a ledge clears the markup reference but the traversal controller keeps its last
+    // segment parameters. Preserve them without treating a detached player as attached to an old room.
+    if (s.ledgeUnit.empty() && (s.player.ledgeSeg || s.player.ledgeT != 0 || s.player.ledgeSide != 1))
+        s.controller["detachedLedge"] = {s.player.ledgeSeg, s.player.ledgeT, s.player.ledgeSide};
+    s.controller["interaction"] = world.serializeInteraction();
     if (const auto owner = world.markupOwner(s.player.water)) s.waterUnit = owner->first, s.waterIndex = owner->second;
     s.player.ledge = s.player.water = -1;
     s.cameraYaw = world.camera().yaw;
@@ -360,8 +419,46 @@ SaveGame capture(const game::World& world) {
     return s;
 }
 
-void apply(const SaveGame& save, game::World& world) {
+// The Windows menu writes the committed checkpoint buffer (0x78A3F0, 0x555B70), not a second live snapshot.
+// Keep enough metadata for the slot list and profile. The checkpoint owns the world and inventory on load.
+SaveGame captureCheckpoint(const game::World& world) {
+    if (world.units().empty()) throw SaveError("capture needs a streaming World");
+    SaveGame s;
+    s.resumeAtCheckpoint = true;
+    s.checkpoint = world.checkpoint();
+    s.checkpointSave = world.checkpointSave().is_null() ? world.serializeCheckpoint() : world.checkpointSave();
+    auto& c = s.checkpointSave;
+    if (!s.checkpoint && !c.contains("startUnit")) c["startUnit"] = world.currentUnit().data.name; // older v3 save
+    s.unit = s.checkpoint ? s.checkpoint->unit : c.at("startUnit").get<std::string>();
+    s.ticks = c.at("ticks").get<uint64_t>();
+    s.collected = c.at("collected").get<std::set<int32_t>>();
+    s.born = c.at("born").get<std::set<int32_t>>();
+    s.found = c.at("found").get<std::array<int, 3>>();
+    s.grenades = c.at("grenades").get<int>();
+    s.flashlight = c.at("flashlight").get<bool>();
+    s.chapter = world.chapter;
+    s.treasureHunt = world.treasureHunt;
+    s.outfit = world.levelOutfit;
+    s.tailoring = world.tailoring();
+    s.reveal = world.mapReveal;
+    return s;
+}
+
+static void restoreWorld(const SaveGame& save, game::World& world) {
     if (save.tailoring) world.setTailoring(*save.tailoring); // first: the units' enemies spawn with its health level
+    if (save.resumeAtCheckpoint) {
+        if (!save.checkpointSave.is_object() || world.units().empty()) throw SaveError("checkpoint load needs a streaming World and a save");
+        world.chapter = save.chapter;
+        world.treasureHunt = save.treasureHunt;
+        world.setCheckpoint(save.checkpoint);
+        world.setCheckpointSave(save.checkpointSave);
+        world.loadCheckpoint();
+        if (auto* d = world.playerDriver()) d->load(nullptr);
+        if (!save.outfit.empty()) world.levelOutfit = save.unit == "l1_seatop" ? "lara_wetsuit_warm" : save.outfit;
+        world.wear(world.costume);
+        world.mapReveal = save.reveal;
+        return;
+    }
     world.setTicks(save.ticks); // before enterUnit: its stream timers count from the saved clock (waves run on it too)
     // An airborne save resumes at its checkpoint (else its unit's spawn), as tru.exe's loads always do (checkpoint
     // restore 0x556E90 SAVE_RestoreCheckpoint): one taken mid-fall holds no place to come down on. The chapter-1 start slot of older builds held
@@ -369,10 +466,12 @@ void apply(const SaveGame& save, game::World& world) {
     const bool airborne = save.player.state == game::State::Fall || save.player.state == game::State::Jump;
     bool objectLedge = false;
     if (airborne) {
-        world.enterUnit(save.checkpoint ? save.checkpoint->unit : save.unit, std::nullopt, save.checkpoint ? save.checkpoint->id : 0);
+        world.enterUnit(save.checkpoint ? save.checkpoint->unit : save.unit, std::nullopt, save.checkpoint ? save.checkpoint->id : 0, &save.runtime);
+        // She starts on the ground but the terrain and authored constraints still belong to this slot.
+        world.restoreWorldRuntime(save.runtime.is_object() ? save.runtime : json::object());
     } else {
-        world.enterUnit(save.unit, game::Spawn{save.player.pos, save.player.yaw});
-        game::PlayerState p = save.player; // enterUnit put the save's unit at offset 0: positions apply as-is
+        world.enterUnit(save.unit, game::Spawn{save.player.pos, save.player.yaw}, 0, &save.runtime);
+        game::PlayerState p = save.player; // legacy slots have unit-local positions and load at the zero origin
         auto markup = [&](const std::string& unit, int index, const char* what) {
             if (unit.empty()) return -1;
             const int i = world.markupIndex(unit, index);
@@ -391,8 +490,11 @@ void apply(const SaveGame& save, game::World& world) {
         if (!save.controller.is_null()) {
             try {
                 applyController(save.controller, world, p);
+                if (save.controller.contains("interaction")) world.restoreInteraction(save.controller.at("interaction"));
             } catch (const json::exception& e) {
                 throw SaveError(std::string("player controller: ") + e.what());
+            } catch (const std::runtime_error& e) {
+                throw SaveError(std::string("player interaction: ") + e.what());
             }
         }
         world.restore(p, save.cameraYaw, save.cameraPitch);
@@ -417,19 +519,17 @@ void apply(const SaveGame& save, game::World& world) {
     if (airborne) world.script().playerJumped(); // she resumes elsewhere: no plane crossings across the jump
     if (!save.script.is_object() || !save.script.contains("player")) // older saves: what the chapter starts with
         world.script().setPlayerObjects(game::chapterGear(save.chapter));
-    if (!save.enemies.is_null()) {
-        try {
-            world.restoreEnemies(save.enemies);
-        } catch (const std::runtime_error& e) {
-            throw SaveError(e.what());
-        }
+    try {
+        // Pre-enemy saves start with the unit's own population, even if a different game was just active.
+        if (save.enemies.is_null()) world.restoreEnemies(game::ai::Enemies{}.serialize());
+        else world.restoreEnemies(save.enemies);
+    } catch (const std::runtime_error& e) {
+        throw SaveError(e.what());
     }
-    if (!save.vehicles.is_null()) {
-        try {
-            world.restoreVehicles(save.vehicles);
-        } catch (const std::exception& e) {
-            throw SaveError(std::string("vehicles: ") + e.what());
-        }
+    try {
+        world.restoreVehicles(save.vehicles);
+    } catch (const std::exception& e) {
+        throw SaveError(std::string("vehicles: ") + e.what());
     }
     if (save.combat.is_null()) world.chapterLoadout(save.chapter); // older saves: what the chapter starts with
     else world.restoreCombat(save.combat);
@@ -490,7 +590,7 @@ fs::path slotPath(std::string_view slot, const fs::path& dir) {
     return dir / (std::string(slot) + ".ousave");
 }
 
-void writeFile(const fs::path& path, std::string_view bytes) {
+static void writeAtomic(const fs::path& path, std::string_view bytes, bool keepOld) {
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
     if (ec) throw SaveError("cannot create " + path.parent_path().string() + ": " + ec.message());
@@ -503,7 +603,7 @@ void writeFile(const fs::path& path, std::string_view bytes) {
     }
     fsyncPath(tmp, O_RDONLY);
     // Backup: a second name for the current file, swapped in atomically (no window without a backup).
-    if (fs::exists(path)) {
+    if (keepOld && fs::exists(path)) {
         fs::remove(bakTmp, ec);
         fs::create_hard_link(path, bakTmp, ec);
         if (!ec) fs::rename(bakTmp, bak, ec);
@@ -513,6 +613,8 @@ void writeFile(const fs::path& path, std::string_view bytes) {
     if (ec) throw SaveError("cannot replace " + path.string() + ": " + ec.message());
     fsyncPath(path.parent_path(), O_RDONLY | O_DIRECTORY);
 }
+
+void writeFile(const fs::path& path, std::string_view bytes) { writeAtomic(path, bytes, true); }
 
 SaveGame readFile(const fs::path& path, bool* usedBackup) {
     auto read = [](const fs::path& p) {
@@ -535,9 +637,106 @@ SaveGame readFile(const fs::path& path, bool* usedBackup) {
     }
 }
 
-Profile readProfile(const fs::path& dir) {
-    std::ifstream f(dir / "profile.json");
-    if (!f) return {};
+namespace {
+
+fs::path huntPath(const fs::path& dir) { return dir / "treasure-hunt" / "checkpoint.ousave"; }
+
+// The ending writes ReachedLevel = 8 and uses uisavemenu 6 to retarget the committed buffer (0x788A70).
+// The l1_seafloor portal identifies stream unit 3 as l1_seatop. A normal checkpoint in the final room
+// lacks this request and must continue the campaign even if the profile already unlocked Treasure Hunt.
+bool endingTransfer(const SaveGame& s) {
+    if (s.treasureHunt || s.chapter != 7 || !s.resumeAtCheckpoint || !s.checkpointSave.is_object() ||
+        s.checkpointSave.value("saveTarget", 0u) != 3) return false;
+    const auto& script = s.checkpointSave.at("script");
+    const auto fields = script.find("globalStickies");
+    return fields != script.end() && fields->is_array() && std::ranges::any_of(*fields, [](const json& field) {
+        return field.is_array() && field.size() == 2 && field[0] == 16 && field[1] == 8;
+    });
+}
+
+bool huntSource(const SaveGame& s) {
+    if (s.treasureHunt || endingTransfer(s)) return true;
+    // Earlier versions had only a live autosave in the final unit. Do not promote an unrelated slot
+    // from the start of the Arctic Sea when a finished profile survives a subsequent New Game.
+    if (s.chapter == 8) return s.unit == "l7_himalaya_end";
+    return !s.resumeAtCheckpoint && s.chapter == 7 && s.unit == "l7_monastery";
+}
+
+// Only reward IDs participate. Used health packs and ammunition legitimately vary between visits.
+bool preservesHunt(const SaveGame& newer, const SaveGame& previous) {
+    bool added = false;
+    const auto lost = [&](int32_t id) {
+        const bool had = previous.collected.contains(id), has = newer.collected.contains(id);
+        if (!had && has) added = true;
+        return had && !has;
+    };
+    for (const auto& r : game::kRevisits) {
+        const auto& ids = game::chapterRewards(r.chapter);
+        if (lost(ids.relic) || std::ranges::any_of(ids.treasures, lost)) return false;
+    }
+    return added || newer.ticks >= previous.ticks;
+}
+
+} // namespace
+
+bool archiveTreasureHunt(const SaveGame& save, const fs::path& dir) {
+    if (!huntSource(save)) return false;
+    const auto path = huntPath(dir);
+    bool recovered = false;
+    if (fs::exists(path) || fs::exists(path.string() + ".bak")) {
+        const auto previous = readFile(path, &recovered);
+        if (!preservesHunt(save, previous)) return false;
+        if (!recovered && save.ticks == previous.ticks && serialize(save) == serialize(previous)) return true;
+    }
+    // If the previous primary was damaged, its good backup must survive an interrupted replacement too.
+    writeAtomic(path, serialize(save), !recovered);
+    return true;
+}
+
+SaveGame readTreasureHunt(const fs::path& dir) {
+    std::optional<SaveGame> archive;
+    try {
+        auto s = readFile(huntPath(dir));
+        if (huntSource(s)) archive = std::move(s);
+    } catch (const SaveError&) {
+        // Prior versions kept the completed campaign in the autosave only.
+    }
+    const auto autosave = slotPath("autosave", dir);
+    for (const auto& path : {autosave, fs::path(autosave.string() + ".bak")}) {
+        try {
+            auto s = readFile(path);
+            if (s.treasureHunt && (!archive || preservesHunt(s, *archive))) return s;
+            if (!archive && huntSource(s)) return s; // legacy ending, only reached from a finished profile
+        } catch (const SaveError&) {
+            // The archive is independent of user-visible slots and remains available after deleting the autosave.
+        }
+    }
+    if (archive) return std::move(*archive);
+    throw SaveError("no completed campaign or Treasure Hunt save available");
+}
+
+void startTreasureHunt(const SaveGame& source, game::World& world) {
+    if (!huntSource(source)) throw SaveError("Treasure Hunt requires a completed campaign");
+    // A menu can reuse an existing world or start with a new one. Restore all systems in either case.
+    if (source.treasureHunt) return restoreWorld(source, world);
+    // The ending and the first destination have different physics scenes. Keep per-object transforms and
+    // constraints but never queue the monastery's warm-start contacts for the yacht's first physics step.
+    auto ending = source;
+    auto& objects = ending.resumeAtCheckpoint ? ending.checkpointSave.at("objects") : ending.objects;
+    if (objects.is_object()) objects.erase("physics");
+    restoreWorld(ending, world);
+    world.treasureHunt = true;
+    world.startChapter(game::kRevisits.front().chapter);
+}
+
+void apply(const SaveGame& save, game::World& world) {
+    if (endingTransfer(save)) return startTreasureHunt(save, world);
+    restoreWorld(save, world);
+}
+
+static std::optional<Profile> profileFile(const fs::path& path) {
+    std::ifstream f(path);
+    if (!f) return std::nullopt;
     try {
         const json j = json::parse(f);
         Profile p{j.value("chapters", 0u), j.value("finished", false), j.value("treasures", false), j.value("relics", false),
@@ -545,14 +744,18 @@ Profile readProfile(const fs::path& dir) {
         if (p.outfit.size() > 64 || p.outfit.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos)
             p.outfit.clear();
         return p;
-    } catch (const std::exception&) {
-        return {};
-    }
+    } catch (const std::exception&) { return std::nullopt; }
+}
+
+Profile readProfile(const fs::path& dir) {
+    if (const auto p = profileFile(dir / "profile.json")) return *p;
+    return profileFile(dir / "profile.json.bak").value_or(Profile{});
 }
 
 void writeProfile(const Profile& p, const fs::path& dir) {
-    writeFile(dir / "profile.json", json{{"chapters", p.chapters}, {"finished", p.finished}, {"treasures", p.treasures}, {"relics", p.relics},
-                                          {"outfit", p.outfit}}.dump());
+    const auto path = dir / "profile.json";
+    writeAtomic(path, json{{"chapters", p.chapters}, {"finished", p.finished}, {"treasures", p.treasures}, {"relics", p.relics},
+                           {"outfit", p.outfit}}.dump(), profileFile(path).has_value());
 }
 
 } // namespace ou::save

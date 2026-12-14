@@ -5,9 +5,9 @@ Our units: l1_seatop → l1_seafloor → l1_norse_hallway_a → l1_kraken_entran
 
 Checkpoints (uid, unit, position, respawn test) and objectives (help-on-demand lines): docs/CHECKPOINTS.md "Chapter 1" (generated from the game data, P4-1).
 
-Reading notes: statuses use the session vocabulary. "Passing" means the test is in the v0.41.0 suite (675 pass per
-RULES.md); this agent ran no tests. A status is chapter-specific: a mechanic tested only in another unit is
-`IMPLEMENTED BUT UNVERIFIED` here and the generic test is named as "mechanic test". [O]/[I]/[U] as in the repo docs.
+See the [current status matrix](../puzzles/PUZZLE_PARITY_MATRIX.md) and [input results](../puzzles/TEST_RESULTS.md).
+The rows below record the original 0.41.0 review. A generic test in another room left an action
+`IMPLEMENTED BUT UNVERIFIED` here. [O]/[I]/[U] as in the repo docs.
 Screenshot base: https://tombraiders.net/stella/walks/TR8walk/screenshots/
 
 | Category | Required information | Status | Evidence / tests |
@@ -64,14 +64,19 @@ Screenshot base: https://tombraiders.net/stella/walks/TR8walk/screenshots/
 | C02-31 | PC note: blocks may bounce away when set down (frame-rate dependent in the original) | physics stability | — | IMPLEMENTED | fixed 60 Hz step, `Physics.DeterministicAcrossRenderRates`; the original's bug is not reproduced (intended) | — |
 | C02-32 | On the low platform pull the switch: torches light, the big door opens, a cinematic shows the "World of Mist" runes | switch, flint / torch effects, reveal camera, cinematic | switch 748 → reveal 702 → cinematic 696, gate 743 | IMPLEMENTED | `ProgressionReal.CriticalGates`; `FxReal.TorchDefinitionsAndBirthEffects` (mechanic); by input: self-test `ch02_serpent_door` step `switch` (use on the platform reached by its north stairs: reveal 702 vt 62, gate 743 vt 59) | — |
 
-### Gaps
-- Eye-door puzzle (C02-09, C02-11, C02-13): `ProgressionReal.EyeDoorSolvedByItsHandles` solves it with placed positions; no chapter self-test plays it by input, and the critical path sweep still passes it by a level load.
-- Jar treasures (refreshed 2026-11-16): the reward table and urn births are in since 0.42.0, kicks since 0.43.0
-  (C02-22); the jars of this chapter's units are not played by input.
-- Underwater combat: under-water grenade placing missing; a carried handle is not dropped on firing while swimming and
-  Crouch releases it (C02-12).
-- Treasure-10 / exit ledge-pole chain in l1_kraken_entrance untested; hang-jump onto a pole unverified.
-- Treasure proximity chime and handle-turn clips: unknown / missing.
+### Input coverage in 0.77.0
+
+The [chapter recording](../../tests/selftests/ch02_avalon_eyes_and_treasures.json) starts on the yacht.
+It collects the buried handle before the pedestal handle, fills both sockets and turns the crown,
+left and right disks (the last twice). It crosses the open door, swims through the flooded corridor,
+climbs out, breaks the jars for treasure 8 and dives for treasure 9. The [PC timings](../puzzles/REVERSE_ENGINEERING.md#comparing-the-eight-action-windows)
+cover both pickups, both insertions and all four turns. The [remaining differences](../puzzles/KNOWN_ISSUES.md)
+include the insertion position and the underwater release input. Crouch dives while carrying.
+The [continuation](../../tests/routes/avalon_exit.json) follows the sloping stone and climbs
+onto shelf 187. It checks the potion on frame 14, climbs the corner, breaks urn 677 for treasure
+10 and jumps back to the pole. It also tests the solid door after both bars retract. See the
+[gate observations](../puzzles/REVERSE_ENGINEERING.md#serpent-gate) for the two plate loads and
+the separate switch and reveal. The alternative three-pole route remains open.
 
 ### Proposed self-test scenarios
 1. `avalon_eye_door` — l1_seafloor, spawn at the door room (position to be surveyed from intros 231-233). Input: swim to pedestal, interact (pick up), swim to empty circle, interact (insert); second handle placed by teleport-carry; turn top ×1, left ×1, right ×2. Assert: receptacle states, puzzle script reveal, door collision gone, checkpoint behind it reached.
@@ -80,12 +85,14 @@ Screenshot base: https://tombraiders.net/stella/walks/TR8walk/screenshots/
 4. `avalon_treasure10_ledges` — l1_kraken_entrance corner ledge. Input: the C02-25 / C02-26 chain. Assert: hang ids in order, pole state, landing ledge, three drops ending on the floor without fall damage.
 5. `avalon_serpent_door` — l1_kraken_entrance (gate uid 748). Input: grapple 751, tug; carry 749 then 750 to pad 753; use 748. Assert: pad 753 NOT in its pressed range with one block, pressed with two, 743 opens, cinematic 696 requested.
 
-### Chapter self-tests by input (2026-11-10, tests/selftests, docs/SELFTEST.md)
+### Chapter self-tests by input
 | scenario | entry | plays | rows |
 |---|---|---|---|
 | `ch02_seatop_dive` | chapter 1 start (`start_chapter` 1) | stern deck, running jump into the sea, dive, scuba sprint swim down into l1_seafloor to the sea bed's depth | C02-01, C02-02 |
+| `ch02_avalon_eyes_and_treasures` | chapter 1 start | yacht to the eye door, both handles, corridor, urns and pool | Through the first part of C02-24 |
+| `tools/puzzle-campaign.py` | chapter 0 start | carry on through the pool, shelf, corner, bar, serpent room and stairs | C02-24–26 and C02-28–32 on the main route |
 | `ch02_serpent_door` | l1_kraken_entrance checkpoint 673 | dead switch 748, serpent head 751 pulled onto plate 752, weights 749 / 750 carried onto plate 753 (one does not hold it), switch -> reveal 702, gate 743 | C02-28 .. C02-32 |
 
-Open after this pass:
-- No input leg for the eye door (C02-09 / 11 / 13), the flooded corridor (C02-18 .. C02-21) or the l1_kraken_entrance ledge / pole chain (C02-25 .. C02-27): under water the autopilot has no depth steering (`go` is planar), and the view pitch drifts up while swimming unless the look stick is held.
+Earlier test history (2026-11-10)
+
 - Fixed on the way: the fire volumes of the resident cinematic unit l3_mansion_exterior_afterburn (4080 / 4081) met Lara on l1_kraken_entrance's switch platform and cost 300 health a visit (`GameReal.ResidentCinematicUnitVolumesDoNotMeetLara`).

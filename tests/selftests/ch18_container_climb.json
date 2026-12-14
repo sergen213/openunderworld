@@ -157,8 +157,34 @@
      "eq": false
     },
     {
+     "probe": "enemy.7657.alive",
+     "eq": false
+    },
+    {
+     "probe": "enemy.7658.alive",
+     "eq": false
+    },
+    {
+     "probe": "enemy.1073741824.alive",
+     "eq": false,
+     "note": "First five on the deck. The generator assigns the fifth a runtime ID."
+    },
+    {
      "probe": "enemies.alive",
-     "eq": 0
+     "eq": 2
+    },
+    {
+     "probe": "enemies.nearest",
+     "min": 9000,
+     "note": "The two reinforcements are still on the far side of the stairs, outside the first encounter."
+    },
+    {
+     "probe": "enemy.7660.alive",
+     "eq": true
+    },
+    {
+     "probe": "enemy.1073741825.alive",
+     "eq": true
     },
     {
      "probe": "weapon.current",
@@ -175,6 +201,43 @@
     {
      "probe": "step.health_lost",
      "max": 300
+    }
+   ]
+  },
+  {
+   "step": "return_to_the_centre_aisle",
+   "plan": [
+    "go -3370 11980 120",
+    "go -3130 13780 120",
+    "go -1010 15200 95",
+    "go -560 16750 80",
+    "go 150 17820 80",
+    "go 124 18540 140",
+    "fight 5500 44 all",
+    "go 120 18480 140"
+   ],
+   "duration": 70,
+   "expect": [
+    {
+     "probe": "enemy.7660.alive",
+     "eq": false
+    },
+    {
+     "probe": "enemy.1073741825.alive",
+     "eq": false
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.health_lost",
+     "max": 300
+    },
+    {
+     "probe": "player.pos.y",
+     "near": 18480,
+     "tol": 160
     }
    ]
   },
@@ -313,6 +376,29 @@
      "probe": "player.ledge",
      "eq": 1766,
      "note": "the walkthrough's 'turn, running jump to grab the triple stack beyond': rim 636 up, 1278 beyond the double's edge"
+    }
+   ]
+  },
+  {
+   "step": "climb_the_triple_stack",
+   "input": [
+    "0.1 jump 1",
+    "0.2 jump 0"
+   ],
+   "duration": 4,
+   "until": {
+    "probe": "player.state",
+    "eq": "idle"
+   },
+   "expect": [
+    {
+     "probe": "player.pos.z",
+     "near": 5776,
+     "tol": 15
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
     }
    ]
   }

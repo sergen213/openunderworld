@@ -13,6 +13,17 @@
 
 namespace ou::game {
 namespace {
+// 0x4A5220 health.8 uses the two integer properties (0x1D, 0x1E) and
+// converts their ratio with ftol. A relic can change the maximum at runtime.
+uint32_t healthPercent(uint32_t current, uint32_t maximum) {
+    return maximum ? uint32_t(uint64_t(current) * 100 / maximum) : 0;
+}
+
+// 0x4D7ED0 UberObject_CreateLinkJoint: a prismatic driver turns a hinge by degrees per world unit.
+float linkRatio(const formats::UberJoint& link, const physics::Joint1& a, const physics::Joint1& b) {
+    return !a.hinge && b.hinge ? glm::radians(link.ratio) : link.ratio;
+}
+
 // A rigid body (class 34) whose first model marker is a cylindrical joint (kind 2: l4_ballcourt's ca_rb_wall_hpole_door):
 // it slides along the marker's Z within its `multibody` 77 limit 1 (units) instead of swinging [O decomp 0x4A5C40 Joint_ConvertLimitValue /
 // 0x4A5D90 Joint_GetLimitValueByType: limit 1 of joint type 2 is linear; I: marker kind = joint type].
@@ -125,6 +136,10 @@ bool portable(const script::Object& o) {
 
 // Scripted objects that gain collision after their constructor / a pull: pressure plates and loose rigid bodies.
 bool lateCollider(const script::Object& o) { return (o.joint && o.joint->prismatic) || o.loose; }
+bool hitGatedGraph(const script::Object& o) {
+    return o.graph && o.graph->set->graph &&
+           std::ranges::any_of(o.graph->set->graph->transitions, [](const auto& t) { return !t.events.empty(); });
+}
 // Two bodies of one rigid-body object closing on each other: a class-34 object whose model carries two prismatic
 // joint markers (kind 2) and a link marker (kind 11, +0x24 linkedJoint = the joint it copies) — ca_rb_crusher_slim, the Xibalba
 // crush room's six jaw pairs [O data: model 0 = the jaw on marker 0's side with the 12345 kill plate on its face, model
@@ -149,19 +164,23 @@ size_t lateColliders(const script::Runtime& rt) {
 
 } // namespace
 
-const formats::UberObjectData* World::prepareUber(const script::Object& o) {
-    if (!script_.bigfile()) return nullptr;
-    if (const auto it = uberData_.find(o.uid); it != uberData_.end()) return it->second ? &*it->second : nullptr;
-    auto drm = objectDrms_.find(o.name);
+const cdc::Drm* World::objectDrm(const std::string& name) {
+    auto drm = objectDrms_.find(name);
     if (drm == objectDrms_.end()) {
         std::shared_ptr<const cdc::Drm> parsed;
         if (const auto* bf = script_.bigfile())
-            if (auto bytes = bf->read("pc-w\\" + o.name + ".drm")) parsed = std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*bytes)));
-        drm = objectDrms_.emplace(o.name, std::move(parsed)).first;
+            if (auto bytes = bf->read("pc-w\\" + name + ".drm")) parsed = std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*bytes)));
+        drm = objectDrms_.emplace(name, std::move(parsed)).first;
     }
+    return drm->second.get();
+}
+
+const formats::UberObjectData* World::prepareUber(const script::Object& o) {
+    if (!script_.bigfile()) return nullptr;
+    if (const auto it = uberData_.find(o.uid); it != uberData_.end()) return it->second ? &*it->second : nullptr;
     std::optional<formats::UberObjectData> data;
-    if (drm->second) {
-        try { data = formats::loadUberObject(*drm->second); } catch (const cdc::FormatError&) { return nullptr; }
+    if (const auto* drm = objectDrm(o.name)) {
+        try { data = formats::loadUberObject(*drm); } catch (const cdc::FormatError&) { return nullptr; }
         if (data) {
             auto& rt = uberRuntime_[o.uid];
             rt.sections.assign(data->sections.size(), {});
@@ -171,19 +190,19 @@ const formats::UberObjectData* World::prepareUber(const script::Object& o) {
             auto& anims = uberAnims_[o.name];
             if (!anims) {
                 auto set = std::make_shared<UberAnims>();
-                for (const auto& e : anim::animList(*drm->second)) {
+                for (const auto& e : anim::animList(*drm)) {
                     auto& clip = set->clips.emplace_back();
                     set->names.push_back(e.name);
-                    for (const auto& sec : drm->second->sections)
+                    for (const auto& sec : drm->sections)
                         if (sec.type == cdc::SectionType::Animation && sec.id == e.animId) {
                             try { clip = anim::decodeClip(sec.data); } catch (const cdc::FormatError&) {}
                             break;
                         }
                 }
-                set->patterns = anim::animPatterns(*drm->second);
-                const auto models = formats::objectRenderModels(*drm->second);
+                set->patterns = anim::animPatterns(*drm);
+                const auto models = formats::objectRenderModels(*drm);
                 std::vector<std::string> warnings;
-                for (auto& sk : anim::decodeSkeletons(*drm->second, warnings)) {
+                for (auto& sk : anim::decodeSkeletons(*drm, warnings)) {
                     const auto shared = std::make_shared<const scene::Skeleton>(std::move(sk));
                     for (uint32_t m = 0; m < models.size(); ++m)
                         if (models[m] && models[m] == shared->renderModelId) set->skeletons[m] = shared;
@@ -279,7 +298,39 @@ const formats::UberObjectData* World::prepareUber(const script::Object& o) {
                     if (auto* moved = const_cast<script::Object*>(script_.find(o.uid))) moved->offset = vec3(0);
                 }
             }
-            for (const auto& e : j.value("links", nlohmann::json::array())) rt.links.insert(e.get<int32_t>());
+            for (const auto& e : j.value("links", nlohmann::json::array()))
+                if (const auto k = e.get<int32_t>(); k >= 0 && size_t(k) < it->second->joints.size() && it->second->joints[size_t(k)].type == 11)
+                    rt.links.emplace(k, 0.0f);
+            for (const auto& e : j.value("linkOffsets", nlohmann::json::array()))
+                if (const auto link = rt.links.find(e.at(0).get<int32_t>()); link != rt.links.end()) {
+                    if (e.at(1).is_null()) link->second.reset();
+                    else link->second = e.at(1).get<float>();
+                }
+            if (const auto pans = j.find("swings"); pans != j.end()) {
+                for (const auto& e : *pans) {
+                    const int32_t k = e.at(0);
+                    if (auto pan = makeUberSwing(o.uid, k)) {
+                        const auto pose = e.at(1).get<std::array<float, 16>>();
+                        std::memcpy(&pan->pose[0][0], pose.data(), sizeof(pose));
+                        for (int axis = 0; axis < 2; ++axis) {
+                            pan->lo[axis] = e.at(2).at(axis), pan->hi[axis] = e.at(3).at(axis), pan->limited[axis] = e.at(4).at(axis);
+                        }
+                        rt.swings.emplace(k, *pan);
+                    }
+                }
+            } else if (std::ranges::any_of(it->second->joints, [](const auto& jt) { return jt.type == 5; })) {
+                // Older saves omitted the pans and any link whose second endpoint was created by a later section.
+                // Only recreate those constraints. Re-entering the default states would replay unrelated events.
+                for (size_t k = 0; k < it->second->sections.size(); ++k) {
+                    const auto& sec = it->second->sections[k];
+                    if (sec.defaultState >= sec.stateActions.size()) continue;
+                    for (const auto& a : sec.stateActions[sec.defaultState]) {
+                        if ((a.type != 9 && a.type != 12) || a.joint < 0) continue;
+                        const auto& jt = it->second->joints[size_t(a.joint)];
+                        if (jt.type == 5 || jt.type == 11) uberAction(o.uid, k, a);
+                    }
+                }
+            }
             for (const auto& e : j.value("watches", nlohmann::json::array()))
                 rt.watches.push_back({e.at(0).get<int32_t>(), e.at(1).get<int32_t>(), e.at(2).get<int32_t>(),
                                       e.at(3).get<uint32_t>(), e.at(4).get<bool>()});
@@ -305,7 +356,7 @@ const formats::UberObjectData* World::prepareUber(const script::Object& o) {
     return &*it->second;
 }
 
-nlohmann::json World::serializeObjects() const {
+nlohmann::json World::serializeUbers() const {
     nlohmann::json uber = nlohmann::json::object();
     for (const auto& [uid, j] : uberSaved_) uber[std::to_string(uid)] = j;
     for (const auto& [uid, rt] : uberRuntime_) {
@@ -332,7 +383,21 @@ nlohmann::json World::serializeObjects() const {
         for (const auto& [index, jt] : rt.joints)
             joints.push_back({index, jt.x, jt.v, jt.lo, jt.hi, jt.limited, jt.speed, jt.force, jt.motor});
         for (const auto& w : rt.watches) watches.push_back({w.section, w.joint, w.range, w.mode, w.inside});
-        e["joints"] = std::move(joints), e["links"] = rt.links, e["watches"] = std::move(watches);
+        e["joints"] = std::move(joints), e["links"] = nlohmann::json::array(), e["watches"] = std::move(watches);
+        for (const auto& [index, offset] : rt.links) {
+            e["links"].push_back(index); // older saves contained just the indices, all engaged at zero offset
+            if (!offset) e["linkOffsets"].push_back({index, nullptr});
+            else if (*offset != 0) e["linkOffsets"].push_back({index, *offset});
+        }
+        if (!rt.swings.empty()) {
+            nlohmann::json swings = nlohmann::json::array();
+            for (const auto& [index, jt] : rt.swings) {
+                std::array<float, 16> pose{};
+                std::memcpy(pose.data(), &jt.pose[0][0], sizeof(pose));
+                swings.push_back({index, pose, std::to_array(jt.lo), std::to_array(jt.hi), std::to_array(jt.limited)});
+            }
+            e["swings"] = std::move(swings);
+        }
         // only objects with a type-8 joint record carry the key
         if (std::ranges::any_of(uberData_.at(uid)->joints, [](const formats::UberJoint& j) { return j.type == 8; })) e["fixed"] = rt.fixed;
         // only objects with a type-7 joint record, or a gripped free section's joint (index joints.size() + section),
@@ -345,6 +410,11 @@ nlohmann::json World::serializeObjects() const {
             e["joints3"] = std::move(joints3);
         }
     }
+    return uber;
+}
+
+nlohmann::json World::serializeObjects() const {
+    auto uber = serializeUbers();
     // The physics scene (src/physics Scene::save, hex): a load continues the simulation bit for bit. Older saves lack it.
     std::string physics;
     for (const unsigned char c : physics_.save()) physics += "0123456789abcdef"[c >> 4], physics += "0123456789abcdef"[c & 15];
@@ -352,7 +422,12 @@ nlohmann::json World::serializeObjects() const {
     nlohmann::json insertedSections = nlohmann::json::array(); // uber receptacles' sections (0.36)
     for (const auto& [uid, in] : inserted_) {
         inserted.push_back({uid, in.receptacle});
-        if (in.section >= 0) insertedSections.push_back({uid, in.section});
+        if (in.section >= 0) {
+            auto& entry = insertedSections.emplace_back(nlohmann::json::array({uid, in.section}));
+            if (in.relative)
+                for (int c = 0; c < 4; ++c)
+                    for (int r = 0; r < 3; ++r) entry.push_back((*in.relative)[c][r]);
+        }
     }
     for (const auto& [uid, x] : slides_) slides.push_back({uid, x});
     nlohmann::json out = {{"uber", std::move(uber)}, {"held", held_}, {"melee", serializeMelee()}, {"inserted", std::move(inserted)}, {"slides", std::move(slides)},
@@ -360,10 +435,14 @@ nlohmann::json World::serializeObjects() const {
                           {"physics", {{"version", 1}, {"state", std::move(physics)}}}};
     if (auto hazards = serializeHazards(); !hazards.empty()) out["hazards"] = std::move(hazards); // only where there are any
     if (!stowed_.empty()) out["stowed"] = stowed_; // only when she has any
+    if (const auto* o = held_ ? script_.find(held_) : nullptr; o && o->body != glm::mat4(1))
+        for (int c = 0; c < 3; ++c)
+            for (int r = 0; r < 3; ++r) out["heldRotation"].push_back(o->body[c][r]);
     return out;
 }
 
 void World::restoreObjects(const nlohmann::json& j) {
+    glm::mat4 heldRotation(1);
     std::map<int32_t, nlohmann::json> saved;
     int32_t held = 0;
     std::map<int32_t, Inserted> inserted;
@@ -391,6 +470,10 @@ void World::restoreObjects(const nlohmann::json& j) {
                     (void)jt.at(5).get<bool>(), (void)jt.at(8).get<bool>();
                 }
                 (void)e.value("links", nlohmann::json::array()).get<std::vector<int32_t>>();
+                for (const auto& link : e.value("linkOffsets", nlohmann::json::array())) {
+                    (void)link.at(0).get<int32_t>();
+                    if (!link.at(1).is_null() && !std::isfinite(link.at(1).get<float>())) throw std::runtime_error("nonfinite joint link offset");
+                }
                 (void)e.value("fixed", nlohmann::json::array()).get<std::vector<int32_t>>();
                 for (const auto& jt : e.value("joints3", nlohmann::json::array())) {
                     (void)jt.at(0).get<int32_t>(), (void)jt.at(9).get<float>();
@@ -404,12 +487,29 @@ void World::restoreObjects(const nlohmann::json& j) {
                 saved[std::stoi(key)] = e;
             }
             held = j.value("held", 0);
+            if (held && j.contains("heldRotation")) {
+                const auto a = j.at("heldRotation").get<std::array<float, 9>>();
+                for (size_t k = 0; k < a.size(); ++k) {
+                    if (!std::isfinite(a[k])) throw std::runtime_error("bad carried rotation");
+                    heldRotation[int(k / 3)][int(k % 3)] = a[k];
+                }
+            }
             for (const auto& e : j.value("inserted", nlohmann::json::array())) { // older saves: none
-                inserted[e.at(0).get<int32_t>()] = {e.at(1).get<int32_t>()};
+                inserted[e.at(0).get<int32_t>()].receptacle = e.at(1).get<int32_t>();
                 if (e.size() >= 5) slides[e.at(1).get<int32_t>()] = e.at(4).get<float>(); // 0.34.0: the slide rode along
             }
             for (const auto& e : j.value("insertedSections", nlohmann::json::array()))
-                if (const auto it = inserted.find(e.at(0).get<int32_t>()); it != inserted.end()) it->second.section = e.at(1).get<int>();
+                if (const auto it = inserted.find(e.at(0).get<int32_t>()); it != inserted.end()) {
+                    it->second.section = e.at(1).get<int>();
+                    if (e.size() == 2) continue; // snap to the marker, or a save preceding the relative frame
+                    if (e.size() != 14) throw std::runtime_error("bad portable attachment");
+                    auto& m = it->second.relative.emplace(1);
+                    for (int c = 0; c < 4; ++c)
+                        for (int r = 0; r < 3; ++r) {
+                            m[c][r] = e.at(size_t(2 + 3 * c + r)).get<float>();
+                            if (!std::isfinite(m[c][r])) throw std::runtime_error("bad portable attachment");
+                        }
+                }
             for (const auto& e : j.value("slides", nlohmann::json::array())) slides[e.at(0).get<int32_t>()] = e.at(1).get<float>();
             placed = j.value("placed", std::set<int32_t>{});
             restoreBreakables(j.value("breakables", nlohmann::json::array())); // older saves: every breakable whole
@@ -435,6 +535,7 @@ void World::restoreObjects(const nlohmann::json& j) {
     uberData_.clear(), uberRuntime_.clear(), uberStates_.clear(), uberEvents_.clear(), plates_.clear();
     uberSaved_ = std::move(saved);
     held_ = held;
+    if (held_) script_.setBody(held_, heldRotation);
     stowed_.clear();
     if (const auto st = j.is_object() ? j.find("stowed") : j.end(); j.is_object() && st != j.end() && st->is_array())
         for (const auto& e : *st)
@@ -448,7 +549,14 @@ void World::restoreObjects(const nlohmann::json& j) {
         for (const auto& [uid, in] : inserted_) placed_.insert(uid);
     // The saved scene's IDs and recorded state (applied once its bodies exist again); older saves: loose bodies start
     // again from their saved offset and rotation.
-    if (physicsState.empty() || !physics_.restore(physicsState)) physics_.setLoose({});
+    if (!physics_.restore(physicsState)) physics_.setLoose({});
+    else if (const Bike* b = ridden(); b && b->phase == BikePhase::Ride && anims_.bike.vehicle.physics) {
+        // The rider can dismount on the very first tick. Recreate the recorded bike now, before the checkpoint
+        // script runs. Its motion comes from Jolt, so leave the next input, kick and stream shift untouched.
+        const auto model = player_.modelMatrix(b->pos + bikeOffset(*b), b->yaw, b->pitch, b->roll);
+        const physics::Scene::Vehicle bike{b->uid, &anims_.bike.vehicle, model, {}};
+        physics_.setVehicles({&bike, 1});
+    }
     // The colliders of the world before the restore name hinges of the scene it replaced (Scene::restore drops them):
     // syncObjects must not read their swing as it does for doors that stay loaded across a stream.
     colliders_.clear(), col_.dynamics.clear();
@@ -539,9 +647,17 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
         uberPlay(uid, section, a.value & 0xFFFF, a.value >> 16, a.type == 3);
         break;
     case 9: // create (0x4D8000 Uber_CreateJoint; an existing joint stays as it is); links need both joints (0x4D7ED0 UberObject_CreateLinkJoint)
-        if (a.joint < 0 || rt.joints.contains(a.joint) || rt.links.contains(a.joint) || rt.joints3.contains(a.joint) || rt.fixed.contains(a.joint)) break;
+        if (a.joint < 0 || rt.joints.contains(a.joint) || rt.links.contains(a.joint) || rt.joints3.contains(a.joint) ||
+            rt.fixed.contains(a.joint) || rt.swings.contains(a.joint)) break;
         if (const auto& j = data.joints[size_t(a.joint)]; j.type == 11) {
-            if (rt.joints.contains(j.link1) && rt.joints.contains(j.link2)) rt.links.insert(a.joint);
+            // Resolve both live endpoints at the physics step. sa_uo_shiva_left_scale requests its link in
+            // section 0, before section 2 creates the other hinge in this same initialization pass.
+            rt.links.emplace(a.joint, 0.0f);
+        } else if (j.type == 5) {
+            if (auto swing = makeUberSwing(uid, a.joint)) {
+                rt.swings.emplace(a.joint, *swing);
+                rt.sections[size_t(j.bodyB)].held = true, rt.sections[size_t(j.bodyB)].freed = false;
+            }
         } else if (j.type == 8) { // fixed (engine fixed constraint, 0x4D1040 UberJoint_TypeToEngineType): body B stays posed where its body A has it
             if (const int32_t body = j.bodyB; body >= 0 && size_t(body) < rt.sections.size()) {
                 rt.fixed.insert(a.joint);
@@ -567,14 +683,21 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
             uberFreeSection(uid, j.bodyB, pose.value_or(glm::mat4(1)), vec3(0));
             break;
         }
-        const int32_t body = joint != rt.joints.end() && a.joint >= 0 ? data.joints[size_t(a.joint)].bodyB : -1;
+        const int32_t body = joint != rt.joints.end() || rt.swings.contains(a.joint) ? data.joints[size_t(a.joint)].bodyB : -1;
         const std::optional<glm::mat4> pose = body >= 0 ? uberSectionBody(uid, body) : std::nullopt;
-        const vec3 vel = body >= 0 && !joint->second.hinge ? joint->second.axis * (joint->second.v * 30.0f) : vec3(0); // v: per 30 Hz frame
-        rt.joints.erase(a.joint), rt.links.erase(a.joint), rt.joints3.erase(a.joint);
+        const vec3 vel = joint != rt.joints.end() && !joint->second.hinge ? joint->second.axis * (joint->second.v * 30.0f) : vec3(0);
+        rt.joints.erase(a.joint), rt.links.erase(a.joint), rt.joints3.erase(a.joint), rt.swings.erase(a.joint);
         if (pose) uberFreeSection(uid, body, *pose, vel);
         break;
     }
     case 12: // limit (0x4D6310 UberObject_SetJointLimit -> 0x4D4510 UberJoint_ApplyLimit)
+        if (const auto s = rt.swings.find(a.joint); s != rt.swings.end() && p && p->kind == 5) {
+            for (size_t k = 0; k < 2; ++k) {
+                s->second.lo[k] = glm::radians(p->v[2 * k]), s->second.hi[k] = glm::radians(p->v[2 * k + 1]);
+                s->second.limited[k] = (p->bits >> k) & 1;
+            }
+            break;
+        }
         if (const auto j3 = rt.joints3.find(a.joint); j3 != rt.joints3.end() && p && p->kind == 7) { // 0x4D2960 UberJoint3_ApplyLimit
             for (size_t k = 0; k < 3; ++k)
                 j3->second.lo[k] = p->v[2 * k], j3->second.hi[k] = p->v[2 * k + 1], j3->second.limited[k] = p->bits >> k & 1;
@@ -589,6 +712,18 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
             break;
         }
         if (joint != rt.joints.end() && p) joint->second.speed = p->a * unit / 30.0f, joint->second.force = p->b, joint->second.motor = p->flag;
+        break;
+    case 0x16: // 0x4D6270 -> 0x4E1FF0: re-engage a link at the current phase. Repeating the action changes nothing.
+    case 0x17: // 0x4D62A0 -> 0x4D9F30: clear bit 0x8000, leaving the two bodies free to move independently.
+        if (const auto link = rt.links.find(a.joint); link != rt.links.end()) {
+            if (a.type == 0x17) link->second.reset();
+            else if (!link->second) {
+                const auto& lk = data.joints[size_t(a.joint)];
+                const auto first = rt.joints.find(lk.link1), second = rt.joints.find(lk.link2);
+                if (first != rt.joints.end() && second != rt.joints.end())
+                    link->second = second->second.x - linkRatio(lk, first->second, second->second) * first->second.x;
+            }
+        }
         break;
     case 0x14: // watch (0x4D7380 UberObject_SetRangeWatch -> 0x49A5C0 PhysJoint_AddRangeWatch); ponytail: a repeated registration is kept once
     case 0x15: { // unwatch (0x493A80 RangeWatch_Remove)
@@ -637,7 +772,9 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
                             at = vec3(frame * seg * glm::vec4(m.pos, 1));
                             break;
                         }
-                birthBlast(b.object, at, sectionId(uid, section));
+                if (const auto* name = script_.objectName(b.object); name && *name == "revisit_motorcycle")
+                    birthVehicle(formats::bornUid(uid, size_t(a.birth)), o->unit, at, frame);
+                else birthBlast(b.object, at, sectionId(uid, section));
             }
         }
         break;
@@ -706,6 +843,33 @@ std::optional<physics::Joint1> World::makeUberJoint(int32_t uid, int32_t index) 
     const float unit = out.hinge ? glm::radians(1.0f) : 1.0f;
     out.limited = j.flags & 1, out.lo = j.lo * unit, out.hi = j.hi * unit;
     out.motor = j.flags & 2, out.speed = j.speed * unit / 30.0f, out.force = j.force;
+    // [I] A disengageable gear train must rest between operations. In the tilted
+    // calendar, keeping every body awake lets gravity disengage it while still
+    // approaching the first handle. Preserve the authored axes and stops.
+    out.allowSleep = std::ranges::any_of(u.sections, [](const auto& section) {
+        return std::ranges::any_of(section.stateActions, [](const auto& actions) {
+            return std::ranges::any_of(actions, [](const auto& a) { return a.type == 0x17 && a.joint >= 0; });
+        });
+    });
+    return out;
+}
+
+// [O] 0x4D439F passes the joint marker's position, Z, Y to the two-axis constructor at 0x4E08A0.
+std::optional<physics::Swing> World::makeUberSwing(int32_t uid, int32_t index) {
+    const auto* o = script_.find(uid);
+    const auto data = uberData_.find(uid);
+    if (!o || data == uberData_.end() || !data->second || size_t(index) >= data->second->joints.size()) return std::nullopt;
+    const auto& j = data->second->joints[size_t(index)];
+    if (j.type != 5 || j.bodyA < 0 || j.bodyB < 0) return std::nullopt;
+    const auto* frame = modelPhysics(*o, j.model);
+    const auto* body = uberSectionPhysics(*o, size_t(j.bodyB));
+    if (!frame || j.marker >= frame->markers.size() || !body || physics::massProps(*body).mass <= 0) return std::nullopt;
+    const auto& mk = frame->markers[j.marker];
+    const glm::mat4 rot = glm::rotate(glm::mat4(1), mk.rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), mk.rot.y, {0, 1, 0}) *
+                          glm::rotate(glm::mat4(1), mk.rot.z, {0, 0, 1});
+    physics::Swing out;
+    out.physics = body, out.model = out.pose = introModel(*o);
+    out.pivot = mk.pos, out.axis[0] = vec3(rot[2]), out.axis[1] = vec3(rot[1]);
     return out;
 }
 
@@ -772,7 +936,16 @@ int32_t World::uberSectionJoint3(int32_t uid, int32_t section) const {
 
 std::optional<vec3> World::objectOrigin(int32_t uid) const {
     const auto* o = script_.find(uid);
-    if (!o) return std::nullopt;
+    if (!o) {
+        // Static marker intros need no script object. MarkerAnchor::GetPosition (0x5BE060)
+        // looks up the loaded intro by UID and reads its position at +0x10.
+        for (const auto& unit : units_)
+            for (const auto& m : unit.data.markers)
+                if (m.uid == uid) return m.pos + unit.offset;
+        return std::nullopt;
+    }
+    // Insertion attaches the body to a socket, leaving the intro and script offset unchanged.
+    if (inserted_.contains(uid)) return vec3(introModel(*o) * o->body[3]) + o->offset;
     const auto* joint = slide(uid);
     return o->pos + o->offset + (joint ? joint->x : vec3(0));
 }
@@ -916,6 +1089,18 @@ std::optional<glm::mat4> World::uberSectionBody(int32_t uid, int32_t section, bo
     const auto* o = script_.find(uid);
     if (removed) *removed = rt != uberRuntime_.end() && section >= 0 && size_t(section) < rt->second.sections.size() &&
                             rt->second.sections[size_t(section)].removed;
+    // A rigid assembly has one model per joint marker. The moving sceptre is hinged on atom 0,
+    // but the clamps are hinged on the floor and remain there when the throne slides away.
+    if (o && rt == uberRuntime_.end() && section > 0) {
+        const auto* j = rigidJoint(uid, section, 1);
+        const auto it = objectPhysics_.find(o->name);
+        if (j && it != objectPhysics_.end() && it->second && size_t(section) < it->second->markers.size()) {
+            const auto& m = it->second->markers[size_t(section)];
+            const glm::mat4 base = m.link == 0 ? o->body : glm::mat4(1);
+            const vec3 axis = glm::transpose(glm::mat3(introModel(*o))) * j->axis;
+            return glm::translate(glm::rotate(glm::translate(base, m.pos), j->x, axis), -m.pos);
+        }
+    }
     if (!o || rt == uberRuntime_.end() || data == uberData_.end() || !data->second) return std::nullopt;
     const glm::mat4 intro = introModel(*o), toModel = glm::inverse(intro);
     const auto& r = rt->second;
@@ -925,6 +1110,8 @@ std::optional<glm::mat4> World::uberSectionBody(int32_t uid, int32_t section, bo
         if (s < 0 || depth > 8) return std::nullopt;
         if (size_t(s) < r.sections.size() && r.sections[size_t(s)].freed) // a freed section: where its loose body is
             return toModel * w->physics_.loose(sectionId(uid, size_t(s))).value_or(r.sections[size_t(s)].freedAt);
+        for (const auto& [index, pan] : r.swings)
+            if (joints[size_t(index)].bodyB == s) return toModel * pan.pose;
         for (const auto& [index, j] : r.joints)
             if (joints[size_t(index)].bodyB == s) {
                 if (const auto onA = self(joints[size_t(index)].bodyA, depth + 1)) return *onA * toModel * jointMotion(j) * intro;
@@ -1035,6 +1222,15 @@ bool nearestSolidFace(const physics::ObjectPhysics& p, const glm::mat4& frame, v
 void World::useSwitchClip(const script::Object& o) {
     const auto& s = player_.state();
     const std::string own = "use:" + std::to_string(o.laraClip);
+    if (o.graph) {
+        // The graph may already have changed its enabled records. Use the pose
+        // captured at the press, while its marker was still engaged (S1409).
+        if (s.water >= 0 && pendingUse_.uid == o.uid && pendingUse_.what == PendingUse::Use) {
+            const auto p = std::exchange(pendingUse_, {});
+            player_.swimUse(own, {p.pos, p.yaw}, p.settle, 0);
+        }
+        return;
+    }
     if (pendingUse_.uid && pendingUse_.what == PendingUse::Use) { // after her walk-up: at the record's stand point, the last stretch a slide while the clip plays
         const PendingUse p = std::exchange(pendingUse_, {});
         if (p.uid == o.uid) {
@@ -1107,6 +1303,25 @@ int32_t World::uberSectionJoint(int32_t uid, int32_t section) const {
     return -1;
 }
 
+// Joint coordinates live in body A's frame (0x4D8000). The slide of each Bhogavati mirror turns with its hub.
+vec3 World::uberJointAxis(int32_t uid, int32_t joint) const {
+    const auto& j = uberRuntime_.at(uid).joints.at(joint);
+    const int32_t a = uberData_.at(uid)->joints[size_t(joint)].bodyA;
+    if (a >= 0)
+        if (const auto* parent = uberJoint(uid, uberSectionJoint(uid, a)); parent && parent->hinge)
+            return glm::angleAxis(parent->x, parent->axis) * j.axis;
+    return j.axis;
+}
+
+vec3 World::uberJointPivot(int32_t uid, int32_t joint) const {
+    const auto& j = uberRuntime_.at(uid).joints.at(joint);
+    const int32_t base = uberData_.at(uid)->joints[size_t(joint)].bodyA;
+    if (base >= 0)
+        if (const auto* parent = uberJoint(uid, uberSectionJoint(uid, base)); parent && !parent->hinge)
+            return j.pivot + parent->axis * parent->x;
+    return j.pivot;
+}
+
 int pushWay(vec2 stick) {
     if (glm::length(stick) <= 0.5f) return 0;
     const float angle = std::abs(glm::degrees(std::atan2(stick.x, stick.y))); // off forward
@@ -1166,6 +1381,49 @@ bool carriesNeeded(std::span<const std::string> needs, const std::string* held, 
 namespace {
 glm::mat4 recordFrame(const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e, const std::vector<glm::mat4>* skin = nullptr);
 }
+// Class 34 push / pull records live on the instance, not an uber section. The same grip can turn
+// a planar root and later move it along the rail when its script releases that limit. The marker
+// frame stays in the base, so turning does not turn the rail. The script remains the sole owner of
+// stops, release timing and the consequences of entering a range.
+bool World::pushRigidHandle(const Actions& a, float speed) {
+    const auto uid = uberHandle_.uid;
+    const auto* o = script_.find(uid);
+    auto it = rigidJoints_.find(uid);
+    if (!o || o->hidden || o->dead || o->interactionDisabled || it == rigidJoints_.end()) {
+        if (o) script_.engage(uid, -1, uberHandle_.kind, false);
+        uberHandle_ = {};
+        return false;
+    }
+    auto& axes = it->second;
+    const vec3 pos = player_.state().pos;
+    const vec3 centre = vec3(introModel(*o) * o->body[3]) + o->offset;
+    const vec3 inward(vec2(centre - pos), 0);
+    if (glm::length(inward) < 1.0f) return false;
+    uberGrip_ = glm::normalize(inward);
+    const int way = pushWay(a.move);
+    const vec3 left(-uberGrip_.y, uberGrip_.x, 0);
+    const vec3 want = way == 1 ? uberGrip_ : way == -1 ? -uberGrip_ : way == 2 ? left : way == -2 ? -left : vec3(0);
+    for (auto& [k, j] : axes) {
+        if (k >= 3) break;
+        if (j.limited && j.lo >= j.hi) continue;
+        const vec3 arm = j.hinge ? glm::cross(j.axis, pos - j.pivot) : j.axis;
+        const float rate = glm::length(vec2(arm));
+        if (rate < 1e-3f) continue;
+        const float projection = glm::dot(want, arm) / rate;
+        const float brake = j.motor && j.force > 0 ? j.force / rate : 0.0f;
+        const auto d = pushDrive(std::max(j.mass, 1.0f), script_.pullStrength(), brake);
+        if (d.speed <= 0) continue;
+        j.grip = true;
+        j.pushBound = d.impulse * rate;
+        if (std::abs(projection) <= 0.7071f) continue;
+        j.push = std::copysign(j.hinge ? speed / (30.0f * rate) : d.speed, projection);
+        uberPush_ = {uid, k + 1, j.x, true};
+        uberMoving_ = way;
+        break;
+    }
+    return true;
+}
+
 bool World::pushUberHandle(const Actions& a, float speed) {
     const auto& s = player_.state();
     uberMoving_ = 0;
@@ -1177,7 +1435,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
         slipped = glm::length(vec2(d)) > kPushDetachLevel || -d.z > kPushDetachHeight; // upward only [O 0x73F9C3 PlayerSC_PushPull_MustDetach+0xC3]: a body settling down under her grip (d.z > 0) does not shake her off
     }
     if (uberHandle_.uid && (!a.interact || held_ || slipped || (s.state != State::Block && !player_.canInteract()))) {
-        uberTrigger(uberHandle_.uid, size_t(uberHandle_.section), 21, uint32_t(uberHandle_.kind));
+        if (uberHandle_.section >= 0) uberTrigger(uberHandle_.uid, size_t(uberHandle_.section), 21, uint32_t(uberHandle_.kind));
         script_.engage(uberHandle_.uid, -1, uberHandle_.kind, false);
         uberHandle_ = {};
     }
@@ -1185,13 +1443,20 @@ bool World::pushUberHandle(const Actions& a, float speed) {
     if (!uberHandle_.uid && a.interact && !interactHeld_ && !held_ && !script_.used() && player_.canInteract()) {
         const Engaged e = engaged();
         const auto* o = e.uid ? script_.find(e.uid) : nullptr;
-        if (e.record && e.section >= 0 && e.record->kind == 1 && o) {
+        if (e.record && e.section < 0 && e.record->kind == 1 && o && rigidJoints_.contains(e.uid)) {
+            uberHandle_ = {e.uid, -1, e.record->kind};
+            uberHandle_.gear = !e.record->needs.empty();
+            uberHandle_.segment = e.record->segment;
+            script_.engage(e.uid, e.record->segment, e.record->kind, true);
+        } else if (e.record && e.section >= 0 && e.record->kind == 1 && o) {
             uberHandle_ = {e.uid, e.section, e.record->kind};
             uberHandle_.gear = !e.record->needs.empty();
             uberHandle_.segment = e.record->segment;
             const auto* p = e.record->shape == 2 ? uberSectionPhysics(*o, size_t(e.section)) : nullptr;
             if (const auto frame = p ? uberSectionFrame(*o, size_t(e.section)) : std::nullopt) {
-                vec3 out = glm::mat3(recordFrame(*p, *frame, *e.record)) * vec3(std::cos(e.record->heading), std::sin(e.record->heading), 0);
+                const auto skin = uberSectionPose(o->uid, e.section);
+                vec3 out = glm::mat3(recordFrame(*p, *frame, *e.record, skin ? &*skin : nullptr)) *
+                           vec3(std::cos(e.record->heading), std::sin(e.record->heading), 0);
                 out.z = 0;
                 if (glm::length(out) > 1e-3f) uberHandle_.face = -glm::normalize(out);
             }
@@ -1218,7 +1483,8 @@ bool World::pushUberHandle(const Actions& a, float speed) {
         else pendingUse_ = {};
     }
     if (!uberHandle_.uid) return false;
-    const int32_t index = uberSectionJoint(uberHandle_.uid, uberHandle_.section);
+    if (uberHandle_.section < 0) return pushRigidHandle(a, speed);
+    int32_t index = uberSectionJoint(uberHandle_.uid, uberHandle_.section);
     auto rt = uberRuntime_.find(uberHandle_.uid);
     // A gripped section that no joint record names as its body (ca_pu_thor_debris: one section, no joint record) is a
     // free body: tru.exe's PushPull drives the object's body directly [O 0x74AC00 PushPull_StateUpdate / 0x73F390 PushPull_ApplyProxyImpulse], no joint consulted. On
@@ -1263,6 +1529,29 @@ bool World::pushUberHandle(const Actions& a, float speed) {
         uberGrip_ = fwd0; // gripped, nothing moves
         return true;
     }
+    // A push acts on the body, not just its last joint (0x73F390). On a radial slide the same handle travels
+    // along the diameter and around its hub. The section's own range watches unlock the other path at a junction.
+    const int way = pushWay(a.move);
+    auto& rail = rt->second.joints.at(index);
+    const int32_t base = uberData_.at(uberHandle_.uid)->joints[size_t(index)].bodyA;
+    const int32_t pivot = !rail.hinge && base >= 0 ? uberSectionJoint(uberHandle_.uid, base) : -1;
+    const auto* hub = pivot >= 0 ? uberJoint(uberHandle_.uid, pivot) : nullptr;
+    // A vertical slide on a vertical hinge has no horizontal stroke. A push on its
+    // handle turns the parent (the calendar's outer lever). A radial slide on a
+    // hinge, such as a mirror base, can move along both axes independently.
+    const bool axial = hub && hub->hinge && std::abs(glm::dot(rail.axis, hub->axis)) > 0.999f;
+    if (axial) index = pivot;
+    const bool radial = hub && hub->hinge && !axial;
+    if (radial) {
+        if (!uberHandle_.faceSet) uberHandle_.face = fwd0, uberHandle_.faceAt = hub->x, uberHandle_.faceSet = true;
+        uberGrip_ = glm::angleAxis(hub->x - uberHandle_.faceAt, hub->axis) * uberHandle_.face;
+        const vec3 axis = uberJointAxis(uberHandle_.uid, index);
+        const vec3 push = std::abs(way) == 2 ? vec3(uberGrip_.y, -uberGrip_.x, 0) : uberGrip_;
+        if (std::abs(glm::dot(push, axis)) < std::abs(glm::dot(push, glm::cross(hub->axis, axis)))) index = pivot;
+        // The other degree of freedom is held while she grips, including when she stops at an alignment.
+        rt->second.joints.at(pivot).grip = true;
+        rail.grip = true;
+    }
     auto& j = rt->second.joints.at(index);
     // The handle's facing turns with its hinge: she is carried round and keeps facing it (the facing was the record
     // cone's at the grip only: a quarter turn on, the cog wheel's "right" fell on the tangent's other side every
@@ -1272,7 +1561,15 @@ bool World::pushUberHandle(const Actions& a, float speed) {
         if (!uberHandle_.faceSet) uberHandle_.faceAt = j.x, uberHandle_.faceSet = true;
         fwd = vec3(glm::rotate(glm::mat4(1), j.x - uberHandle_.faceAt, j.axis) * glm::vec4(uberHandle_.face, 0));
     }
-    vec3 along = j.hinge ? glm::cross(j.axis, s.pos - j.pivot) : j.axis; // her grip point's motion per unit of the joint
+    const vec3 centre = uberJointPivot(uberHandle_.uid, index);
+    vec3 grip = s.pos;
+    if (j.hinge && uberData_.at(uberHandle_.uid)->joints[size_t(index)].bodyB != uberHandle_.section) {
+        // The handle can be on a child of the rotating body. Use the marker as
+        // the grip point even when she approaches off-centre. On the
+        // calendars the whole inner assembly also slides when the gears separate.
+        if (const auto at = uberSectionMarker(uberHandle_.uid, uberHandle_.section, uberHandle_.segment)) grip = *at;
+    }
+    vec3 along = j.hinge ? glm::cross(j.axis, grip - centre) : uberJointAxis(uberHandle_.uid, index);
     along.z = 0;
     const float rate = glm::length(along);
     if (rate < 1e-3f) {
@@ -1285,17 +1582,17 @@ bool World::pushUberHandle(const Actions& a, float speed) {
     // tangent, so the panel's forward / back flipped with the sign of a dot product near 0 and a sidestep did nothing.
     // [I] Other hinges keep her squared to the tangent (the calendars' push handles, pushed forward): only a cone that
     // faces her within 15 degrees of square to the tangent makes the hinge a sideways one.
-    const float facing = std::abs(glm::dot(fwd, dir));
-    if (uberHandle_.across < 0) // decided where she grips: carried round a hinge, her facing follows the handle
-        uberHandle_.across = (j.hinge ? uberHandle_.face != vec3(0) && facing < 0.2588f : facing < 0.7071f) ? 1 : 0;
-    const bool across = uberHandle_.across == 1;
-    if (across) {
-        const vec3 face = fwd - dir * glm::dot(fwd, dir);
-        uberGrip_ = glm::normalize(face);
-    } else {
-        uberGrip_ = glm::dot(fwd, dir) < 0 ? -dir : dir;
+    if (!radial) {
+        const float facing = std::abs(glm::dot(fwd, dir));
+        if (uberHandle_.across < 0) // decided where she grips: carried round a hinge, her facing follows the handle
+            uberHandle_.across = (j.hinge ? uberHandle_.face != vec3(0) && facing < 0.2588f : facing < 0.7071f) ? 1 : 0;
+        if (uberHandle_.across) {
+            const vec3 face = fwd - dir * glm::dot(fwd, dir);
+            uberGrip_ = glm::normalize(face);
+        } else {
+            uberGrip_ = glm::dot(fwd, dir) < 0 ? -dir : dir;
+        }
     }
-    const int way = pushWay(a.move);
     const vec3 left(-uberGrip_.y, uberGrip_.x, 0);
     const vec3 want = way == 1 ? uberGrip_ : way == -1 ? -uberGrip_ : way == 2 ? left : way == -2 ? -left : vec3(0);
     const float drive = glm::dot(want, dir); // +-1 along the joint, 0 where it cannot go
@@ -1340,7 +1637,10 @@ void World::uberWatches(int32_t uid) {
             in = range.v[1] <= value && value < range.v[2];
         } else {
             const float unit = j->second.hinge ? glm::degrees(1.0f) : 1.0f;
-            const float value = (w.mode == 0 ? j->second.x : j->second.v * 30.0f) * unit;
+            float value = (w.mode == 0 ? j->second.x : j->second.v * 30.0f) * unit;
+            // 0x48F1D0 -> 0x4E1EF0 -> 0x4DA930 reads atan2 (0x8133CA). Jolt's accumulated angle is
+            // continuous for links and carrying, but a section sees the same sector on every lap.
+            if (w.mode == 0 && j->second.hinge) value = std::remainder(value, 360.0f);
             in = range.a <= value && value < range.b;
         }
         if (in == w.inside) continue;
@@ -1382,6 +1682,7 @@ void World::uberBegin(int32_t uid, size_t section, uint32_t transition) {
 // events run the uber scripts' vt 54.
 void World::tickUber(float dt) {
     for (auto& [uid, rt] : uberRuntime_) {
+        if (!script_.find(uid)) continue; // saved for a streamed-out unit, no instance to receive its events
         const auto data = uberData_.find(uid);
         if (data == uberData_.end() || !data->second) continue;
         for (size_t i = 0; i < rt.sections.size(); ++i) {
@@ -1585,7 +1886,8 @@ void World::bindTerrain() {
             result = *enabled;
             return true;
         }
-        if (function != 2 || args.size() != 1 || !addressed->data.col.setTerrainGroupEnabled(model, args[0].bits != 0)) return false;
+        if (function != 2 || args.size() != 1 || !addressed->data.col.terrainGroupEnabled(model)) return false;
+        terrainStates_[{addressed->data.name, model}] = args[0].bits != 0;
         ++terrainVersion_;
         // The rebuild renumbers the objects' markup (units first, then objects in list order): her markup by its owner.
         const auto ledgeOwner = markupOwner(player_.state().ledge), waterOwner = markupOwner(player_.state().water),
@@ -1601,6 +1903,7 @@ void World::bindTerrain() {
 }
 
 bool World::terrainDrawn(const LoadedUnit& unit, uint32_t terrainId) const {
+    if (script_.overlayUnits().contains(unit.data.name)) return false;
     for (const auto& [id, group] : unit.data.terrainGroupOf)
         if (id == terrainId) return unit.data.col.groupEnabledAt(group);
     return true;
@@ -1630,9 +1933,22 @@ void World::bindLightHealth() {
         }
         return true;
     });
+    script_.onPlayerAction = [this](script::Runtime::PlayerAction action) {
+        switch (action) {
+        case script::Runtime::PlayerAction::FillAdrenaline: combat_.fillAdrenaline(); break;
+        case script::Runtime::PlayerAction::ResetFallOrigin: player_.resetFallOrigin(); break;
+        }
+    };
     script_.setHealthNative([this](uint32_t function, std::span<const script::vm::Value> args, uint32_t& result) {
-        if (function == 9 && args.empty()) {
-            result = std::bit_cast<uint32_t>(health_.value()); // instance property 0x1D (tru.exe 0x4A5200 InstanceScript_GetHealth)
+        if ((function == 8 || function == 9) && args.empty()) {
+            // 0x70A32A / 0x70A34E Lara_QueryInstance: ftol, clamp current to zero.
+            const auto current = uint32_t(std::max(0.0f, health_.value()));
+            result = function == 9 ? current : healthPercent(current, uint32_t(health_.max()));
+            return true;
+        }
+        if (function == 5 && args.empty()) {
+            // 0x4A5110 posts message 9. 0x71F336 requests state 8, subtype 2.
+            health_.requestScriptDeath();
             return true;
         }
         // fn 1 (0x4A50F0 ScriptNative_HealthPostDamage): INSTANCE_Post(0xD, value), scripts pass 12345 to kill [I: absolute damage];
@@ -1682,7 +1998,8 @@ void World::applyWaterState(collision::Markup& m, vec3 offset) const {
     m.points[1].z = s.surface + offset.z;
     m.points[kWaterSource] = s.sourceAt + offset, m.points[kWaterSink] = s.sinkAt + offset;
     m.points[kWaterFlow].x = s.strength;
-    m.points[kWaterIds] = vec3(s.source, s.sink, 0);
+    m.points[kWaterIds].x = s.source;
+    m.points[kWaterIds].y = s.sink;
 }
 
 // Script lengths are 3.1605 units (0x7782D0 WaterVolumeNative_SetLevel / 0x778370 WaterVolumeNative_SetLevelToMarker: int(v x 3.1605 + 0.5)); GetDepth divides by it (x 0.31640562).
@@ -1692,7 +2009,7 @@ void World::bindWater() {
     // Player-sensor anchors (script::Runtime::tickSensors): an object's origin or one of its HInfo markers.
     script_.setAnchorAt([this](int32_t uid, int32_t marker) -> std::optional<vec3> {
         const script::Object* o = script_.find(uid);
-        if (!o) return std::nullopt;
+        if (!o) return marker < 0 ? objectOrigin(uid) : std::nullopt;
         if (marker >= 0)
             if (const auto m = markerFrame(*o, marker)) return vec3((*m)[3]);
         return vec3((glm::translate(glm::mat4(1), o->offset) * introModel(*o))[3]);
@@ -1863,10 +2180,43 @@ void World::bindEnemies() {
     script_.onBirth = [this](int32_t uid) { enemies_.birth(uid); };
     script_.setEnemyNative([this](int32_t uid, std::string_view type, uint32_t function,
                                   std::span<const script::vm::Value> args, uint32_t& result) {
-        if (type == "generatorbase") return enemies_.generatorNative(uid, function, result);
+        if (type == "generatorbase") return enemies_.generatorNative(uid, function, result, player_.state().pos);
+        if (script::Runtime::generatedEnemy(uid)) uid &= ~script::Runtime::kGeneratedEnemy;
+        if (type == "instance" && function == 63 && args.size() == 1 && args[0].text) {
+            enemies_.disableCover({*args[0].text, args[0].bits});
+            return true;
+        }
+        if (type == "plannerobstacle" && function <= 1 && args.size() == 1 && args[0].text) {
+            enemies_.setObstacleEnabled({*args[0].text, args[0].bits}, function == 0);
+            return true;
+        }
+        if (type == "jumphelper" && function == 1 && args.size() == 2) {
+            const uint32_t unit = args[0].bits & 0xFFFF, record = args[0].bits >> 16;
+            for (const auto& u : units_)
+                if (unit && streamUnitId(u.data.name) == unit) {
+                    enemies_.setLinkEnabled({u.data.name, record}, (args[1].bits & 0xFF) != 0);
+                    break;
+                }
+            return true; // 0x48C3B0 also ignores a record with no live link
+        }
         if (type == "health") {
+            // 0x4A5200 queries property 0x1D on the member's instance. Enemy_HandleQuery
+            // 0x63232C returns zero, one for a positive fraction, or the integer HP.
+            if ((function == 8 || function == 9) && args.empty()) {
+                const auto* e = enemies_.find(uid);
+                const auto current = !e || e->health() <= 0 ? 0u : uint32_t(std::max(1.0f, e->health()));
+                if (function == 9) result = e ? current : ~0u;
+                else result = e ? healthPercent(current, uint32_t(e->start().health)) : 0u;
+                return true;
+            }
             if ((function != 1 || args.size() != 1) && (function != 2 || args.empty() || args.size() > 2)) return false;
             enemies_.damage(uid, float(int32_t(args[0].bits))); // [I] absolute, like Lara's; absent enemy: no-op
+            return true;
+        }
+        // 0x797590 -> 0x777420 ignores the receiver and broadcasts a type-1
+        // disturbance (0x6FFFC0, message 0xBF) from g_PlayerInstance.
+        if (function == 6 && args.empty()) {
+            enemies_.disturb(player_.state().pos);
             return true;
         }
         if ((function == 16 || function == 18 || function == 22 || function == 26) && args.size() == 1) {
@@ -1874,8 +2224,33 @@ void World::bindEnemies() {
             if (function == 22) enemies_.selectPatrol(uid, int32_t(args[0].bits)); // 0x63AC40 EnemyAI_SelectPatrolPath: patrol path n
             return true;
         }
+        if (function == 20 && args.size() == 2) {
+            auto* e = enemies_.find(uid);
+            auto* target = enemies_.find(int32_t(args[0].bits));
+            if (e && e->alive()) e->prefer(target && target->alive() ? target->uid() : 0, std::bit_cast<float>(args[1].bits));
+            return true;
+        }
+        // 0x777110 and 0x777140 feed 0x777080 with the current / explicit stream unit.
+        // An unloaded unit or missing actor has no target, and does not abort the caller.
+        if ((function == 24 && args.size() == 2) || (function == 25 && args.size() == 3)) {
+            const uint32_t point = args[function == 25 ? 1 : 0].bits;
+            if (function == 24) enemies_.moveToNode(uid, {}, point >> 16, point & 0xFFFF);
+            else {
+                const uint32_t unit = args[0].bits & 0xFFFF;
+                for (const auto& u : units_)
+                    if (unit && streamUnitId(u.data.name) == unit) {
+                        enemies_.moveToNode(uid, u.data.name, point >> 16, point & 0xFFFF);
+                        break;
+                    }
+            }
+            return true;
+        }
         if (function == 27 && args.size() == 4) {
             enemies_.guard(uid, args[1].bits >> 16, args[1].bits & 0xFFFF, float(int32_t(args[2].bits)), float(int32_t(args[3].bits)));
+            return true;
+        }
+        if (function == 28 && args.empty()) {
+            enemies_.clearGuards(uid);
             return true;
         }
         if (function == 17 && args.empty()) {
@@ -1923,6 +2298,50 @@ void World::bindMultibody() {
             if (o && !o->loose) o->loose = true;
             return true;
         }
+        // 0x4A9FC0 / 0x4AA140 -> 0x4DA0C0 / 0x4DA190 set a single motor's enable bit and impulse bound.
+        // Resolve an uber section's *existing* joint before the class-34 path. In particular, mirrored
+        // statues stop their hinge brake when their script starts, without changing their slide.
+        if (o && args.size() >= 2 && args[0].bits <= 0xffff && args[1].bits - 1u < 3u &&
+            (function == 75 || function == 77 || function == 78 || function == 79 || function == 81 || function == 84 ||
+             function == 87 || function == 89)) {
+            const int32_t joint = int32_t(args[0].bits), axis = int32_t(args[1].bits);
+            physics::Joint1* drive = nullptr;
+            if (axis == 1 && (function == 84 || function == 87 || function == 81) && prepareUber(*o)) {
+                auto& joints = uberRuntime_.at(uid).joints;
+                if (auto it = joints.find(joint); it != joints.end()) drive = &it->second;
+            }
+            if (!drive) {
+                if (auto* axes = prepareRigidJoints(*o, function == 84 || function == 87)) {
+                    const auto it = axes->find(3 * joint + axis - 1);
+                    if (it == axes->end()) return false;
+                    drive = &it->second;
+                }
+            }
+            if (drive) {
+                auto& j = *drive;
+                const float scale = j.hinge ? glm::radians(1.0f) : 1.0f;
+                if (function == 79 && args.size() == 5) return true; // the VM already registered this axis
+                if (function == 78 && args.size() == 2) result = std::bit_cast<uint32_t>(j.x / scale);
+                // 0x4A5F60: linear units/s or degrees/s (the planar joint's last axis turns).
+                else if (function == 81 && args.size() == 2) result = std::bit_cast<uint32_t>(j.v * 30.0f / scale);
+                else if (function == 77 && args.size() == 4) {
+                    j.lo = std::bit_cast<float>(args[2].bits) * scale;
+                    j.hi = std::bit_cast<float>(args[3].bits) * scale;
+                } else if (args.size() == 3) {
+                    if (function == 75) j.limited = (args[2].bits & 0xff) != 0;
+                    else if (function == 84) j.motor = (args[2].bits & 0xff) != 0;
+                    else if (function == 87) j.force = std::bit_cast<float>(args[2].bits);
+                    else if (function == 89) j.speed = std::bit_cast<float>(args[2].bits);
+                    else return false;
+                } else return false;
+                if ((function == 77 || function == 75) && j.limited && j.lo <= j.hi) {
+                    // A new stop can place or lock a body. Releasing the stop keeps the current pose.
+                    if (j.x < j.lo || j.x > j.hi || j.lo == j.hi) j.x = std::clamp(j.x, j.lo, j.hi), j.v = 0;
+                    poseRigidJoints();
+                }
+                return true;
+            }
+        }
         // 89 (0x4AA250 Multibody_SetJointMotorSpeed): motor `args[1]` (1..3) of joint `args[0]` takes target speed args[2] (joint +0x108 motorSpeed + 8 * motor;
         // 0x4DA160 RigidBodyJoint_SetMotorSpeed). l1_baldrs_tomb locks 69 / 70 engage at +10 and disengage at -10; tickJoints moves the joint.
         if (function == 89 && args.size() == 3 && args[0].bits == 0 && args[1].bits >= 1 && args[1].bits <= 3) {
@@ -1965,16 +2384,6 @@ void World::bindMultibody() {
             if (args.size() != 4 || args[1].bits < 1 || args[1].bits > 3) return false;
             const float lo = glm::radians(std::bit_cast<float>(args[2].bits));
             const float hi = glm::radians(std::bit_cast<float>(args[3].bits));
-            // A planar joint's limit 3 is its turn about the marker's Z (l4_traprooms' active thrones: their constructor, type 14785 fn 0,
-            // sets (0, 3, -90, -90) while its sticky int +0x28 reads 0, its first state) [I: the joint type from marker kind 3, limits 1 / 2 its two
-            // slides (fn 79 watches limit 2 at -2100..-1420)]. Wine (goto l4_traprooms): thrones 5709..5712 each stand 88.0 deg clockwise
-            // of their intro (5711: intro yaw 45.0, instance +0x30 z -43.0) [O]. Its slides are not simulated [U].
-            if (const physics::ObjectPhysics* p = o && index < 0 ? objectPhysics(o->name) : nullptr;
-                p && args[1].bits == 3 && !p->markers.empty() && p->markers[0].kind == 3) {
-                planarTurnLimits_[uid] = {lo, hi};
-                posePlanarTurns();
-                return true;
-            }
             // Kept per object too: a rebuilt hinge (syncObjects) and a load (serializeRuntime) take them again.
             if (args[1].bits != 3) {
                 if (index >= 0) physics_.hinges[index].lo = lo;
@@ -2003,18 +2412,110 @@ void World::bindMultibody() {
     });
 }
 
-// Planar-joint bodies (planarTurnLimits_) at rest turned into their limit about the joint marker's Z through its point: from their intro
-// (turn 0) to the nearest bound [I: the body is still until then; tru.exe's Havok limit leaves the thrones 2 deg short of -90, U].
-void World::posePlanarTurns() {
-    for (const auto& [uid, limit] : planarTurnLimits_) {
-        const script::Object* o = script_.find(uid);
-        const physics::ObjectPhysics* p = o ? objectPhysics(o->name) : nullptr;
+const physics::Joint1* World::rigidJoint(int32_t uid, int32_t joint, int32_t axis) const {
+    const auto obj = rigidJoints_.find(uid);
+    if (obj == rigidJoints_.end() || joint < 0 || joint > 0xffff || axis < 1 || axis > 3) return nullptr;
+    const auto j = obj->second.find(3 * joint + axis - 1);
+    return j == obj->second.end() ? nullptr : &j->second;
+}
+
+// 0x6B6440 RigidObject_CreatePhysics. The first model carries the joint markers. With a planar
+// root the two translations follow marker X/Y and the rotation follows Z. The child hinges have
+// their own markers, limits and drives. Their axes need no coupling while the root is pinned.
+World::RigidAxes* World::prepareRigidJoints(const script::Object& o, bool motor) {
+    if (auto it = rigidJoints_.find(o.uid); it != rigidJoints_.end()) return &it->second;
+    const auto* p = objectPhysics(o.name);
+    if (!p || p->physClass != physics::kClassRigidBody || p->markers.empty()) return nullptr;
+    const bool planar = p->markers[0].kind == 3;
+    if (!planar && !(motor && o.kind == script::Kind::Door && cylinderDoor(*p) && p->markers.size() == 1)) return nullptr;
+    prepareUber(o); // caches the parsed object DRM, including non-uber objects
+    const auto d = objectDrms_.find(o.name);
+    if (d == objectDrms_.end() || !d->second) return nullptr;
+    RigidAxes axes;
+    const glm::mat4 intro = introModel(o);
+    try {
+        const auto records = physics::loadRigidJoints(*d->second);
+        for (size_t i = 0; i < records.size(); ++i) {
+            const auto& r = records[i];
+            if (r.marker >= p->markers.size()) continue;
+            const auto& m = p->markers[r.marker];
+            if (m.kind != 3 && m.kind != 2 && m.kind != 0) continue;
+            const auto mp = physics::massProps(i ? physics::loadObjectPhysics(*d->second, uint32_t(i)) : *p);
+            const glm::mat3 rotation(glm::rotate(glm::mat4(1), m.rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), m.rot.y, {0, 1, 0}) *
+                                     glm::rotate(glm::mat4(1), m.rot.z, {0, 0, 1}));
+            for (int a = 0; a < (m.kind == 3 ? 3 : 1); ++a) {
+                auto& j = axes[3 * int32_t(i) + a];
+                const auto& source = r.axes[a];
+                j.hinge = m.kind == 0 || (m.kind == 3 && a == 2);
+                const vec3 axis = rotation[m.kind == 3 ? a : 2], arm = mp.com - m.pos;
+                j.mass = mp.mass;
+                j.axis = glm::normalize(glm::mat3(intro) * axis);
+                j.arm = glm::mat3(intro) * arm;
+                j.pivot = vec3(intro * glm::vec4(m.pos, 1));
+                j.inertia = glm::dot(axis, mp.inertia * axis) + mp.mass * (glm::dot(arm, arm) - glm::dot(arm, axis) * glm::dot(arm, axis));
+                const float scale = j.hinge ? glm::radians(1.0f) : 1.0f;
+                j.limited = source.limited, j.lo = source.lo * scale, j.hi = source.hi * scale;
+                j.motor = source.motor.on, j.speed = source.motor.speed * scale / 30.0f, j.force = source.motor.bound;
+            }
+        }
+    } catch (const cdc::FormatError& e) {
+        warnings.push_back(o.name + ": " + e.what());
+        return nullptr;
+    }
+    if (axes.empty()) return nullptr;
+    if (const auto saved = rigidSaved_.find(o.uid); saved != rigidSaved_.end()) {
+        for (const auto& a : saved->second) {
+            const auto axis = axes.find(a.at(0).get<int32_t>());
+            if (axis == axes.end()) continue;
+            auto& j = axis->second;
+            j.x = a.at(1), j.v = a.at(2), j.lo = a.at(3), j.hi = a.at(4), j.limited = a.at(5);
+            if (a.size() > 6) j.speed = a.at(6), j.force = a.at(7), j.motor = a.at(8);
+        }
+        rigidSaved_.erase(saved);
+    }
+    syncedObjects_ = ~size_t(0); // the first watch can arrive after the initial collider build
+    return &rigidJoints_.emplace(o.uid, std::move(axes)).first->second;
+}
+
+void World::saveRigidJoints(nlohmann::json& runtime) const {
+    if (rigidSaved_.empty() && rigidJoints_.empty()) return;
+    auto entries = rigidSaved_;
+    for (const auto& [uid, axes] : rigidJoints_)
+        for (const auto& [k, j] : axes)
+            entries[uid].push_back({k, j.x, j.v, j.lo, j.hi, j.limited, j.speed, j.force, j.motor});
+    runtime["rigidJoints"] = std::move(entries);
+}
+
+void World::restoreRigidJoints(const nlohmann::json& runtime) {
+    rigidJoints_.clear();
+    rigidSaved_ = runtime.value("rigidJoints", std::map<int32_t, nlohmann::json>{});
+    // Older saves stored only the angular stop, in radians.
+    for (const auto& [uid, limits] : runtime.value("planarTurns", std::map<int32_t, std::pair<float, float>>{})) {
+        if (rigidSaved_.contains(uid)) continue;
+        const auto [lo, hi] = limits;
+        rigidSaved_[uid].push_back({2, std::clamp(0.0f, lo, std::max(lo, hi)), 0.0f, lo, hi, true});
+    }
+    poseRigidJoints();
+}
+
+void World::poseRigidJoints() {
+    if (!rigidSaved_.empty())
+        for (const auto& o : script_.objects())
+            if (rigidSaved_.contains(o.uid)) prepareRigidJoints(o, true);
+    for (const auto& [uid, axes] : rigidJoints_) {
+        const auto* o = script_.find(uid);
+        if (!o) continue;
+        const auto* p = objectPhysics(o->name);
         if (!p || p->markers.empty()) continue;
-        const auto& m = p->markers[0];
-        const glm::mat4 frame = glm::translate(glm::mat4(1), m.pos) * glm::rotate(glm::mat4(1), m.rot.x, {1, 0, 0}) *
-                                glm::rotate(glm::mat4(1), m.rot.y, {0, 1, 0}) * glm::rotate(glm::mat4(1), m.rot.z, {0, 0, 1});
-        const float turn = std::clamp(0.0f, limit.first, std::max(limit.first, limit.second));
-        script_.setBody(uid, frame * glm::rotate(glm::mat4(1), turn, {0, 0, 1}) * glm::inverse(frame));
+        const glm::mat3 local = glm::transpose(glm::mat3(introModel(*o)));
+        const vec3 pivot = p->markers[0].pos;
+        glm::mat4 body(1);
+        for (const auto& [k, j] : axes) {
+            if (k >= 3) break; // model 0 only
+            if (j.hinge) body = glm::translate(glm::rotate(glm::translate(body, pivot), j.x, local * j.axis), -pivot);
+            else body = glm::translate(body, (local * j.axis) * j.x);
+        }
+        script_.setBody(uid, body);
     }
 }
 
@@ -2032,8 +2533,7 @@ void World::syncObjects() {
         // Every uber object runs its section components from spawn (0x4D3DA0 UberObject_CreateSectionInstances), as the l7 Thor towers' joints extend.
         const formats::UberObjectData* uber = prepareUber(o);
         // Anim graphs with hit-gated transitions (sh_ei_combat_crate_*) collide so Lara's shots reach them (World::fire).
-        const bool shootable = o.graph && o.graph->set->graph &&
-                               std::ranges::any_of(o.graph->set->graph->transitions, [](const auto& t) { return !t.events.empty(); });
+        const bool shootable = hitGatedGraph(o);
         // What is anchored (script::Runtime::anchor) to a spline mover or an animated rig and carries markup collides,
         // posed by its body: l7_yggdrasil_end's runestones on their orbit rigs (docs/GAMEPLAY.md "Moving markup").
         const auto anchored = script_.anchor(o.uid);
@@ -2042,7 +2542,7 @@ void World::syncObjects() {
         // (an uber host poses the marker by its section's clip: the orbit rigs are uber objects)
         const bool rides = host && (host->spline || host->graph || host->clips || prepareUber(*host)) && own && !own->markup.empty(); // [I] traversal geometry only
         const auto jaws = uber ? std::nullopt : linkedJaws(objectPhysics(o.name));
-        if (!ordinary && !uber && !o.spline && !lateCollider(o) && !shootable && !rides && !jaws) { // spline movers' collision follows Object::body (pose below)
+        if (!ordinary && !uber && !o.spline && !lateCollider(o) && !shootable && !rides && !jaws && !rigidJoints_.contains(o.uid)) { // spline movers' collision follows Object::body (pose below)
             // Anim graphs that leave a state on the damage they took (stimulus 0x800 without event ids, posted by
             // Runtime::tickGraph) and do not collide otherwise: their shapes are met by shots only (World::shotRay), at
             // their intro frame [I: l1_kraken_room's chain links hang on platform 27's markers 21 / 20 (uberobjectbase 2
@@ -2158,6 +2658,18 @@ void World::syncObjects() {
                 col_.dynamics.push_back({o.uid, std::move(shape), intro * slid0 * p.segments[seg]});
                 colliders_.push_back({o.uid, seg, hinge, intro, p.segments[seg]});
             }
+        if (rigidJoints_.contains(o.uid)) {
+            for (size_t k = 1; k < p.markers.size(); ++k) {
+                if (!rigidJoint(o.uid, int32_t(k), 1)) continue;
+                const auto* child = modelPhysics(o, uint32_t(k));
+                if (!child) continue;
+                for (int seg = 0; seg < int(child->segments.size()); ++seg)
+                    if (auto shape = physics::solidShape(*child, seg)) {
+                        col_.dynamics.push_back({o.uid, std::move(shape), intro * child->segments[seg]});
+                        colliders_.push_back({o.uid, seg, -1, intro, child->segments[seg], int(k)});
+                    }
+            }
+        }
         if (jaws) { // the second body: model 1 on the other joint
             jaws_[o.uid] = *jaws;
             const glm::mat4 slid1 = glm::translate(glm::mat4(1), (*jaws)[1] * travel);
@@ -2184,7 +2696,7 @@ void World::syncObjects() {
     // ground probe met nothing and she fell and landed (OU-PLY-015) where tru.exe stays in one chart state (rq 46) for
     // 15 s (Wine deck-idle.txt): an instance's collision follows its own segment matrices, there is no global rebuild.
     if (restoredColliders_ || ticks_ > 0) poseUberModels(), poseColliders();
-    posePlanarTurns();
+    poseRigidJoints();
 }
 
 // An anchored object (script::Runtime::anchor) sits in the frame of its host's HInfo marker: the marker's segment as
@@ -2276,6 +2788,7 @@ void World::tickObjects(float dt) {
     const std::optional<glm::mat4> rideBefore = ride >= 0 ? objectMarkupFrame(ride) : std::nullopt;
     tickInserted(dt);
     tickJoints(dt);
+    poseInserted(); // a loaded plate gets its saved pose in tickJoints, before the weight is placed
     collectJointSounds(dt);
     poseColliders();
     tickObjectMarkup(dt);
@@ -2304,6 +2817,17 @@ void World::poseColliders() {
         const auto& c = colliders_[i];
         const auto* o = script_.find(c.uid);
         if (!o) continue;
+        // sh_ei_combat_crate_* vt19 waits 0.1 s after transition 11, then instance.12 hides
+        // the crate and disables collision (0x4A4000). Retain the dynamic index for riders.
+        // Both the world queries and Jolt skip a null shape. A reload can show it again.
+        auto& shape = col_.dynamics[i].shape;
+        if (c.section < 0 && (!shape || o->hidden || o->dead) && hitGatedGraph(*o)) {
+            if (o->hidden || o->dead) {
+                shape.reset();
+                continue;
+            }
+            if (const auto* p = objectPhysics(o->name)) shape = physics::solidShape(*p, c.segment);
+        }
         if (c.section >= 0) { // an uber section's model: its joint's motion, its clip's bone for the segment
             bool removed = false;
             glm::mat4 model = uberSectionBody(c.uid, c.section, &removed).value_or(glm::mat4(1));
@@ -2327,6 +2851,8 @@ void World::poseColliders() {
         } else if (c.hinge >= 0) {
             model = glm::inverse(c.intro) * physics_.bodies[physics_.hinges[c.hinge].body].model();
             script_.setBody(c.uid, model);
+        } else if (rigidJoints_.contains(c.uid)) {
+            model = o->body;
         } else if (const auto* op = objectPhysics(o->name);
                    op && o->kind == script::Kind::Door && !o->clips && !plates_.contains(c.uid) && cylinderDoor(*op)) {
             // Pinned within its limit: Havok holds the body there (record limit 0..0 on until the script moves it) [I: at once]
@@ -2371,7 +2897,7 @@ void World::poseColliders() {
 // hands (it weighs on pressure plates). Empty-handed, interact takes an inserted portable she engages back out
 // (removeInserted). Standing, or swimming: l7_arctic_sea's statue arms, gem holes and thor gears lie under water
 // (engagement spheres of radius 632-948 there [O data]; tru.exe's swim states' carry clips are not traced [I]).
-// [I] The script's vt 20 pick-up callback (sets its "touched" sticky) is not sent.
+// The portable's class-50 graph emits vt 20 when its pickup transition reaches the target state.
 bool World::carryReady() const {
     const State s = player_.state().state;
     return s == State::Idle || s == State::SwimTread || s == State::SwimSurface || s == State::SwimUnder;
@@ -2398,7 +2924,7 @@ bool World::portableClass(const script::Object& o) {
 // reverse, onto her hand marker (data +0xE). Lara keeps the stowed instances in 8 slots (player +0x854 playerData_854 +0xF4 stowedSlots, 0x6E7DC0 Lara_StowPortable
 // / 0x6E7E90 Lara_UnstowPortable), and her engagement test finds a record's named object there when her hands are empty (0x6F3BB0 Player_FindCarriedObject ->
 // 0x6E7E10 Player_FindStowedInstance, before her 15 object slots). Attached to her, it changes unit with her (script::Runtime::travel). The
-// weights, poles and gems have no 0x52: they stay in her hands.
+// weights and poles have no 0x52 and stay in her hands. The two Shiva gems do have it.
 // Ours: the stowed object is hidden and kept at her root; [I] a key that reaches her hands outside the pick-up clip
 // (taken at once while swimming or without the clip data, a restored hand-held key) is stowed at once; the insert:
 // World::startInsert.
@@ -2410,11 +2936,22 @@ bool World::stow(int32_t uid) {
     o->offset = player_.state().pos - o->pos;
     stowed_.push_back(uid);
     script_.setHidden(uid, true);
+    script_.portableEvent(uid, formats::kStimulusStow);
     return true;
 }
 
 namespace {
 constexpr float kInsertHighAbove = 553.0875f; // 0x738E80 PlayerSC_CondStowTargetAboveHeight_guess: the double at 0x85E630 kInsertHighAboveHeight_553_0875
+
+// Use the same slot to choose the clip, take the key into her hands and insert on an early exit.
+const script::Object* stowedFor(const script::Runtime& script, const std::vector<int32_t>& slots, const World::Engaged& at) {
+    if (!at.record || at.record->kind != 5 || at.record->needs.empty()) return nullptr;
+    for (const int32_t uid : slots)
+        if (const auto* o = script.find(uid))
+            for (const uint16_t id : at.record->needs)
+                if (const auto* n = script.objectName(id); n && *n == o->name) return o;
+    return nullptr;
+}
 }
 
 // The insert itself [O lara.drm chart + tru.exe]: after the walk-up S1390 picks the insert state by its transitions T2305 /
@@ -2431,13 +2968,8 @@ constexpr float kInsertHighAbove = 553.0875f; // 0x738E80 PlayerSC_CondStowTarge
 // at a high record: true, nothing happens.
 bool World::startInsert(script::Object* held, const Engaged& at, const std::optional<PendingUse>& slide) {
     if (!at.record || at.record->kind != 5) return false;
-    const script::Object* portable = held;
-    if (!portable)
-        for (const int32_t uid : stowed_)
-            if (const auto* o = script_.find(uid);
-                o && std::ranges::any_of(at.record->needs, [&](uint16_t id) { const auto* n = script_.objectName(id); return n && *n == o->name; }))
-                portable = o;
-    if (!portable || (!held && !insertableStowed(at))) return false;
+    const script::Object* portable = held ? held : stowedFor(script_, stowed_, at);
+    if (!portable) return false;
     const auto* r = script_.find(at.uid);
     if (!r || (at.section < 0 && !script_.graphAccepts(r->uid, formats::kStimulusInsert))) return false;
     const auto& st = player_.state();
@@ -2447,7 +2979,8 @@ bool World::startInsert(script::Object* held, const Engaged& at, const std::opti
         const glm::mat4 base = glm::translate(glm::mat4(1), r->offset) * introModel(*r);
         const physics::ObjectPhysics* ph = at.section >= 0 ? uberSectionPhysics(*r, size_t(at.section)) : objectPhysics(r->name);
         const glm::mat4 frame = at.section >= 0 ? base * uberSectionBody(r->uid, at.section).value_or(glm::mat4(1)) : base * (r->loose ? r->body : glm::mat4(1));
-        const float z = ph ? recordFrame(*ph, frame, *at.record)[3].z : frame[3].z;
+        const auto skin = at.section >= 0 ? uberSectionPose(r->uid, at.section) : std::nullopt;
+        const float z = ph ? recordFrame(*ph, frame, *at.record, skin ? &*skin : nullptr)[3].z : frame[3].z;
         high = z > st.pos.z + kInsertHighAbove;
         if (high && !held) return true;
     }
@@ -2457,35 +2990,32 @@ bool World::startInsert(script::Object* held, const Engaged& at, const std::opti
     const std::string* clip = name ? def->clip(*name) : nullptr;
     const auto frame = name ? def->frame(*name, 0x4D) : std::nullopt;
     if (!clip) return false;
-    const bool played = slide && !high ? player_.use(*clip, vec3(vec2(slide->pos), st.pos.z), slide->yaw, slide->settle) : player_.use(*clip, st.pos, st.yaw);
+    const bool played = swim ? player_.swimUse(*clip, slide ? Player::UsePose{slide->pos, slide->yaw} : Player::UsePose{st.pos, st.yaw},
+                                               slide ? slide->settle : 0, sc->startFrame)
+                             : slide && !high ? player_.use(*clip, vec3(vec2(slide->pos), st.pos.z), slide->yaw, slide->settle)
+                                              : player_.use(*clip, st.pos, st.yaw);
     if (!played) return false;
     inserting_ = {at, *clip, frame.value_or(-1)};
     return true;
 }
 
 bool World::insertableStowed(const Engaged& at) {
-    if (!at.record || at.record->kind != 5 || at.record->needs.empty()) return false;
-    return std::ranges::any_of(stowed_, [&](int32_t uid) {
-        const auto* o = script_.find(uid);
-        return o && std::ranges::any_of(at.record->needs, [&](uint16_t id) { const auto* n = script_.objectName(id); return n && *n == o->name; });
-    });
+    return stowedFor(script_, stowed_, at) != nullptr;
 }
 
 bool World::insertStowed(const Engaged& at, bool fromClip) {
-    if (held_ || (!fromClip && !carryReady()) || !at.record || at.record->kind != 5 || at.record->needs.empty()) return false;
-    for (const int32_t uid : stowed_) {
-        auto* o = const_cast<script::Object*>(script_.find(uid));
-        if (!o || std::ranges::none_of(at.record->needs, [&](uint16_t id) { const auto* n = script_.objectName(id); return n && *n == o->name; })) continue;
-        const std::vector<int32_t> before = stowed_;
-        std::erase(stowed_, uid);
-        script_.setHidden(uid, false);
-        held_ = uid; // 0x188: in her hands
-        o->offset = heldPoint() - o->pos;
-        if (insertHeld(*o, at, fromClip)) return true;
-        held_ = 0, stowed_ = before; // the receptacle does not take it now
-        script_.setHidden(uid, true);
-        return false;
-    }
+    if (held_ || (!fromClip && !carryReady())) return false;
+    auto* o = const_cast<script::Object*>(stowedFor(script_, stowed_, at));
+    if (!o) return false;
+    const int32_t uid = o->uid;
+    const std::vector<int32_t> before = stowed_;
+    std::erase(stowed_, uid);
+    script_.setHidden(uid, false);
+    held_ = uid; // 0x188: in her hands
+    o->offset = heldPoint() - o->pos;
+    if (insertHeld(*o, at, fromClip)) return true;
+    held_ = 0, stowed_ = before; // the receptacle does not take it now
+    script_.setHidden(uid, true);
     return false;
 }
 
@@ -2507,13 +3037,29 @@ void World::carryPortables(bool pressed) {
     }
     auto* held = held_ ? const_cast<script::Object*>(script_.find(held_)) : nullptr; // World owns object motion
     if (held_ && !held) held_ = 0;
-    if (held && melee_.move != MeleeState::Move::PickUp)
+    if (held && !inserting_.at.uid && melee_.move != MeleeState::Move::PickUp)
         if (const PortableDef* def = portableDef(held->name); def && def->stows() && stow(held->uid)) held = nullptr;
     // The insert clip's event 0x4D (0x716F30 Player_HandleAnimEvent: message 0x165 to the portable) puts it in, else her leaving the
     // insert state (its clip ended or cut short: action 1403's Exit, 0x72C5C0 PSCAF_PortableInsert_Exit, posts 0x165 too).
     if (inserting_.at.uid) {
         const auto& st = player_.state();
         const bool left = st.state != State::Use || st.clip != inserting_.clip;
+        // 0x51 sends 0x188 before the insertion. Between these two events the key follows her
+        // hand and accepts the portable graph's insert stimulus. A saved held_ prevents a replay.
+        if (!left && !held)
+            if (auto* o = const_cast<script::Object*>(stowedFor(script_, stowed_, inserting_.at)))
+                if (const auto* def = portableDef(o->name))
+                    for (const auto& [name, clip] : def->hosted) {
+                        if (clip != st.clip) continue;
+                        const auto frame = def->frame(name, 0x51);
+                        if (!frame || st.clipTime * 30.0f < float(*frame)) continue;
+                        held = o;
+                        held_ = o->uid;
+                        std::erase(stowed_, held_);
+                        script_.setHidden(held_, false);
+                        script_.portableEvent(held_, formats::kStimulusUnstow);
+                        break;
+                    }
         if (left || (inserting_.frame >= 0 && st.clipTime * 30.0f >= float(inserting_.frame))) {
             const Engaged at = std::exchange(inserting_, {}).at;
             if (held ? insertHeld(*held, at, true) : insertStowed(at, true)) return;
@@ -2531,6 +3077,14 @@ void World::carryPortables(bool pressed) {
     }
     Engaged engagedNow = pressed && carryReady() ? engaged() : Engaged{};
     std::optional<PendingUse> slide; // where the insert clip slides her (the walk-up's stand point)
+    if (pendingUse_.uid && pendingUse_.what == PendingUse::Portable && player_.approachDone()) {
+        const PendingUse target = std::exchange(pendingUse_, {});
+        player_.endApproach();
+        if (auto* o = const_cast<script::Object*>(script_.find(target.uid)); o && !held && !o->dead &&
+            (!inserted_.contains(o->uid) || (o->placedIn && insertedIn(o->uid) == o->placedIn)))
+            pickUp(*o, &target);
+        return;
+    }
     // Her walk-up to a receptacle's insert record ended (Player::approach): she inserts now.
     if (pendingUse_.uid && pendingUse_.what == PendingUse::Insert && player_.approachDone()) {
         const PendingUse w = std::exchange(pendingUse_, {});
@@ -2541,13 +3095,17 @@ void World::carryPortables(bool pressed) {
         // before S1305 / S1306 / S1309 (lara.drm chart: S1390's walk-up transitions T2309 / T2307 come before its
         // engaged-kind ones, kind 5 included) [O decomp]. The gem holes, the statue arms, the calendars.
         const auto* r = script_.find(engagedNow.uid);
-        if (r && (engagedNow.section >= 0 || script_.graphAccepts(r->uid, formats::kStimulusInsert)))
-            if (const auto pose = usePose(*r, *engagedNow.record, engagedNow.section); pose && player_.approach(*pose)) {
+        if (r && (engagedNow.section >= 0 || script_.graphAccepts(r->uid, formats::kStimulusInsert))) {
+            if (const auto pose = usePose(*r, *engagedNow.record, engagedNow.section);
+                pose && (player_.approach(*pose) || (!engagedNow.record->noAlign && player_.swimApproach(*pose)))) {
                 pendingUse_ = {engagedNow.uid, pose->pos, pose->yaw, settleSeconds(*engagedNow.record), engagedNow.section, PendingUse::Insert, engagedNow.record};
                 if (!player_.approachDone()) return;
                 slide = std::exchange(pendingUse_, {});
                 player_.endApproach();
+            } else if (pose && s.water >= 0 && engagedNow.record->noAlign) {
+                slide = PendingUse{engagedNow.uid, pose->pos, pose->yaw, settleSeconds(*engagedNow.record), engagedNow.section, PendingUse::Insert, engagedNow.record};
             }
+        }
     }
     if (pressed && startInsert(held, engagedNow, slide)) return;
     if (held && pressed && insertHeld(*held, engagedNow)) return;
@@ -2556,17 +3114,41 @@ void World::carryPortables(bool pressed) {
     // World::meleeInput / tickMelee (Melee.cpp, releaseHeld): it leaves her hands as a loose body.
     if (held) {
         carryCollide(float(kTickSeconds));
-        held->offset = heldPoint() - held->pos;
-        held->body = glm::mat4(1);
+        if (s.water < 0) poseHeld(*held); // underwater, after the animated hand pose is current
         return;
     }
     if (!pressed || !carryReady()) return;
+    auto beginPickup = [&](script::Object& o) {
+        if (s.water >= 0 && engagedNow.record) {
+            const auto& e = *engagedNow.record;
+            const auto* def = portableDef(o.name);
+            const auto pose = usePose(o, e);
+            if (pose && def && def->stateClip(true, 3)) {
+                const PendingUse target{o.uid, pose->pos, pose->yaw, settleSeconds(e), -1, PendingUse::Portable};
+                if (!e.noAlign && player_.swimApproach(*pose)) {
+                    if (!player_.approachDone()) { pendingUse_ = target; return; }
+                    player_.endApproach();
+                }
+                pickUp(o, &target);
+                return;
+            }
+        }
+        pickUp(o);
+    };
+    // The preinsert holders place a key or gem, but its enabled state offers pickup (0x04),
+    // not the 0x40 removal of a pole. The pickup clip must finish its reach before it detaches.
+    if (engagedNow.record && engagedNow.record->kind == 4 && engagedNow.section < 0)
+        if (auto* o = const_cast<script::Object*>(script_.find(engagedNow.uid)); o && o->placedIn && insertedIn(o->uid) == o->placedIn &&
+            script_.graphAccepts(o->uid, formats::kStimulusPickup)) {
+            beginPickup(*o);
+            return;
+        }
     if (startRemove(engagedNow) || removeInserted(engagedNow)) return;
     // Her engaged record is a loose portable's pick-up record (kind 4: the poles' sphere r 869 around marker 20, the
     // keys' and gems' around their origin). Portables without records: [I] within 150 / 100 of her root.
     if (engagedNow.record && engagedNow.record->kind == 4 && engagedNow.section < 0)
         if (auto* o = const_cast<script::Object*>(script_.find(engagedNow.uid)); o && (portable(*o) || portableClass(*o)) && !inserted_.contains(o->uid)) {
-            pickUp(*o);
+            beginPickup(*o);
             return;
         }
     for (const auto& o : script_.objects()) {
@@ -2608,17 +3190,53 @@ std::optional<std::vector<glm::mat4>> graphSkin(const script::Runtime& rt, const
 }
 } // namespace
 
-// The receptacle's attach marker (physical record +0x3C attachMarker: the model marker the portable takes, tru.exe query 0x173 ->
-// 0x6B55D0 Portable_AttachToReceptacleMarker) as the object stands now (intro x body). An uber section's: its record's +0x4C constraintRecord byte, a marker of the
-// object's model 0 (0x6D59C0 UberObjectSection_Query), posed with the section.
-std::optional<glm::mat4> World::attachFrame(const script::Object& o, int section) {
+// Portable_PickUp (0x6A6C25) passes the hand marker and, when present, the portable's own grip to INSTANCE_AttachToParent.
+void World::poseHeld(script::Object& o) {
+    const auto& s = player_.state();
+    if (const auto* def = s.water >= 0 ? portableDef(o.name) : nullptr; def && def->carryMarker >= 0)
+        if (const auto* lar = objectPhysics("lara")) {
+            const auto m = std::ranges::find(lar->hmarkers, def->carryMarker, &physics::HMarker::id);
+            if (m != lar->hmarkers.end() && (m->segment == 0 || size_t(m->segment) < bones_.size())) {
+                // HInfo 5 rides the hand (segment 71). Marker 80 lives on the root and
+                // carries the gears with the swimmer's heading, pitch and roll.
+                glm::mat4 frame = player_.modelMatrix(s.pos, s.yaw, s.pitch, s.roll);
+                if (m->segment) frame *= bones_[size_t(m->segment)];
+                frame *= markerMatrix(m->pos, m->rot);
+                if (const auto* item = def->pickupMarker >= 0 ? objectPhysics(o.name) : nullptr) {
+                    const auto grip = std::ranges::find(item->hmarkers, def->pickupMarker, &physics::HMarker::id);
+                    if (grip != item->hmarkers.end() && size_t(grip->segment) < item->segments.size())
+                        frame *= glm::inverse(item->segments[size_t(grip->segment)] * markerMatrix(grip->pos, grip->rot));
+                }
+                o.offset = vec3(frame[3]) - o.pos;
+                o.body = glm::mat4(glm::transpose(glm::mat3(introModel(o))) * glm::mat3(frame));
+                return;
+            }
+        }
+    o.offset = heldPoint() - o.pos;
+    o.body = glm::mat4(1);
+}
+
+// Receptacle marker +0x3C (query 0x173, 0x6B55D0) or the animated section's model 0 marker (0x6D59C0).
+std::optional<glm::mat4> World::attachFrame(const script::Object& o, int section, const std::optional<glm::mat4>& relative) {
     const auto* p = objectPhysics(o.name);
     if (section >= 0) {
         const auto data = uberData_.find(o.uid);
         if (!p || data == uberData_.end() || !data->second || size_t(section) >= data->second->sections.size()) return std::nullopt;
         const int marker = data->second->sections[size_t(section)].attachMarker;
-        const auto frame = uberSectionFrame(o, size_t(section));
+        auto frame = uberSectionFrame(o, size_t(section));
+        if (frame && relative) return *frame * *relative;
         if (!frame || marker < 0 || size_t(marker) >= p->markers.size()) return frame;
+        // [I] A single animated socket carries its attach marker on the segment named by its insert record.
+        // That record is disabled once filled, so recover it from the section's original set, including on load.
+        // On the Shiva hands the bind attachment is 20 units from HInfo 5, 3,574 units below it once raised.
+        if (const auto* set = uberEngagement(o.uid, size_t(section), true); set && set->records.size() == 1 && set->records[0].kind == 5) {
+            const auto* body = uberSectionPhysics(o, size_t(section));
+            if (body) {
+                const auto hm = std::ranges::find(body->hmarkers, set->records[0].segment, &physics::HMarker::id);
+                const auto skin = uberSectionPose(o.uid, section);
+                if (hm != body->hmarkers.end() && skin && size_t(hm->segment) < skin->size()) *frame *= (*skin)[size_t(hm->segment)];
+            }
+        }
         return *frame * markerMatrix(p->markers[size_t(marker)].pos, p->markers[size_t(marker)].rot);
     }
     if (!p || p->attachMarker < 0 || size_t(p->attachMarker) >= p->markers.size()) return std::nullopt;
@@ -2632,25 +3250,52 @@ std::optional<glm::mat4> World::attachFrame(const script::Object& o, int section
 // position + z0, then two more `step` apart, z0 = the shape's +0x10 x 3.1605 and step = its +0x20 height x 3.1605 / 2 (a type
 // 1 shape; others: one point). Wine (prologue and l4_traprooms, standing): the active category-3 shape is {+0x10 -25,
 // +0x14 unk14 100, +0x20 225}: -79.01, 276.54, 632.10 above her feet (kEngageZ0 / kEngageStep). The other category-3 shapes ({-125, 160, 250} in the
-// swimming and S101 / S107 / S159 states, {150, 60, 90} in S617 / S629) are made active by chart property 0x579 (0x6FEDE0 PlayerSense_ActivateShape) [O data]. [I] Ours keeps the
-// standing shape's points in every state (the swimming interactions are placed for them: ProgressionReal.EyeDoorSolvedByItsHandles).
-bool World::engages(const script::Object& o, const physics::Engagement& e) {
-    const auto* p = objectPhysics(o.name);
-    const auto skin = graphSkin(script_, o);
-    return p && engagesAt(*p, glm::translate(glm::mat4(1), o.offset) * introModel(o) * o.body, e, skin ? &*skin : nullptr);
+// swimming and S101 / S107 / S159 states, {150, 60, 90} in S617 / S629) are made active by chart property 0x579 (0x6FEDE0 PlayerSense_ActivateShape) [O data].
+// The swimming samples straddle her root. At the start of S1398 (Wine 970) it is the
+// lowest sample that reaches the key. The S617 / S629 shape is not selected here.
+std::pair<const physics::ObjectPhysics*, glm::mat4> World::recordModel(const script::Object& o, const physics::ObjectPhysics& p,
+                                                                     const physics::Engagement& e) {
+    const auto frame = glm::translate(glm::mat4(1), o.offset) * introModel(o);
+    if (e.segment >= 0 && rigidJoints_.contains(o.uid) && std::ranges::find(p.hmarkers, e.segment, &physics::HMarker::id) == p.hmarkers.end())
+        for (size_t i = 1; i < p.markers.size(); ++i) {
+            const auto* child = modelPhysics(o, uint32_t(i));
+            if (!child || std::ranges::find(child->hmarkers, e.segment, &physics::HMarker::id) == child->hmarkers.end()) continue;
+            if (const auto body = uberSectionBody(o.uid, int32_t(i))) return {child, frame * *body};
+        }
+    return {&p, frame * o.body};
 }
 
-bool World::engagesAt(const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e, const std::vector<glm::mat4>* skin) {
+bool World::engages(const script::Object& o, const physics::Engagement& e) {
+    const auto* p = objectPhysics(o.name);
+    if (!p || (o.interactionDisabled && p->physClass == physics::kClassRigidBody)) return false;
+    const auto skin = graphSkin(script_, o);
+    const auto [model, frame] = recordModel(o, *p, e);
+    return engagesAt(*model, frame, e, skin ? &*skin : nullptr);
+}
+
+bool World::engagesAt(const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e, const std::vector<glm::mat4>* skin,
+                      const char** rejection) {
+    if (rejection) *rejection = "outside radius";
     const glm::mat4 inv = glm::inverse(recordFrame(p, frame, e, skin));
+    const auto& s = player_.state();
+    const float base = s.water >= 0 ? -125 * 3.1605f : kEngageZ0;
+    const float step = s.water >= 0 ? 250 * 3.1605f * 0.5f : kEngageStep;
     for (int k = 0; k < 3; ++k) {
-        const vec3 q = vec3(inv * glm::vec4(player_.state().pos + vec3(0, 0, kEngageZ0 + float(k) * kEngageStep), 1)) - e.centre;
+        const vec3 q = vec3(inv * glm::vec4(s.pos + vec3(0, 0, base + float(k) * step), 1)) - e.centre;
         if (e.shape == 0) {
             if (glm::dot(q, q) < e.radius * e.radius) return true;
             continue;
         }
         const float b = q.z + e.height * 0.5f;
-        if (glm::dot(vec2(q), vec2(q)) >= e.radius * e.radius || b < 0 || b >= e.height) continue;
-        if (e.shape == 2 && std::abs(std::remainder(std::atan2(q.y, q.x) - e.heading, glm::two_pi<float>())) >= e.half) continue;
+        if (glm::dot(vec2(q), vec2(q)) >= e.radius * e.radius) continue;
+        if (b < 0 || b >= e.height) {
+            if (rejection) *rejection = "outside height";
+            continue;
+        }
+        if (e.shape == 2 && std::abs(std::remainder(std::atan2(q.y, q.x) - e.heading, glm::two_pi<float>())) >= e.half) {
+            if (rejection) *rejection = "outside cone";
+            continue;
+        }
         return true;
     }
     return false;
@@ -2676,7 +3321,7 @@ const physics::ObjectPhysics* World::uberSectionPhysics(const script::Object& o,
 }
 
 const physics::ObjectPhysics* World::modelPhysics(const script::Object& o, uint32_t model) {
-    if (!prepareUber(o)) return nullptr;
+    prepareUber(o); // also caches the DRM for class-34 child models, which have no uber state machine
     const auto drm = objectDrms_.find(o.name);
     if (drm == objectDrms_.end() || !drm->second) return nullptr;
     auto mp = modelPhysics_.find({o.name, model});
@@ -2686,6 +3331,20 @@ const physics::ObjectPhysics* World::modelPhysics(const script::Object& o, uint3
         mp = modelPhysics_.emplace(std::pair{o.name, model}, std::move(p)).first;
     }
     return mp->second.get();
+}
+
+namespace {
+// A mounted pole or sceptre has a removal transition. A key/gem put into its final socket has
+// none. Old saves can have a pole attached with its graph still in the default state, so also
+// accept its authored 0x40 path in that case.
+bool removablePortable(const script::Runtime& script, int32_t uid) {
+    const auto* o = script.find(uid);
+    if (!o || !o->graph || !o->graph->set->graph || !o->graph->set->graph->portable) return true;
+    if (script.graphAccepts(uid, formats::kStimulusRemove)) return true;
+    const auto& g = *o->graph;
+    return g.transition < 0 && g.state == g.initial && std::ranges::any_of(g.set->graph->transitions,
+        [](const auto& t) { return (t.mask & formats::kStimulusRemove) != 0; });
+}
 }
 
 // The record Lara engages (tru.exe 0x719520 Lara_FindEngagementRecord, every frame; player +0x854 +0xA0 engagedRecord / +0xAC wadeDepth). Per instance (query 0x53: an
@@ -2726,7 +3385,18 @@ World::Engaged World::engaged() {
     vec3 bestCentre(0);
     const auto consider = [&](int32_t uid, int section, const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e,
                               const std::vector<glm::mat4>* skin = nullptr) {
-        if (!admits(e) || !engagesAt(p, frame, e, skin)) return false;
+        const auto* mounted = e.kind == 4 && section < 0 && inserted_.contains(uid) ? script_.find(uid) : nullptr;
+        const bool fixed = mounted && !removablePortable(script_, uid) &&
+            (insertedIn(uid) != mounted->placedIn || !script_.graphAccepts(uid, formats::kStimulusPickup));
+        const bool admitted = !fixed && admits(e);
+        const char* rejection = nullptr;
+        const bool inside = admitted && engagesAt(p, frame, e, skin, onEngagement ? &rejection : nullptr);
+        if (onEngagement) {
+            const char* reason = !e.kind ? "disabled" : fixed ? "no pickup or removal transition" : !admitted ? (held && e.kind != 3 && e.kind != 5 && e.kind != 7
+                                 ? "hands occupied" : "missing item") : !inside ? rejection : "candidate";
+            onEngagement(uid, section, e, vec3(recordFrame(p, frame, e, skin) * glm::vec4(e.centre, 1)), reason);
+        }
+        if (!inside) return false;
         const glm::mat4 rf = recordFrame(p, frame, e, skin);
         const vec3 origin(rf[3]);
         const vec2 at = vec2(origin) - vec2(s.pos);
@@ -2739,10 +3409,18 @@ World::Engaged World::engaged() {
     };
     // After an instance's records 0x704730 Engagement_StartSwitchUse runs on the pick so far and may refuse it (World::refusesUse; the scan goes on from none).
     const auto settle = [&](const script::Object& o, const physics::Engagement* before) {
-        if (best.record != before && best.uid == o.uid && refusesUse(o, *bestPhys, *best.record, bestCentre)) best = {}, bestAt = vec2(0);
+        if (best.record != before && best.uid == o.uid && refusesUse(o, *bestPhys, *best.record, bestCentre)) {
+            if (onEngagement) onEngagement(o.uid, best.section, *best.record, bestCentre, "blocked stand point or missing collision");
+            best = {}, bestAt = vec2(0);
+        }
     };
     for (const auto& o : script_.objects()) {
         if (o.dead || o.hidden || o.uid == held_ || std::ranges::find(stowed_, o.uid) != stowed_.end()) continue;
+        // Collected pickups can still have an intro for save/restore and fade-out.
+        // They must stop competing with nearby handles in the interaction scan.
+        if ((collected.contains(o.uid) && pickupKind(o.name)) ||
+            (found[size_t(PickupKind::HealthPack)] >= kHealthPackMax && pickupKind(o.name) == PickupKind::HealthPack))
+            continue;
         if (const auto* data = prepareUber(o)) {
             for (size_t i = 0; i < data->sections.size(); ++i) {
                 const auto* set = uberEngagement(o.uid, i);
@@ -2750,26 +3428,32 @@ World::Engaged World::engaged() {
                 const auto frame = p ? uberSectionFrame(o, i) : std::nullopt;
                 if (!frame) continue;
                 const auto* before = best.record;
+                // 0x46DA20 reads the current segment matrix. A raised Shiva hand is 3,574 units above its
+                // bind pose, where she would otherwise engage a socket in empty air.
+                const auto skin = uberSectionPose(o.uid, int32_t(i));
                 for (const auto& e : set->records)
-                    if (consider(o.uid, int(i), *p, *frame, e)) break;
+                    if (consider(o.uid, int(i), *p, *frame, e, skin ? &*skin : nullptr)) break;
                 settle(o, before);
             }
             continue;
         }
         const auto* p = objectPhysics(o.name);
         if (!p || p->engagements.empty()) continue;
-        const glm::mat4 frame = glm::translate(glm::mat4(1), o.offset) * introModel(o) * o.body;
+        if (p->physClass == physics::kClassRigidBody && (o.interactionDisabled || !rigidJoints_.contains(o.uid))) continue;
         const auto skin = graphSkin(script_, o);
         const auto* before = best.record;
         bool done = false;
         for (const auto& set : p->engagements) {
             if (o.engagement > 0 && set.id != o.engagement) continue;
-            for (const auto& e : set.records)
-                if ((done = consider(o.uid, -1, *p, frame, e, skin ? &*skin : nullptr))) break;
+            for (const auto& e : set.records) {
+                const auto [model, frame] = recordModel(o, *p, e);
+                if ((done = consider(o.uid, -1, *model, frame, e, skin ? &*skin : nullptr))) break;
+            }
             if (done) break;
         }
         settle(o, before);
     }
+    if (onEngagement && best.record) onEngagement(best.uid, best.section, *best.record, bestCentre, "selected");
     return best;
 }
 
@@ -2923,15 +3607,19 @@ std::vector<vec3> World::engagementCentres(int32_t uid, int kind) {
             const auto* set = uberEngagement(uid, i);
             const auto* p = set ? uberSectionPhysics(*o, i) : nullptr;
             const auto frame = p ? uberSectionFrame(*o, i) : std::nullopt;
-            if (frame)
-                for (const auto& e : set->records) add(*p, *frame, e);
+            if (frame) {
+                const auto skin = uberSectionPose(uid, int32_t(i));
+                for (const auto& e : set->records) add(*p, *frame, e, skin ? &*skin : nullptr);
+            }
         }
     } else if (const auto* p = objectPhysics(o->name)) {
-        const glm::mat4 frame = glm::translate(glm::mat4(1), o->offset) * introModel(*o) * o->body;
         const auto skin = graphSkin(script_, *o);
         for (const auto& set : p->engagements)
             if (o->engagement <= 0 || set.id == o->engagement)
-                for (const auto& e : set.records) add(*p, frame, e, skin ? &*skin : nullptr);
+                for (const auto& e : set.records) {
+                    const auto [model, frame] = recordModel(*o, *p, e);
+                    add(*model, frame, e, skin ? &*skin : nullptr);
+                }
     }
     return out;
 }
@@ -2951,16 +3639,36 @@ std::optional<glm::mat4> World::uberSectionFrame(const script::Object& o, size_t
     return body ? intro * *body : intro * o.body;
 }
 
-const physics::EngagementSet* World::uberEngagement(int32_t uid, size_t section) {
+// HInfo points follow the model currently playing on the section, including the section's joint and clip.
+std::optional<vec3> World::uberSectionMarker(int32_t uid, int32_t section, int marker) {
+    const auto* o = script_.find(uid);
+    if (!o || !uberDefinition(uid)) return std::nullopt;
+    const int model = uberSectionModel(uid, section);
+    if (model < 0) return std::nullopt;
+    const auto* ph = modelPhysics(*o, uint32_t(model));
+    const auto frame = uberSectionFrame(*o, size_t(section));
+    if (!ph || !frame) return std::nullopt;
+    for (const auto& m : ph->hmarkers) {
+        if (m.id != marker) continue;
+        const auto posed = uberSectionMatrices(uid, section).second;
+        const auto i = size_t(m.segment);
+        const auto segment = i < posed.size() ? posed[i] : i < ph->segments.size() ? ph->segments[i] : glm::mat4(1);
+        return vec3(*frame * segment * glm::vec4(m.pos, 1));
+    }
+    return std::nullopt;
+}
+
+const physics::EngagementSet* World::uberEngagement(int32_t uid, size_t section, bool initial) {
     const auto* o = script_.find(uid);
     const auto rt = uberRuntime_.find(uid);
     if (!o || rt == uberRuntime_.end() || section >= rt->second.sections.size()) return nullptr;
     const auto& s = rt->second.sections[section];
     const auto drm = objectDrms_.find(o->name);
-    if (s.removed || s.engagement < 0 || drm == objectDrms_.end() || !drm->second) return nullptr;
-    auto it = uberEngagements_.find({o->name, s.engagement});
+    const int32_t offset = initial ? uberData_.at(uid)->sections.at(section).engagement : s.engagement;
+    if (s.removed || offset < 0 || drm == objectDrms_.end() || !drm->second) return nullptr;
+    auto it = uberEngagements_.find({o->name, offset});
     if (it == uberEngagements_.end())
-        it = uberEngagements_.emplace(std::pair{o->name, s.engagement}, physics::loadEngagementSet(*drm->second, uint32_t(s.engagement))).first;
+        it = uberEngagements_.emplace(std::pair{o->name, offset}, physics::loadEngagementSet(*drm->second, uint32_t(offset))).first;
     return it->second ? &*it->second : nullptr;
 }
 
@@ -2995,7 +3703,12 @@ bool World::insertHeld(script::Object& held, const Engaged& at, bool fromClip) {
     if ((!fromClip && !carryReady()) || !at.record || at.record->kind != 5) return false;
     const auto* o = script_.find(at.uid);
     if (!o || (at.section < 0 && !script_.graphAccepts(o->uid, formats::kStimulusInsert))) return false;
+    // The section may have moved or started a transition during her approach or insert clip. If the
+    // 0x165 handler cannot take it, leave the item where it came from rather than consuming it.
+    if (at.section >= 0 && !uberInsert(at.uid, size_t(at.section), true)) return false;
     held_ = 0;
+    if (script_.graphAccepts(held.uid, formats::kStimulusUnstow))
+        script_.portableEvent(held.uid, formats::kStimulusUnstow); // early exit before the clip's 0x51
     attachPortable(held, *o, at.record->segment, at.section);
     return true;
 }
@@ -3005,12 +3718,19 @@ bool World::insertHeld(script::Object& held, const Engaged& at, bool fromClip) {
 // transition (uberInsert; 0x6D5AC0 UberObjectSection_TR8_HandleMessage calls no script slot: the uber events reach the script's vt 54).
 void World::attachPortable(script::Object& portable, const script::Object& receptacle, int segment, int section) {
     const int32_t uid = portable.uid, rec = receptacle.uid;
+    // 0x6B5F84 skips the marker query (0x173) if portable data +0x1A is clear.
+    // At 0x4D the two submerged gears retain the preceding tick's hand frame.
+    // Their sockets share the root's attach marker, several thousand units away.
+    std::optional<glm::mat4> relative;
+    if (section >= 0 && player_.state().water >= 0)
+        if (const auto* def = portableDef(portable.name); def && !def->snapToReceptacle && def->stateClip(true, 6))
+            if (const auto frame = uberSectionFrame(receptacle, size_t(section))) relative = glm::inverse(*frame) * objectFrame(portable);
     portable.loose = false, portable.offset = vec3(0);
-    inserted_[uid] = Inserted{rec, -1, section};
+    inserted_[uid] = Inserted{rec, -1, section, relative};
     placed_.insert(uid);
     syncedObjects_ = ~size_t(0); // the receptacle leaves its hinge (syncObjects)
-    if (section >= 0) uberInsert(rec, size_t(section), true);
-    else script_.insertPortable(uid, rec, segment);
+    if (section < 0) script_.insertPortable(uid, rec, segment);
+    else script_.portableEvent(uid, formats::kStimulusInsert);
 }
 
 // Portables placed in a receptacle (Object::placedIn, from the intro: tru.exe 0x6B5890 Portable_MessageHandler message 0x23 -> 0x6A6DC0 Portable_PlaceInReceptacle ->
@@ -3053,13 +3773,14 @@ bool World::removeInserted(const Engaged& at) {
     if (!at.record || at.record->kind != 4 || at.section >= 0) return false;
     const auto it = inserted_.find(at.uid);
     auto* o = it == inserted_.end() ? nullptr : const_cast<script::Object*>(script_.find(at.uid));
-    if (!o) return false;
+    if (!o || !removablePortable(script_, o->uid)) return false;
     const int32_t uid = o->uid, rec = it->second.receptacle, section = it->second.section;
+    if (section >= 0 && !uberInsert(rec, size_t(section), false)) return false;
     if (it->second.markup >= 0 && size_t(it->second.markup) < col_.markup.size()) col_.markup[size_t(it->second.markup)].type = 0; // "none"
     inserted_.erase(it);
     o->body = glm::mat4(1);
     held_ = uid;
-    if (section >= 0) uberInsert(rec, size_t(section), false);
+    if (section >= 0) script_.portableEvent(uid, formats::kStimulusRemove);
     else script_.removePortable(uid, rec, at.record->segment);
     return true;
 }
@@ -3076,27 +3797,31 @@ bool World::removeInserted(const Engaged& at) {
 // loop -> door 6505's limit (vt 54).
 void World::tickInserted(float dt) {
     constexpr float kSlideSpeed = 300.0f, kSlideBottom = -600.0f; // [I] units / s; the lowest watched value
-    for (auto& [uid, in] : inserted_) {
-        auto* pole = const_cast<script::Object*>(script_.find(uid)); // World owns object motion
-        auto* rec = const_cast<script::Object*>(script_.find(in.receptacle));
-        const auto* pp = pole ? objectPhysics(pole->name) : nullptr;
+    for (const auto& [uid, in] : inserted_) {
+        if (in.section >= 0 || !script_.find(uid)) continue;
+        const auto* rec = script_.find(in.receptacle);
         const auto* rp = rec ? objectPhysics(rec->name) : nullptr;
-        if (!pole || !rec || !pp || !rp) continue; // streamed out: kept
+        if (!rp || !rec->joint) continue;
         const auto& s = player_.state();
         const bool hanging = s.state == State::PoleHang && in.markup >= 0 && s.ledge == in.markup;
-        if (const auto marker = std::ranges::find(rp->markers, 2u, &physics::Marker::kind);
-            in.section < 0 && marker != rp->markers.end() && rec->joint) {
+        if (const auto marker = std::ranges::find(rp->markers, 2u, &physics::Marker::kind); marker != rp->markers.end()) {
             float& slide = slides_[rec->uid];
             if (hanging) slide = std::max(kSlideBottom, slide - kSlideSpeed * dt);
             const glm::mat4 r = glm::rotate(glm::mat4(1), marker->rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), marker->rot.y, {0, 1, 0}) *
                                 glm::rotate(glm::mat4(1), marker->rot.z, {0, 0, 1});
             script_.setBody(rec->uid, glm::translate(glm::mat4(1), vec3(r[2]) * slide));
             if (rec->joint->position != slide) script_.setJointPosition(rec->uid, slide);
-            rec = const_cast<script::Object*>(script_.find(in.receptacle)); // scripts may have run
-            pole = const_cast<script::Object*>(script_.find(uid));
-            if (!rec || !pole) continue;
         }
-        const auto frame = attachFrame(*rec, in.section);
+    }
+}
+
+void World::poseInserted() {
+    for (auto& [uid, in] : inserted_) {
+        auto* pole = const_cast<script::Object*>(script_.find(uid)); // World owns object motion
+        const auto* rec = script_.find(in.receptacle);
+        const auto* pp = pole ? objectPhysics(pole->name) : nullptr;
+        if (!pp || !rec) continue; // streamed out: kept
+        const auto frame = attachFrame(*rec, in.section, in.relative);
         if (!frame) continue;
         pole->offset = vec3(0), pole->loose = false;
         script_.setBody(pole->uid, glm::inverse(introModel(*pole)) * *frame);
@@ -3230,17 +3955,29 @@ void World::stepPhysics(float dt) {
         }
     std::vector<std::pair<uint64_t, physics::Joint1*>> joints;
     std::vector<physics::Scene::JointLink> links;
+    std::vector<physics::Scene::Suspension> swings;
+    std::set<std::pair<int32_t, int>> panSections;
     const auto key = [](int32_t uid, int32_t index) { return uint64_t(uint32_t(uid)) << 32 | uint32_t(index); };
     for (auto& [uid, rt] : uberRuntime_) {
+        // Keep the authored state for re-entry, but the bodies of a unit no longer loaded do not belong in
+        // this scene. Otherwise SaveState records joints a fresh load of the same units cannot reconstruct.
+        if (!script_.find(uid)) continue;
         for (auto& [index, j] : rt.joints) joints.push_back({key(uid, index), &j});
         const auto data = uberData_.find(uid);
         if (data == uberData_.end() || !data->second) continue;
-        for (const int32_t l : rt.links) {
+        for (auto& [index, pan] : rt.swings) {
+            const auto& j = data->second->joints[size_t(index)];
+            if (const int32_t on = uberSectionJoint(uid, j.bodyA); on >= 0) {
+                swings.push_back({key(uid, index), key(uid, on), &pan});
+                panSections.emplace(uid, j.bodyB);
+            }
+        }
+        for (const auto& [l, offset] : rt.links) {
+            if (!offset) continue;
             const auto& lk = data->second->joints[size_t(l)];
             const auto a = rt.joints.find(lk.link1), b = rt.joints.find(lk.link2);
             if (a == rt.joints.end() || b == rt.joints.end()) continue;
-            // 0x4D7ED0 UberObject_CreateLinkJoint: degrees per unit when a prismatic joint drives a hinge
-            links.push_back({key(uid, lk.link1), key(uid, lk.link2), !a->second.hinge && b->second.hinge ? glm::radians(lk.ratio) : lk.ratio});
+            links.push_back({key(uid, lk.link1), key(uid, lk.link2), linkRatio(lk, a->second, b->second), *offset});
         }
     }
     // Pressure plates (Runtime::Object::Joint, docs/formats/PHYSICS.md "Pressure plates"): a Jolt body with the plate's
@@ -3290,14 +4027,39 @@ void World::stepPhysics(float dt) {
     float laraWeight = kLaraMass;
     if (const auto* lp = objectPhysics("lara"))
         if (const float m = physics::massProps(*lp).mass; m > 0) laraWeight = m;
-    std::vector<physics::Scene::Weight> weights{{player_.state().pos, laraWeight}};
+    // [I] A hanging pan carries her character mass, like the opposing pole below. The 500 kg plate
+    // load overpowers both authored motors while the arm is still turning, losing the return event.
+    std::vector<physics::Scene::Weight> weights{{player_.state().pos, laraWeight, 0, kLaraMass}};
+    // A scale with a pole in place of a pan. Her hands (or feet on the pole) load the actual contact point on
+    // its owning beam. [I] Use the character proxy's mass for a hanging load as on the grapple. A targeted leap
+    // already names its destination markup, but it cannot weigh on the pole until she catches it.
+    if (const auto& s = player_.state(); (s.state == State::PoleHang || s.state == State::Perch) && size_t(s.ledge) < col_.markup.size()) {
+        const auto& m = col_.markup[size_t(s.ledge)];
+        if ((m.type == 4 || m.type == 6) && s.ledgeSeg >= 0 && size_t(s.ledgeSeg + 1) < m.points.size()) {
+            for (const auto& [item, index] : objectMarkup_) {
+                if (index != s.ledge) continue;
+                const auto rt = uberRuntime_.find(item.first);
+                if (rt == uberRuntime_.end() || rt->second.swings.empty()) break;
+                const vec3 a = m.points[size_t(s.ledgeSeg)], d = m.points[size_t(s.ledgeSeg + 1)] - a;
+                const float l = glm::length(d);
+                if (l < 1e-3f) break;
+                for (int k = 0; k < int(rt->second.sections.size()); ++k) {
+                    if (uberSectionModel(item.first, k) != item.second / 100) continue;
+                    if (const int32_t j = uberSectionJoint(item.first, k); j >= 0)
+                        weights.front() = {a + d * std::clamp(s.ledgeT / l, 0.0f, 1.0f), kLaraMass, key(item.first, j)};
+                    break;
+                }
+                break;
+            }
+        }
+    }
     // ... and at the receptacle's attach marker, riding its plate (an inserted portable has no collider; an uber plate's
     // body is not posed by its plate joint, so the plate's travel replaces whatever the body holds).
     for (const auto& [uid, in] : inserted_) {
         const auto* b = script_.find(uid);
         const auto* rec = script_.find(in.receptacle);
         const auto* p = b ? objectPhysics(b->name) : nullptr;
-        const auto frame = rec ? attachFrame(*rec, in.section) : std::nullopt;
+        const auto frame = rec ? attachFrame(*rec, in.section, in.relative) : std::nullopt;
         const float mass = p ? physics::massProps(*p).mass : 0.0f;
         if (!frame || mass <= 0) continue;
         vec3 at((*frame)[3]);
@@ -3307,6 +4069,9 @@ void World::stepPhysics(float dt) {
     }
     physics_.setPlates(plateBodies, weights);
     for (auto& [uid, j] : plates_) joints.push_back({key(uid, -2), &j}); // by uid: a fixed constraint order
+    for (auto& [uid, axes] : rigidJoints_)
+        if (script_.find(uid) && !multibodyFixed_.contains(uid))
+            for (auto& [k, j] : axes) joints.push_back({key(uid, -3 - k), &j});
     // Lara on the rope of a grapple handle (an anchor, not a pull target): the rope pulls its swivelling section toward
     // her by her weight, so the handle hanging at its limit under gravity (tru.exe under Wine: l2 handles 49-52 degrees
     // down at rest) turns to the rope within its limits. [I] the force (her 55 kg along the rope's first segment, at
@@ -3328,11 +4093,13 @@ void World::stepPhysics(float dt) {
                     j.v *= std::exp(-6.0f * dt);
                 }
         }
-    physics_.setJoints(std::move(joints), std::move(links));
+    physics_.setJoints(std::move(joints), std::move(links), std::move(swings));
     std::vector<std::pair<uint64_t, physics::Joint3*>> joints3; // the Thor pillars: bodies with their collision
     std::set<int32_t> heavyIds;
-    for (auto& [uid, rt] : uberRuntime_)
+    for (auto& [uid, rt] : uberRuntime_) {
+        if (!script_.find(uid)) continue;
         for (auto& [index, j] : rt.joints3) joints3.push_back({key(uid, index), &j}), heavyIds.insert(uid);
+    }
     physics_.setJoints3(std::move(joints3));
     // Floating objects (tru.exe 0x6AD070 WaterVolume_UpdateContents): a primitive with a buoyancy percent (Prim::buoyancy) inside a volume with
     // waves enables its body (0x4D8FD0 PhysBody_ClearFixed clears the body's fixed bit), which floats from then on: ms_uo_yacht's section
@@ -3456,7 +4223,6 @@ void World::stepPhysics(float dt) {
     physics_.setRopeBends(ropeBends);
     physics_.setLooseDrives(boatDrives()); // the driven yacht's push (Boat.cpp); none unless a wheel was taken
     const auto bikes = bikeVehicles();
-    physics_.setVehicles(bikes); // the ridden motorcycle (Vehicle.cpp); readBikes takes the step's result
     // Lara's proxy shoves loose bodies and ragdolls she walks into (by her mass); not while she rides or lies dead, nor
     // while she stands on a loose body: she rides it (tickObjects), and the proxy chasing her across the moving deck
     // pushed the floating yacht (l2_cliffclimb: 690 units and 57 degrees off in 50 s with it, 77 and 11 without it;
@@ -3466,7 +4232,6 @@ void World::stepPhysics(float dt) {
     const bool onLoose = ground && ground->dynamic >= 0 && looseIds.contains(col_.dynamics[size_t(ground->dynamic)].id);
     // ... nor at a yacht's wheel, where she is part of the hull.
     const physics::Scene::Character lara{player_.state().pos, player_.tuning().radius, player_.tuning().height, kLaraMass, !onLoose && !helm()};
-    physics_.setCharacter(bikes.empty() && player_.state().state != State::Dead ? &lara : nullptr);
     std::vector<physics::Scene::Terrain> terrain;
     for (const auto& u : units_) terrain.push_back({u.data.name, &u.data.col, u.offset});
     physics_.setTerrain(terrain);
@@ -3477,8 +4242,11 @@ void World::stepPhysics(float dt) {
     for (const auto& c : colliders_)
         if (c.instance) instanceIds.insert(c.uid);
     std::vector<collision::Dynamic> solids;
-    for (const auto& d : col_.dynamics)
+    for (size_t i = 0; i < col_.dynamics.size(); ++i) {
+        const auto& d = col_.dynamics[i];
+        if (i < colliders_.size() && panSections.contains({d.id, colliders_[i].section})) continue; // already a Jolt body
         if (!looseIds.contains(d.id) && !plates_.contains(d.id) && !heavyIds.contains(d.id) && !instanceIds.contains(d.id)) solids.push_back(d);
+    }
     physics_.setColliders(solids);
     physicsWater_.clear(); // buoyancy and currents for loose bodies (Scene::setWater, tru.exe 0x6AD070 WaterVolume_UpdateContents)
     for (const auto& m : col_.markup)
@@ -3489,6 +4257,11 @@ void World::stepPhysics(float dt) {
                                      double(ticks_) * kTickSeconds});
     physics_.setWater(physicsWater_);
     syncRagdolls(false); // a loaded scene's ragdolls exist before its recorded state applies
+    // Checkpoints 5486 and 5485 change the rider on their first tick. Applying that change before restoring
+    // the saved bodies would also discard unrelated hinges, contacts and constraints.
+    physics_.finishRestore(lara);
+    physics_.setVehicles(bikes);
+    physics_.setCharacter(bikes.empty() && player_.state().state != State::Dead ? &lara : nullptr);
     physics_.step(dt);
     syncRagdolls(true);
     for (const auto& o : script_.objects()) // World owns object motion, as for pulled blocks
@@ -3498,7 +4271,7 @@ void World::stepPhysics(float dt) {
             w.body = glm::mat4(glm::transpose(glm::mat3(introModel(o))) * glm::mat3(*m));
         }
     for (auto& [uid, rt] : uberRuntime_)
-        if (const auto d = uberData_.find(uid); d != uberData_.end() && d->second) uberWatches(uid);
+        if (const auto d = uberData_.find(uid); d != uberData_.end() && d->second && script_.find(uid)) uberWatches(uid);
     readBikes(dt);
     readBoats();
 }
@@ -3621,12 +4394,19 @@ void World::startChunks(ai::Enemy& e) {
 // hinge doors their hinge angle in degrees, other joints (l1_baldrs_tomb locks 69 / 70) move at their `multibody` 89
 // motor speed.
 void World::tickJoints(float dt) {
+    poseRigidJoints();
+    // Snapshot first. Entering a watch can unlock another body or move the current stop.
+    std::vector<std::tuple<int32_t, int32_t, float>> rigid;
+    for (const auto& [uid, axes] : rigidJoints_)
+        if (const auto* o = script_.find(uid); o && o->joint)
+            for (const auto& [k, j] : axes) rigid.emplace_back(uid, k, j.hinge ? glm::degrees(j.x) : j.x);
+    for (const auto& [uid, k, x] : rigid) script_.setJointPosition(uid, x, k % 3 + 1, k / 3);
     std::map<int32_t, int> hinges;
     for (const auto& c : colliders_)
         if (c.hinge >= 0) hinges.emplace(c.uid, c.hinge);
     std::vector<std::tuple<int32_t, float, std::optional<glm::mat4>>> update; // setJointPosition may run scripts
     for (const auto& o : script_.objects()) {
-        if (!o.joint) continue;
+        if (!o.joint || rigidJoints_.contains(o.uid)) continue;
         const auto& j = *o.joint;
         float x = j.position;
         std::optional<glm::mat4> body;
@@ -3710,11 +4490,44 @@ void World::collectJointSounds(float dt) {
                   j.pivot + j.axis * along, j.hinge);
         }
     }
+    // Class 34 keeps one SoundPlex contact per joint. Monitor each planar axis separately so
+    // unlocking a rail cannot count as an impact on the turn stop. Submit just one moving voice
+    // with both speed parameters, including when the previous axis has not fallen asleep yet.
+    for (const auto& [uid, axes] : rigidJoints_) {
+        const auto* o = script_.find(uid);
+        const auto* base = o ? objectPhysics(o->name) : nullptr;
+        if (!o || !base || o->hidden || o->dead) continue;
+        const auto intro = glm::translate(glm::mat4(1), o->offset) * introModel(*o);
+        for (const auto& [k, j] : axes) {
+            const auto i = size_t(k / 3);
+            const auto* p = i == 0 ? base : modelPhysics(*o, uint32_t(i));
+            if (!p || !p->jointSound || i >= base->markers.size()) continue;
+            const auto& marker = base->markers[i];
+            const auto pivot = glm::vec4(marker.pos, 1);
+            const vec3 a(intro * (i && marker.link == 0 ? o->body * pivot : pivot));
+            const vec3 b(intro * (i ? uberSectionBody(uid, int32_t(i)).value_or(glm::mat4(1)) : o->body) * pivot);
+            const vec3 at = p->jointSoundAt == 1 ? b : p->jointSoundAt == 2 ? (a + b) * 0.5f : a;
+            const float v = j.hinge ? jointAngularSpeed(j.v) : jointLinearSpeed(j.v);
+            const auto before = jointSounds_.size();
+            track(uid, -1 - k, j.x, v, std::abs(v) > 1.0f, j.limited, j.lo, j.hi, j.hinge ? 0.0044f : 0.5f, o->name,
+                  *p->jointSound, at, j.hinge);
+            if (jointSounds_.size() == before) continue;
+            auto& s = jointSounds_.back();
+            s.joint = -1 - int32_t(i);
+            if (before && jointSounds_[before - 1].uid == uid && jointSounds_[before - 1].joint == s.joint) {
+                auto& prev = jointSounds_[before - 1];
+                if (std::abs(s.linear) > std::abs(prev.linear)) prev.linear = s.linear;
+                if (std::abs(s.angular) > std::abs(prev.angular)) prev.angular = s.angular;
+                if (s.impact && std::abs(*s.impact) > std::abs(prev.impact.value_or(0))) prev.impact = s.impact;
+                jointSounds_.pop_back();
+            }
+        }
+    }
     std::map<int32_t, int> hinges;
     for (const auto& c : colliders_)
         if (c.hinge >= 0) hinges.emplace(c.uid, c.hinge);
     for (const auto& o : script_.objects()) {
-        if (!o.joint) continue;
+        if (!o.joint || rigidJoints_.contains(o.uid)) continue;
         const auto* p = objectPhysics(o.name);
         if (!p || !p->jointSound) continue;
         const float x = o.joint->position; // degrees for hinges, units otherwise (tickJoints)
@@ -3761,17 +4574,26 @@ void World::collectJointSounds(float dt) {
 // (0x703B50 Engagement_ComputeSwitchUsePose_guess's marker is the engaged instance's: the section instance, 0x4D6480 UberObject_RemoveSectionInstance's kind).
 std::optional<Player::UsePose> World::usePose(const script::Object& o, const physics::Engagement& e, int section) {
     const glm::mat4 base = glm::translate(glm::mat4(1), o.offset) * introModel(o);
-    if (section >= 0)
-        return usePose(uberSectionPhysics(o, size_t(section)), base * uberSectionBody(o.uid, section).value_or(glm::mat4(1)), e);
-    return usePose(objectPhysics(o.name), base * (o.loose ? o.body : glm::mat4(1)), e);
+    if (section >= 0) {
+        const auto* ph = uberSectionPhysics(o, size_t(section));
+        auto frame = base * uberSectionBody(o.uid, section).value_or(glm::mat4(1));
+        if (ph && e.poseMarker >= 0 && (e.poseType == 1 || e.poseType == 3)) {
+            const auto hm = std::ranges::find(ph->hmarkers, e.poseMarker, &physics::HMarker::id);
+            const auto skin = uberSectionPose(o.uid, section);
+            if (hm != ph->hmarkers.end() && skin && size_t(hm->segment) < skin->size()) frame *= (*skin)[size_t(hm->segment)];
+        }
+        return usePose(ph, frame, e);
+    }
+    return usePose(objectPhysics(o.name), base * (o.loose || (player_.state().water >= 0 && inserted_.contains(o.uid)) ? o.body : glm::mat4(1)), e);
 }
 
 // `ph`: the instance's model (its HInfo markers), `frame`: its world frame
 std::optional<Player::UsePose> World::usePose(const physics::ObjectPhysics* ph, const glm::mat4& frame, const physics::Engagement& e) {
     // 0x703B50 Engagement_ComputeSwitchUsePose_guess by the record's +0x30 pose type [O decomp]. A record with +0x50 set takes no alignment
     // target (0x772C00 Player_SetEngagementAlignTarget skips it) and passes S1390's range and facing tests at once (0x72CB70 PSCCF_EngagementInRange / 0x738F50 PSCCF_EngagementFacing both test +0x50 first): she
-    // uses it where she stands (the eye puzzle pieces) -> nullopt.
-    if (e.noAlign) return std::nullopt;
+    // skips the preliminary approach. Underwater the clip still settles onto the marker
+    // (Wine l1_seafloor 970 into 232, S1303 converges on HInfo 11 over 20 frames).
+    if (e.noAlign && player_.state().water < 0) return std::nullopt;
     const vec3 lara = player_.state().pos;
     Player::UsePose p;
     if (e.useDistance > 0) p.range = e.useDistance;
@@ -3793,7 +4615,9 @@ std::optional<Player::UsePose> World::usePose(const physics::ObjectPhysics* ph, 
         vec2 d = vec2(at - lara);
         if (glm::length(d) < 1e-3f) d = vec2(std::cos(player_.state().yaw), std::sin(player_.state().yaw));
         d = glm::normalize(d);
-        p.pos = vec3(vec2(at) - d * e.poseDistance, lara.z);
+        const vec3 to = at - lara;
+        p.pos = player_.state().water >= 0 && glm::length(to) > 1e-3f ? at - glm::normalize(to) * e.poseDistance
+                                                                     : vec3(vec2(at) - d * e.poseDistance, lara.z);
         p.yaw = std::atan2(d.y, d.x);
         return p;
     }
@@ -3869,11 +4693,15 @@ int32_t World::engagedUse(bool pressed) {
     // every use record goes through 0x704730 Engagement_StartSwitchUse -> 0x703B50 Engagement_ComputeSwitchUsePose_guess (0x719520 Lara_FindEngagementRecord, whatever the object): she walks up first.
     // The rewards' records are World::collectPickups' (it walks her up and takes them).
     if (o && pickupKind(o->name)) return 0;
-    if (o && usable)
+    if (o && usable) {
         if (const auto pose = usePose(*o, *e.record); pose && player_.approach(*pose)) {
             pendingUse_ = {e.uid, pose->pos, pose->yaw, settleSeconds(*e.record)};
             return player_.approachDone() ? e.uid : 0;
+        } else if (pose && o->graph && o->laraClip && player_.state().water >= 0 &&
+                   script_.graphAccepts(e.uid, formats::kStimulusUse)) {
+            pendingUse_ = {e.uid, pose->pos, pose->yaw, settleSeconds(*e.record)};
         }
+    }
     return usable ? e.uid : 0;
 }
 

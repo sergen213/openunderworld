@@ -214,10 +214,10 @@ TEST(SelfTest, ScenarioChecks) {
                           "object.6505.body.z", "enemy.6531.health", "target.0.hits", "portable.7190.in", "step.peak_height", "step.states",
                           "engine.sdl.video", "engine.renderer", "engine.ao_as_requested", "engine.water_surfaces", "hud.health_alpha", "hud.bar_kind",
                           "audio.music_state", "camera.mode_name", "inventory.weapons", "inventory.health_packs", "physics.bodies", "save.restored",
-                          "save.differs"})
+                          "save.differs", "pose.bone.71.held_distance"})
         EXPECT_TRUE(SelfTest::probeKnown(p)) << p;
     for (const char* p : {"", "player", "player.pos", "player.pos.w", "object.x.joint", "object.6505", "object.6505.uber", "enemy.1.mood", "step.nothing",
-                          "target.0", "portable.held.in", "engine", "engine.sdl", "engine.gpu", "hud", "audio.volume", "inventory", "save"})
+                          "target.0", "portable.held.in", "pose.bone.left.held_distance", "engine", "engine.sdl", "engine.gpu", "hud", "audio.volume", "inventory", "save"})
         EXPECT_FALSE(SelfTest::probeKnown(p)) << p;
     // save / load input lines mark the scenario (ou-game then wants a redirected XDG_DATA_HOME)
     EXPECT_TRUE(SelfTest::parse(scenario(R"({"step":"s","input":["0.2 save 1","0.3 save 0"],"duration":1,"expect":{"probe":"save.saves","eq":1}})"))
@@ -253,6 +253,9 @@ TEST(SelfTest, EngineProbes) {
     EXPECT_EQ(app::selftest::toJson(engineProbe(e, "engine.renderer")), nullptr) << "no renderer initialised";
     EXPECT_EQ(app::selftest::toJson(engineProbe(e, "engine.ao")), nullptr) << "no frame drawn";
     EXPECT_EQ(app::selftest::toJson(engineProbe(e, "engine.water_as_requested")), nullptr);
+    EXPECT_EQ(app::selftest::toJson(engineProbe(e, "engine.fx_underwater")), false);
+    e.fxUnderwater = true;
+    EXPECT_EQ(app::selftest::toJson(engineProbe(e, "engine.fx_underwater")), true);
     EXPECT_EQ(app::selftest::toJson(engineProbe(e, "audio.music_state")), "off");
     EXPECT_EQ(app::selftest::toJson(engineProbe(e, "audio.voices")), nullptr) << "no mixer: no voice count";
     EXPECT_EQ(app::selftest::toJson(engineProbe(e, "engine.nothing")), nullptr);

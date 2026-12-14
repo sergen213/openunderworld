@@ -25,6 +25,7 @@
 #include "../../include/ffx_upscale.hpp"
 #include "../include/ffx_provider_fsr3upscale.h"
 #include "../include/ffx_fsr3upscaler.h"
+#include "ffx_fsr3upscaler_private.h"
 #include "../include/gpu/fsr3/ffx_fsr3_resources.h"
 
 #include <stdlib.h>
@@ -72,7 +73,8 @@ struct InternalFsr3UpscalerUContext
     InternalContextHeader   header;
     FfxInterface            backendInterface;
     FfxResourceInternal     sharedResources[FFX_FSR3_RESOURCE_IDENTIFIER_COUNT];
-    FfxFsr3UpscalerContext  context;
+    // OU-VK-008: the opaque uint32_t buffer holds the private context, including native pointers.
+    alignas(FfxFsr3UpscalerContext_Private) FfxFsr3UpscalerContext context;
     ffxApiMessage           fpMessage;
     uint32_t                debugLevel;
 };

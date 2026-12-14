@@ -227,6 +227,21 @@ const std::vector<uint8_t>* Sonar::revealed(const std::string& unit) const {
     return it == cache_.end() ? nullptr : &it->second.shown;
 }
 
+const ViewMesh& Sonar::marker() {
+    // [O] 0x6E1E00 draws an octahedron, radius 200 world units (vertices at 0x8B0050).
+    static const ViewMesh mesh = [] {
+        ViewMesh m;
+        m.min = glm::vec3(-200), m.max = glm::vec3(200);
+        m.pos = {{200, 0, 0}, {0, 200, 0}, {-200, 0, 0}, {0, -200, 0}, {0, 0, 200}, {0, 0, -200}};
+        for (uint32_t i = 0; i < 4; ++i) {
+            const uint32_t next = (i + 1) % 4;
+            m.index.insert(m.index.end(), {4, i, next, 5, next, i});
+        }
+        return m;
+    }();
+    return mesh;
+}
+
 const Image& Sonar::render(int w, int h, const SonarCamera& cam, std::span<const SonarUnit> units, std::span<const SonarPawn> pawns) {
     image_.width = w, image_.height = h;
     image_.rgba.assign(size_t(w) * size_t(h) * 4, 0);

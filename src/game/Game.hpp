@@ -93,6 +93,11 @@ struct AnimLibrary {
     // Hands relative to the root hanging from a horizontal pole (HPole_idleHangPerp at t = 0).
     vec3 poleHandOffset{-3.4f, 17.0f, 619.4f};
     vec3 poleParaHandOffset{-0.8f, -16.0f, 609.6f}; // hanging along the pole (hpole_IdleHangPara at t = 0)
+    // Indexed by the query number in lara.drm chart property 541. Synthetic libraries can omit these.
+    std::vector<std::shared_ptr<const MarkupProfile>> traversalQueries;
+    const MarkupProfile* traversalQuery(size_t id) const {
+        return id < traversalQueries.size() ? traversalQueries[id].get() : nullptr;
+    }
     // lara.drm query profile 45 (decoded): the falling grab of a free-climb hold, Player::tryClimb's rule for which hold an air attach takes
     std::shared_ptr<const MarkupProfile> holdGrab;
     // lara.drm query profile 27 (decoded) and the surface clamps data +0xE50 / +0xE54: the hold-to-hold move (chart S568's c264 DropDownTargetSearch), Player::climb's rule for the next hold
@@ -129,6 +134,12 @@ struct AnimLibrary {
     };
     std::vector<Pattern> patterns;
     const anim::Clip* find(std::string_view name) const;
+    std::string_view nameOf(const anim::Clip* clip) const {
+        if (clip)
+            for (const auto& [name, value] : clips)
+                if (&value == clip) return name;
+        return {};
+    }
     const anim::Clip* weaponClip(Weapon w, std::string_view name) const; // find("<object>:<name>")
     // Mean of the hand bones (55, 80) relative to the root segment in `clip` at `t` (model space, root
     // translation removed); nullopt without a full skeleton.
@@ -793,7 +804,7 @@ public:
     // `settle` > 0: she slides and turns onto pos / yaw linearly over that many seconds while the clip plays (the use's
     // last alignment, 0x72C8A0 Player_UpdateStowAlignTarget_guess), else she is put there at once.
     bool canInteract() const;
-    bool use(std::string_view clip, vec3 pos, float yaw, float settle = 0);
+    bool use(std::string_view clip, vec3 pos, float yaw, float settle = 0, int startFrame = 0);
     // The walk-up to a use record's stand point (State::Use, input locked; docs/GAMEPLAY.md "Walking up to a switch"):
     // engagement clips of lara.drm anim-graph node 173 chosen and warped onto the point until she is within `range` of it
     // and facing `yaw` within `facing` (radians), at most 3.5 s; then approachDone() until World starts the use (use(),
@@ -803,7 +814,12 @@ public:
         float yaw = 0, range = 135, facing = 0.4363323f;
     };
     bool approach(const UsePose& p);
+    bool swimApproach(const UsePose& p); // S1398, the alignment before a submerged interaction
+    bool swimUse(std::string_view clip, const UsePose& pose, float settle, int startFrame, State state = State::Use);
     bool approachDone() const { return walkUp_.phase == 2; }
+    void clearUse() { walkUp_ = {}, settle_ = {}; }
+    nlohmann::json serializeUse() const;
+    void restoreUse(const nlohmann::json& j);
     void endApproach(); // done with the walk-up without a use clip: she stands (Idle)
     // Close combat / carried objects (Melee.cpp). act: `clip` once in `st` (State::Melee / Knocked) with its root motion
     // and the input locked, then Idle. launch: airborne at `vel` (units/s) playing `clip` (an evasive jump, thrown by a
@@ -946,6 +962,7 @@ public:
     // drive(): this tick's air motion set her down on a floor (the capsule's floor contact)
     bool driveLanded() const { return driveLanded_; }
     void setFallHeight(float h) { s_.fallHeight = h; } // the chart drive's landing fall (World::tickCombat's damage)
+    void resetFallOrigin() { s_.fallStartZ = s_.pos.z; } // larabase 61 (0x778060)
     bool hangFree() const { return s_.ledge >= 0 && hangFreeAt(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide); } // the hang is a free one (no wall under it)
 
 private:
@@ -1081,6 +1098,7 @@ public:
     // result-record bits (+0xAC0 jumpTargetFlags) and ledge class (+0xA80 jumpTargetType). `known` false: the profile needs a source, test kind or
     // candidate type ours does not model, so the answer would not be tru.exe's.
     struct MarkupFound { JumpTarget target; uint16_t flags = 0, uncertain = 0; int8_t cls = 0; bool known = false; };
+    bool jumpToPole(const MarkupFound& found, uint8_t query, std::string_view clip);
     // The markup the search counts her attached to (tru.exe player +0xC94, its segment and point +0xCA0); markup -1 none.
     struct SearchAttach { int markup = -1; int seg = 0; vec3 point{0}; };
     // controlYaw / stickOn: the camera-relative stick heading (0x6EBA90 PlayerInput_GetControlYaw) and whether the stick is off rest
@@ -1103,12 +1121,14 @@ private:
     // startHangCorner: moving along the polyline (along > 0: toward its end) out of `seg` across a corner joint.
     bool startHangCorner(int seg, float along, float lateral);
     bool hangCorner(float lateral, float fw, bool jumpPressed, float dt); // the corner states; false: not at a corner / jump
+    bool hangReach(float lateral, bool jumpPressed, float dt); // adjacent ledges, S517 / S518
     // root, yaw; poles: `para` = the parallel hang
     std::pair<vec3, float> attachPose(int markup, int seg, float t, float side, bool para = false) const;
     void pole(vec2 move, bool jumpPressed, bool dropPressed, float dt); // State::PoleHang
     void poleFling(float dirSign = 1); // the leap off a pole once the fling clip has played; -1: backwards (pole-top jump back)
     void poleTop(vec2 move, bool jumpPressed, bool dropPressed, float dt); // State::Perch on a pole (markup 4 / 6)
     void beam(vec2 move, bool jumpPressed, bool dropPressed, bool sprint, float dt);
+    JumpTarget beamLanding(float heading) const;
     bool startBeamJump(vec2 move, float remain); // the beam's jumps (false: none, the stick back)
     bool beamContinues(vec3 e, vec2 d) const; // another beam or a floor takes her on from the beam's end e walking along d
     // Balance beam off balance (Player.cpp): the about-to-fall state's balance controller, falling off to the left / right
@@ -1123,7 +1143,8 @@ private:
     vec3 swimSlide(vec3 pos, vec3 delta, bool clampToSurface = true) const;
     void waterEntry(float dt); // State::SwimSplash: the entry from the air (Tuning "Water entry")
     bool tryClimbOut(float reach);
-    bool tryClimbOutToLedge();                // swim_climbout_A -> _B -> _C onto a ledge 90+ over her root
+    bool tryClimbOutToLedge(float dt);        // low shelf (891) or the three-part climb (890, 889, 888)
+    bool lowClimbStep(float dt);
     bool startDodge(vec2 stick); // under water, target lock held: swim_submerged_dodge_* by the stick (State::SwimDodge)
     // Free climbing (src/game/Climb.cpp): attach from the ground (jump) or the air, then climb().
     bool tryClimb(bool fromAir);
@@ -1190,7 +1211,7 @@ private:
     bool shimmyHustled_ = false; // the shimmy goes on from a hustle (node 33 then plays ledgeb_right_3); not saved: a restore mid-shimmy starts as from the idle [I]
     bool driveLanded_ = false; // driveLanded()
     DriveStep::ProxyTarget proxy_; // the proxy capsule's current shape (0x490E60 PlayerProxy_Resize ramps it toward the chart's target); the standing one off the chart drive
-    // approach(): phase 0 none, 1 walking up, 2 at the point (waiting for use()). `entry` the node-173 entry playing
+    // approach(): phase 0 none, 1 walking up, 2 at the point (waiting for use()), 3 swimming. `entry` the node-173 entry playing
     // (its clips in turn); `raw*` her root as the clips alone move it, `fixPos` / `fixYaw` the warp spread over the entry.
     struct WalkUp {
         int phase = 0;
@@ -1206,6 +1227,9 @@ private:
     struct Settle { vec3 to{0}; float yaw = 0, left = 0; } settle_; // use()'s slide
     bool walkUpEntry();         // picks and starts the next entry; false: at the point
     void walkUpTick(float dt);
+    void swimApproachTick(float dt);
+    void swimUseTick(float dt);
+    void swimIdle();
     void startWalkUpClip();      // the entry's clip walkUp_.clip, from its start
     // The crossfade window (0x441FB0 AnimLayer_StartClip's record r = *(L+0x7C), moved through by 0x43B870 AnimCrossfade_StepWindowMotion by the pattern's +0x18 mode):
     // mode 1 the speeds vOut / vIn along her forward axis, mode 2 the velocities vOutV / vInV (her frame), mode 0 the
@@ -1301,7 +1325,8 @@ struct UnitData {
     formats::Unit::RainMap rainMap;        // formats::Unit::rainMap (unit frame)
     // Every intro's +0x52 markerId marker id and position (unit frame), in intro order: water volumes resolve their flow and level
     // markers through them (tru.exe 0x69D690 WaterVolume_ResolveFlowMarkers / 0x7781D0 WaterVolumeNative_SetFlow / 0x6AC340 WaterVolume_HandleMessage mode 3; World::bindWater).
-    struct IntroMarker { int32_t uid = 0; uint16_t marker = 0; vec3 pos{0}; };
+    // MarkerAnchor reads the intro's Euler rotation too (0x5BE0E0), e.g. instance 26.
+    struct IntroMarker { int32_t uid = 0; uint16_t marker = 0; vec3 pos{0}, rotation{0}; };
     std::vector<IntroMarker> markers;
     // Class-30 breakable intros (game/Breakables.hpp: falling floors, breaking ledges, braced doors): intro matrix, unit frame.
     struct BreakableIntro { int32_t uid = 0; std::string object; glm::mat4 frame{1}; };
@@ -1317,6 +1342,7 @@ struct LoadedUnit {
     UnitData data;
     vec3 offset{0};        // world = unit frame + offset (portal relocation, tru.exe 0x5D13E0 STREAM_HookUnitPortalsBySignal)
     size_t markupBase = 0; // first index of this unit's markup in World::collision().markup
+    std::map<uint32_t, bool> terrainDefaults{}; // authored state of groups changed by scripts
 };
 // tru.exe 0x5D13E0 STREAM_HookUnitPortalsBySignal (LEVELS.md "Streaming"): offset that places `unit` (its portal to `from`) at `from`'s matching portal.
 std::optional<vec3> relocation(const UnitData& unit, const LoadedUnit& from);
@@ -1345,8 +1371,7 @@ struct CheckpointRef {
 // Lara's wetness (docs/GAMEPLAY.md "Wetness"; tru.exe object 0xFADF98 g_LaraWetness, ticked by 0x709D10 Wetness_UpdateFrame -> 0x6FF200 Wetness_TickRegions each game frame):
 // seven body regions soak in water and dry slowly; the per-bone values follow their region along bone chains (0x6ED130 Wetness_UpdateBoneChain)
 // and reach her shaders as the 4th skin-palette row (0x5B60F0 ModelInstance_SetBoneParamRows, mask 1 = x) = COLOR0.x: darker diffuse, wet sheen.
-// Dirt (the y channel, the 0x3C region mask, PS InstanceParams c132 = the unit's dirt colour) and rain soaking (0x44,
-// 0x52E180 Weather_GetRainSoakAmount) are not modelled: nothing of ours posts them.
+// Rain soaks exposed regions at a tenth of the water rate. Dirt (the y channel) remains unmodelled.
 struct Wetness {
     static constexpr int kRegions = 7, kBones = 160;
     // lara.drm object data (also the lara_wetsuit_* outfits) [O]: +0xB70 wetnessMax max, +0xB78 wetnessDrying drying, +0xB84 wetnessSoaking soaking, per 30 Hz frame.
@@ -1354,7 +1379,7 @@ struct Wetness {
     std::array<float, kRegions> region{}; // +0x00
     std::array<float, kBones> bone{};     // +0x60 + 16 bone (.x)
     uint8_t water = 0;                    // +0x38: regions in water (message 0x641 -> 0x6ED050 Wetness_SetRegionMask; swimming 0x7F [O Wine])
-    void tick(float frames);              // frames = timeMult (dt / 33.3 ms)
+    void tick(float frames, float rainSoak = 0); // frames = timeMult (dt / 33.3 ms)
     void soak() { region.fill(kMax); }    // larabase 67 (0x778140 LaraBase_Native67_SoakWetness -> 0x6ED510 Wetness_SoakAll)
     void reset() { *this = {}; }          // larabase 68 (0x778150 LaraBase_Native68_ResetWetness -> 0x6ED460 Wetness_Reset)
 };
@@ -1464,7 +1489,8 @@ public:
     // manager 0x4F3540 JointSoundManager::Update, docs/formats/AUDIO.md §9.16): simulated uber joints and the class-34 rigid bodies' own joints.
     const std::vector<JointSound>& jointSounds() const { return jointSounds_; }
     // Where scripted object `uid`'s origin stands now: its intro position, moved by its script offset (a fallen or
-    // carried body) and by the three-axis joint its model rides (push blocks, Thor pillars). nullopt: no such object.
+    // carried body), socket attachment or three-axis joint (push blocks, Thor pillars). A marker without a
+    // script reports its loaded intro position. An absent object returns nullopt.
     std::optional<vec3> objectOrigin(int32_t uid) const;
     // The three-axis joint the object's model 0 rides (a body free on the floor: push blocks, Thor pillars), null none.
     const physics::Joint3* slide(int32_t uid) const { return const_cast<World*>(this)->uberSlide(uid); }
@@ -1482,6 +1508,8 @@ public:
         const auto it = rt->second.joints.find(joint);
         return it == rt->second.joints.end() ? nullptr : &it->second;
     }
+    // Class 34. Native joint index and one-based limit axis. A planar marker exposes slides 1/2 and turn 3.
+    const physics::Joint1* rigidJoint(int32_t uid, int32_t joint, int32_t axis) const;
     // Section states of uber object `uid` (UberObjectData::sections order; 0xFFFFFFFF = in a transition), null before its
     // first use.
     const std::vector<uint32_t>* uberState(int32_t uid) const {
@@ -1523,6 +1551,23 @@ public:
         glm::mat3 turn{1}; // the instance's (an uber section's) rotation: segment 0's matrix, instance +0x90
     };
     Engaged engaged();
+    // Optional observer of the actual engagement scan. Running an extra scan can initialize dormant mechanisms.
+    std::function<void(int32_t, int, const physics::Engagement&, vec3, const char*)> onEngagement;
+    const physics::Joint1* pressurePlate(int32_t uid) const {
+        const auto it = plates_.find(uid);
+        return it == plates_.end() ? nullptr : &it->second;
+    }
+    const physics::Swing* uberSwing(int32_t uid, int32_t joint) const {
+        const auto rt = uberRuntime_.find(uid);
+        if (rt == uberRuntime_.end()) return nullptr;
+        const auto it = rt->second.swings.find(joint);
+        return it == rt->second.swings.end() ? nullptr : &it->second;
+    }
+    std::optional<vec3> uberSectionMarker(int32_t uid, int32_t section, int marker);
+    const formats::UberObjectData* uberDefinition(int32_t uid) const {
+        const auto it = uberData_.find(uid);
+        return it != uberData_.end() && it->second ? &*it->second : nullptr;
+    }
     // The interaction icon now (0x70E3B0 Player_UpdateHelperObject, docs/formats/UI.md §11): the instance it marks, the icon object (record +0x54,
     // 52 fx_saving_grab_prompt) and the icon instance's place: `pos` (record frame origin + offset) and `turn` (the marked instance's rotation,
     // which the icon instance takes); uid 0 none. Set at the end of each tick.
@@ -1565,7 +1610,7 @@ public:
     void updateSense();
     bool refusesUse(const script::Object& o, const physics::ObjectPhysics& p, const physics::Engagement& e, vec3 centre);
     struct PendingUse {
-        enum What { Use, Pickup, Insert };
+        enum What { Use, Pickup, Insert, Portable, PickupPlaying, PickupStowing };
         int32_t uid = 0; // the object (Use, Insert: the receptacle), the pickup's intro id (Pickup)
         vec3 pos{0};
         float yaw = 0, settle = 0; // settle < 0: over the whole clip (record +0x4C -1)
@@ -1648,7 +1693,8 @@ public:
     uint64_t stateHash() const;
     // stateHash's digest per subsystem part ("player", "camera", "bones", "body <i>", "object <uid> <name>",
     // "enemy <uid>", "uber <uid>", ...), in a fixed order: where two runs differ (save tests).
-    std::vector<std::pair<std::string, uint64_t>> stateParts() const;
+    // Save comparison includes the full per-uid records for active and unloaded mechanisms.
+    std::vector<std::pair<std::string, uint64_t>> stateParts(bool compareSave = false) const;
     // Save games (src/save): ai::Enemies::restore, then the loaded units' enemies come back from it at once.
     void restoreEnemies(const nlohmann::json& j);
     // The World's own running state for saves: the orbit camera (focus lag, desired point, mode blend, look-idle clock),
@@ -1656,6 +1702,10 @@ public:
     // continues them bit for bit); bad / null json: left as restore() seeded them.
     nlohmann::json serializeRuntime() const;
     void restoreRuntime(const nlohmann::json& j);
+    // Only an exact live load resumes the interaction. Checkpoint loads put a new player on the intro.
+    nlohmann::json serializeInteraction() const;
+    void restoreInteraction(const nlohmann::json& j);
+    void restoreWorldRuntime(const nlohmann::json& runtime); // environment and constraints, independent of the live controller
     const ai::Enemies& enemies() const { return enemies_; }
     float fovDeg = 60.0f; // vertical FOV, from config
     // Scripted reveal camera (Camera.cpp, docs/GAMEPLAY.md "Cameras"): a unit camera spline replaces the orbit
@@ -1674,13 +1724,17 @@ public:
     // What the limb locks and the head look-at did on the last tick, and a bone's origin in the world then (tests,
     // self-test probes `ik.*` / `pose.bone.*`); nullopt for a bone the skeleton has not.
     const IkReport& ik() const { return ik_; }
-    // The script flinch overlay (FlinchState) and the clip anim section 1 shows (empty while idle).
+    // Shared anim section 1 (script flinch or portable carry).
     const FlinchState& flinch() const { return flinch_; }
     const anim::AnimController& flinchSection() const { return flinchAnim_; }
+    std::string_view upperClip() const {
+        return flinchAnim_.layers() ? anims_.nameOf(flinchAnim_.layerStates().back().clip) : std::string_view{};
+    }
     std::optional<vec3> boneWorld(int bone) const;
 
     // Streaming (empty units() for the single-mesh constructor).
     const std::vector<LoadedUnit>& units() const { return units_; }
+    int32_t precipitationHeight(vec3 position) const;
     const LoadedUnit& currentUnit() const { return units_.at(current_); } // the unit Lara is in
     uint64_t unitsVersion() const { return unitsVersion_; } // bumped whenever units() changes
     // Where the last level load put Lara (its spawn: the intro / checkpoint / save position), in the world frame.
@@ -1697,15 +1751,17 @@ public:
     void setAsyncStreaming(UnitLoader background);
     bool streaming() const { return !pending_.empty(); } // neighbour loads asked for, not yet joined
     void finishStreaming() { joinStreams(true); }         // join them now (tests)
-    // Drops every unit, loads `unit` at offset 0 + neighbours, spawns Lara (unit frame) at `spawn`, else
-    // at checkpoint `checkpointId` of that unit, else at its player intro.
-    void enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32_t checkpointId = 0);
+    // Drops every unit, loads `unit` and its neighbours, spawns Lara at `spawn` (world frame), else at
+    // checkpoint `checkpointId` of that unit, else at its player intro. New slots supply their original
+    // stream frame so that world-space poses, camera and physics still agree. Otherwise the origin is zero.
+    void enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32_t checkpointId = 0, const nlohmann::json* runtime = nullptr);
     // Death (the black wipe's end, Combat.cpp) = tru.exe "Restore Game" 0x557130 SAVE_RestoreGame: the checkpoint save comes back
     // (restoreCheckpointSave) and Lara is born at the checkpoint's intro, else the start unit's spawn, at full health.
     void respawn();
+    void loadCheckpoint(); // restore the committed buffer from a menu save, without marking a death
     uint32_t respawns() const { return respawns_; } // deaths restored so far (the app resets its audio as after a load)
     const std::optional<CheckpointRef>& checkpoint() const { return checkpoint_; }
-    void setCheckpoint(std::optional<CheckpointRef> c) { checkpoint_ = std::move(c); }
+    void setCheckpoint(std::optional<CheckpointRef> c) { checkpoint_ = std::move(c); pendingCheckpoint_.reset(); }
     // The checkpoint save (docs/GAMEPLAY.md "Checkpoints and respawn"; tru.exe "Save Game" 0x5570F0 SAVE_SaveGame): the world as it
     // was at the end of the tick in which a checkpoint was activated, a reward was collected with a checkpoint active
     // (0x5DB6A0 Rewards_Collect posts the checkpoint its activation again) or the level started (0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint saves after Lara's birth):
@@ -1714,8 +1770,8 @@ public:
     // Null until the first tick ends (and after a load of a save without one: that tick's state stands in).
     nlohmann::json serializeCheckpoint() const;
     const nlohmann::json& checkpointSave() const { return checkpointSave_; }
-    void setCheckpointSave(nlohmann::json j) { checkpointSave_ = std::move(j), checkpointDue_ = false; }
-    // Autosaves the scripts requested (uisavemenu 5, after cinematics); the app autosaves when it changes.
+    void setCheckpointSave(nlohmann::json j);
+    // Autosaves the scripts requested (uisavemenu 5, after cinematics) and reward commits at the same checkpoint.
     uint32_t autosaveRequests() const { return autosaveRequests_; }
     std::set<int32_t> collected; // intro ids of picked-up items (Pickup::id); saved
     std::array<int, 3> found{};  // treasures and relics collected (PDA counts), health packs carried; saved
@@ -1821,7 +1877,7 @@ public:
     // Render terrain `terrainId` of loaded unit `unit` is drawn: a `terraingroup` SetEnabled(false) of its terrain group hides it with its collision
     // (0x5C2440 TerrainGroup_SetEnabled; l3_main_bedroom's prologue rubble 12029 is hidden while 001_pro_corridor plays).
     bool terrainDrawn(const LoadedUnit& unit, uint32_t terrainId) const;
-    uint64_t terrainVersion() const { return terrainVersion_; } // bumps when a terrain group is switched
+    uint64_t terrainVersion() const { return terrainVersion_ + script_.overlayVersion(); }
     // Script markup.SetEnabled: disabled markup keeps its index but its type becomes kMarkupDisabled (no traversal).
     static constexpr uint8_t kMarkupDisabled = 0xFF;
     bool markupEnabled(const std::string& unit, uint16_t id) const { return !disabledMarkup_.contains({unit, id}); }
@@ -1829,7 +1885,13 @@ public:
     // One-off splash on the active surface (shots, hazards, scripted impacts).
     void splashWater(vec3 pos, float strength = 1.0f) { water_.splash(pos, strength); }
     // Grapple: best target within range, aim cone and line of sight (World.cpp), for attach + the HUD marker.
-    std::optional<GrappleTarget> grappleTarget() const;
+    struct GrappleCheck {
+        int32_t uid;
+        const char* reason;
+        float distance = 0, range = 0, facing = 0, camera = 0, elevation = 0, throwDistance = 0;
+        int tier = -1;
+    };
+    std::optional<GrappleTarget> grappleTarget(std::vector<GrappleCheck>* checks = nullptr) const;
     // tru.exe rope attach 0x6A35E0 GrappleRope_Attach: a target whose object has a script (+0x60 clipTable) gets instance prototype 64 = vt 46
     // ("attached", thunk 0x799840 ScriptThunk_CallAttached) at the start of the next tick.
     void attachGrapple(vec3 anchor, int32_t uid, GrappleKind kind = GrappleKind::Ceiling, float ropeMax = 0) {
@@ -2072,11 +2134,13 @@ private:
     std::pair<int32_t, float> meleeObject() const; // the breakable in her reach and its top over her feet
     int32_t meleeId(const Damageable* t) const; // MeleeState::target of a target, and back
     Damageable* meleeFind(int32_t id) const;
-    void pickUp(script::Object& o);          // carryPortables' pick-up, with the portable's hosted clip
+    void pickUp(script::Object& o, const PendingUse* slide = nullptr); // carryPortables' pick-up, with the portable's hosted clip
+    void takeIntoHands(script::Object& o);   // the clip's 0x4E event or the instantaneous pickup
     void pickupBlend(const script::Object& o, const PortableDef& def); // 0x76CE90 Player_UpdateStowTargetHeightBlend_guess: the pick-up pattern's weights by its height
     void releaseHeld(vec3 vel, bool thrown); // the carried portable becomes a loose body moving at `vel`
     vec3 handsPoint() const;                 // between her hands (world): where she holds a carried portable
     vec3 heldPoint() const;                  // the carried portable's place: her hands, stopped by the level
+    void poseHeld(script::Object& o);
     void carryCollide(float dt);             // a wall the carried portable reaches holds her off it
     void tickThrown(float dt);               // thrown / dropped portables: what they hit (enemies, breakables)
     nlohmann::json serializeMelee() const;
@@ -2089,7 +2153,8 @@ private:
     // + its script reactions; `section` >= 0: an uber receptacle's section (uberInsert)
     void attachPortable(script::Object& portable, const script::Object& receptacle, int segment, int section = -1);
     void placePortables();                 // portables placed in receptacles (Object::placedIn) insert themselves
-    void tickInserted(float dt);           // inserted portables: the receptacle's slider, the portable's pose, pole markup
+    void tickInserted(float dt);           // a hanging pole moves its receptacle's slider
+    void poseInserted();                   // inserted portables and pole markup follow the solved receptacles
     // Objects' model markup (physics::ObjectPhysics::markup) in col_, placed by the object's collider each tick: ledges
     // on push blocks, cog rings, breakable ledges move with their instance (tru.exe markup boxes owned by the instance).
     void tickObjectMarkup(float dt = 0); // dt > 0 (a tick): also each moved point's velocity (Markup::velocity)
@@ -2135,24 +2200,26 @@ private:
     void birthBlast(uint16_t object, vec3 at, int32_t parent);
     void tickBlasts();
     // Its attach marker in the world (section >= 0: that uber section's, query 0x173 -> 0x6D59C0 UberObjectSection_Query).
-    std::optional<glm::mat4> attachFrame(const script::Object& receptacle, int section = -1);
+    std::optional<glm::mat4> attachFrame(const script::Object& receptacle, int section, const std::optional<glm::mat4>& relative);
     bool engages(const script::Object& o, const physics::Engagement& e); // Lara inside the record's shape
     // ... of the record, `p`'s HInfo marker (its segment) in `frame` (the instance's world frame), the segment posed by
     // `skin` (an anim-graph object's running clip, null = bind).
-    bool engagesAt(const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e, const std::vector<glm::mat4>* skin = nullptr);
+    bool engagesAt(const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e, const std::vector<glm::mat4>* skin = nullptr,
+                   const char** rejection = nullptr);
     // Uber receptacles: section `section`'s engagement set now (UberSectionState::engagement; null none), its world frame
     // and its model's physics; a portable in / out of it starts its insert / removal transition (0x6D4890 UberObjectSection_TriggerInsertRemove).
-    const physics::EngagementSet* uberEngagement(int32_t uid, size_t section);
+    const physics::EngagementSet* uberEngagement(int32_t uid, size_t section, bool initial = false);
     const physics::ObjectPhysics* uberSectionPhysics(const script::Object& o, size_t section);
     std::optional<glm::mat4> uberSectionFrame(const script::Object& o, size_t section);
     bool uberInsert(int32_t uid, size_t section, bool inserted);
     bool uberTrigger(int32_t uid, size_t section, uint32_t trigger, uint32_t param); // 0x6D4790 UberObjectSection_TriggerEngage / 0x6D4810 UberSection_TriggerRelease
     int32_t uberSectionJoint(int32_t uid, int32_t section) const; // the simulated joint moving the section, -1 none
+    vec3 uberJointAxis(int32_t uid, int32_t joint) const;
+    vec3 uberJointPivot(int32_t uid, int32_t joint) const;
     void uberFreeSection(int32_t uid, int32_t section, const glm::mat4& pose, vec3 vel = vec3(0)); // its last joint went: a loose body
     bool pushUberHandle(const Actions& a, float speed); // kind-1 records (calendar push handles, Thor mechanisms): grip, push, let go
     void touchCheckpoints();
     void restoreCheckpointSave(const nlohmann::json& save); // throws std::exception on a malformed one
-    void restoreWorldRuntime(const nlohmann::json& runtime); // serializeRuntime's hinge limits and water levels
     void recordReveal(); // mapReveal: Lara's unit-frame position once kSonarRevealStep from every recorded point
     void tickCombat(const Actions& a, float dt);
     // Aim.cpp: manual aim, the head shot move, dual targeting, shot-only hit shapes, the two time scales.
@@ -2196,6 +2263,7 @@ private:
     // helper; a level end's -> startChapter(next).
     void checkLevelEnd();
     void placeAfterCinematic(const std::string& stream); // Lara + bike header tails (0x455D90 CinematicHandler_PlaceInstancesAtTails)
+    void snapPlayerPose(float camYaw, float camPitch);
     void recentre(const std::string& unit); // Lara moved into loaded `unit`: it becomes the current one (streamAround)
     void registerCinematicUnits();
     struct CinematicEnd { std::string stream; std::vector<std::string> chapters; };
@@ -2314,8 +2382,9 @@ private:
     uint32_t respawns_ = 0;
     std::optional<CheckpointRef> checkpoint_;
     nlohmann::json checkpointSave_; // serializeCheckpoint() of the last checkpoint save
-    bool checkpointDue_ = false;    // take it when this tick ends
+    std::optional<CheckpointRef> pendingCheckpoint_; // commit the respawn point and the world together if Lara survives this tick
     bool respawnDue_ = false;       // the death wipe is black: respawn() when the next tick starts
+    uint16_t saveTarget_ = 0;       // uisavemenu 6 can target another stream unit for this commit
     uint32_t autosaveRequests_ = 0;
     script::Runtime script_;
     ai::Enemies enemies_{&targets};
@@ -2336,7 +2405,11 @@ private:
     // in col_ (-1: none yet; rebuildCollision drops it) and the uber receptacle's section (-1: an anim-graph one).
     // Receptacle sliders (joint value <= 0) by receptacle uid. Portables whose placement ran (a removed one stays out
     // after a load).
-    struct Inserted { int32_t receptacle = 0; int markup = -1; int section = -1; };
+    struct Inserted {
+        int32_t receptacle = 0;
+        int markup = -1, section = -1;
+        std::optional<glm::mat4> relative; // no marker snap: hand frame at release, in the receiving section's space
+    };
     std::map<int32_t, Inserted> inserted_;
     // (uid, item) -> its markup in col_ (tickObjectMarkup; rebuildCollision re-adds them after the units' markup).
     // markupOwner names them "@uid" so Lara's ledge survives a rebuild and a save.
@@ -2356,6 +2429,7 @@ private:
     void bindLightHealth();
     void bindMarkup();
     void bindEnemies();
+    void syncEnemyScripts(bool loading = false);
     // A unit's stream unit id: the id a loaded unit's portal to it carries (unitref values; 0 = no loaded portal names it).
     uint32_t streamUnitId(const std::string& unit) const;
     // A water volume the scripts changed (tru.exe water data, docs/GAMEPLAY.md "Water"): surface +0x58 moving toward
@@ -2380,6 +2454,7 @@ private:
     std::pair<collision::Markup*, const LoadedUnit*> waterVolume(int32_t uid);
     std::map<std::pair<int32_t, uint32_t>, uint32_t> enemyValues_; // (intro uid, enemybase setter fn) -> value
     std::set<std::pair<std::string, uint16_t>> disabledMarkup_; // (unit, markup id)
+    const cdc::Drm* objectDrm(const std::string& name);
     const formats::UberObjectData* prepareUber(const script::Object& o);
     std::map<int32_t, float> multibodyLo_, multibodyHi_; // native limits issued before hinges exist
     // Rigid-body hinges the grapple pulls this tick (pullGrappled): uid -> the limit it is drawn to, rad/s.
@@ -2388,12 +2463,21 @@ private:
     bool pulledHinge(const script::Object& o);
     std::set<int32_t> multibodyLimitOff_; // `multibody` 75: objects whose joint limit is switched off (joint +0x174 flags bit 2)
     std::set<int32_t> multibodyFixed_; // `multibody` 3 (Disable) minus 2 (Enable): objects whose bodies are fixed again (+0x15C flags bit 0)
-    // Class-34 rigid bodies on a planar joint (first model marker kind 3: l4_traprooms' ca_rb_active_throne_b): `multibody` 77 limit 3, the
-    // turn about the marker's Z, lo / hi (radians). posePlanarTurns stands the body at the limited turn.
-    std::map<int32_t, std::pair<float, float>> planarTurnLimits_;
-    void posePlanarTurns();
+    // The independent coordinates of a class-34 joint, keyed by uid then 3*joint + axis - 1.
+    // As with uber sections, an unloaded unit keeps its saved drives until its models are available.
+    using RigidAxes = std::map<int32_t, physics::Joint1>;
+    std::map<int32_t, RigidAxes> rigidJoints_;
+    std::map<int32_t, nlohmann::json> rigidSaved_;
+    RigidAxes* prepareRigidJoints(const script::Object& o, bool motor);
+    std::pair<const physics::ObjectPhysics*, glm::mat4> recordModel(const script::Object& o, const physics::ObjectPhysics& p,
+                                                                   const physics::Engagement& e);
+    void poseRigidJoints();
+    void restoreRigidJoints(const nlohmann::json& runtime);
+    void saveRigidJoints(nlohmann::json& runtime) const;
+    bool pushRigidHandle(const Actions& a, float speed);
     std::map<std::string, std::shared_ptr<const cdc::Drm>> objectDrms_;
     std::map<int32_t, std::optional<formats::UberObjectData>> uberData_;
+    nlohmann::json serializeUbers() const;
     std::map<int32_t, std::vector<uint32_t>> uberStates_; // per section: current state, 0xFFFFFFFF in a transition
     // Section components (tru.exe 0x4D7550 UberSection_Update update): current state (+0x84 currentState) or running transition (+0x80), seconds in the
     // state (+0x88 stateTime) / transition; events fired once (+0x60 eventsFired); commanded: a command changed a section.
@@ -2454,8 +2538,9 @@ private:
         uint64_t fired = 0;
         bool commanded = false;
         std::map<int32_t, physics::Joint1> joints;
+        std::map<int32_t, physics::Swing> swings; // type 5, the suspended scale pans
         std::map<int32_t, physics::Joint3> joints3; // created type-7 (three-axis) joints: the Thor pillars
-        std::set<int32_t> links; // created type-11 link joints
+        std::map<int32_t, std::optional<float>> links; // type 11: follower offset, or disengaged until action 22
         // created type-8 fixed joints (engine fixed constraint, 0x4D1040 UberJoint_TypeToEngineType): body B holds still on body A (the world: as
         // posed at rest) until action 10 removes the joint (0x4D6220 Physics_RemoveJointById) and frees it (sa_uo_naga_statue's floor slabs)
         std::set<int32_t> fixed;
@@ -2472,6 +2557,7 @@ private:
     void tickUber(float dt);
     void uberAction(int32_t uid, size_t section, const formats::UberAction& a); // a state's entry action (0x4D86A0 UberSection_ExecuteStateAction)
     std::optional<physics::Joint1> makeUberJoint(int32_t uid, int32_t joint); // frame, mass, gravity; at rest at 0
+    std::optional<physics::Swing> makeUberSwing(int32_t uid, int32_t joint);
     std::optional<physics::Joint3> makeUberJoint3(int32_t uid, int32_t joint); // a type-7 joint's body; at rest at 0
     int32_t uberSectionJoint3(int32_t uid, int32_t section) const; // the type-7 joint the section rides (through hinges / fixed joints), -1 none
     struct UberPush3 { int32_t uid = 0, joint = -1; vec3 before{0}; } uberPush3_; // this tick's pushed three-axis joint
@@ -2481,7 +2567,7 @@ private:
     void pushUberJoints(const Actions& a); // Lara grips / pushes an uber object riding a level prismatic joint
     void useSwitchClip(const script::Object& o); // Lara plays the switch's use clip, aligned to it (Objects.cpp)
     vec3 uberGrip_{0};                     // last tick: Lara grips one (her stick moves it): its axis toward her facing, 0 = none
-    struct UberPush { int32_t uid = 0, joint = -1; float before = 0; } uberPush_; // this tick's pushed joint
+    struct UberPush { int32_t uid = 0, joint = -1; float before = 0; bool rigid = false; } uberPush_; // this tick's pushed joint
     // The push / pull record Lara grips; `face`: the way she faces while gripping it (0: her own facing, World::pushUberHandle)
     // `hold`: on a three-axis joint, where she stood from the joint's position when she gripped it.
     // `gear`: the record asks for objects she carries (Thor's gear). `across`: decided at the grip.
@@ -2493,6 +2579,7 @@ private:
     std::map<std::pair<std::string, uint32_t>, std::shared_ptr<const physics::ObjectPhysics>> modelPhysics_; // (object, model)
     std::map<int32_t, nlohmann::json> uberSaved_; // restored uber state of objects not prepared since (prepareUber applies it)
     std::map<std::pair<std::string, uint32_t>, bool> lightStates_;
+    std::map<std::pair<std::string, uint32_t>, bool> terrainStates_; // (unit, model) survives streaming
     uint64_t lightsVersion_ = 0;
     uint64_t terrainVersion_ = 0;
     // One per collision().dynamics entry: owner, model segment and its bind frame, hinge (-1 = posed by script()),
@@ -2568,6 +2655,7 @@ private:
     std::vector<physics::Scene::Vehicle> bikeVehicles(); // the ridden bike for physics_ (stepPhysics)
     void readBikes(float dt);                      // after the step: bike pose, landing, ramming; Lara on it
     void bikeEntry();       // a level load into a unit the motorcycle travels to: it is there (Vehicle.cpp)
+    void birthVehicle(int32_t uid, const std::string& unit, vec3 at, const glm::mat4& frame);
     void syncBikeObjects(); // the bikes' script instances live where their bikes are
     bool bikeEntryDue_ = false;
     void placeBike(int32_t uid, int32_t target, int32_t marker); // instance 26 on a parked bike: onto an object / its marker
@@ -2600,7 +2688,7 @@ std::optional<Spawn> findSpawn(const cdc::BigfileSet& bigfile, const cdc::Drm& u
 // for each `watervolume` instance (0x5D7130 TRMarkupManager::AddWaterVolumeBox): its intro data's box around the instance, surface = top.
 // points = {AABB min, AABB max (max.z = surface), centre, half extents, (cos yaw, sin yaw, 0), 4 x wave (kx, ky, speed),
 // 4 x (height, 0, 0) (zero without waves: data +0x4E flags bit 1), then the current: kWaterSink / kWaterSource positions,
-// kWaterFlow (strength in units per 30 Hz frame, radius, horizontal only), kWaterIds (source, sink marker ids)
+// kWaterFlow (strength in units per 30 Hz frame, radius, horizontal only), kWaterIds (source, sink marker ids, signed priority)
 // (docs/GAMEPLAY.md "Water").
 std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const cdc::Drm& unit);
 inline constexpr size_t kWaterSink = 13, kWaterSource = 14, kWaterFlow = 15, kWaterIds = 16;

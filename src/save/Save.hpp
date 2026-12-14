@@ -22,14 +22,14 @@ struct SaveError : std::runtime_error {
 };
 
 struct SaveGame {
-    std::string unit;          // unit Lara is in; positions below are in its frame
+    std::string unit;          // unit Lara is in; positions use runtime.stream's frame, or this unit's frame in older slots
     game::PlayerState player;  // `ledge` / `water` are replaced by the unit-relative references below
     std::string ledgeUnit;     // empty = not on a ledge
     int ledgeIndex = -1;       // markup index within ledgeUnit
     std::string waterUnit;     // empty = not swimming
     int waterIndex = -1;       // water markup index within waterUnit
     // The rest of the controller (player.controller): blend space, obstacle move, climb / grapple / swing details,
-    // markup as (unit, index), positions in the unit's frame; null (older saves) = their defaults.
+    // markup as (unit, index), positions in the same frame as player; null (older saves) = their defaults.
     nlohmann::json controller;
     float cameraYaw = 0, cameraPitch = -0.25f;
     std::optional<float> cameraSeenYaw; // Player::seenCameraYaw (the swim turn's view yaw of the tick before); missing = none
@@ -39,6 +39,7 @@ struct SaveGame {
     nlohmann::json chart;
     std::optional<game::CheckpointRef> checkpoint;
     nlohmann::json checkpointSave; // World::checkpointSave() (what a death restores); null (version 2) = the state at the load
+    bool resumeAtCheckpoint = false; // menu saves restore this buffer, F5 and older saves restore the live state
     std::set<int32_t> collected; // World::collected (pickup intro ids)
     std::set<int32_t> born;      // World::born (treasures out of their broken urns)
     int chapter = 0; // game::kChapters index; saves without it: chapterOfUnit(unit), else 0
@@ -60,6 +61,7 @@ struct SaveGame {
 
 // World <-> SaveGame. capture() needs a streaming World (units() not empty).
 SaveGame capture(const game::World& world);
+SaveGame captureCheckpoint(const game::World& world);
 // Streams the save's unit in (World::enterUnit) and restores Lara, camera, checkpoint, items and script.
 void apply(const SaveGame& save, game::World& world);
 
@@ -79,6 +81,12 @@ void writeFile(const std::filesystem::path& path, std::string_view bytes);
 // parse() of <path>; when it is missing or invalid, the backup <path>.bak (sets *usedBackup).
 // Throws SaveError naming both failures.
 SaveGame readFile(const std::filesystem::path& path, bool* usedBackup = nullptr);
+
+// Keep a completed game outside the ordinary autosave rotation. A previous campaign's New Game or an old
+// Treasure Hunt slot may not take away already earned rewards. Legacy installs can still use the ending autosave.
+bool archiveTreasureHunt(const SaveGame& save, const std::filesystem::path& dir = saveDir());
+SaveGame readTreasureHunt(const std::filesystem::path& dir = saveDir());
+void startTreasureHunt(const SaveGame& source, game::World& world);
 
 // What the player has reached across games (<saveDir>/profile.json, written whole): chapters completed (bit n = kChapters
 // index n ended), the game finished (the ending played), every treasure / relic found (checked at chapter ends): the main

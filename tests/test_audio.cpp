@@ -1347,6 +1347,40 @@ TEST(AudioReal, PrologueHelpLineIsTheBurningManorsLine) {
     EXPECT_EQ(manor->second.find("get back inside the manor"), std::string::npos) << manor->second;
 }
 
+// Burning hall 4494 waits on a choice of clips. The same bank is also used by cinematic and ambient effects.
+TEST(SoundPlayer, ScriptWaitsIgnoreUnrelatedSounds) {
+    const auto waits = [](int mode, int background) {
+        Mixer mix;
+        SoundPlayer player(mix, {}, {});
+        Plex choices;
+        choices.type = PlexType::ChoiceList;
+        choices.mode = uint8_t(mode);
+        for (const float length : {0.05f, 0.15f, 0.30f, 0.50f}) {
+            Plex silence;
+            silence.delay = length;
+            choices.children.push_back(silence);
+        }
+        Plex delay;
+        delay.type = PlexType::Assignment;
+        delay.delay = 0.1f, delay.delayVar = 0.05f;
+        delay.children.push_back(choices);
+        std::vector<int> ticks;
+        for (int i = 0; i < 12; ++i) {
+            const auto h = player.start(delay, {}, 1, 0, 0, 0, SoundPlayer::Source::Script);
+            int n = 0;
+            while (player.busy(h) && ++n < 60) {
+                if (background && n % background == 0) player.start(delay);
+                player.update(1.0 / 60);
+            }
+            EXPECT_GT(n, 0);
+            EXPECT_LT(n, 60);
+            ticks.push_back(n);
+        }
+        return ticks;
+    };
+    for (int mode = 0; mode < 4; ++mode) EXPECT_EQ(waits(mode, 0), waits(mode, 3)) << mode;
+}
+
 // Script `sound` 1 / 2 wait sequences ask SoundPlayer::busy: game time (update()), the data's length, not the mixer.
 // A sequence lasts its parts, a looping Wave until stopped, a stop ends it at once.
 TEST(SoundPlayer, BusyFollowsGameTimeNotTheMixer) {

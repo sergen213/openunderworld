@@ -6,6 +6,20 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-14
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- The Mediterranean eye door now shows the individual eyes and dashes on each disk in Vulkan and OpenGL. The symbols change as the handles turn.
+- Lara reaches for the loose handles, holds them while swimming, fits them into the sockets and pushes away after turning a disk. Treasure and health pickups use their own animations and award items at the corresponding animation events.
+- Fixed the low pool exit and the backward jump to the horizontal bar. Releasing a chest can no longer return Lara to a previous pickup.
+- Improved checkpoint restoration for moving mechanisms, inventory, inserted items and treasure urns. Improved script event ordering and several beam, pole and ledge transfers.
+- Breaking the deck crate in the Andaman Sea now clears the obstruction and enemy cover after the scripted delay. Fixed a missing camera query in Xibalba.
+- Fixed the alignment of FSR 3 upscaler data on 64-bit Linux. Underwater particle emitters now follow the simulation camera even when a frame is skipped.
+- Added puzzle inspection and input replay reports. A continuous run from the burning manor reached Niflheim with all ten Avalon treasures. See `docs/puzzles/TEST_RESULTS.md` for the commands. Full campaign parity remains unverified.
+
+Known differences in this build include Lara ending about 45.5 game units farther forward than on Windows after inserting either handle. The eye door can be solved from the yacht. The separate software Vulkan ray-tracing check exceeded its test memory budget. The Radeon ray-tracing checks passed.
+
 ## [0.76.1] - 2026-12-13
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

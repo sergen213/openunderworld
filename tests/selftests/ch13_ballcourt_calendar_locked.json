@@ -3,7 +3,7 @@
   "name": "ch13_ballcourt_calendar_locked",
   "chapter": "13 Xibalba: the first calendar's rings do not turn before the jaguar head is on (docs/matrix/13_xibalba.md C13-01, C13-02: the gate's closed side)",
   "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/12xibalba.html",
-  "note": "l4_ballcourt from checkpoint 5478 beside calendar ca_uo_calendar_b 5477 (an uber object: section 5 takes the mask, the push handles are kind-1 records of section 1, the ring turns on hinge joint 2). Lara arrives without the mask (its hand-over between units is the gap of tests/selftests/known_gaps/ch13_ballcourt_calendar_solve.json): section 5 waits in state 3; she walks to a push handle, grips it (thor_engage, the PushPull state) and pushes for 4 s: the ring's hinge stays at 0 and section 1 in its locked state 0. On calendar 6506, where the handle section is free from the start, the same push turns the ring 0.56 rad (replay ballcourt_calendar_handle_turn).",
+  "note": "Checkpoint 5478 beside calendar 5477. With no jaguar mask, section 5 waits in state 3. Lara grips a kind-1 handle of section 1 and pushes for four seconds. Hinge 2 must remain at zero with section 1 locked in state 0. The positive route in ch13_ballcourt_calendar_solve picks up mask 6604 before its level fixture. Calendar 6506 has a different initial state and its own replay in ch13_ballcourt_headdress_calendar.",
   "level": "l4_ballcourt",
   "spawn": [5681, 13292, 3600, -90],
   "steps": [

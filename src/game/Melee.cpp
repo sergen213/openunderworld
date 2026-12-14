@@ -31,6 +31,7 @@
 #include <cstring>
 
 #include "game/ObjData.hpp"
+#include "formats/AnimGraph.hpp"
 
 namespace ou::game {
 
@@ -209,28 +210,34 @@ const PortableDef* World::portableDef(const std::string& object) {
         const auto* bf = script_.bigfile();
         if (const auto o = bf ? objData(*bf, object) : std::nullopt; o) try {
                 const std::span<const uint8_t> d = o->drm.sections[o->section].data;
-                if (rd<uint32_t>(d, o->offset + 4) == 0xB00B) { // portable data
+                // +4 is a 16-bit tag. +6 is 0x8000 on reward hosts. Their tables differ from carryable items.
+                const bool reward = pickupKind(object).has_value();
+                if (rd<uint16_t>(d, o->offset + 4) == 0xB00B && rd<uint16_t>(d, o->offset + 2) == (reward ? 6 : 50)) {
                     def = std::make_unique<PortableDef>();
-                    def->encumbers = d[o->offset + 0x18] != 0;
-                    def->nearDist = rd<float>(d, o->offset + 0x34), def->aimDist = rd<float>(d, o->offset + 0x38);
-                    def->nearSpeed = rd<float>(d, o->offset + 0x3C), def->speed = rd<float>(d, o->offset + 0x40);
-                    def->lockNearDist = rd<float>(d, o->offset + 0x44), def->lockAimDist = rd<float>(d, o->offset + 0x48);
-                    def->lockNearSpeed = rd<float>(d, o->offset + 0x4C), def->lockSpeed = rd<float>(d, o->offset + 0x50);
-                    if (const auto* p = objectPhysics(object)) { // its collision's box in its own frame
-                        vec3 lo(1e30f), hi(-1e30f);
-                        for (int seg = 0; seg < int(p->segments.size()); ++seg)
-                            if (const auto shape = physics::solidShape(*p, seg))
-                                for (const vec3& v : shape->vertices) {
-                                    const vec3 m(p->segments[size_t(seg)] * glm::vec4(v, 1));
-                                    lo = glm::min(lo, m), hi = glm::max(hi, m);
-                                }
-                        if (lo.x <= hi.x) {
-                            const vec3 half = (hi - lo) * 0.5f;
-                            def->thick = std::max(10.0f, std::min({half.x, half.y, half.z}));
+                    if (!reward) {
+                        def->carryMarker = rd<int16_t>(d, o->offset + 0xE);
+                        def->snapToReceptacle = d[o->offset + 0x1A] != 0;
+                        def->encumbers = d[o->offset + 0x18] != 0;
+                        def->nearDist = rd<float>(d, o->offset + 0x34), def->aimDist = rd<float>(d, o->offset + 0x38);
+                        def->nearSpeed = rd<float>(d, o->offset + 0x3C), def->speed = rd<float>(d, o->offset + 0x40);
+                        def->lockNearDist = rd<float>(d, o->offset + 0x44), def->lockAimDist = rd<float>(d, o->offset + 0x48);
+                        def->lockNearSpeed = rd<float>(d, o->offset + 0x4C), def->lockSpeed = rd<float>(d, o->offset + 0x50);
+                        if (const auto* p = objectPhysics(object)) { // its collision's box in its own frame
+                            vec3 lo(1e30f), hi(-1e30f);
+                            for (int seg = 0; seg < int(p->segments.size()); ++seg)
+                                if (const auto shape = physics::solidShape(*p, seg))
+                                    for (const vec3& v : shape->vertices) {
+                                        const vec3 m(p->segments[size_t(seg)] * glm::vec4(v, 1));
+                                        lo = glm::min(lo, m), hi = glm::max(hi, m);
+                                    }
+                            if (lo.x <= hi.x) {
+                                const vec3 half = (hi - lo) * 0.5f;
+                                def->thick = std::max(10.0f, std::min({half.x, half.y, half.z}));
+                            }
                         }
                     }
                     for (const auto& [name, ce] : clipEvents(*o)) {
-                        if (!name.starts_with("hosted_")) continue;
+                        if (!name.starts_with("hosted_") && !(reward && name.starts_with("lara_pickup_"))) continue;
                         const std::string key = "hosted:" + std::to_string(ce.animId);
                         if (!anims_.clips.contains(key))
                             for (const auto& s : o->drm.sections)
@@ -247,7 +254,32 @@ const PortableDef* World::portableDef(const std::string& object) {
                     const auto ptrs = cdc::sectionPointers(o->drm, o->section);
                     const auto list = anim::animList(o->drm);
                     const auto patterns = anim::animPatterns(o->drm);
-                    for (int t = 0; t < 2; ++t) {
+                    const auto readPattern = [&](const anim::AnimPattern& pattern) {
+                        PortableDef::StateClip sc;
+                        sc.blendType = pattern.blendType;
+                        sc.blendFrames = pattern.blend;
+                        sc.startFrame = int(pattern.start) - int(pattern.blend);
+                        for (const uint16_t a : pattern.anims) {
+                            if (a >= list.size() || !def->hosted.contains(list[a].name)) return PortableDef::StateClip{};
+                            (sc.clip.empty() ? sc.clip : sc.partners.emplace_back()) = list[a].name;
+                        }
+                        return sc;
+                    };
+                    if (reward) {
+                        for (const auto& pattern : patterns) {
+                            auto sc = readPattern(pattern);
+                            if (!sc.clip.empty()) def->rewardClips.emplace(sc.clip, std::move(sc));
+                        }
+                        // 0x6C2530 maps 0x17B and 0x1A9 to 4 (take) and 0x80 (stow).
+                        // Relics can award on contact. An artifact waits for its stow transition.
+                        if (const auto graph = formats::loadAnimGraph(o->drm)) {
+                            uint32_t awards = 0;
+                            for (const auto& tr : graph->transitions)
+                                if (tr.awardsReward) awards |= tr.mask;
+                            def->rewardOnStow = (awards & formats::kStimulusStow) && !(awards & formats::kStimulusPickup);
+                        }
+                    }
+                    for (int t = 0; !reward && t < 2; ++t) {
                         const uint32_t at = o->offset + (t ? 0x24u : 0x1Cu);
                         const auto p = ptrs.find(at);
                         if (p == ptrs.end()) continue;
@@ -257,17 +289,11 @@ const PortableDef* World::portableDef(const std::string& object) {
                             const uint32_t e = p->second.offset + i * 8;
                             const uint16_t key = rd<uint16_t>(td, e), kind = rd<uint16_t>(td, e + 2), index = rd<uint16_t>(td, e + 4);
                             if (kind != 1 || index >= patterns.size() || patterns[index].anims.empty()) continue;
-                            PortableDef::StateClip sc;
-                            sc.blendType = patterns[index].blendType;
-                            for (const uint16_t a : patterns[index].anims) {
-                                const std::string& name = a < list.size() ? list[a].name : std::string();
-                                if (!def->hosted.contains(name)) { sc.clip.clear(); break; }
-                                (sc.clip.empty() ? sc.clip : sc.partners.emplace_back()) = name;
-                            }
+                            auto sc = readPattern(patterns[index]);
                             if (!sc.clip.empty()) def->table[t].emplace(key, std::move(sc));
                         }
                     }
-                    def->pickupMarker = rd<int16_t>(d, o->offset + 0xC);
+                    if (!reward) def->pickupMarker = rd<int16_t>(d, o->offset + 0xC);
                 }
             } catch (const cdc::FormatError& e) {
                 warnings.push_back(object + ": " + e.what());
@@ -298,6 +324,7 @@ void Player::step(vec3 delta, float dt) { groundMove(delta, dt); }
 // (PlayerState::vel, horizontal); World::tickMelee chains its clips and stands her up.
 void Player::actTick(float dt) {
     const State st = s_.state;
+    if (st == State::Melee && s_.water >= 0) { swimUseTick(dt); return; }
     vec3 d = toWorld(advanceClip(dt));
     if (st == State::Knocked) {
         d += vec3(vec2(s_.vel) * dt, 0);
@@ -533,22 +560,49 @@ void World::carryCollide(float dt) {
     if (const float len = glm::length(n); len > 1e-3f && hit->t < r) player_.step(vec3(n / len * (r - hit->t), 0), dt);
 }
 
+// 0x17B posts 0x04 to the portable, including a key on an initial holder. Preserve that
+// attachment until the pickup event so interrupting her bend leaves the key where it was.
+void World::takeIntoHands(script::Object& o) {
+    if (held_ || o.dead) return;
+    const int32_t uid = o.uid;
+    int32_t holder = 0;
+    if (const auto it = inserted_.find(o.uid); it != inserted_.end()) {
+        if (it->second.receptacle != o.placedIn || !script_.graphAccepts(o.uid, formats::kStimulusPickup)) return;
+        holder = it->second.receptacle;
+        inserted_.erase(it);
+        o.body = glm::mat4(1);
+    }
+    held_ = uid;
+    o.loose = false;
+    // [I] Empty the original holder as for 0x186. Preinserted keys themselves have no removal
+    // transition and accept 0x04 instead. A pole in a lever takes the separate removal clip.
+    if (holder) script_.removePortable(uid, holder);
+    script_.portableEvent(uid, formats::kStimulusPickup);
+}
+
 // Picking `o` up: with its hosted_pickup clip she bends for it and it comes into her hands on the clip's event 0x4E
-// (message 0x17B, 0x716F30 Player_HandleAnimEvent); swimming, or without the clip, at once. The pick-up state S1299 plays the
+// (message 0x17B, 0x716F30 Player_HandleAnimEvent). S1297 uses the swimming table, S1299 the standing table. Both play the
 // portable's request for key 3 (PortableDef::table): the poles', keys' and gems' blend hosted_pickup / _mid / _high,
 // weighted every tick by the portable's height (S1299 action 206 Process, 0x76CE90 Player_UpdateStowTargetHeightBlend_guess: pickupBlend).
-void World::pickUp(script::Object& o) {
+void World::pickUp(script::Object& o, const PendingUse* slide) {
     const PlayerState& s = player_.state();
     const PortableDef* def = portableDef(o.name);
-    const auto* sc = def ? def->stateClip(false, 3) : nullptr;
-    const std::string* clip = def && meleeReady() ? def->clip(sc ? std::string_view(sc->clip) : std::string_view("hosted_pickup")) : nullptr;
+    const bool swim = s.water >= 0;
+    const auto* sc = def ? def->stateClip(swim, 3) : nullptr;
+    const std::string* clip = swim ? (sc ? def->clip(sc->clip) : nullptr)
+                                   : def && meleeReady() ? def->clip(sc ? std::string_view(sc->clip) : std::string_view("hosted_pickup")) : nullptr;
     if (!clip) {
-        held_ = o.uid, o.loose = false;
+        takeIntoHands(o);
         return;
     }
-    const vec3 to = o.pos + o.offset - s.pos;
-    if (glm::length(vec2(to)) > 1.0f) player_.face(std::atan2(to.y, to.x));
-    player_.act(*clip, State::Melee);
+    if (swim) {
+        const Player::UsePose pose{slide ? slide->pos : s.pos, slide ? slide->yaw : s.yaw};
+        if (!player_.swimUse(*clip, pose, slide ? slide->settle : 0, sc->startFrame, State::Melee)) return;
+    } else {
+        const vec3 to = o.pos + o.offset - s.pos;
+        if (glm::length(vec2(to)) > 1.0f) player_.face(std::atan2(to.y, to.x));
+        player_.act(*clip, State::Melee);
+    }
     melee_.move = MeleeState::Move::PickUp, melee_.target = o.uid, melee_.landed = false;
     pickupBlend(o, *def);
 }
@@ -558,7 +612,9 @@ void World::pickUp(script::Object& o) {
 // blendX; nothing once it is attached to her. The pattern's blend type turns it into weights (21: 0x437BA0 AnimLayer_ComputeBlendWeights's case 6:
 // x = -1 hosted_pickup, 0 _mid, 1 _high).
 void World::pickupBlend(const script::Object& o, const PortableDef& def) {
-    const auto* sc = def.stateClip(false, 3);
+    const bool swim = player_.state().water >= 0;
+    const auto* sc = def.stateClip(swim, 3);
+    if (const auto it = def.rewardClips.find("hosted_swim_pickup"); swim && it != def.rewardClips.end()) sc = &it->second;
     if (!sc || sc->partners.empty()) return;
     const PlayerState& s = player_.state();
     float h = o.pos.z + o.offset.z;
@@ -569,7 +625,6 @@ void World::pickupBlend(const script::Object& o, const PortableDef& def) {
                 h = (objectFrame(o) * seg * glm::vec4(hm.pos, 1)).z;
                 break;
             }
-    const bool swim = s.state == State::SwimTread || s.state == State::SwimSurface || s.state == State::SwimUnder;
     const float x = std::clamp((h - (swim ? s.pos.z - 284.445f : s.pos.z)) / (swim ? 379.26f : 568.89f), 0.0f, 1.0f) * 2 - 1;
     std::vector<std::string> partners;
     for (const auto& n : sc->partners)
@@ -603,6 +658,7 @@ void World::releaseHeld(vec3 vel, bool thrown) {
     melee_.lastPos[held->uid] = at;
     if (thrown) melee_.thrown[held->uid] = kThrownSeconds;
     held_ = 0;
+    script_.portableEvent(held->uid, thrown ? formats::kStimulusThrow : formats::kStimulusDrop);
 }
 
 // Loose portables she let go of: their speed from tick to tick. A thrown one is a weapon while its timer runs: the
@@ -707,11 +763,13 @@ void World::meleeInput(Actions& a) {
     player_.setEncumbered(def && def->encumbers);
     if (held) {
         const vec3 fwd(std::cos(s.yaw), std::sin(s.yaw), 0);
-        const bool ground = meleeReady(), swim = s.water >= 0;
+        const bool ground = meleeReady();
         if (grenadePress || a.grenade) a.grenade = false; // the key throws what she holds, not a grenade
-        if (dropPress && (ground || swim)) {
+        // The ground put-down (lara.drm T2154) is absent from the swim states. Under water
+        // Ctrl must reach Player::swim. PC chart 155 -> 162 descends with gear 9274 still attached.
+        if (dropPress && ground) {
             a.drop = false;
-            const std::string* clip = def && ground ? def->clip("hosted_putdown") : nullptr;
+            const std::string* clip = def ? def->clip("hosted_putdown") : nullptr;
             if (clip) {
                 m.move = MeleeState::Move::PutDown, m.target = held_, m.landed = false;
                 player_.act(*clip, State::Melee);
@@ -870,13 +928,15 @@ void World::tickMelee(Actions& a, bool pressed, float dt) {
         auto* o = const_cast<script::Object*>(script_.find(m.target));
         const PortableDef* def = o ? portableDef(o->name) : nullptr;
         if (!m.landed && o && def) pickupBlend(*o, *def); // S1299's action 206 Process, every tick until it is hers
-        const int at = def ? def->frame("hosted_pickup", 0x4E).value_or(0) : 0;
+        const auto* sc = def ? def->stateClip(s.water >= 0, 3) : nullptr;
+        const std::string_view source = sc ? std::string_view(sc->clip) : std::string_view("hosted_pickup");
+        const int at = def ? def->frame(source, 0x4E).value_or(0) : 0;
         if (!m.landed && frame >= float(at)) {
             m.landed = true;
-            if (o && !held_ && !inserted_.contains(o->uid)) held_ = o->uid, o->loose = false;
+            if (o) takeIntoHands(*o);
         }
         // a key item: the clip's event 0x52 (message 0x1A9) puts it away
-        if (const auto away = def ? def->frame("hosted_pickup", 0x52) : std::nullopt; away && m.landed && o && held_ == o->uid && frame >= float(*away))
+        if (const auto away = def ? def->frame(source, 0x52) : std::nullopt; away && m.landed && o && held_ == o->uid && frame >= float(*away))
             stow(o->uid);
         break;
     }

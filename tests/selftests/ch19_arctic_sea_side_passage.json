@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "name": "ch19_arctic_sea_side_passage",
+  "chapter": "19 Helheim · Two power stones from the flooded passage and the left niches (C19-13 through C19-19)",
+  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/18helheim.html",
+  "note": "Room replay from checkpoint 9112. Dive to the left tower, swim through the lower passage and up the second shaft, take the stone from the window room and return. Carry two stones together and seat them separately. The upper dry tower is outside the route.",
+  "level": "l7_arctic_sea",
+  "spawn": [ 5667.6, -35588.5, -23576.4, -90 ],
+  "steps": [
+    {
+      "step": "dive_to_the_tower",
+      "duration": 60,
+      "plan": [ "wait 1", "swim 16327 -41828 -24616 220", "swim 16327 -42348 -26176 180", "swim 16426 -42874 -26522 170" ],
+      "expect": [
+        { "probe": "portable.stowed", "eq": 0 },
+        { "probe": "portable.9272.in", "eq": 9277 },
+        { "probe": "portable.9273.in", "eq": 9278 },
+        { "probe": "object.9137.uber.0", "eq": 0 },
+        { "probe": "object.9136.uber.0", "eq": 0 },
+        { "probe": "player.swimming", "eq": true },
+        { "probe": "step.health_min", "min": 1 },
+        { "probe": "step.teleports", "eq": 0 }
+      ]
+    },
+    {
+      "step": "lower_corridor_and_window_room",
+      "duration": 95,
+      "until": [{"probe": "object.9272.stowed", "eq": true}, {"probe": "player.state", "eq": "swimunder"}],
+     "plan": ["swim 16176 -45374 -25772 160", "swim 14176 -45874 -25522 180", "swim 5926 -46624 -25522 150", "swim 5926 -48124 -25272 150", "swim 5926 -48124 -20772 150", "swim 5689 -40984 -20625 160", "swim 6654 -39356 -20820 100", "press"],
+      "expect": [
+        { "clips": [ "hosted:2412" ] },
+        { "probe": "portable.stowed", "eq": 1 },
+        { "probe": "object.9272.stowed", "eq": true },
+        { "probe": "portable.9272.in", "eq": 0 },
+        { "probe": "portable.held", "eq": 0 },
+        { "probe": "player.swimming", "eq": true },
+        { "probe": "step.health_min", "min": 1 },
+        { "probe": "step.teleports", "eq": 0 }
+      ]
+    },
+    {
+      "step": "return_and_lift_the_loose_stone",
+      "duration": 110,
+      "until": [{"probe": "object.9273.stowed", "eq": true}, {"probe": "player.state", "eq": "swimunder"}],
+     "plan": ["swim 5689 -40984 -20625 140", "swim 5926 -48124 -20772 160", "swim 5926 -48124 -25272 160", "swim 5926 -46624 -25522 140", "swim 14176 -45874 -25522 170", "swim 16176 -45374 -25772 170", "swim 16426 -42874 -26522 170", "swim 16327 -42348 -26176 170", "swim 16327 -41828 -24616 180", "swim 16000 -38900 -24100 200", "swim 11086 -39850 -24100 120", "press"],
+      "expect": [
+        { "clips": [ "hosted:2412" ] },
+        { "probe": "portable.stowed", "eq": 2 },
+        { "probe": "object.9272.stowed", "eq": true },
+        { "probe": "object.9273.stowed", "eq": true },
+        { "probe": "portable.held", "eq": 0 },
+        { "probe": "player.swimming", "eq": true },
+        { "probe": "step.health_min", "min": 1 },
+        { "probe": "step.teleports", "eq": 0 }
+      ]
+    },
+    {
+      "step": "seat_the_first_stone",
+      "duration": 30,
+      "until": [{"probe": "object.9137.uber.0", "eq": 1}, {"probe": "player.state", "eq": "swimunder"}],
+     "plan": ["swim 10130 -40270 -23950 100", "press"],
+      "expect": [
+        { "clips": [ "hosted:4157" ] },
+        { "probe": "portable.stowed", "eq": 1 },
+        { "probe": "portable.9272.in", "eq": 9120 },
+        { "probe": "object.9273.stowed", "eq": true },
+        { "calls": [ "9120:56", "9137:55", "-2:24", "9112:57" ] },
+        { "probe": "object.9120.uber.0", "eq": 1 },
+        { "probe": "object.9137.uber.0", "eq": 1 },
+        { "probe": "object.9136.uber.0", "eq": 0 },
+        { "probe": "player.swimming", "eq": true },
+        { "probe": "step.health_min", "min": 1 },
+        { "probe": "step.teleports", "eq": 0 }
+      ]
+    },
+    {
+      "step": "seat_the_second_stone",
+      "duration": 30,
+      "until": [{"probe": "object.9136.uber.0", "eq": 1}, {"probe": "player.state", "eq": "swimunder"}],
+     "plan": ["swim 8850 -40270 -23900 100", "press"],
+      "expect": [
+        { "clips": [ "hosted:4157" ] },
+        { "probe": "portable.stowed", "eq": 0 },
+        { "probe": "portable.9272.in", "eq": 9120 },
+        { "probe": "portable.9273.in", "eq": 9121 },
+        { "calls": [ "9121:56", "9136:55", "-2:24", "9112:57" ] },
+        { "probe": "object.9121.uber.0", "eq": 1 },
+        { "probe": "object.9137.uber.0", "eq": 1 },
+        { "probe": "object.9136.uber.0", "eq": 1 },
+        { "probe": "object.9116.uber.0", "eq": 0 },
+        { "probe": "player.swimming", "eq": true },
+        { "probe": "step.health_min", "min": 1 },
+        { "probe": "step.teleports", "eq": 0 }
+      ]
+    }
+  ]
+}

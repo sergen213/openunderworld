@@ -1191,7 +1191,7 @@ std::optional<GrappleTarget> World::grappleTargetNow(int32_t uid) const {
 // (its 0x404 block) else g_grapple's, measured from the g_grapple instance (case 0xE: player message 0x175 -> grapple
 // controller +0x34 grappleInstance, the instance's +0x20 position) [O], stowed at her HInfo marker GrappleTuning::stowMarker (the eye without
 // markers: synthetic skeletons).
-std::optional<GrappleTarget> World::grappleTarget() const {
+std::optional<GrappleTarget> World::grappleTarget(std::vector<GrappleCheck>* checks) const {
     const PlayerState& s = player_.state();
     if (s.grappleUid) return std::nullopt;
     const vec3 eye = s.pos + vec3(0, 0, targeting.eyeHeight);
@@ -1205,8 +1205,14 @@ std::optional<GrappleTarget> World::grappleTarget() const {
     std::vector<C> cs;
     for (const auto& u : units_)
         for (const auto& g : u.data.grapples) {
-            if (script_.grappleOff(g.uid) || uberGrappleOff(g.uid)) continue; // `unit` 13 took its markers / uber action 0x1A
-            if (g.model > 0 && !uberShowsModel(g.uid, g.model)) continue;     // the feature's model is not an instance now
+            if (script_.grappleOff(g.uid) || uberGrappleOff(g.uid)) {
+                if (checks) checks->push_back({g.uid, script_.grappleOff(g.uid) ? "markers disabled" : "mechanism disabled"});
+                continue;
+            }
+            if (g.model > 0 && !uberShowsModel(g.uid, g.model)) {
+                if (checks) checks->push_back({g.uid, "model inactive"});
+                continue;
+            }
             const GrappleTarget t = liveGrapple(g, u.offset);
             const vec3 v = t.pos - eye;
             const float d = glm::length(v);
@@ -1224,7 +1230,10 @@ std::optional<GrappleTarget> World::grappleTarget() const {
                 const auto hit = col_.raycast(eye, sv / sd, sd - 60.0f, collision::kSightMask);
                 return !hit || (hit->dynamic >= 0 && col_.dynamics[size_t(hit->dynamic)].id == t.uid);
             };
-            if (!seen(t.pos) && (t.sight == t.pos || !seen(t.sight))) continue;
+            if (!seen(t.pos) && (t.sight == t.pos || !seen(t.sight))) {
+                if (checks) checks->push_back({g.uid, "occluded", d});
+                continue;
+            }
             const float range = t.range > 0 ? t.range : anims_.grapple.range; // 0x698AC0 Grapple_GetThrowRange: the target's own, else g_grapple's
             cs.push_back({t, d, angleBetween(laraFwd, vec3(vec2(v), 0)), angleBetween(camFwd, t.pos - cam_.position),
                           std::asin(std::clamp(v.z / d, -1.0f, 1.0f)), glm::length(t.pos - gadget) < range});
@@ -1239,13 +1248,18 @@ std::optional<GrappleTarget> World::grappleTarget() const {
         default: return c.range && c.horiz <= 90 * rad && c.elev >= 5 * rad;
         }
     };
-    for (int set = 0; set < 6; ++set) {
-        const C* best = nullptr;
+    const C* best = nullptr;
+    for (int set = 0; set < 6 && !best; ++set)
         for (const C& c : cs)
             if (pass(c, set) && (!best || c.cam < best->cam)) best = &c;
-        if (best) return best->t;
+    if (checks) for (const C& c : cs) {
+        int tier = 0;
+        while (tier < 6 && !pass(c, tier)) ++tier;
+        const char* why = &c == best ? "selected" : tier < 6 ? "outranked" : !c.range ? "outside range and close tiers" : "outside targeting cones";
+        checks->push_back({c.t.uid, why, c.d, c.t.range > 0 ? c.t.range : anims_.grapple.range,
+                           c.horiz / rad, c.cam / rad, c.elev / rad, glm::length(c.t.pos - gadget), tier < 6 ? tier : -1});
     }
-    return std::nullopt;
+    return best ? std::optional(best->t) : std::nullopt;
 }
 
 namespace {
@@ -1262,7 +1276,7 @@ void World::gainAdrenaline(float dealt) {
     CombatState& c = combat_;
     if (!(dealt > 0) || c.headShotReady) return;
     c.adrenaline = std::min(1.0f, c.adrenaline + std::round(dealt) / anims_.adrenaline.max);
-    if (c.adrenaline >= 1 && !c.adrenalineMode) c.headShotReady = true;
+    if (c.adrenaline >= 1) c.fillAdrenaline();
 }
 
 bool World::strike(Weapon wpn, vec3 from, vec3 dir, float len, float dist0, bool wet, Shot& shot) {
@@ -1494,12 +1508,15 @@ void World::tickCombat(const Actions& a, float dt) {
     if (health_.dead() && s.state == State::Land && s.clip == "ng_land_hard" && health_.lastType() == kDamageAbsolute &&
         c.fatalLand < 8.0f / 60.0f - 1e-4f)
         c.fatalLand += dt;
-    else if (health_.dead() && !airborne(s.state)) { // [I] dies on the ground; fatal falls die on landing
+    else if (health_.dead() && (health_.scriptDeath() || !airborne(s.state))) {
         // out of breath (0x755230 Player_UpdateBreathUnderwater: periodic damage, death type 8) under water: death_drown [I: the type-8 clip]
         const bool drowned = health_.lastType() == kDamagePeriodic && s.water >= 0;
         // a fatal landing out of a swan dive: death_fall_swan (lara.drm request 104) [I: by the name]
         const bool swan = s.clip == "ng_swan_land" && anims_.find("death_fall_swan");
-        player_.die(drowned ? "death_drown" : health_.lastType() == kDamageAbsolute ? (swan ? "death_fall_swan" : "death_fall_normal") : "death_toknee");
+        // DeathState_Entry 0x75AD42: subtype 2 skips the death clip and
+        // ragdoll and keeps the initial 90-frame wipe (0x75AA83).
+        if (health_.scriptDeath()) player_.die({});
+        else player_.die(drowned ? "death_drown" : health_.lastType() == kDamageAbsolute ? (swan ? "death_fall_swan" : "death_fall_normal") : "death_toknee");
         endMode(), endHeadShot();
         CombatState d; // holstered; the weapons and their rounds are kept [I]
         d.timeScale = c.timeScale, d.worldScale = c.worldScale, d.timeRamp = c.timeRamp, d.worldRamp = c.worldRamp;

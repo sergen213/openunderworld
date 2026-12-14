@@ -66,6 +66,7 @@ struct NativeContext {
     uint8_t wordCount = 0;
     const char* name = "";  // native type name ("instanceref", ...)
     bool wait = false;      // set by a blocking native: the call is retried next tick (stack untouched)
+    bool resuming = false;  // retry of an existing sequence, e.g. poll an animation without replaying it
 };
 
 class Machine {
@@ -96,6 +97,7 @@ private:
         const Function* function = nullptr;
         std::vector<Value> locals, stack;
         size_t pc = 0;
+        bool nativeWait = false;
     };
     enum class Step { Continue, Complete, Suspended, Failed };
     Step run();

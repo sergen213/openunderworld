@@ -116,7 +116,10 @@ The script:
 
 On any failure the worktree is removed, as is the local tag if it was not pushed yet. `--dry-run` stops before step 7.
 
-Heavy steps run under `systemd-run --user --scope -p MemoryMax=6G` when available (`OU_RELEASE_MEMMAX` overrides). Without the limit, the build can run the machine out of memory.
+The local test build uses a 6 GiB systemd scope when available. Docker creates a separate cgroup
+for the AppImage build, with a 12 GiB default and no additional swap. Set `OU_RELEASE_MEMMAX=6G`
+to limit both to 6 GiB each. Run one heavy job at a time on a shared workstation and reduce
+parallelism with `OU_JOBS=2`. See [Docker memory limits](https://docs.docker.com/engine/containers/resource_constraints/).
 
 ### Sanitizer + validation run (once per release)
 

@@ -307,8 +307,7 @@ nlohmann::json World::serializeRuntime() const {
     for (const vec3& p : hair_.state()) hair.push_back(v(p));
     // Lara's crossfade in progress (clips by name), the aim poses' clock and the pose itself (the camera focus reads it).
     const auto clipName = [&](const anim::Clip* c) -> nlohmann::json {
-        for (const auto& [name, clip] : anims_.clips)
-            if (&clip == c) return name;
+        if (const auto name = anims_.nameOf(c); !name.empty()) return name;
         return nullptr;
     };
     nlohmann::json layers = nlohmann::json::array(), bones = nlohmann::json::array();
@@ -352,6 +351,16 @@ nlohmann::json World::serializeRuntime() const {
                  return w;
              }()}};
     if (lookPoint_) out["camera"]["look"] = v(*lookPoint_); // the swim camera's look point (only then: other saves keep their bytes)
+    if (!terrainStates_.empty()) out["terrain"] = terrainStates_;
+    if (!lightStates_.empty()) out["lights"] = lightStates_;
+    if (!disabledMarkup_.empty()) out["disabledMarkup"] = disabledMarkup_;
+    // Room offsets accumulate across portal crossings. Recomputing them from the new room alone rebases
+    // Lara while the camera, physics and animation retain the old frame. Keep collision merge order too.
+    if (units_.size() > 1 || !pending_.empty() || (!units_.empty() && currentUnit().offset != vec3(0))) {
+        auto& stream = out["stream"];
+        for (const auto& u : units_) stream["loaded"].push_back({u.data.name, v(u.offset)});
+        for (const auto& p : pending_) stream["pending"].push_back({p.name, p.from, p.due});
+    }
     if (!waterDamage_.empty()) { // only where a volume is armed: other saves keep their bytes
         nlohmann::json w = nlohmann::json::array();
         for (const auto& [uid, d] : waterDamage_) w.push_back({uid, d.amount, d.frames});
@@ -365,28 +374,35 @@ nlohmann::json World::serializeRuntime() const {
         out["flinch"] = {f.playing, f.pattern, f.playingPattern, f.weight, f.target, f.step, std::move(section)};
     }
     if (!multibodyFixed_.empty()) out["multibodyFixed"] = multibodyFixed_; // (only once a script fixed one)
-    if (!planarTurnLimits_.empty()) out["planarTurns"] = planarTurnLimits_;
+    saveRigidJoints(out);
     return out;
 }
 
-// The world's part of serializeRuntime (a load and a checkpoint restore): scripted water levels and hinge limits.
+// Environment switches and mechanisms. A New Game or a save predating runtime state starts with the authored defaults.
 void World::restoreWorldRuntime(const nlohmann::json& j) {
     const auto v = [](const nlohmann::json& a) { return vec3(a.at(0).get<float>(), a.at(1).get<float>(), a.at(2).get<float>()); };
-    auto lo = j.at("hingeLimits").at(0).get<std::map<int32_t, float>>(), hi = j.at("hingeLimits").at(1).get<std::map<int32_t, float>>();
+    std::map<int32_t, float> lo, hi;
+    if (const auto h = j.find("hingeLimits"); h != j.end()) h->at(0).get_to(lo), h->at(1).get_to(hi);
+    auto terrain = j.value("terrain", decltype(terrainStates_){});
+    auto lights = j.value("lights", decltype(lightStates_){});
+    auto disabled = j.value("disabledMarkup", decltype(disabledMarkup_){});
+    // The unit was just loaded with the previous session's switches. Reset missing keys to the authored state too.
+    const bool rebuild = !waterStates_.empty() || terrain != terrainStates_ || disabled != disabledMarkup_;
+    if (lights != lightStates_) lightStates_ = std::move(lights), ++lightsVersion_;
+    if (terrain != terrainStates_) terrainStates_ = std::move(terrain), ++terrainVersion_;
+    disabledMarkup_ = std::move(disabled);
     waterStates_.clear(); // scripted water levels (older saves: none)
     for (const auto& e : j.value("water", nlohmann::json::array()))
         waterStates_[e.at(0).get<int32_t>()] = {e.at(1).get<float>(), e.at(2).get<float>(), e.at(3).get<float>(), e.at(4).get<int16_t>(),
                                                 e.at(5).get<int16_t>(), e.at(6).get<float>(), v(e.at(7)), v(e.at(8))};
-    for (const auto& [uid, s] : waterStates_)
-        if (const auto [m, u] = waterVolume(uid); m) applyWaterState(*m, u->offset);
+    if (rebuild || !waterStates_.empty()) rebuildCollision();
     waterDamage_.clear(); // (the key only where a volume is armed)
     for (const auto& e : j.value("waterDamage", nlohmann::json::array()))
         waterDamage_[e.at(0).get<int32_t>()] = {e.at(1).get<float>(), e.at(2).get<float>()};
     multibodyLo_ = std::move(lo), multibodyHi_ = std::move(hi); // the hinges take them when the next sync builds them
     multibodyLimitOff_ = j.value("limitsOff", std::set<int32_t>{}); // older saves: every limit on
     multibodyFixed_ = j.value("multibodyFixed", std::set<int32_t>{});
-    planarTurnLimits_ = j.value("planarTurns", std::map<int32_t, std::pair<float, float>>{}); // (only once a script set one)
-    posePlanarTurns(); // (their constructors do not run again)
+    restoreRigidJoints(j);
     flinch_ = {}, flinchAnim_ = anim::AnimController(anims_.skeleton); // the script flinch overlay (the key only while it shows)
     if (const auto& f = j.value("flinch", nlohmann::json(nullptr)); f.is_array()) {
         flinch_ = {f.at(0).get<bool>(), f.at(1).get<uint32_t>(), f.at(2).get<uint32_t>(), f.at(3).get<float>(), f.at(4).get<float>(),
@@ -401,7 +417,7 @@ void World::restoreWorldRuntime(const nlohmann::json& j) {
 }
 
 void World::restoreRuntime(const nlohmann::json& j) {
-    if (!j.is_object()) return;
+    if (!j.is_object()) return restoreWorldRuntime(nlohmann::json::object());
     try {
         const auto v = [](const nlohmann::json& a) { return vec3(a.at(0).get<float>(), a.at(1).get<float>(), a.at(2).get<float>()); };
         const auto limits = [&](const nlohmann::json& a) {

@@ -114,8 +114,10 @@ void GameSound::attach(game::World& world) {
             }
         }
         std::optional<glm::vec3> pos;
-        if (anchor)
-            if (const auto* a = world.script().find(anchor)) pos = a->pos;
+        if (anchor) {
+            if (const auto* actor = world.enemies().find(anchor)) pos = actor->position();
+            else pos = world.objectOrigin(anchor); // includes marker-only intros and the loaded unit offset
+        }
         // Play / Play3D (0x4AE290 ScriptSound_Play / 0x4AE380 ScriptSound_Play3D) leave a sound that still plays on the member alone: scripts call them every
         // tick to keep a loop going (l3_main_bedroom's firetriggervolumes). "Still plays" is the member's sound instance
         // being alive, the same test the sequence latent's IsActive (0x4ACC30) makes, so it is scriptSoundBusy's rule:
@@ -125,7 +127,7 @@ void GameSound::attach(game::World& world) {
             if (pos) player_.setPosition(it->second, *pos);
             return true;
         }
-        scriptHandles_[key] = player_.start(*plex, pos);
+        scriptHandles_[key] = player_.start(*plex, pos, 1, 0, 0, 0, audio::SoundPlayer::Source::Script);
         note("script:" + std::to_string(owner) + ":" + std::to_string(member));
         std::fprintf(stderr, "ou-game: tick %llu script sound %d (%s) +%u %s%s%u%s%s\n", (unsigned long long)world.ticks(), owner,
                      o->name.c_str(), member, fn == 1 || fn == 3 ? "3D " : "", plex->type == audio::PlexType::Reference ? "DTP " : "node type ",

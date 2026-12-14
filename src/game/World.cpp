@@ -191,6 +191,9 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         // 954 idle (above), shimmy 966 / 965 / 964 ledgeb_right / _2 / _3 and transition 956 idlertol, hustles 967 / 968, 962 end of the ledge after a hustle,
         // leans 972 / 974 / 973 (up), 971 / 978 / 976 and untargeted 977 (back), 970 / 981 / 980 (side), 982 jump from the side lean, saving grab 1071 / 1072 / 1012
         {"ledgeb_idlertol", 3, 3}, {"ledgeb_right", 3, 3}, {"ledgeb_right_2", 3, 3}, {"ledgeb_right_hustle", 3, 3}, {"ledgeb_right_end", 4, 3},
+        // 1047/1048 (braced) and 1067/1068 (free) carry her to a neighbouring lip, then settle.
+        {"ledgeb_reach_right", 4, 2}, {"ledgeb_reach_settle_right", 6, 6},
+        {"ledgeu_reach_right", 4, 2}, {"ledgeu_reach_settle_right", 4, 4},
         {"ledgeb_idle_to_jump_up_antic", 1, 1}, {"ledgeb_jump_up_antic", 4, 4}, {"ledgeb_jump_up_antic_to_idle", 1, 1},
         {"ledgeb_idle_to_jump_back_antic", 1, 1}, {"ledgeb_jump_back_antic", 6, 6}, {"ledgeb_jump_back_antic_to_idle", 2, 2},
         {"ledgeb_untargeted_jump_back_antic", 7, 4}, {"ledgeb_idle_to_jump_right_antic", 1, 1}, {"ledgeb_jump_right_antic", 10, 0},
@@ -245,6 +248,11 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     for (const auto& k : kRows)
         if (k.name == to) r = k;
     if (from == "ng_run_start" && to == "ng_run") r.blend = 2, r.start = 14; // request 730: ng_run entered mid-stride
+    // The anticipation patterns (1295/1297) override the next request's blend with 15 frames at
+    // +0x1B. On PC 1295 → 1296 the first sampled channel time is -950 at tick zero, then -900.
+    if ((from == "hpole_perch_Jump_forward_Antic" && to == "hpole_perch_Jump_forward") ||
+        (from == "hpole_perch_Jump_back_Antic" && to == "hpole_perch_Jump_back"))
+        r.blend = 15;
     // tru.exe 0x4428A0 AnimLayer_PlayPattern -> 0x441FB0 AnimLayer_StartClip [O]: the request's clip is started at (start - blend) frames, so that it
     // stands at its start frame when the crossfade ends; +0x1A is where the blend ends, not where the clip begins. Lara's main
     // layer has +0xA4 (the fade weight) at 1.0 in every recording, so 0x4428A0's other branch (start - blend cut at 0, blend 0:
@@ -259,6 +267,8 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     // Not listed, their row's +0x1A frame is where they start [I]: the traversal clips of the other families.
     struct Lead { std::string_view name; bool hold; };
     static constexpr Lead kLead[] = {{"ng_standing_jump", false}, {"ng_running_jump_forwards", true}, {"ng_run_start", false},
+                                     {"hpole_perch_Jump_forward", true}, {"hpole_perch_Jump_back", true},
+                                     {"perch_jump_forward", false}, // 663, first channel time 50 at 60 Hz on 806
                                      {"wall_jump_attach_air", true}, {"wall_jump_jump_back", true}, {"wall_jump_detach_fall", false},
                                      {"ledgeb_right_hustle2", false}, {"ladder_climb_up_fast", false}, {"pillar_climb_up_fast", false},
                                      {"pillar_climb_up_fast_init", false}, // hustle: Wine hang_hustle_left S441 36 ticks = the whole 18 frames
@@ -267,6 +277,8 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      // here (a held lead of a looping clip is not modelled) [I: the cut]
                                      {"ledgeb_idle", false}, {"ledgeb_idlertol", false}, {"ledgeb_right", false}, {"ledgeb_right_2", false},
                                      {"ledgeb_right_3", false}, {"ledgeb_right_hustle", false}, {"ledgeb_right_end", false},
+                                     {"ledgeb_reach_right", true}, {"ledgeb_reach_settle_right", true},
+                                     {"ledgeu_reach_right", true}, {"ledgeu_reach_settle_right", true},
                                      {"ledgeb_idle_to_jump_up_antic", false}, {"ledgeb_jump_up_antic", false}, {"ledgeb_jump_up_antic_to_idle", false},
                                      {"ledgeb_idle_to_jump_back_antic", false}, {"ledgeb_jump_back_antic", false}, {"ledgeb_jump_back_antic_to_idle", false},
                                      {"ledgeb_untargeted_jump_back_antic", false}, {"ledgeb_idle_to_jump_right_antic", false},
@@ -374,11 +386,13 @@ const std::vector<std::string_view> kLaraClipNames = {
     "hpole_perch_Jump_back_Antic", "hpole_perch_Jump_back",
     "crouch_idleToCrouch", "crouch_Idle", "Crouch_Front", "ng_roll_front", "slope_slidefront",
     "slope_transitionto", "slope_landfront", "slope_slide_stumble_off", "slope_slide_off_to_ledgeb", // slides (Player.cpp State::Slide)
+    "slope_jumpF", "slope_jumpL", "slope_jumpR", "slope_jumpU",
     "sprint_loop", "ng_sprint_to_exhaust", "ng_run_exhaust", "ng_roll_front_sprinting", // sprint (Player::tick)
     "ng_land_hard", "ng_land_rolling", "ng_running_land_stumble", // landings by fall height / Crouch (Player::land)
     "ledgeb_climbupflair", "ledgeb_right_hustle2", "ladder_climb_up_fast", "pillar_climb_up_fast_init", "pillar_climb_up_fast", // hand over hand faster with Interact (Player::tick Shimmy, Player::ladder)
     "ledgeb_idlertol", "ledgeb_right", "ledgeb_right_2", "ledgeb_right_hustle", "ledgeb_right_end", "ledgeb_untargeted_jump_back_antic", // shimmy start / variants / hustle / end, back lean without a target
     "ledgeb_bad_attach_M", "ledgeb_bad_attach_recover", // saving grab (Player::tryGrab)
+    "ledgeb_reach_right", "ledgeb_reach_settle_right", "ledgeu_reach_right", "ledgeu_reach_settle_right",
     "ledgeu_idle", "ledgeu_right", "ledgeu_right_hustle", "ledgeu_rightend", "ledgeu_attach_U", "ledgeu_climbupground", "ledgeu_climbupflair", "ledgeu_climbupcrouch", // the free hang (Player::hangClip)
     "ledgeu_climbup_antic_untargeted", "ledgeu_drop_antic_untargeted", "ledgeB_idleB", "ledgeb_jumpuptostand",
     "obj_block_grab", "obj_block_idle", "obj_block_release", "obj_block_front", "obj_block_back", "obj_block_left", "obj_block_right", // push blocks (Player::grip)
@@ -506,6 +520,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "swim_submerged_dodge_down", "ng_inair_swan_stage1", "ng_inair_swan_stage2", "ng_inair_swan_stage3", "ng_swan_land",
     "swim_swan_land", "swim_land_swan_wading", "death_fall_swan",
     "swim_surface_idle_turn_90", "swim_surface_idle_turn_180", // turning on the spot at the surface
+    "swim_submerged_idle_turn_90", // S1398, alignment for underwater interactions
 };
 
 Tuning defaultTuning() { return {}; } // values and provenance: Tuning in Game.hpp, docs/GAMEPLAY.md "Numbers"
@@ -610,13 +625,13 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
         loadClips(cdc::parseDrm(std::move(*g)), {"lara_equip", "lara_target0", "lara_target1", "lara_target2", "lara_target3", "lara_target4", "lara_target5", "lara_target6", "lara_target7", "lara_target8", "lara_idle0", "lara_idle1", "lara_idle2", "lara_idle3", "lara_idle4", "lara_idle5", "lara_idle6", "lara_idle7", "lara_idle8", "lara_unequip"}, "pc-w\\g_grapple.drm", "g_grapple:");
     if (auto d = loadDifficulty(bigfile)) lib.difficulty = *d;
     // Lara's switch clips live in the switch DRMs (they animate her skeleton); their animation ids are shared, so these
-    // four hold every switch's (survey: docs/GAMEPLAY.md "Interactions"). Kept as "use:<anim id>" (World::useSwitchClip).
-    // ponytail: a fixed source list; load per switch DRM if a new id shows up.
-    for (const char* object : {"ms_ei_switch_oneway_wall", "ar_ei_switch_oneway", "is_cheat_button", "ar_uo_rune_wall_switch"})
+    // sources also cover the three eye wheels' shared lara_engage on fresh loads mid-turn.
+    for (const char* object : {"ms_ei_switch_oneway_wall", "ar_ei_switch_oneway", "is_cheat_button", "ar_uo_rune_wall_switch",
+                               "ms_ani_eye_puzzle_piece"})
         if (auto b = bigfile.read(std::string("pc-w\\") + object + ".drm")) {
             const cdc::Drm d = cdc::parseDrm(std::move(*b));
             for (const auto& e : anim::animList(d))
-                if (e.name == "obj_pull_lever" || e.name == "obj_pushbutton" || e.name == "interact")
+                if (e.name == "obj_pull_lever" || e.name == "obj_pushbutton" || e.name == "interact" || e.name == "lara_engage")
                     for (const auto& s : d.sections)
                         if (s.type == cdc::SectionType::Animation && s.id == e.animId) {
                             lib.clips.emplace("use:" + std::to_string(e.animId), anim::decodeClip(s.data));
@@ -625,6 +640,13 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
         }
     if (const auto charts = chart::loadCharts(bigfile))
     {
+        // Slide and hang jumps, wall rebound, pole releases, drop, hand transfers and beam jumps.
+        for (int id : {3, 7, 8, 9, 10, 12, 17, 32, 33, 34, 37, 44, 86, 87, 102, 104}) {
+            if (auto p = chart::decodeProfile(*charts, id)) {
+                if (lib.traversalQueries.size() <= size_t(id)) lib.traversalQueries.resize(size_t(id) + 1);
+                lib.traversalQueries[size_t(id)] = std::make_shared<const MarkupProfile>(std::move(*p));
+            }
+        }
         if (auto p = chart::decodeProfile(*charts, 45)) lib.holdGrab = std::make_shared<const MarkupProfile>(std::move(*p));
         if (auto p = chart::decodeProfile(*charts, 27)) lib.holdMove = std::make_shared<const MarkupProfile>(std::move(*p));
         lib.holdSideClamp = vec2(charts->data<float>(0xE50), charts->data<float>(0xE54));
@@ -691,6 +713,26 @@ std::vector<script::UnitRef> World::unitRefs() const {
 void World::restoreEnemies(const nlohmann::json& j) {
     enemies_.restore(j);
     if (!units_.empty()) enemies_.setUnits(unitRefs());
+    syncEnemyScripts(true);
+}
+
+void World::syncEnemyScripts(bool loading) {
+    if (!script_.bigfile()) return;
+    // A callback can request another birth. Iterating by index keeps the current actor valid
+    // when the vector of unique_ptrs grows, and bounds the work to this update's births.
+    const auto& actors = enemies_.all();
+    const auto n = actors.size();
+    for (size_t i = 0; i < n; ++i) {
+        auto& e = *actors[i];
+        if (e.unit.empty()) continue;
+        const auto uid = e.generator ? e.uid() | script::Runtime::kGeneratedEnemy : e.uid();
+        if (e.generator && !script_.find(uid))
+            if (const auto* drm = objectDrm(e.type().name))
+                script_.introduceEnemy(uid, *drm, e.unit, e.type().name, e.start().pos, e.start().yaw);
+        if (loading) continue;
+        if (e.generator && e.takeBirth()) script_.generatorBirth(e.generator, uid);
+        if (e.takeDeath()) script_.instanceDeath(uid);
+    }
 }
 
 void World::tick(const Actions& input) {
@@ -867,7 +909,6 @@ void World::tick(const Actions& input) {
     if (player_.takeReseat()) script_.playerJumped();
     script_.tick({player_.state().pos, a.interact, engagedUse(a.interact && !interactHeld_), player_.state().yaw});
     tickTimes.scriptMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - scriptStart).count();
-    tickFlinch(dt); // this tick's larabase 21 / 22 posts
     if (const auto* o = script_.used() ? script_.find(script_.used()) : nullptr) useSwitchClip(*o);
     // The unit scripts' player-unit callbacks, after the script tick so that their events count for this tick.
     if (!units_.empty() && units_[current_].data.name != playerUnit_) {
@@ -893,13 +934,41 @@ void World::tick(const Actions& input) {
                     break;
                 }
         }
-    for (const auto& [uid, target, marker] : script_.takePlacements()) placeBike(uid, target, marker); // instance 26 on a bike
+    for (const auto& [uid, target, marker] : script_.takePlacements()) {
+        if (bikes_.contains(uid)) {
+            placeBike(uid, target, marker);
+            continue;
+        }
+        // instance 26 (0x4A4140). The seal dispatcher moves the spiders to an
+        // unscripted MarkerAnchor, whose Euler rotation and position come from
+        // the intro (0x5BE0E0, 0x5BE060). Keep the current pose and health.
+        if (marker >= 0) continue;
+        const auto& actors = enemies_.all();
+        const auto actor = std::find_if(actors.begin(), actors.end(), [&](const auto& e) { return e->uid() == uid; });
+        if (actor == actors.end()) continue;
+        for (const auto& u : units_) {
+            const auto m = std::ranges::find(u.data.markers, target, &UnitData::IntroMarker::uid);
+            if (m == u.data.markers.end()) continue;
+            auto state = (*actor)->state();
+            state.pos = m->pos + u.offset;
+            state.yaw = m->rotation.z - kPi / 2;
+            state.tilt = {m->rotation.x, m->rotation.y};
+            state.leap = 0;
+            (*actor)->restore(state);
+            // Without dropping the old bodies, the next physics step would
+            // pull the model back to its previous position. syncRagdolls
+            // rebuilds active bodies at their new frame, without a fresh hit.
+            if (state.ragdollPhase == 2) physics_.removeRagdoll(uid);
+            break;
+        }
+    }
     for (const int32_t bike : script_.takeMounts()) mountBike(bike); // larabase 52 from a sleeping handler (l5: 0.6 s)
     const bool interactPress = a.interact && !interactHeld_;
     const int32_t heldBefore = held_;
     const size_t insertedBefore = inserted_.size();
     collectPickups(interactPress);
     carryPortables(interactPress && pickedUp_.empty());
+    tickFlinch(dt); // section 1 sees this tick's portable action and larabase 21 / 22 posts
     syncBikeObjects();
     pushUberJoints(push);
     tickObjects(wdt); // object collision + physics doors (Objects.cpp), before enemies and the camera query them
@@ -925,13 +994,16 @@ void World::tick(const Actions& input) {
                          !uberHandle_.uid && uberGrip_ == vec3(0) && player_.state().state != State::GrapplePull, dt);
     vec3 carry{0};
     bool pushed = false; // she moved with what she grips this tick
-    if (const auto* j = uberPush_.uid ? uberJoint(uberPush_.uid, uberPush_.joint) : nullptr) { // she follows the pushed body
+    if (const auto* j = !uberPush_.uid ? nullptr : uberPush_.rigid ? rigidJoint(uberPush_.uid, 0, uberPush_.joint)
+                                                                  : uberJoint(uberPush_.uid, uberPush_.joint)) { // she follows the pushed body
         const vec3 p = player_.state().pos;
         if (j->hinge) { // around its axis (calendar rings: World::pushUberHandle), on her floor
-            const vec3 moved = vec3(glm::rotate(glm::mat4(1), j->x - uberPush_.before, j->axis) * glm::vec4(p - j->pivot, 1)) + j->pivot - p;
+            const vec3 pivot = uberPush_.rigid ? j->pivot : uberJointPivot(uberPush_.uid, uberPush_.joint);
+            const vec3 moved = vec3(glm::rotate(glm::mat4(1), j->x - uberPush_.before, j->axis) * glm::vec4(p - pivot, 1)) + pivot - p;
             carry += vec3(moved.x, moved.y, 0);
         } else {
-            carry += j->axis * (j->x - uberPush_.before);
+            const vec3 axis = uberPush_.rigid ? j->axis : uberJointAxis(uberPush_.uid, uberPush_.joint);
+            carry += axis * (j->x - uberPush_.before);
         }
     }
     if (const auto rt = uberPush3_.uid ? uberRuntime_.find(uberPush3_.uid) : uberRuntime_.end(); rt != uberRuntime_.end())
@@ -959,12 +1031,20 @@ void World::tick(const Actions& input) {
         // Her PushPull state's clips [I which set: lara.drm has two, requests 1450-1453 obj_block_* and 1454-1457 thor_*,
         // and the code picking one is not found]: the obj_block set on a body free on the floor whose
         // record asks for none of Thor's gear (the push blocks), the thor set on everything else (the gear's pillars, joints).
-        const bool thor = !(uberHandle_.hold && !uberHandle_.gear);
+        const bool thor = uberHandle_.gear || (!uberHandle_.hold && uberHandle_.section >= 0);
         player_.grip(uberGrip_, pushed ? uberMoving_ : 0, thor);
     }
     if (!enemiesFrozen_ && script_.monsterControl()) // gamebase 30: held under a cutscene or a reveal (puppets)
         enemies_.tick(col_, {player_.state().pos, !health().dead(), player_.tuning().height, player_.tuning().radius, player_.state().water >= 0},
-                      [this](float damage, vec3 from, int type) { damageLara(damage, from, type); }, wdt);
+                      [this](float damage, vec3 from, int type) { damageLara(damage, from, type); }, wdt,
+                      [this](const ai::Enemy& e) {
+                          if (combat_.target == &e) combat_.target = nullptr, combat_.locked = false;
+                          if (combat_.second == &e) combat_.second = nullptr;
+                          for (auto& s : combat_.shots) if (s.target == &e) s.target = nullptr;
+                          for (auto& g : grenades_) if (g.target == &e) g.target = nullptr;
+                          rammed_.erase(&e);
+                          script_.removeGenerated(e.uid() | script::Runtime::kGeneratedEnemy);
+                      });
     syncRagdolls(false); // bodies for this tick's starting ragdolls, so a save between ticks holds them
     updateCamera(a, real); // Camera.cpp: a playing spline camera, else the orbit camera
     if (std::exchange(cameraCut_, false)) prevCam_ = cam_; // a spline camera cuts in
@@ -972,23 +1052,42 @@ void World::tick(const Actions& input) {
     if (!combat_.shots.empty()) enemies_.disturb(player_.state().pos); // her shots: disturbance message 0xBF (0x6FFFC0 Enemy_SendDisturbanceFromInstance)
     tickGadgets(a, dt); // flashlight, grenades (Gadgets.cpp)
     tickBlasts();       // born squibs' explosion records (Breakables.cpp): after tickGadgets cleared this tick's explosions
+    syncEnemyScripts(); // post the instance callbacks before this tick can commit a checkpoint
     tickWaterStates(wdt); // scripted water levels (0x6C10D0 WaterVolume_Process), before Lara's breath reads the surface
     tickAir(dt);
     // Swimming soaks every region (tru.exe under Wine: mask 0x7F while she swims); out of the water the mask is clear
     // and she dries (Wetness::tick). Not behind a black screen fade: l1_seatop's chapter start drops her into the sea
     // for 12 ticks at 030_med_yacht's end before 997 puts her on the stern (tru.exe: dry on deck after its larabase 68).
     wetness_.water = player_.state().water >= 0 && script_.screenFade() < 1.0f ? 0x7F : 0;
-    wetness_.tick(dt * 30.0f);
+    float rain = script_.weather().rainSoak();
+    if (rain > 0 && player_.state().pos.z < float(precipitationHeight(player_.state().pos)) - 100.0f) rain = 0;
+    wetness_.tick(dt * 30.0f, rain);
     water_.tick(*this, wdt); // after combat: this tick's shots make rings
     updatePose(dt, placed);
+    // Swim markers can be on the current hand pose. On the insertion event the
+    // portable leaves her hand before this update and keeps its last frame.
+    if (held_ && player_.state().water >= 0)
+        if (auto* held = const_cast<script::Object*>(script_.find(held_))) poseHeld(*held);
     updatePrompt(); // the interaction icon (Objects.cpp)
     rumble.tick(real), cameraShake.tick(real); // output only (Feedback.hpp): 0x4817B0 Rumble_Tick, 0x5F3390 CameraShake_TickAll
     ++ticks_;
+    // Cinematic end handlers can activate a checkpoint and immediately leave for the frontend (8138 vt 60).
+    // A new chapter gets its own first tick before its initial save.
+    const int beforeEnd = chapter;
+    if (!units_.empty()) checkLevelEnd();
     // The checkpoint save (tru.exe 0x5570F0 SAVE_SaveGame), taken between ticks as a save game is: a checkpoint activated or a
     // reward collected this tick, or none yet (the level start, 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint). Never of a dead Lara.
-    if (!units_.empty() && (checkpointDue_ || checkpointSave_.is_null()) && !health_.dead() && player_.state().state != State::Dead)
-        checkpointSave_ = serializeCheckpoint(), checkpointDue_ = false;
-    if (!units_.empty()) checkLevelEnd(); // last: a chapter change re-spawns Lara (enterUnit)
+    if (!units_.empty() && chapter == beforeEnd) {
+        if ((pendingCheckpoint_ || checkpointSave_.is_null()) && !health_.dead() && player_.state().state != State::Dead) {
+            if (pendingCheckpoint_ && pendingCheckpoint_ != checkpoint_) {
+                checkpoint_ = std::move(*pendingCheckpoint_);
+                enemies_.checkpoint();
+            }
+            checkpointSave_ = serializeCheckpoint();
+        }
+        pendingCheckpoint_.reset();
+        saveTarget_ = 0;
+    }
 }
 
 // tru.exe does not draw Lara (body and gear; cut, not faded) while the gameplay camera is this near her, where she would
@@ -1947,10 +2046,26 @@ vec3 World::updateFocusPoints(vec3 look, const CameraState& last, float idle, fl
     return glm::mix(look, sum / total, orbit_.focusBlend);
 }
 
-// tru.exe 0x6FF200 Wetness_TickRegions (region soak / dry, no rain or mud) + 0x6ED3F0 Wetness_ClampRegions (clamp) + 0x6ED130 Wetness_UpdateBoneChain (bone chains, in its call order).
-void Wetness::tick(float t) {
+// 0x5C32C0 Level_GetPrecipitationHeight: current unit and first neighbouring map with data.
+int32_t World::precipitationHeight(vec3 p) const {
+    constexpr int32_t none = formats::Unit::RainMap::kNone;
+    if (units_.empty()) return none;
+    const auto at = [p](const LoadedUnit& u) {
+        const int32_t h = u.data.rainMap.height(p.x - u.offset.x, p.y - u.offset.y);
+        return h == none ? h : h + int32_t(u.offset.z);
+    };
+    const int32_t best = at(currentUnit());
+    for (const auto& u : units_)
+        if (&u != &currentUnit())
+            if (const int32_t h = at(u); h != none) return std::max(best, h);
+    return best;
+}
+
+// 0x6FF200 Wetness_TickRegions, 0x6ED3F0 Wetness_ClampRegions and 0x6ED130 Wetness_UpdateBoneChain.
+void Wetness::tick(float t, float rainSoak) {
+    const float exposedRate = rainSoak > 0 ? kSoak * rainSoak * 0.1f : -kDry;
     for (int i = 0; i < kRegions; ++i)
-        region[size_t(i)] = std::clamp(region[size_t(i)] + ((water >> i & 1) ? kSoak : -kDry) * t, 0.0f, kMax);
+        region[size_t(i)] = std::clamp(region[size_t(i)] + ((water >> i & 1) ? kSoak : exposedRate) * t, 0.0f, kMax);
     // Bones of a chain take the region value when it is higher; a wetter bone dries (kDry) only once the bone before it
     // dropped below 1 - 1 / (5 n), so drying runs down the chain. Returns the last bone's value before this tick.
     auto chain = [&](std::initializer_list<uint8_t> bones, int r, float prev) {
@@ -2076,7 +2191,7 @@ void World::updatePose(float dt, bool reset) {
     // 45..48 and the ragdoll's joint sounds from tick 52 [O-runtime]; ours: kDamageAbsolute deaths (fall damage) start
     // it with the clip [I: the types of the other deaths, e.g. gunfire, are not decoded]. Each segment then follows its
     // nearest ancestor-or-self that starts a bone, with its offset in that pose (as ai::Enemy). Respawn timing is unchanged.
-    if (const auto& rd = anims_.ragdoll; rd && s.state == State::Dead) {
+    if (const auto& rd = anims_.ragdoll; rd && s.state == State::Dead && !health_.scriptDeath()) {
         const anim::Clip* clip = anims_.find(s.clip);
         const bool atOnce = health_.lastType() == kDamageAbsolute;
         if (!combat_.ragdollPhase && (atOnce || !clip || s.clipTime >= clip->durationSeconds())) {
@@ -2135,7 +2250,30 @@ bool scriptAnimAllowed(const PlayerState& s) {
 void World::tickFlinch(float dt) {
     FlinchState& f = flinch_;
     const auto& patterns = anims_.patterns;
-    const bool allowed = scriptAnimAllowed(player_.state()) && !combat_.drawn && combat_.drawT <= 0 && held_ == 0;
+    const auto& s = player_.state();
+    const bool allowed = scriptAnimAllowed(s) && !combat_.drawn && combat_.drawT <= 0 && held_ == 0;
+    // S91 owns the same upper-body section as S90. The swimming legs keep their
+    // stroke while the hands follow the portable's independent idle / carry loop.
+    // PC collect971 ticks 141–143: S155 ends pickup at weight 0. S154 blends to 0.5, then 1.
+    const bool carrying = s.water >= 0 && s.state == State::SwimUnder && prev_.state != State::Melee;
+    const auto* held = held_ && carrying ? script_.find(held_) : nullptr;
+    const auto* def = held ? portableDef(held->name) : nullptr;
+    const auto* request = def ? def->stateClip(true, s.clip == "swim_submerged_idle" ? 1 : 2) : nullptr;
+    const auto* name = request ? def->clip(request->clip) : nullptr;
+    const auto* carryClip = name ? anims_.find(*name) : nullptr;
+    constexpr size_t kS0Request = 121;
+    if (carryClip) {
+        if (!flinchAnim_.layers() || flinchAnim_.layerStates().back().clip != carryClip || f.target == 0)
+            flinchAnim_.play(carryClip, request->blendFrames / 30.0f, true, 1, request->startFrame / 30.0);
+        f.playing = false; // S90 is blocked while carrying
+        f.target = 1;
+        f.step = request->blendFrames ? 1.0f / request->blendFrames : 1.0f;
+    } else if (!f.playing && f.target > 0) {
+        // S1303 releases the section over S0's blend (8 ticks on the PC).
+        const auto out = kS0Request < patterns.size() ? patterns[kS0Request].blend : 0;
+        f.target = 0;
+        f.step = out ? 1.0f / out : 1.0f;
+    }
     flinchAnim_.update(dt);
     if (f.playing) {
         const auto& layers = flinchAnim_.layerStates();
@@ -2143,7 +2281,6 @@ void World::tickFlinch(float dt) {
                           (!layers.back().loop && layers.back().time >= layers.back().clip->durationSeconds());
         if (done || !allowed) {
             f.playing = false;
-            constexpr size_t kS0Request = 121;
             const uint8_t next = f.playingPattern < patterns.size() ? patterns[f.playingPattern].nextBlend : 0xFF;
             const uint8_t out = next != 0xFF ? next : kS0Request < patterns.size() ? patterns[kS0Request].blend : 0;
             f.target = 0, f.step = out ? 1.0f / out : 1.0f;
@@ -2260,7 +2397,7 @@ uint64_t World::stateHash() const {
     return h;
 }
 
-std::vector<std::pair<std::string, uint64_t>> World::stateParts() const {
+std::vector<std::pair<std::string, uint64_t>> World::stateParts(bool compareSave) const {
     std::vector<std::pair<std::string, uint64_t>> out;
     uint64_t h = 0;
     auto part = [&](std::string name) { out.emplace_back(std::move(name), 0), h = 1469598103934665603ull; };
@@ -2327,6 +2464,7 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts() const {
     for (const auto& o : script_.objects()) {
         part("object " + std::to_string(o.uid) + " " + o.name);
         add(o.uid), add(o.state), add(o.t), add(o.pos), add(o.offset), add(o.body), add(o.inside), add(o.hidden), add(o.dead);
+        if (o.hiddenGroups) add(o.hiddenGroups);
         if (o.spline) add(o.spline->t), add(o.spline->dir), add(o.spline->playing);
         if (o.joint) add(o.joint->position);
         add(o.loose);
@@ -2340,20 +2478,37 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts() const {
         const auto& es = e->state();
         part("enemy " + std::to_string(e->uid()));
         add(e->uid()), add(es.mode), add(es.pos), add(es.yaw), add(es.clipTime), add(es.health), str(es.clip), add(es.ragdollPhase);
+        if (const auto& p = es.scriptedPoint) add(p->pos), add(p->facing), add(p->look), add(p->mode), add(es.patrolIndex);
+        if (es.preferredTarget) add(es.preferredTarget), add(es.targetScore);
         for (const auto& m : es.ragdoll) add(m);
         for (const auto& m : es.pieces) add(m);
     }
-    for (const auto& [uid, rt] : uberRuntime_) {
+    if (compareSave) {
+        // On leaving a room an uber can still be resident. A fresh load holds its identical record in
+        // uberSaved_ until the room streams back. Compare the complete state in both representations.
+        const auto saved = serializeUbers();
+        for (const auto& [uid, record] : saved.items()) part("uber " + uid), str(record.dump());
+        const auto groups = enemies_.serialize().at("generators");
+        for (const auto& [uid, group] : groups.items()) part("generator " + uid), str(group.dump());
+        for (const auto& [unit, record] : enemies_.disabledLinks()) part("disabled nav link " + unit + " " + std::to_string(record)), add(record);
+    } else for (const auto& [uid, rt] : uberRuntime_) {
         part("uber " + std::to_string(uid));
         add(uid), add(rt.fired), add(rt.commanded);
         for (const auto& s : rt.sections) add(s.state), add(s.transition), add(s.time), add(s.length), add(s.clip), add(s.clipTime), add(s.rate), add(s.loop), add(s.model), add(s.carry);
         for (const auto& [index, j] : rt.joints) add(index), add(j.x), add(j.v), add(j.lo), add(j.hi), add(j.speed), add(j.force), add(j.motor), add(j.limited);
-        for (const int32_t l : rt.links) add(l);
+        for (const auto& [l, offset] : rt.links) {
+            add(l);
+            if (!offset) add(false);
+            else if (*offset != 0) add(*offset);
+        }
         for (const auto& w : rt.watches) add(w.section), add(w.joint), add(w.range), add(w.mode), add(w.inside);
     }
     part("held"), add(held_);
     for (const int32_t uid : stowed_) part("stowed " + std::to_string(uid)), add(uid);
-    for (const auto& [uid, in] : inserted_) part("inserted " + std::to_string(uid)), add(uid), add(in.receptacle);
+    for (const auto& [uid, in] : inserted_) {
+        part("inserted " + std::to_string(uid)), add(uid), add(in.receptacle), add(in.section);
+        if (in.relative) add(*in.relative);
+    }
     for (const auto& [uid, x] : slides_) part("slide " + std::to_string(uid)), add(uid), add(x);
     for (const int32_t uid : placed_) part("placed " + std::to_string(uid)), add(uid);
     for (const auto& [uid, w] : waterStates_) {
@@ -2372,7 +2527,7 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts() const {
 // surface is its top [O: l2_cliffclimb's sea 2563 tops out at z 108, l7_arctic_sea's 11 volumes, l4_pool 2661.5
 // under the goo plane at 2699]. The player tests its water probe box against those (0x710A20 Player_FindWaterVolume).
 // Markup points: {world AABB min, world AABB max (max.z = surface), centre, half extents, (cos yaw, sin yaw, 0),
-// 4 x wave (kx, ky, speed), 4 x (wave height, 0, 0), sink, source, (flow strength, radius, flat), (source id, sink id, 0)}
+// 4 x wave (kx, ky, speed), 4 x (wave height, 0, 0), sink, source, (flow strength, radius, flat), (source id, sink id, priority)}
 // (kWaterSink.. in Game.hpp). Only yaw rotations occur (l5_valaskjalf, l7_yggdrasil_end).
 std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const cdc::Drm& unit) {
     const auto u = formats::parseUnit(unit);
@@ -2409,7 +2564,8 @@ std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const c
                 if (int(i.marker) == (k ? source : sink)) at[k] = vec3(i.position[0], i.position[1], i.position[2]);
         m.points.push_back(at[0]), m.points.push_back(at[1]);
         m.points.push_back({f(0x3C), f(0x40), float(s16(0x4E) & 1)});
-        m.points.push_back({float(source), float(sink), 0});
+        // 0x6AC7CD copies hook +0x48 to WaterData +0xC0. The player compares that short as signed.
+        m.points.push_back({float(source), float(sink), float(s16(0x4C))});
     }
     return out;
 }

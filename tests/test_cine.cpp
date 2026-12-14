@@ -1465,11 +1465,13 @@ TEST(CineScenes, ThroneStatueHoldsItsSceptre) {
     const cdc::BigfileSet bf(gameDir());
     const auto models = [&](const char* object) { return formats::rigidBodyModelsOnBody(cdc::parseDrm(*bf.read(std::string("pc-w\\") + object + ".drm"))); };
     EXPECT_EQ(models("ca_rb_active_throne_b"), std::vector<uint32_t>{1});
+    EXPECT_EQ(formats::rigidBodyModelsOnBody(cdc::parseDrm(*bf.read("pc-w\\ca_rb_active_throne_b.drm")), true),
+              (std::vector<uint32_t>{1, 2, 3}));
     for (const char* other : {"ca_rb_crusher_slim", "ca_rb_calendar_center_a", "ar_rb_falling_bridge", "ms_rb_tomb_gate"})
         EXPECT_TRUE(models(other).empty()) << other;
     const auto sc = formats::loadLevelScene(bf, "pc-w\\l4_traprooms.drm");
     size_t sceptre = 0;
     for (const auto& m : sc.meshes)
-        if (m.origin.ends_with(" @intro 5711") && m.vertices.size() == 688) ++sceptre; // model 1: 688 vertices
+        if (m.origin.ends_with(" @intro 5711 @section 1") && m.vertices.size() == 688) ++sceptre; // model 1 on its own hinge
     EXPECT_EQ(sceptre, 1u);
 }

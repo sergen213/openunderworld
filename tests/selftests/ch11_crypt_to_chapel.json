@@ -1,0 +1,256 @@
+{
+  "version": 1,
+  "name": "ch11_crypt_to_chapel",
+  "chapter": "11 Protected by the Dead, crypt to chapel",
+  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/10manor.html",
+  "level": "l3_caverns_start",
+  "note": "Ordinary controls from the chapter spawn. The first urn (4305, reward 80) has an intro script. The second (4306, reward 79) has none. Both must break and create a separate pickup. Connect the crypt to the chapel through the pole, perch, tunnel and checkpoints, then use a live save above the scaffold. Descend to beam 1028, collect the next two treasures using the far ledge and pole 1078, swing back and climb down. Break urn 4749 for treasure five.",
+  "steps": [
+    { "step": "first_crypt_urn",
+      "plan": ["wait 0.5", "engage 4305", "press interact", "wait 2.5", "go 8467 -5917 90", "press interact", "wait 1.5"],
+      "duration": 12,
+      "expect": [
+        {"probe": "step.states", "seq": ["melee", "idle", "use", "idle"]},
+        {"probe": "object.4305.uber.0", "eq": 1},
+        {"probe": "weapon.shots_fired", "eq": 0},
+        {"probe": "step.pickups", "has": ["treasure:536875217"]},
+        {"probe": "step.clips", "seq": ["melee_kick_mid", "hosted:2409"]},
+        {"probe": "step.pickup_frames", "has": ["536875217@32"]},
+        {"probe": "world.treasures", "eq": 1},
+        {"probe": "world.checkpoint", "eq": 4302}
+      ] },
+    { "step": "vault_the_rock_ledges",
+      "plan": ["go 7910 -4200 110", "run 90 1.1", "wait 0.4", "run 90 1.8 jump 0", "wait 0.3", "run 90 1.5 jump 0", "wait 0.3"],
+      "duration": 14,
+      "expect": [
+        {"probe": "step.states", "seq": ["climbup", "run", "climbup", "run"]},
+        {
+          "probe": "player.pos.z",
+          "near": -6229,
+          "tol": 25
+        },
+        {"probe": "world.treasures", "eq": 1},
+        {"probe": "player.grounded", "eq": true}
+      ] },
+    { "step": "second_crypt_urn",
+      "plan": ["go 8050 -765 175", "go 9040 -792 135", "go 9410 -1430 115", "face -15", "wait 0.5", "press interact", "wait 2.5", "go 9627 -1500 90", "press interact", "wait 1.5"],
+      "duration": 15,
+      "expect": [
+        {"probe": "step.states", "seq": ["melee", "idle", "use", "idle"]},
+        {"probe": "object.4306.uber.0", "eq": 1},
+        {"probe": "weapon.shots_fired", "eq": 0},
+        {"probe": "step.pickups", "has": ["treasure:536875218"]},
+        {"probe": "step.clips", "seq": ["melee_kick_mid", "hosted:2409"]},
+        {"probe": "step.pickup_frames", "has": ["536875218@32"]},
+        {"probe": "world.treasures", "eq": 2},
+        {"probe": "world.checkpoint", "eq": 4302}
+      ] },
+    { "step": "climb_the_pole_and_jump",
+      "plan": ["go 8890 -1265 75", "run 180 0.7", "stick 1 0 5.7", "wait 0.4", "run 45 1.4", "wait 0.5", "run 45 1.4 jump 0", "wait 0.5"],
+      "duration": 18,
+      "expect": [
+        {"probe": "step.states", "seq": ["pillar", "perch", "jump", "run"]},
+        {"probe": "step.clips", "seq": ["pillar_climb_up", "pillar_detach_perch", "perch_jump_forward"]},
+        {"probe": "player.grounded", "eq": true},
+        {
+          "probe": "player.pos.z",
+          "near": -4670,
+          "tol": 75
+        }
+      ] },
+    { "step": "upper_tunnel",
+      "plan": ["go 9730 1110 115", "go 8870 1510 125", "go 8240 1025 145", "go 8415 536 90", "face -174", "wait 0.3", "run -174 1.6 jump 0", "wait 0.5", "go 6312 183 90"],
+      "duration": 15,
+      "expect": [
+        {"probe": "world.checkpoint", "eq": 4303},
+        {"probe": "world.unit", "eq": "l3_caverns_start"},
+        {"probe": "world.treasures", "eq": 2},
+        {"probe": "enemy.4846.exists", "eq": false},
+        {"probe": "enemy.4847.exists", "eq": false},
+        {"probe": "enemy.4848.exists", "eq": false}
+      ] },
+    { "step": "chapel_scaffolding",
+      "plan": ["go 5530 201 90", "go 4650 209 150", "wait 0.5"],
+      "duration": 10,
+      "expect": [
+        {"probe": "object.4305.uber.0", "eq": 1},
+        {"probe": "object.4306.uber.0", "eq": 1},
+        {"probe": "world.unit", "eq": "l3_chapel"},
+        {"probe": "world.treasures", "eq": 2},
+        {"probe": "world.checkpoint", "eq": 4735},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "step.calls", "has": ["4850:62"]},
+        {"probe": "enemy.4846.type", "eq": "bat_enemy"},
+        {"probe": "enemy.4847.type", "eq": "bat_enemy"},
+        {"probe": "enemy.4848.type", "eq": "bat_enemy"},
+        {"probe": "enemy.4849.exists", "eq": false}
+      ] },
+    { "step": "save_both_rewards",
+      "input": ["0.2 save 1", "0.3 save 0"],
+      "duration": 1,
+      "expect": [
+        {"probe": "save.saves", "eq": 1},
+        {"probe": "save.failed", "eq": 0}
+      ] },
+    { "step": "reload_above_the_chapel",
+      "input": ["0.2 load 1", "0.3 load 0"],
+      "duration": 1,
+      "expect": [
+        {"probe": "save.loads", "eq": 1},
+        {"probe": "save.restored", "eq": true},
+        {"probe": "object.4305.uber.0", "eq": 1},
+        {"probe": "object.4306.uber.0", "eq": 1},
+        {"probe": "world.unit", "eq": "l3_chapel"},
+        {"probe": "world.treasures", "eq": 2},
+        {"probe": "world.checkpoint", "eq": 4735},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "enemy.4846.type", "eq": "bat_enemy"},
+        {"probe": "enemy.4847.type", "eq": "bat_enemy"},
+        {"probe": "enemy.4848.type", "eq": "bat_enemy"},
+        {"probe": "enemy.4849.exists", "eq": false}
+      ] },
+    { "step": "drop_to_lower_scaffold",
+      "plan": ["run 180 0.42", "wait 0.9", "press drop", "wait 1.2", "fight 6500 35"],
+      "duration": 46,
+      "expect": [
+        {"probe": "step.states", "seq": ["droptohang", "hang", "fall", "land", "idle"]},
+        {
+          "probe": "player.pos.z",
+          "near": -5531,
+          "tol": 3
+        },
+        {"probe": "enemy.4846.alive", "eq": false},
+        {"probe": "world.treasures", "eq": 2},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] },
+    { "step": "jump_to_beam",
+      "plan": ["go 4230 -78 65 walk", "face -90", "wait 0.4", "run -90 0.72 jump 0", "wait 1.3"],
+      "duration": 10,
+      "expect": [
+        {"probe": "step.states", "seq": ["jump", "beam"]},
+        {"probe": "player.ledge", "eq": 1028},
+        {"probe": "player.state", "eq": "beam"},
+        {
+          "probe": "player.pos.z",
+          "near": -5531,
+          "tol": 3
+        },
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] },
+    { "step": "beam_to_spider_ledge",
+      "plan": ["run 180 8.3", "wait 0.4", "run 180 1.55 jump 0", "wait 0.8", "run 180 1.05 jump 0", "wait 1.3", "fight 1900 23", "go 544 -1488 85", "press interact", "wait 1.5"],
+      "duration": 51,
+      "expect": [
+        {"probe": "step.states", "seq": ["beam", "jump", "hang", "climbup", "idle", "use"]},
+        {"probe": "step.clips", "has": ["bbeam_walk", "ledgeb_jumpuptostand", "hosted:2409"]},
+        {"probe": "enemy.4879.alive", "eq": false},
+        {"probe": "enemy.4880.alive", "eq": false},
+        {"probe": "step.pickups", "has": ["treasure:4754"]},
+        {"probe": "step.pickup_frames", "has": ["4754@32"]},
+        {"probe": "world.treasures", "eq": 3},
+        {
+          "probe": "player.pos.z",
+          "near": -5058,
+          "tol": 3
+        },
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] },
+    { "step": "catch_wall_pole",
+      "plan": ["wait 1.3", "fight 2270 15", "go -367 -1440 90 walk", "face 180", "wait 0.4", "run 180 1.45 jump 0.08", "wait 1.5"],
+      "duration": 31,
+      "expect": [
+        {"probe": "step.states", "seq": ["jump", "polehang"]},
+        {"probe": "player.state", "eq": "polehang"},
+        {"probe": "player.ledge", "eq": 1078},
+        {"probe": "world.treasures", "eq": 3},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] },
+    { "step": "traverse_and_swing",
+      "plan": ["run -90 2.9", "wait 1.2", "run 180 2.9 jump 1.6", "wait 1.2"],
+      "duration": 16,
+      "expect": [
+        {"probe": "step.states", "seq": ["polehang", "jump", "land", "idle"]},
+        {"probe": "step.clips", "seq": ["HPole_ParaForward", "HPole_StartSwing", "hpole_perp_fling"]},
+        {
+          "probe": "player.pos.z",
+          "near": -5058,
+          "tol": 3
+        },
+        {"probe": "player.pos.x", "max": -3215},
+        {"probe": "world.treasures", "eq": 3},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] },
+    { "step": "fourth_treasure",
+      "plan": ["go -3550 -2380 88", "press interact", "wait 1.5"],
+      "duration": 9,
+      "expect": [
+        {"probe": "step.states", "seq": ["use", "idle"]},
+        {"probe": "step.pickups", "has": ["treasure:4753"]},
+        {"probe": "step.clips", "seq": ["hosted:2409"]},
+        {"probe": "step.pickup_frames", "has": ["4753@32"]},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] },
+    { "step": "back_to_wall_pole",
+      "plan": ["go -3320 -1980 62 walk", "face 0", "wait 0.4", "run 0 1.32 jump 0.49", "wait 1.2"],
+      "duration": 11,
+      "expect": [
+        {"probe": "step.states", "seq": ["jump", "polehang"]},
+        {"probe": "player.state", "eq": "polehang"},
+        {"probe": "player.ledge", "eq": 1078},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] },
+    { "step": "return_swing",
+      "plan": ["run 90 2.6", "wait 1.2", "run 0 2.9 jump 1.6", "wait 1.2"],
+      "duration": 14,
+      "expect": [
+        {"probe": "step.states", "seq": ["polehang", "jump", "land", "idle"]},
+        {"probe": "step.clips", "seq": ["HPole_ParaForward", "HPole_StartSwing", "hpole_perp_fling"]},
+        {"probe": "player.pos.z", "near": -5058, "tol": 3},
+        {"probe": "player.pos.x", "min": 150},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] },
+    { "step": "descend_to_beam",
+      "plan": ["go 970 -1560 64 walk", "face 0", "wait 0.4", "run 0 1.37 jump 0.08", "wait 1.2"],
+      "duration": 10,
+      "expect": [
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.pos.z", "near": -5531, "tol": 3},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "player.dead", "eq": false}
+      ] },
+    { "step": "drop_to_chapel_floor",
+      "plan": ["press drop", "wait 1.4", "press drop", "wait 1.7", "press drop", "wait 1.3", "fight 3400 65"],
+      "duration": 79,
+      "expect": [
+        {"probe": "step.states", "seq": ["beam", "hang", "land", "idle"]},
+        {"probe": "player.pos.z", "near": -7586, "tol": 4},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] },
+    { "step": "fifth_treasure",
+      "plan": ["go 3750 -840 95", "go 3750 3810 120", "go 1987 5330 65", "wait 0.35", "face 90", "wait 0.3", "press interact", "wait 2.5", "go 1987 5633 90", "press interact", "wait 1.5"],
+      "duration": 30,
+      "expect": [
+        {"probe": "step.states", "seq": ["melee", "use"]},
+        {"probe": "object.4749.uber.0", "eq": 1},
+        {"probe": "step.pickups", "has": ["treasure:536875661"]},
+        {"probe": "step.clips", "seq": ["melee_kick_mid", "hosted:2409"]},
+        {"probe": "step.pickup_frames", "has": ["536875661@32"]},
+        {"probe": "world.treasures", "eq": 5},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "world.unit", "eq": "l3_chapel"}
+      ] }
+  ]
+}

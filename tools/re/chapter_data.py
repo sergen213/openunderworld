@@ -5,7 +5,7 @@ Input: the TSV of ou-chapter-data (tools/re/chapter_data_dump.cpp, a CMake targe
 docs/matrix/NN_*.md ("Our units" lines) for the walkthrough chapter of each unit. Nothing is inferred from the
 walkthrough: every row comes from the game data.
 
-- Checkpoints: every `checkpoint` / `invis_checkpoint` intro (tru.exe 0x5D40C0 respawns Lara on them) of the units on
+- Checkpoints: generic and directional checkpoint intros (tru.exe 0x5D40C0 respawns Lara on them) of the units on
   each chapter's route (docs/PROGRESSION.md "Chapter routes"; ROUTES below), in route order, unit frame.
 - Objectives: TRU has no objective screen; what it tells the player to do is the PDA's help on demand (FIELD
   ASSISTANCE: Hint / Answer), generalbank lines `vo\\lara\\sc_CC_NN_hint|answer` with subtitles (AUDIO.md §9.5).
@@ -137,7 +137,7 @@ def generate(text):
         "— do not edit by hand. Regenerate: `OU_GAME_DIR=… tools/re/chapter_data.py --bin build-X/ou-chapter-data`;",
         "`--check` fails when this file is out of date.",
         "",
-        "- **Checkpoints** [O]: every `checkpoint` / `invis_checkpoint` intro of the chapter's route units",
+        "- **Checkpoints** [O] include generic checkpoints and the inbound and outbound pairs in the Mediterranean",
         "  (docs/PROGRESSION.md \"Chapter routes\"), route order; position in the unit's own frame, yaw = Lara's heading",
         "  on respawn (intro rotation z − 90°, `game::Checkpoint`). tru.exe 0x5D40C0 births Lara on the stored checkpoint",
         "  id (docs/GAMEPLAY.md \"Checkpoints and respawn\"). Walkthrough = docs/matrix files whose \"Our units\" name the unit.",

@@ -165,6 +165,7 @@ void World::startBreak(int32_t uid, int action) {
     const auto b = breakables_.find(uid);
     auto& st = breakableStates_[uid];
     if (b == breakables_.end() || st.phase != BreakPhase::Whole || action < 0 || size_t(action) >= b->second.data->actions.size()) return;
+    script_.instanceDeath(uid); // 0x6D2BF0 -> 0x4B0850 at the accepted action, before a delayed break
     const auto& a = b->second.data->actions[size_t(action)];
     st.action = action;
     if (a.type == 2 || a.type == 3) st.phase = BreakPhase::Waiting, st.timer = a.delay, st.away = 0; // 0x6D2C80 Breakable_StartAction: now + delay frames

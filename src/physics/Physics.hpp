@@ -10,6 +10,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -150,6 +151,16 @@ inline constexpr uint16_t kFeatureGrapple = 0x4; // ObjectPhysics::Feature::mask
 // Model `model` (ObjectBase +0xA4 models list) of an object DRM. Empty without an object section or that model; throws
 // cdc::FormatError on bad layouts.
 ObjectPhysics loadObjectPhysics(const cdc::Drm& object, uint32_t model = 0);
+// Class 34 physical record +0x2C / +0x30. One 0x68-byte record per joint. Native limit and
+// motor indices are one-based. Values in the records are distances or degrees, speeds per second.
+struct RigidJoint {
+    uint32_t marker = 0;
+    struct Axis { float lo, hi; bool limited; ObjectPhysics::Motor motor; };
+    std::array<Axis, 3> axes{};
+    std::optional<cdc::Pointer> sound;
+    uint8_t soundAt = 0;
+};
+std::vector<RigidJoint> loadRigidJoints(const cdc::Drm& object);
 // The engagement set at `offset` in the object DRM's object section (an uber section's: formats::UberSection /
 // UberAction::engagement); nullopt when it lies outside.
 std::optional<EngagementSet> loadEngagementSet(const cdc::Drm& object, uint32_t offset);
@@ -221,6 +232,16 @@ struct Joint1 {
     float push = 0;             // next step only: velocity per frame imposed from outside (Lara pushing), over gravity and motors
     float pushBound = 0;        // the push's impulse bound per 1/60 s step, as `force` (<= 0: unbounded)
     bool grip = false;          // Lara holds it this step: `push` is its target speed even at 0 (cleared by step)
+    bool allowSleep = false;    // an idle gear train may settle between pushes
+};
+// A pan suspended from a beam. Joint type 5 maps to engine type 8 (0x4D1040, 0x4E08A0).
+// The moving parent is a Joint1. The two angular axes and the pivot are in object space.
+struct Swing {
+    const ObjectPhysics* physics = nullptr;
+    mat4 model{1}, pose{1}; // bind and current model-to-world frames
+    vec3 pivot{0}, axis[2]{{0, 0, 1}, {0, 1, 0}};
+    float lo[2]{}, hi[2]{}; // radians
+    bool limited[2]{};
 };
 // Three-axis translational joint of a body against the world (tru.exe engine joint 10, 0x4E0F40 PhysJoint3Axis_Construct: uber joint type 7,
 // the Thor pillars; docs/formats/PHYSICS.md "Uber joints"): the body keeps its rotation and moves along the world's
@@ -350,8 +371,9 @@ public:
     // Uber joints for the next step, keyed by the caller. A key not passed is dropped; a new one, or one whose x / v
     // changed outside the simulation (a load, a re-creation, a shot), is placed at x moving at v. step() writes x and v
     // back (the pointers are used by that step only). Links: follower = ratio * driver in game units (hinge radians).
-    struct JointLink { uint64_t driver = 0, follower = 0; float ratio = 0; };
-    void setJoints(std::vector<std::pair<uint64_t, Joint1*>> joints, std::vector<JointLink> links);
+    struct JointLink { uint64_t driver = 0, follower = 0; float ratio = 0, offset = 0; }; // follower = ratio * driver + offset
+    struct Suspension { uint64_t key, parent; Swing* swing; };
+    void setJoints(std::vector<std::pair<uint64_t, Joint1*>> joints, std::vector<JointLink> links, std::vector<Suspension> swings = {});
 
     // Three-axis joints for the next step, keyed by the caller as setJoints' (a key not passed is dropped; a new one, or
     // one whose x / v changed outside the simulation, is placed there). step() writes x and v back and clears the push.
@@ -397,7 +419,12 @@ public:
     // the terrain it sits in). Kinematic weights (Lara, push blocks) press `mass` (kg) under gravity onto the plate a
     // ray finds below `at` (from 40 above to 30 below); loose bodies weigh through their contacts. Call before setJoints.
     struct Plate { uint64_t joint = 0; std::span<const collision::Dynamic> meshes; };
-    struct Weight { vec3 at{0}; float mass = 0; };
+    struct Weight {
+        vec3 at{0};
+        float mass = 0;
+        uint64_t joint = 0; // an attached load, otherwise probe down
+        float suspendedMass = 0; // character proxy on a hanging pan, 0 uses mass
+    };
     void setPlates(std::span<const Plate> plates, std::span<const Weight> weights);
     // Lara's proxy (null: none): a `mass` kg capsule standing on `feet`, velocity-driven to follow her each step
     // (translation only, no gravity), so walking into loose bodies and ragdolls shoves them by mass. It exists only
@@ -447,6 +474,7 @@ public:
         vec3 hitPoint{0}, impulse{0};
     };
     void setRagdolls(std::span<const Ragdoll> ragdolls);
+    void removeRagdoll(int32_t id); // before rebuilding the same body at a scripted placement
     // World frame of each bone's start segment as of the last step; asleep: every body of it sleeps.
     struct RagdollPose { std::vector<mat4> frames; bool asleep = false; };
     std::optional<RagdollPose> ragdoll(int32_t id) const;
@@ -495,6 +523,10 @@ public:
     // this version wrote (the rebuilt scene stands); a scene rebuilt differently skips the recorded state.
     std::string save() const;
     bool restore(std::string_view state);
+    // Resolve a pending restore before a checkpoint script changes who is riding. The saved scene decides
+    // whether Lara has a proxy. The caller can then replace that proxy or motorcycle before step().
+    void finishRestore(const Character& lara);
+    bool lastRestoreApplied() const; // true only after Jolt accepted the most recent recording
 
 private:
     struct Impl;

@@ -24,6 +24,9 @@ namespace {
 
 using cdc::FormatError;
 
+// generalbank.drm type 5 derives from gameglobalsbase. +16 (stickyint 195) is ReachedLevel.
+constexpr uint32_t kGameGlobals = 5, kReachedLevel = 16;
+
 // One section's bytes, relocated pointers and resource references (type-3/type-5 relocations:
 // patch offset -> referenced section type; the id stays in the data, as in formats/Level.cpp).
 struct View {
@@ -206,6 +209,12 @@ ScriptType parseScriptType(const cdc::Drm& drm, uint32_t index) {
                         }
                 }
             }
+        } else if (base == 4) { // A string member's initial value points directly at the characters.
+            const auto& d = drm.sections[ip.section].data;
+            if (ip.offset >= d.size()) throw FormatError("script string outside its section");
+            const char* p = reinterpret_cast<const char*>(d.data() + ip.offset);
+            m.initText.assign(p, strnlen(p, d.size() - ip.offset));
+            m.init = 0;
         } else {
             m.init = iv.at<uint32_t>(ip.offset);
         }
@@ -402,7 +411,8 @@ nlohmann::json stateOf(const Object& o) {
                 properties[std::to_string(key)] = value;
         }
     }
-    if (o.state == 0 && !o.inside && !o.firstIn && !o.hidden && !o.dead && o.engagement < 0 && o.offset == vec3(0) && fields.empty() && strings.empty() && properties.empty() && !o.spline &&
+    if (o.state == 0 && !o.inside && !o.firstIn && o.hidden == o.hiddenAtIntro && !o.hiddenGroups && !o.dead && !o.interactionDisabled &&
+        o.engagement < 0 && o.offset == vec3(0) && fields.empty() && strings.empty() && properties.empty() && !o.spline &&
         (!o.joint || o.joint->position == 0) && !o.loose && o.holds.empty() && (!o.lastAt || *o.lastAt == o.pos + o.offset) &&
         (!o.graph || (o.graph->state == o.graph->initial && o.graph->transition < 0 && o.graph->frames == 0 && o.graph->t == 0 &&
                       (o.graph->set->graph || o.graph->clip < 0)))) // a graphless object's single clip (`animated` 1) just started is state
@@ -410,6 +420,9 @@ nlohmann::json stateOf(const Object& o) {
     nlohmann::json out = {{"state", o.state}, {"t", o.t}, {"inside", o.inside}, {"firstIn", o.firstIn},
             {"offset", {o.offset.x, o.offset.y, o.offset.z}}, {"hidden", o.hidden}, {"dead", o.dead}, {"engagement", o.engagement}, {"scriptFields", std::move(fields)},
             {"scriptStrings", std::move(strings)}, {"scriptProperties", std::move(properties)}};
+    if (o.interactionDisabled) out["interactionDisabled"] = true;
+    if (o.hiddenAtIntro && !o.hidden) out["shown"] = true;
+    if (o.hiddenGroups) out["hiddenGroups"] = o.hiddenGroups;
     if (const auto& s = o.spline)
         out["spline"] = {s->t, s->dir, s->mode, s->playing, s->toKey, s->clip, s->target, s->from, s->to, s->count};
     if (o.joint && o.joint->position != 0) out["joint"] = o.joint->position;
@@ -426,7 +439,8 @@ nlohmann::json stateOf(const Object& o) {
 }
 void applyState(Object& o, const nlohmann::json* s) {
     o.state = 0, o.t = 0, o.inside = o.firstIn = false, o.offset = vec3(0);
-    o.hidden = o.dead = false, o.engagement = -1, o.loose = false;
+    o.hidden = o.hiddenAtIntro, o.dead = o.interactionDisabled = false, o.engagement = -1, o.loose = false;
+    o.hiddenGroups = 0;
     o.holds.clear(), o.lastAt.reset(); // a missing lastAt is the current point (Runtime::tickTrackedInstances)
     o.machine.reset();
     o.fibers.clear();
@@ -458,7 +472,11 @@ void applyState(Object& o, const nlohmann::json* s) {
     if (!s || !s->is_object()) return;
     o.state = s->value("state", 0), o.t = s->value("t", 0.0);
     o.inside = s->value("inside", false), o.firstIn = s->value("firstIn", false);
-    o.hidden = s->value("hidden", false), o.dead = s->value("dead", false), o.engagement = s->value("engagement", -1), o.loose = s->value("loose", false);
+    // Legacy records wrote hidden=false even for hidden intros. Only an explicit show overrides that default.
+    o.hidden = o.hiddenAtIntro ? !s->value("shown", false) : s->value("hidden", false);
+    o.dead = s->value("dead", false), o.engagement = s->value("engagement", -1), o.loose = s->value("loose", false);
+    o.interactionDisabled = s->value("interactionDisabled", false);
+    o.hiddenGroups = s->value("hiddenGroups", 0u);
     const auto off = s->value("offset", std::vector<float>{0, 0, 0});
     if (off.size() == 3) o.offset = {off[0], off[1], off[2]};
     o.holds = s->value("holds", std::set<int32_t>{});
@@ -548,6 +566,7 @@ void Runtime::setUnits(const std::vector<UnitRef>& units) {
     unitRefs_.clear();
     for (const auto& u : units)
         if (!u.resident) unitRefs_.insert_or_assign(u.name, u);
+    if (std::erase_if(overlayUnits_, [&](const auto& name) { return !unitRefs_.contains(name); })) ++overlayVersion_;
     for (auto it = unitScripts_.begin(); it != unitScripts_.end();) { // streamed out: the unit script ends with its unit
         if (std::any_of(units.begin(), units.end(), [&](const UnitRef& u) { return u.name == it->first; })) { ++it; continue; }
         if (const auto a = auxiliary_.find(it->second); a != auxiliary_.end()) {
@@ -706,7 +725,7 @@ void Runtime::addUnit(const UnitRef& u) {
 
     for (const auto& in : unit.intros) {
         if (formats::dormant(in)) { // not introduced at unit load (0x5C2360 Unit_IntroduceInstancesAtLoad); born ones: introduceBorn
-            dormant_.insert_or_assign(in.uniqueId, Dormant{u, program, in});
+            dormant_.insert_or_assign(in.uniqueId, Dormant{u, program, in, {}});
             continue;
         }
         introduce(u, program, in, false);
@@ -753,11 +772,16 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
                 kind = t->nativeName == "triggerplanebase" ? Kind::Plane : Kind::Volume;
                 break;
             }
-    // Scriptless receptacles stay (l4_temple pole holes 5230-5232: a pole inserted there is a swing pole) [I: "_pt_"
-    // objects only, to spare loading every prop's DRM].
-    if (!kind && !in.scriptId && !in.spline && !(contains(n->second, "_pt_") && receptacleGraph(n->second))) return;
+    // A weightbreak urn's hit, smash and optional birth (action 0x13) belong to the uber object.
+    // 38 of 101 reward urns and 141 ordinary urns have no intro script. Scriptless receptacles
+    // also stay (e.g. the pole holes in l4_temple). Limit the graph lookup to puzzle objects.
+    if (!kind && !in.scriptId && !in.spline && !contains(n->second, "_pt_weightbreak") &&
+        !(contains(n->second, "_pt_") && receptacleGraph(n->second))) return;
     Object o;
     o.uid = in.uniqueId, o.unit = u.name, o.name = n->second, o.kind = kind.value_or(Kind::Scripted);
+    // 0x5BCC30 sets instance +0x18 bit 0x20000000. The pair filter 0x48D780 rejects even
+    // enemy-solid shapes while hidden (bat generators 4846..4848 would trap their own spawns).
+    o.hidden = o.hiddenAtIntro = formats::introHidden(in);
     o.pos = vec3(in.position[0], in.position[1], in.position[2]) + u.offset;
     o.rot = {in.rotation[0], in.rotation[1], in.rotation[2]};
     if (in.spline) { // 0x5BA280 INSTANCE_SetupSplineMover (no saved spline state): key 0, then the intro's mode, direction, key / clip
@@ -820,7 +844,9 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
         if (w[0] == 0x405 && (w[1] & 0xFFFF) == 1) o.placedIn = int32_t(w[1] >> 16);
     }
     if (const ScriptType* t = in.scriptId ? program->type(in.scriptId) : nullptr) {
-        o.script = program->instantiate(o.uid, in.scriptId);
+        const auto d = dormant_.find(o.uid);
+        if (d != dormant_.end() && d->second.pending) o.script = std::move(d->second.pending);
+        else o.script = program->instantiate(o.uid, in.scriptId);
         if (playerScript_)
             for (const ScriptType* type = t; type; type = program->type(type->superId))
                 for (const auto& member : type->members)
@@ -942,6 +968,12 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
         auto set = uses ? graphSet(o.name) : nullptr;
         const auto receptacle = receptacleGraph(o.name);
         if (receptacle && !(set && set->graph)) set = receptacle;
+        // A class-50 portable has its own graph even without a modifiable script member. Its 0x20
+        // transition is the carried object's side of insertion. Never initialise it as an empty socket.
+        if (!set) {
+            auto p = graphSet(o.name, true);
+            if (p && p->graph && p->graph->portable) set = std::move(p);
+        }
         // An intro without data starts in the graph's own start state (record +0x2C; l3_bedroom_hall floor 4359: `idle`,
         // not its first record `idle_collapsed`); with data, message 0x23 picks the record below.
         int initial = set && set->graph && !in.data ? set->graph->initial : 0;
@@ -966,6 +998,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
         } else if (set) {
             auto& g = o.graph.emplace(Object::Graph{});
             g.set = set;
+            if (set->laraClip) o.laraClip = set->laraClip;
             g.state = g.initial = initial;
             if (set->graph && set->graph->states[size_t(g.state)].anim >= 0) {
                 const auto& s = set->graph->states[size_t(g.state)];
@@ -985,7 +1018,17 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
 }
 
 void Runtime::birth(int32_t uid) {
-    if (dormant_.contains(uid) && !born(uid) && std::ranges::find(births_, uid) == births_.end()) births_.push_back(uid);
+    const auto d = dormant_.find(uid);
+    if (d == dormant_.end() || born(uid) || std::ranges::find(births_, uid) != births_.end()) return;
+    births_.push_back(uid);
+    // 0x4AC0D0 introduces synchronously. A dispatcher can Birth, Get and send a waypoint
+    // in the same invocation (5919 vt66). Expose the enemy to the VM and AI now, then
+    // attach it and start its constructor when object iteration has finished.
+    auto& entry = d->second;
+    if (entry.intro.scriptId && entry.program->isA(entry.intro.scriptId, 5816)) {
+        entry.pending = entry.program->instantiate(uid, entry.intro.scriptId);
+        if (onBirth) onBirth(uid);
+    }
 }
 
 void Runtime::introduceBorn(bool start) {
@@ -1023,7 +1066,9 @@ bool Runtime::resume(Object& o) {
         if (const auto j = setup.find("joint"); j != setup.end()) {
             auto& joint = o.joint ? *o.joint : o.joint.emplace(Object::Joint{}); // its position: the object state (applyState)
             joint.prismatic = j->at(0), joint.ranges.clear();
-            for (const auto& r : j->at(1)) joint.ranges.push_back({r.at(0).get<float>(), r.at(1).get<float>(), r.at(2).get<int32_t>(), r.at(3).get<bool>()});
+            for (const auto& r : j->at(1))
+                joint.ranges.push_back({r.at(0).get<float>(), r.at(1).get<float>(), r.at(2).get<int32_t>(), r.at(3).get<bool>(),
+                                        r.size() > 4 ? r.at(4).get<uint32_t>() : 1u, r.size() > 5 ? r.at(5).get<uint32_t>() : 0u});
             joint.speed = j->size() > 2 ? j->at(2).get<float>() : 0.0f;
         }
         o.tracksLara = setup.value("tracksLara", false);
@@ -1044,9 +1089,43 @@ void Runtime::attachSavedThreads() {
     });
 }
 
+// 0x4B0690 keys both a stickybool and a remote reference to it by (owner, symbol).
+// A caller's member offset has no meaning in a different unit's program.
+static void forBoolSymbols(vm::Instance& owner, auto visit) {
+    if (!owner.program || owner.uid <= 0) return;
+    const auto& program = *owner.program;
+    for (auto* type = program.type(owner.typeId); type; type = program.type(type->superId))
+        for (const auto& m : type->members)
+            if (m.init && !std::strcmp(program.nativeName(m.typeId), "stickybool"))
+                visit(uint16_t(*m.init), m.offset);
+}
+
+void Runtime::bindBoolProperties(vm::Instance& owner) {
+    // Older saves keyed a remote write by the caller's instanceref offset.
+    // A newer write from a different caller must win when this one streams back in.
+    for (const auto& [key, value] : owner.properties) {
+        const auto offset = uint32_t(key >> 32);
+        const auto* member = owner.program ? owner.program->member(owner.typeId, offset) : nullptr;
+        const auto field = owner.fields.find(offset);
+        const int32_t target = int32_t(field != owner.fields.end() ? field->second :
+                                       member && member->init ? *member->init : 0);
+        if (target > 0 && uint16_t(key))
+            boolProperties_.try_emplace(std::pair{target, uint16_t(key)}, value != 0);
+    }
+    // A remote setter can precede the owner's birth. Older saves store only the member.
+    forBoolSymbols(owner, [&](uint16_t symbol, uint32_t offset) {
+        const auto key = std::pair{owner.uid, symbol};
+        if (const auto it = boolProperties_.find(key); it != boolProperties_.end())
+            owner.fields[offset] = it->second;
+        else if (const auto old = owner.fields.find(offset); old != owner.fields.end() && old->second)
+            boolProperties_[key] = true;
+    });
+}
+
 void Runtime::addObject(Object o, bool start) {
     const auto key = std::to_string(o.uid);
     if (stash_.contains(key)) applyState(o, &stash_[key]), stash_.erase(key); // restored / streamed back in
+    if (o.script) bindBoolProperties(*o.script);
     objects_.push_back(std::move(o));
     if (!start || resume(objects_.back())) return;
     fire(EventKind::Start, objects_.back());
@@ -1062,6 +1141,7 @@ Object* Runtime::findMut(int32_t uid) { return const_cast<Object*>(find(uid)); }
 
 std::shared_ptr<vm::Instance> Runtime::instance(int32_t uid) const {
     for (const auto& candidate : objects_) if (candidate.uid == uid) return candidate.script;
+    if (const auto d = dormant_.find(uid); d != dormant_.end() && d->second.pending) return d->second.pending;
     if (playerScript_ && playerScript_->uid == uid) return playerScript_;
     for (const auto& [key, instance] : auxiliary_) if (instance->uid == uid) return instance;
     return {};
@@ -1164,7 +1244,9 @@ bool Runtime::pollsRope(int32_t uid) const {
 
 void Runtime::endCinematic(int32_t uid) {
     playerHiddenSlots_ = 0; // [I] the end handlers show every slot their start hid (3523's end, 030's 997); a skipped or broken one leaves none hidden in play
-    if (Object* object = findMut(uid)) fire(EventKind::CinematicEnd, *object);
+    // Event 1 calls vt 61 which enters the object's own state (4070 enters state 3).
+    // A second call to the first non-virtual function would run its timed sequence twice.
+    events_.push_back({EventKind::CinematicEnd, uid, uid, tick_});
 }
 
 uint32_t Runtime::cameraSplineValue(const vm::Value& v) {
@@ -1198,6 +1280,69 @@ void Runtime::callback(int32_t uid, const char* base, size_t prototype, std::spa
             if (t->prototypes.size() > prototype && t->prototypes[prototype] >= 0) run(uid, t->prototypes[prototype], args);
             return;
         }
+}
+
+// Generator_Spawn 0x781233..0x78123D passes the table's script id at +0x18 to 0x780A90.
+// All 79 campaign entries use zero. 0x5B7260 -> 0x5B70A0 then uses the object script (ObjectBase
+// +0xD8). The generator's own script remains alive and receives the child's script as its argument.
+void Runtime::introduceEnemy(int32_t uid, const cdc::Drm& drm, std::string_view unit, const std::string& name, vec3 pos, float yaw) {
+    const auto base = formats::objectBaseSection(drm);
+    if (!base || drm.sections[*base].data.size() < 0xDC) return;
+    uint32_t scriptId;
+    std::memcpy(&scriptId, drm.sections[*base].data.data() + 0xD8, sizeof scriptId);
+    if (!scriptId || find(uid)) return;
+    std::shared_ptr<vm::Program> program;
+    for (const auto& o : objects_)
+        if (generatedEnemy(o.uid) && o.unit == unit && o.script && o.script->typeId == scriptId) {
+            program = o.script->program;
+            break;
+        }
+    if (!program) {
+        std::vector<ScriptType> types;
+        for (uint32_t i = 0; i < drm.sections.size(); ++i)
+            if (drm.sections[i].type == cdc::SectionType::Script) types.push_back(parseScriptType(drm, i));
+        program = std::make_shared<vm::Program>(std::move(types));
+        program->unit = unit;
+    }
+    if (!program->type(scriptId)) return;
+    Object o;
+    o.uid = uid, o.unit = unit, o.name = name, o.kind = Kind::Scripted;
+    o.pos = pos, o.rot.z = yaw + 1.57079632679f;
+    o.script = program->instantiate(uid, scriptId);
+    addObject(std::move(o));
+    if (!savedOrder_.empty()) applySavedOrder();
+}
+
+void Runtime::generatorBirth(int32_t generator, int32_t child) {
+    const auto arg = vm::Value::object(child);
+    callback(generator, "generatorbase", 0, std::span(&arg, 1)); // 0x781354 -> 0x798770
+}
+
+// 0x5BCC10 removes instances marked +0x14 bit 0x20. 0x5BC4E0 calls 0x798FA0 before releasing
+// the instance. Slot 0x105B828 is prototype 29 (0x7B5066), never the final-death notification.
+void Runtime::removeGenerated(int32_t uid) {
+    if (!generatedEnemy(uid) || !find(uid)) return;
+    callback(uid, "instance", 29, {});
+    std::erase_if(threads_, [uid](const auto& t) { return t.first == uid; });
+    std::erase_if(objects_, [uid](const Object& o) { return o.uid == uid; });
+}
+
+void Runtime::instanceDeath(int32_t uid) {
+    if (!instance(uid)) return;
+    callback(uid, "instance", 44, {}); // 0x66C327 -> 0x4B0850 -> 0x799390. Only final death, never a regeneration.
+    // 0x4B0850 then walks the dispatcher list (0x4AF950..0x4AF980). 0x797260 calls the
+    // dispatcher prototype 4 (0x7B3EB4) with the instance, including for a breakable.
+    std::vector<int32_t> listeners;
+    for (const auto& o : objects_) {
+        if (o.dead || !o.script || !o.script->program) continue;
+        for (const auto* t = o.script->program->type(o.script->typeId); t; t = o.script->program->type(t->superId))
+            if (t->nativeName == "dispatcherbase") {
+                listeners.push_back(o.uid);
+                break;
+            }
+    }
+    const auto arg = vm::Value::object(uid);
+    for (const int32_t listener : listeners) callback(listener, "dispatcherbase", 4, std::span(&arg, 1));
 }
 
 void Runtime::contactDamage(int32_t attacker) {
@@ -1264,6 +1409,37 @@ void Runtime::sendMessage(uint32_t channel, uint32_t id, std::string payload, in
     messages_.push_back({channel, id, std::move(payload), sender});
 }
 
+void Runtime::deliverMessage(Message msg) {
+    std::vector<int32_t> uids;
+    // 0x5D0670 MessageChannel_Post: each referrer of the named channel receives when its mode (the member's first init word) is 1 or 2;
+    // mode 3 receives only its own posts. Mode 0 only sends.
+    auto subscribed = [&](const vm::Instance& in) {
+        if (!in.program) return false;
+        const bool self = in.uid == msg.sender;
+        for (const ScriptType* t = in.program->type(in.typeId); t; t = in.program->type(t->superId))
+            for (const Member& m : t->members)
+                if (!std::strcmp(in.program->nativeName(m.typeId), "messagechannel")) {
+                    const auto it = in.fields.find(m.offset);
+                    const uint32_t mode = m.init.value_or(2);
+                    if (it != in.fields.end() && it->second == msg.channel && (self ? mode == 3 : mode == 1 || mode == 2))
+                        return true;
+                }
+        return false;
+    };
+    for (const Object& o : objects_) if (o.script && subscribed(*o.script)) uids.push_back(o.uid);
+    for (const auto& [key, in] : auxiliary_) if (subscribed(*in)) uids.push_back(in->uid);
+    if (playerScript_ && subscribed(*playerScript_)) uids.push_back(playerScript_->uid);
+    vm::Value args[3] = {vm::Value::scalar(msg.channel), vm::Value::scalar(msg.id), {}};
+    args[2].kind = vm::Value::Kind::Constant, args[2].text = &*payloads_.insert(std::move(msg.payload)).first;
+    for (const int32_t uid : uids) run(uid, 0, args);
+}
+
+void Runtime::openPda() {
+    pdaMarkers_.clear();
+    // The menu suspends ticks. Do not drain other messages or advance clocks to answer this query.
+    deliverMessage({channelId("channel_PDA_status"), 0, "open", 0});
+}
+
 void Runtime::cinematicEvent(int32_t uid, uint32_t id) {
     const vm::Value arg = vm::Value::scalar(id);
     run(uid, 45, std::span(&arg, 1));
@@ -1315,7 +1491,6 @@ void Runtime::fire(EventKind k, Object& o, bool announce) {
     }
     case EventKind::Start: vt = -2; break; // StartObject enters state 0 (Program::startup)
     case EventKind::Main: vt = -3; break;  // function 2 is the object's main/polling script
-    case EventKind::CinematicEnd: vt = -1; break; // non-virtual post-stream helper
     default: return;
     }
     const int32_t source = o.uid;
@@ -1370,9 +1545,32 @@ std::shared_ptr<vm::Instance> Runtime::auxiliaryInstance(const std::shared_ptr<v
         instance->fields = a.at(1).get<std::map<uint32_t, uint32_t>>();
         instance->strings = a.at(2).get<std::map<uint32_t, std::string>>();
         instance->properties = a.at(3).get<std::map<uint64_t, uint32_t>>();
+        bindBoolProperties(*instance);
         savedAux_.erase(again);
     }
+    if (typeId == kGameGlobals)
+        for (const auto& [off, value] : globalStickies_) instance->fields[off] = value;
     return instance;
+}
+
+// 0xA13EC8 is shared by CoreBase's random natives, independently of the animation graph RNG.
+// Seed as 0x5976F0 does, with 0x598550's default seed. 0x4A2C1C reseeds from RDTSC in the
+// original. Keep the default for repeatable input replays and resume the exact stream on load.
+uint32_t Runtime::ScriptRandom::next() {
+    if (!target) {
+        uint32_t seed = 12345;
+        source = seed % 55 + 1;
+        target = seed % 18 + 1;
+        for (auto it = values.rbegin(); it != values.rend(); ++it) {
+            *it = seed;
+            seed = uint32_t((uint64_t(seed) * 16807) % 0x7FFFFFFF);
+        }
+    }
+    // 0x597780: add with 32-bit wrap, then walk both cursors backwards.
+    const uint32_t result = (values[target - 1] += values[source - 1]);
+    if (!--target) target = 55;
+    if (!--source) source = 55;
+    return result;
 }
 
 // A VM thread whose natives act for `source` (the intro uid that owns the thread).
@@ -1384,6 +1582,20 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
         };
         auto native = [this, source, resolve, auxiliary](vm::NativeContext& nc) -> bool {
             const char* name = nc.name;
+            // CoreBase 8 / 9 (0x795E50 / 0x795E70): inclusive integer and float ranges.
+            // l4_traprooms 5923 waits a random 1..7 seconds. Returning zero spins its ambient loop.
+            if (!std::strcmp(name, "corebase") && nc.args.size() == 2 && (nc.function == 8 || nc.function == 9)) {
+                const uint32_t lo = nc.args[0].bits, hi = nc.args[1].bits, draw = scriptRandom_.next();
+                if (nc.function == 8) { // 0x4A2CA0: unsigned remainder, including when the lower bound is negative
+                    const uint32_t count = hi - lo + 1;
+                    nc.result = vm::Value::scalar(lo + (count ? draw % count : draw));
+                } else { // 0x4A2CD0: the low 23 bits, rounded to float before scaling
+                    const float t = float(draw & 0x7FFFFF) / 8388607.0f;
+                    const double a = std::bit_cast<float>(lo), b = std::bit_cast<float>(hi);
+                    nc.result = vm::Value::scalar(std::bit_cast<uint32_t>(float(a + (b - a) * t)));
+                }
+                return true;
+            }
             // Tutorial popups (takePopups): uilocalstrproperty 1 Get (0x7A1D70 UiLocalStrProperty_Get) yields the property's locals.bin id (the
             // exe's string object; ours keeps the id), uipopupmgr 0 Show(text, condition, seconds) and 8 Hide.
             if (!std::strcmp(name, "uilocalstrproperty") && nc.function == 1) {
@@ -1641,6 +1853,30 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // gamebase 32 (0x797E50 -> 0x714DE0 GlobalEffect_FreeList) frees a global effect list at a cinematic's start (cinematic_object base
             // vt 45 event 0); no effect on play.
             if (!std::strcmp(name, "gamebase") && nc.function == 32 && nc.args.empty()) return true;
+            // gamebase 25 (0x797D30 -> 0x6E37B0) adds or replaces a named marker, 26 (0x797D70
+            // -> 0x6DF010) marks it for removal. Type 9746 uses its anchor and a model-specific
+            // vertical offset when the PDA opens. Rebuild these world positions each time it opens.
+            if (!std::strcmp(name, "gamebase") && (nc.function == 25 || nc.function == 26) &&
+                nc.args.size() == (nc.function == 25 ? 5u : 1u)) {
+                const auto* key = nc.args[0].text;
+                if (!key || key->empty()) return true;
+                if (nc.function == 26) {
+                    pdaMarkers_.erase(*key);
+                    return true;
+                }
+                const auto& at = nc.args[1];
+                if (at.kind == vm::Value::Kind::Scalar && !at.bits) return true; // null position
+                const auto owner = at.kind == vm::Value::Kind::Member ? resolve(at.uid) : nullptr;
+                if (!owner) return false;
+                PdaMarker marker;
+                for (int i = 0; i < 3; ++i) {
+                    const auto it = owner->fields.find(at.offset + 4u * uint32_t(i));
+                    marker.position[i] = it == owner->fields.end() ? 0.0f : std::bit_cast<float>(it->second);
+                    marker.color[i] = std::bit_cast<float>(nc.args[size_t(i) + 2].bits);
+                }
+                pdaMarkers_[*key] = marker;
+                return true;
+            }
             // gamebase 27 SetColourRamp(slot, r, g, b, seconds) (0x797D90 -> 0x776130 GameBase_SetColourRamp -> 0x773290 ColourRamp_SetTarget): colourRamps(); the
             // yacht scripts (ms_uo_yacht 7651, co_yacht 7714) call it. Runtime::tick moves the current colours.
             if (!std::strcmp(name, "gamebase") && nc.function == 27 && nc.args.size() == 5) {
@@ -1715,6 +1951,52 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 const Member* m = holder->program->member(holder->typeId, v.offset);
                 return m && m->init ? *m->init : 0;
             };
+            // marker 1 (0x79A890 -> 0x4A5600) constructs a MarkerAnchor around an intro UID. The
+            // constructor at 0x4A4D60 reads a u16, distinct from the intro's flow marker at +0x52.
+            // Keep the UID even for a marker with no script. 0x5BE060 resolves it at playback.
+            if (!std::strcmp(name, "marker") && nc.function == 1 && nc.args.empty()) {
+                nc.result = vm::Value::object(int32_t(nativeValue(nc.receiver) & 0xFFFF));
+                return true;
+            }
+            // 0x7787C0 resolves the obstacle in its owner's unit, including on a unit
+            // script. The index is a u32. Zero is the first record.
+            if (enemy_ && self && self->program && !std::strcmp(name, "plannerobstacle") && nc.function <= 1 && nc.args.empty()) {
+                vm::Value record = vm::Value::scalar(nativeValue(nc.receiver));
+                record.text = &self->program->unit;
+                uint32_t result = 0;
+                return enemy_(self->uid, name, nc.function, {&record, 1}, result);
+            }
+            // jumphelper 1 (0x799E30 -> 0x4A5440). 0x4A5400 resolves its packed pair of
+            // u16s at construction to a stream unit and a record in unitData +0x48.
+            if (enemy_ && !std::strcmp(name, "jumphelper") && nc.function == 1 && nc.args.size() == 1) {
+                const std::array args{vm::Value::scalar(nativeValue(nc.receiver)), nc.args[0]};
+                uint32_t result = 0;
+                return enemy_(nc.receiver.uid, name, nc.function, args, result);
+            }
+            // instanceref 9 / 12 / 15 (0x4B0900 / 0x4B08A0). A symbol can name an unloaded
+            // dispatcher, e.g. the return trip from Baldr's tomb. Notify live owners as 0x4AF6D0 does.
+            if (!std::strcmp(name, "instanceref") && ((nc.function == 9 && nc.args.size() == 2) ||
+                                                      ((nc.function == 12 || nc.function == 15) && nc.args.size() == 1))) {
+                const int32_t target = int32_t(nativeValue(nc.receiver));
+                const uint16_t symbol = uint16_t(nativeValue(nc.args[0]));
+                const auto key = std::pair{target, symbol};
+                if (nc.function == 9) {
+                    if (nc.args[0].kind == vm::Value::Kind::Scalar && !symbol) return true;
+                    const bool value = (nc.args[1].bits & 0xFF) != 0;
+                    boolProperties_[key] = value;
+                    if (const auto owner = resolve(target))
+                        forBoolSymbols(*owner, [&](uint16_t id, uint32_t offset) {
+                            if (id != symbol) return;
+                            owner->fields[offset] = value;
+                            if (!stickyNotifying_.contains({target, offset}))
+                                stickyChanges_.push_back({target, offset, 6, value});
+                        });
+                } else {
+                    const auto it = boolProperties_.find(key);
+                    nc.result = vm::Value::scalar(it != boolProperties_.end() && it->second);
+                }
+                return true;
+            }
             // instanceref 10 SetFloatProperty(symbol, float) (thunk 0x799B30 -> 0x4B1870 InstanceRef_SetFloatProperty): args[0] the address of the
             // 2-byte property symbol (null: no call), args[1] the float; 0x4B1700 PropertyStore_FindOrCreateFloatSlot finds / creates the (instance, symbol)
             // slot in the dynamic property store's (*0xA13F18 g_ScriptDynamicPropertyStore) float block and stores it. 13 / 16 GetFloatProperty(symbol)
@@ -1801,21 +2083,20 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
-            // damagetype 0 (bind 0x7AC4F0 NtDamageType_ScriptType::BindCompare: 0x796FD0 -> 0x4AA4D0 DamageType_Equals): equality of the two 4-byte values, the damage class of
-            // a hit (instance prototype 35's last argument) against a script's constant.
-            if (!std::strcmp(name, "damagetype") && nc.function == 0 && nc.args.size() == 1) {
-                const auto value = [&](const vm::Value& v) -> uint32_t {
-                    if (v.kind != vm::Value::Kind::Member) return v.bits;
-                    const auto holder = resolve(v.uid);
-                    if (!holder) return 0;
-                    if (const auto f = holder->fields.find(v.offset); f != holder->fields.end()) return f->second;
-                    const Member* m = holder->program ? holder->program->member(holder->typeId, v.offset) : nullptr;
-                    return m && m->init ? *m->init : 0;
-                };
-                nc.result = vm::Value::scalar(value(nc.receiver) == value(nc.args[0]));
+            // Both types bind the same 4-byte comparison (0x796FD0 -> 0x4AA4D0).
+            if (nc.args.size() == 1 && ((!std::strcmp(name, "damagetype") && nc.function == 0) ||
+                                       (!std::strcmp(name, "cinematic") && nc.function == 4))) {
+                nc.result = vm::Value::scalar(nativeValue(nc.receiver) == nativeValue(nc.args[0]));
                 return true;
             }
             if ((!self || !self->program) && !std::strcmp(name, "animated")) { nc.result = vm::Value::scalar(0); return true; }
+            // NtCamera slots bound by 0x7ABE60 through 0x796C20 and 0x796BB0.
+            // Both wrappers call 0x79D8E0 (ret 4) on PC. Let the caller continue.
+            if (!std::strcmp(name, "camera") && nc.args.size() == 1) {
+                switch (nc.function) {
+                case 1: case 2: case 3: case 8: case 9: case 11: case 12: case 14: case 15: return true;
+                }
+            }
             if (!self || !self->program) return false;
             const auto program = self->program;
             const uint32_t off = nc.receiver.offset;
@@ -1824,7 +2105,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // component (Instance +0x294 animComponent_294; docs/formats/ANIMGRAPH.md). 0 same component (0x4A52E0 InstanceRef_Equals), 1 post 0x30 (two
             // floats, not modelled), 2 the state's flag 0x40 (query 0xED), 3 stimulus(stimulus, value) (0x4AC390 Modifiable_PostStimulus:
             // message 0x33, value < 0 = any), 4 start transition by id (0x32), 5 / 6 running transition id or -1 (0xE9),
-            // 7 enter state by id (0x2E), 8 state id (0xE8). animated 1(animation {object, list index}) plays the clip.
+            // 7 enter state by id (0x2E), 8 state id (0xE8). animated 0/1 play a clip by {object, list index}.
             if (Object* owner = (!std::strcmp(name, "modifiable") || !std::strcmp(name, "animated")) ? findMut(self->uid) : nullptr;
                 owner && owner->graph && (owner->graph->set->graph || name[0] == 'a')) {
                 auto& g = *owner->graph;
@@ -1837,9 +2118,20 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                     return m ? (second ? m->init2 : m->init) : std::nullopt;
                 };
                 if (name[0] == 'a') {
-                    if (nc.function != 1 || nc.args.size() != 1) return false;
+                    if (nc.function > 1 || nc.args.size() != 1) return false;
+                    // 0x7968C0 → 0x4ADA50 starts it once through the same 0x4ABB10 as fn 1.
+                    // NtAnimatedSequence (0x4A46C0 → 0x5B1FE0) waits for channel 0's finished bit
+                    // (+0x4C, 0x200). If another clip took over, poll that channel instead of restarting.
+                    if (nc.resuming) {
+                        nc.wait = g.clip >= 0 && size_t(g.clip) < g.set->clips.size() &&
+                                  (g.loop || g.t < g.set->clips[size_t(g.clip)].durationSeconds());
+                        return true;
+                    }
                     const auto index = memberValue(nc.args[0], true);
-                    if (index && *index < g.set->clips.size()) g.clip = int(*index), g.t = 0, g.loop = false;
+                    if (index && *index < g.set->clips.size()) {
+                        g.clip = int(*index), g.t = 0, g.loop = false;
+                        nc.wait = nc.function == 0;
+                    }
                     return true;
                 }
                 const auto& G = *g.set->graph;
@@ -1876,7 +2168,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 default: return false;
                 }
             }
-            // animated 1 on an object without clips (no skeleton) plays nothing.
+            // animated on an object without clips (no skeleton) plays nothing.
             if (!std::strcmp(name, "animated")) { nc.result = vm::Value::scalar(0); return true; }
             if (!std::strcmp(name, "clock") && nc.receiver.kind == vm::Value::Kind::Member) {
                 // tru.exe 0x4A3450..0x4A34F0, update 0x4A3960. A clock's alarm (+0x14) starts as its member's second
@@ -1924,10 +2216,14 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(result);
                 return true;
             }
-            // health on Lara's script: 9 current value; 1 / 2 hit her (death volumes and planes; non-player targets unsupported);
+            // health on Lara's script: 8 percent, 9 current value, 5 enters the death
+            // state, 1 / 2 hit her (death volumes and planes).
+            // Without an enemy binding an isolated Runtime may supply its own health getter.
             // 3 heals her (0x4A5180 ScriptHealth_Heal: INSTANCE_Post(5, amount) = the health pack message, l3_main_hall 4129 passes 400).
             if (!std::strcmp(name, "health") && health_ &&
-                (nc.function == 9 || ((nc.function == 1 || nc.function == 2 || nc.function == 3) && playerScript_ && self == playerScript_))) {
+                ((nc.function == 9 && (!enemy_ || self == playerScript_)) ||
+                 ((nc.function == 1 || nc.function == 2 || nc.function == 3 || nc.function == 5 || nc.function == 8) &&
+                  playerScript_ && self == playerScript_))) {
                 uint32_t result = 0;
                 if (!health_(nc.function, nc.args, result)) return false;
                 nc.result = vm::Value::scalar(result);
@@ -2075,6 +2371,20 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             if (!std::strcmp(name, "uigamedata") && nc.function == 14 && nc.args.size() == 1) return true;
+            // 0x7A0D40 -> 0x77E170 -> 0x5DFB20. The seven chapter endings pass a start unit, a UI
+            // flag and two zeroes. The separate front-end path that clears the save isn't a level end.
+            if (!std::strcmp(name, "uigamedata") && nc.function == 27 && nc.args.size() == 4 &&
+                nc.args[0].text && !nc.args[2].bits && !nc.args[3].bits) {
+                auto& unit = levelRequest_.emplace();
+                unit = *nc.args[0].text;
+                std::ranges::transform(unit, unit.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+                return true;
+            }
+            // 0x797C90 -> 0x775FE0 -> 0x528DF0 initializes a null camera reference (two words).
+            if (!std::strcmp(name, "gamebase") && nc.function == 20 && nc.args.empty()) {
+                nc.wordCount = 2;
+                return true;
+            }
             // padshock (NtPadshock: gamepad rumble) and camerashake -> feedback_ (game/Feedback.hpp); 0 = same member
             // (0x4AE670 ScriptSound_IsSameHandle compares the instances). Anything unmodelled returns 0 and runs on (l5_valaskjalf_entryb lever
             // 7188's vt 55 continues past them to its sound and WAIT).
@@ -2095,14 +2405,6 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             if (!std::strcmp(name, "instance") && (nc.function == 0 || nc.function == 1)) return true; // debug print
-            if (!std::strcmp(name, "instanceref") && nc.function == 9 && nc.args.size() == 2) { // SetProperty
-                self->properties[(uint64_t(off) << 32) | nc.args[0].bits] = nc.args[1].bits & 0xFF;
-                return true;
-            }
-            if (!std::strcmp(name, "instanceref") && (nc.function == 12 || nc.function == 15) && nc.args.size() == 1) {
-                nc.result = vm::Value::scalar(self->properties[(uint64_t(off) << 32) | nc.args[0].bits]); // GetProperty
-                return true;
-            }
             if (!std::strcmp(name, "instanceref") && nc.function == 4) {
                 nc.result = vm::Value::scalar(resolve(int32_t(field())) ? 1u : 0u); // target-present guard
                 return true;
@@ -2151,6 +2453,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             }
             if (!std::strcmp(name, "checkpointbase") && nc.function == 3 && nc.args.empty()) {
                 events_.push_back({EventKind::Checkpoint, self->uid, self->uid, tick_});
+                if (saveRequest_) saveRequest_(EventKind::Checkpoint, self->uid, 0);
                 return true;
             }
             // watervolumebase (thunks 0x79E080..0x79E130, bind 0x7B6930 NsWaterVolumeBase_ScriptType::BindNatives): 0 SetFlow(source, sink, strength), 1 SetLevel(depth,
@@ -2323,15 +2626,35 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 if (nc.function != 30) events_.push_back({EventKind::Wetness, source, nc.function == 67, tick_});
                 return true;
             }
-            // 31 (0x7975F0 -> 0x776EF0 LaraBase_PostMessage0xC) posts INSTANCE message 0xC (!arg) to Lara; 61 (0x79A590 -> 0x778060 LaraBase_ResetClockFields) copies a global
-            // clock into Lara +0x6DC fallStartZ and zeroes +0x6E0 fallStartZOffset. The endgame warps (340 / 342 end handlers) run them [U: no effect on ours].
+            // 0x79A6C0 -> 0x778160 -> 0x6ED5B0 sets Wetness +0x48, checked before rain in 0x709D10.
+            if (!std::strcmp(name, "larabase") && nc.function == 69 && nc.args.size() == 1) {
+                weather_.suppressRainSoak = nc.args[0].bits != 0;
+                return true;
+            }
+            // 0x777A50 calls 0x6E6630 on boarding the ship. 0x778060 rebases +0x6DC on Lara's
+            // current Z and clears the extra offset during the endgame warps (340 / 342).
+            if (!std::strcmp(name, "larabase") && (nc.function == 17 || nc.function == 61) && nc.args.empty()) {
+                if (!onPlayerAction) return false;
+                onPlayerAction(nc.function == 17 ? PlayerAction::FillAdrenaline : PlayerAction::ResetFallOrigin);
+                return true;
+            }
+            // 0x777D10 / 0x777D50 / 0x777D70 set, add or clear a variation bit tested at 0x6F0890.
+            if (!std::strcmp(name, "larabase") && nc.function >= 32 && nc.function <= 34 && nc.args.size() == 1) {
+                const uint32_t selector = nc.args[0].bits;
+                const uint32_t bit = 1u << ((selector - 1u) & 31);
+                if (nc.function == 32) playerVariationMask_ = selector ? bit : 0;
+                else if (nc.function == 34) playerVariationMask_ = selector ? playerVariationMask_ & ~bit : 0;
+                else if (int32_t(selector) > 0) playerVariationMask_ |= bit;
+                return true;
+            }
             // 35 (0x79A270 -> 0x777DA0 LaraBase_SetPullStrength -> 0x6EE920 Lara_SetPullStrength) stores its float in player +0x1240 pullStrength, her pull strength (0x74AC00 PushPull_StateUpdate /
             // 0x73F390 PushPull_ApplyProxyImpulse read it): the calendars' vt 54 and the Thor mechanisms' vt 49 / 50 run it.
             if (!std::strcmp(name, "larabase") && nc.function == 35 && nc.args.size() == 1) { // her pull strength (Script.hpp)
                 pullStrength_ = std::bit_cast<float>(nc.args[0].bits);
                 return true;
             }
-            if (!std::strcmp(name, "larabase") && ((nc.function == 31 && nc.args.size() == 1) || (nc.function == 61 && nc.args.empty())))
+            // 31 (0x776EF0 LaraBase_PostMessage0xC) posts INSTANCE message 0xC (!arg) to Lara.
+            if (!std::strcmp(name, "larabase") && nc.function == 31 && nc.args.size() == 1)
                 return true;
             // uitext 57 (0x7A6D10 -> 0x4C32E0 UIText_GetWidgetString210): returns member +0x210 of the text's lazily created widget (a localized
             // string handle) [U]; we have no widget, so null. uigamedata 106 (0x7A14F0 -> 0x77C8B0 UIGameData_SetLevelDescription) stores that string as
@@ -2359,14 +2682,16 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // their cutscene.
             if (!std::strcmp(name, "uisavemenu") && nc.function == 5 && nc.args.size() == 1) {
                 events_.push_back({EventKind::Autosave, source, source, tick_});
+                if (saveRequest_) saveRequest_(EventKind::Autosave, source, 0);
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
             // uisavemenu 6 (0x7A4640 -> 0x77D8A0 UiSaveMenu_RequestUnitSave -> 0x788A70 SaveMenu_RequestAutosave(arg, 0, 1, unit)): the same request with the unitref argument
             // as the save's unit (0x4AA530 UnitRef_GetHandle), when that is set: the endgame cinematics' "end game save" (l7_monastery 8138
-            // vt 60) the Treasure Hunt starts from [I]. Ours: an autosave request.
+            // vt 60) passes the unitref at +700. Preserve the target even when this dispatch queues the credits.
             if (!std::strcmp(name, "uisavemenu") && nc.function == 6 && nc.args.size() == 2) {
                 events_.push_back({EventKind::Autosave, source, source, tick_});
+                if (saveRequest_) saveRequest_(EventKind::Autosave, source, uint16_t(nativeValue(nc.args[1])));
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
@@ -2398,6 +2723,16 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 if (nc.function == 0 && nc.args.size() == 1) { // Set (a bool keeps one bit); the owner hears of it
                     const bool flag = !std::strcmp(name, "stickybool");
                     field() = flag ? uint32_t((nc.args[0].bits & 0xFF) != 0) : nc.args[0].bits;
+                    if (flag && self->uid > 0 && nc.receiver.kind == vm::Value::Kind::Member)
+                        if (const Member* m = self->program->member(self->typeId, off); m && m->init)
+                            boolProperties_[{self->uid, uint16_t(*m->init)}] = field() != 0;
+                    // The final cinematic (l7_monastery 8138 vt 60) sets ReachedLevel to 8. Other programs,
+                    // including the Xibalba ramp script (type 15417 vt 54), consult that same global on revisits.
+                    if (self->typeId == kGameGlobals) {
+                        globalStickies_[off] = field();
+                        for (const auto& [key, in] : auxiliary_)
+                            if (key.second == kGameGlobals) in->fields[off] = field();
+                    }
                     if (nc.receiver.kind == vm::Value::Kind::Member && !stickyNotifying_.contains({self->uid, off}))
                         stickyChanges_.push_back({self->uid, off, int16_t(flag ? 6 : name[6] == 'i' ? 7 : 5), field()});
                     return true;
@@ -2454,12 +2789,20 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                     self->fields = self->initial;
                     self->strings = self->initialStrings;
                     self->properties = self->initialProperties;
+                    bindBoolProperties(*self);
                     object->state = 0, object->t = 0, object->offset = vec3(0), object->body = glm::mat4(1);
-                    object->hidden = false, object->engagement = -1, object->mainPending = true;
+                    object->hidden = object->interactionDisabled = false, object->engagement = -1, object->mainPending = true;
+                    object->hiddenGroups = 0;
                     ++visibilityVersion_;
                     return true;
                 }
                 return false;
+            }
+            // 0x798D80 -> 0x4A3F10 posts 0x31 / 0x2F. A multibody (0x6B8799 / 0x6B87AE) clears / sets
+            // the component's flag 0x2000 and the instance's +0x18 bit 1. This does not hide the mesh.
+            if (!std::strcmp(name, "instance") && nc.function == 16 && nc.args.size() == 1) {
+                if (Object* object = findMut(self->uid)) object->interactionDisabled = !(nc.args[0].bits & 0xFF);
+                return true;
             }
             if (!std::strcmp(name, "instance") && nc.function == 59 && nc.args.size() == 1) {
                 if (Object* object = findMut(self->uid)) { object->engagement = int32_t(nc.args[0].bits); return true; }
@@ -2483,15 +2826,35 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 object->dead = true;
                 return true;
             }
+            // 0x798F50 -> 0x7769A0 uses the receiver's unit and the second word of
+            // the waypointnode. A null argument or an unloaded receiver has no effect.
+            if (enemy_ && !std::strcmp(name, "instance") && nc.function == 63 && nc.args.size() == 1) {
+                const auto* obj = find(self->uid);
+                if (!obj) return true;
+                const auto& ref = nc.args.front();
+                uint32_t index = 0;
+                if (ref.kind == vm::Value::Kind::Member) {
+                    const auto owner = resolve(ref.uid);
+                    const auto* m = owner ? owner->program->member(owner->typeId, ref.offset) : nullptr;
+                    if (!m || !m->init2 || std::strcmp(owner->program->nativeName(m->typeId), "waypointnode")) return false;
+                    index = *m->init2;
+                } else if (ref.kind == vm::Value::Kind::Scalar) {
+                    index = ref.bits & 0xFFFF; // packed local, vm::Machine::push
+                } else return false;
+                vm::Value node = vm::Value::scalar(index);
+                node.text = &obj->unit;
+                uint32_t unused = 0;
+                return enemy_(self->uid, name, nc.function, {&node, 1}, unused);
+            }
             if (!std::strcmp(name, "instance") && nc.function == 61 && nc.args.size() == 2) {
                 // HideUnhideDrawGroup(bit, show) (0x798F10 -> 0x5B3DD0 INSTANCE_HideUnhideDrawGroup): bit = draw group - 1 of the instance mask
-                // +0x23C hiddenDrawGroups. Only Lara's model is drawn per group here (SubMesh::drawGroup); other receivers are ignored [I].
-                if (self == playerScript_) {
-                    const uint32_t bit = 1u << (nc.args[0].bits & 31), mask = nc.args[1].bits & 0xFF
-                                                                                   ? playerHiddenGroups_ & ~bit
-                                                                                   : playerHiddenGroups_ | bit;
-                    if (mask != playerHiddenGroups_) playerHiddenGroups_ = mask, ++visibilityVersion_;
-                }
+                // +0x23C. The eye wheels share geometry, but each instance selects different glyphs.
+                Object* object = self == playerScript_ ? nullptr : findMut(self->uid);
+                if (!object && self != playerScript_) return false;
+                auto& hidden = object ? object->hiddenGroups : playerHiddenGroups_;
+                const uint32_t bit = 1u << (nc.args[0].bits & 31);
+                const uint32_t mask = nc.args[1].bits & 0xFF ? hidden & ~bit : hidden | bit;
+                if (mask != hidden) hidden = mask, ++visibilityVersion_;
                 return true;
             }
             // instance 26 (0x4A4140 InstanceScript_SetTransformFrom): place the receiver at the transform its argument holds; an `instance` 4 result
@@ -2508,7 +2871,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // itself: l5_valgrind's 235_val_shaft end handler (7403 vt 60) stands bike 7229 on marker object 7404 when she
             // rode through the plane [O bytecode]. The receiver's script result stays the generic one below.
             if (!std::strcmp(name, "instance") && nc.function == 26 && nc.args.size() == 1 && self != playerScript_ &&
-                nc.args[0].kind == vm::Value::Kind::Object && find(nc.args[0].uid)) {
+                nc.args[0].kind == vm::Value::Kind::Object &&
+                (find(nc.args[0].uid) || (anchorAt_ && anchorAt_(nc.args[0].uid, -1)))) {
                 const uint32_t b = nc.args[0].bits;
                 placements_.push_back({self->uid, nc.args[0].uid, b & kAnchorBit ? int32_t(b & 0xFFFF) : -1});
             }
@@ -2574,25 +2938,28 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                                                         (!std::strcmp(name, "limit") && nc.function == 3))) {
                 if (!jo->joint) jo->joint.emplace(Object::Joint{});
                 auto& j = *jo->joint;
-                const auto range = [&](const vm::Value& lo, const vm::Value& hi, const vm::Value& id) {
+                const auto range = [&](uint32_t joint, uint32_t axis, const vm::Value& lo, const vm::Value& hi, const vm::Value& id) {
+                    if (axis - 1u >= 3u) return;
                     const float a = std::bit_cast<float>(lo.bits), b = std::bit_cast<float>(hi.bits);
-                    j.ranges.push_back({a, b, int32_t(id.bits), true}); // 0x49A5C0 PhysJoint_AddRangeWatch: a new watch starts inside
+                    j.ranges.push_back({a, b, int32_t(id.bits), true, axis, joint}); // 0x49A5C0 PhysJoint_AddRangeWatch: a new watch starts inside
                 };
                 if (!std::strcmp(name, "joint")) j.prismatic = true;
-                if (!std::strcmp(name, "limit") && nc.args.size() == 4) range(nc.args[1], nc.args[2], nc.args[3]);
+                if (!std::strcmp(name, "limit") && nc.args.size() == 4) range(0, nc.args[0].bits, nc.args[1], nc.args[2], nc.args[3]);
                 const bool plateLimit = !std::strcmp(name, "multibody") && nc.function == 79 && nc.args.size() == 5;
-                if (plateLimit) range(nc.args[2], nc.args[3], nc.args[4]);
+                if (plateLimit) range(nc.args[0].bits, nc.args[1].bits, nc.args[2], nc.args[3], nc.args[4]);
                 nc.result = vm::Value::scalar(0);
                 if (!plateLimit || !multibody_) return true;
             }
             // multibody 80 (0x4A9D90 Multibody_RemoveJointRangeWatches -> 0x493A80 RangeWatch_Remove): drops the range watches of joint args[0], limit args[1] (1..3) with id
-            // args[2] (-1: all) — l5_valaskjalf jammed gear 6985 stops its 45..180 watch (id 3) once it ran vt 34. Ours
-            // keep one degree of freedom's watches: limit 1.
+            // args[2] (-1: all) — l5_valaskjalf jammed gear 6985 stops its 45..180 watch (id 3) once it ran vt 34.
             if (!std::strcmp(name, "multibody") && nc.function == 80 && nc.args.size() == 3) {
                 nc.result = vm::Value::scalar(0);
-                if (nc.args[1].bits - 1u >= 3u || nc.args[0].bits != 0 || nc.args[1].bits != 1) return true; // out of range: no-op
+                if (nc.args[1].bits - 1u >= 3u) return true;
                 if (Object* jo = findMut(self->uid); jo && jo->joint)
-                    std::erase_if(jo->joint->ranges, [&](const auto& r) { return int32_t(nc.args[2].bits) == -1 || r.id == int32_t(nc.args[2].bits); });
+                    std::erase_if(jo->joint->ranges, [&](const auto& r) {
+                        return r.joint == nc.args[0].bits && r.axis == nc.args[1].bits &&
+                               (int32_t(nc.args[2].bits) == -1 || r.id == int32_t(nc.args[2].bits));
+                    });
                 return true;
             }
             if (!std::strcmp(name, "multibody") && multibody_) {
@@ -2636,6 +3003,17 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             for (const char* passive : {"sound", "music", "corebase", "uipopupmgr",
                                         "uilocalstrproperty", "globaleffect"})
                 if (!std::strcmp(name, passive)) { nc.result = vm::Value::scalar(0); return true; }
+            // 0x79D410 -> 0x776C50 sets stream unit +5. 0x5C5B80 rejects terrain in overlay
+            // units. A unitref.Get proxy belongs to its caller's program but names the target type.
+            if (!std::strcmp(name, "unit") && nc.function == 14 && nc.args.size() == 1) {
+                for (const auto& [unit, key] : unitScripts_) {
+                    if (key.second != self->typeId || !unitRefs_.contains(unit)) continue;
+                    const bool changed = nc.args[0].bits ? overlayUnits_.insert(unit).second : overlayUnits_.erase(unit) != 0;
+                    if (changed) ++overlayVersion_;
+                    break;
+                }
+                return true;
+            }
             if (!std::strcmp(name, "unit") && nc.function == 15 && nc.args.size() == 1) {
                 unitEffect_ = nc.args[0].bits; // tru.exe 0x6D6F20 Script_SetPostEffectScalar writes the global post-effect scalar
                 return true;
@@ -2650,17 +3028,47 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
+            // NtBark_Start (0x4ABC80) associates this member with its owning instance.
+            // 0x797660 -> 0x595050 resolves its first word as a DTP and asks its sound
+            // component to play it. The shipped caller l4_pool 5645 has zero timer fields.
+            if (!std::strcmp(name, "enemybase") && nc.function == 19 && nc.args.size() == 1) {
+                const auto& a = nc.args[0];
+                if (a.kind != vm::Value::Kind::Member) return false;
+                const auto owner = resolve(a.uid);
+                const Member* m = owner ? owner->program->member(owner->typeId, a.offset) : nullptr;
+                if (!m || m->typeId != 5820 || !m->init) return false;
+                nc.result = vm::Value::scalar(0);
+                const auto* o = find(a.uid);
+                if (!o || o->dead || !sound_ || (soundBusy_ && soundBusy_(a.uid, a.offset))) return true;
+                const auto unit = unitRefs_.find(o->unit);
+                if (unit == unitRefs_.end() || !unit->second.drm) return true;
+                const auto& sections = unit->second.drm->sections;
+                for (uint32_t i = 0; i < sections.size(); ++i)
+                    if (sections[i].type == cdc::SectionType::DtpData && sections[i].id == *m->init) {
+                        nc.result = vm::Value::scalar(sound_(a.uid, a.offset, {i, 0}, 1, a.uid));
+                        break;
+                    }
+                return true;
+            }
             if (enemy_ && (!std::strcmp(name, "enemybase") || !std::strcmp(name, "generatorbase") ||
                            (!std::strcmp(name, "health") && self != playerScript_))) {
                 uint32_t result = 0;
-                // GuardNode's noderef is a native member {record, node} (scripts never write it [I]): its declared value
                 std::vector<vm::Value> args(nc.args.begin(), nc.args.end());
-                if (!std::strcmp(name, "enemybase") && nc.function == 27 && args.size() == 4 && args[1].kind == vm::Value::Kind::Member) {
-                    const vm::Instance* owner = args[1].uid == self->uid ? self.get() : nullptr;
-                    const Member* m = owner ? owner->program->member(owner->typeId, args[1].offset) : nullptr;
-                    if (!m || !m->init || !m->init2) return false;
-                    args[1] = vm::Value::scalar(*m->init << 16 | (*m->init2 & 0xFFFF));
+                // MoveToNode and GuardNode use {planner record, node} pairs. The waypointnode
+                // can belong to the caller (l5_valaskjalf 7110), or be a local (Machine::push).
+                if (!std::strcmp(name, "enemybase") && ((nc.function == 24 && args.size() == 2) ||
+                    (nc.function == 25 && args.size() == 3) || (nc.function == 27 && args.size() == 4))) {
+                    if (nc.function != 24) args[0] = vm::Value::scalar(nativeValue(args[0]));
+                    auto& point = args[nc.function == 24 ? 0 : 1];
+                    if (point.kind == vm::Value::Kind::Member) {
+                        const auto owner = resolve(point.uid);
+                        const Member* m = owner ? owner->program->member(owner->typeId, point.offset) : nullptr;
+                        if (!m || !m->init || !m->init2) return false;
+                        point = vm::Value::scalar((*m->init << 16) | (*m->init2 & 0xFFFF));
+                    }
                 }
+                if (!std::strcmp(name, "enemybase") && nc.function == 20 && args.size() == 2)
+                    args[0] = vm::Value::scalar(nativeValue(args[0]));
                 if (!enemy_(self->uid, name, nc.function, args, result)) return false;
                 nc.result = vm::Value::scalar(result);
                 return true;
@@ -2707,6 +3115,7 @@ std::shared_ptr<const Object::GraphSet> Runtime::graphSet(const std::string& nam
     for (const auto& e : anim::animList(drm)) {
         auto& clip = set->clips.emplace_back();
         set->names.push_back(e.name);
+        if (e.name == "lara_engage") set->laraClip = e.animId;
         for (const auto& s : drm.sections)
             if (s.type == cdc::SectionType::Animation && s.id == e.animId) {
                 try { clip = anim::decodeClip(s.data); } catch (const FormatError&) {}
@@ -2720,7 +3129,8 @@ std::shared_ptr<const Object::GraphSet> Runtime::graphSet(const std::string& nam
 // pieces, Kali's crown, the l4 traproom seal, portable_key_preinsert holders; docs/GAMEPLAY.md "Inserting a portable").
 std::shared_ptr<const Object::GraphSet> Runtime::receptacleGraph(const std::string& name) {
     auto g = graphSet(name, true);
-    if (!g || !g->graph || std::ranges::none_of(g->graph->transitions, [](const auto& t) { return t.mask & formats::kStimulusInsert; }))
+    if (!g || !g->graph || g->graph->portable ||
+        std::ranges::none_of(g->graph->transitions, [](const auto& t) { return t.mask & formats::kStimulusInsert; }))
         return nullptr;
     return g;
 }
@@ -2838,8 +3248,17 @@ bool Runtime::graphPost(int32_t uid, uint32_t mask, float amount, float value) {
     return graphStimulus(uid, mask, value);
 }
 
+void Runtime::portableEvent(int32_t uid, uint32_t mask) {
+    const auto* o = find(uid);
+    if (!o || !o->graph || !o->graph->set->graph) return;
+    // Class 6 reward hosts receive 0x17B and 0x1A9 through 0x6C2530. Keep
+    // insert/remove on class 50, separate from the receptacle's own event.
+    if (o->graph->set->graph->portable || mask == formats::kStimulusPickup || mask == formats::kStimulusStow)
+        graphStimulus(uid, mask, -1.0f);
+}
+
 bool Runtime::insertPortable(int32_t portable, int32_t receptacle, int32_t segment) {
-    graphStimulus(portable, formats::kStimulusInsert, -1.0f);
+    portableEvent(portable, formats::kStimulusInsert);
     const vm::Value args[] = {vm::Value::scalar(uint32_t(segment)), vm::Value::scalar(5)};
     callback(receptacle, "instance", 67, args);
     return graphStimulus(receptacle, formats::kStimulusInsert, -1.0f);
@@ -2849,7 +3268,7 @@ bool Runtime::removePortable(int32_t portable, int32_t receptacle, int32_t segme
     const vm::Value args[] = {vm::Value::scalar(uint32_t(segment)), vm::Value::scalar(5)};
     callback(receptacle, "instance", 67, args);
     const bool started = graphStimulus(receptacle, formats::kStimulusRemove, -1.0f);
-    graphStimulus(portable, formats::kStimulusRemove, -1.0f);
+    portableEvent(portable, formats::kStimulusRemove);
     return started;
 }
 
@@ -3075,7 +3494,15 @@ void Runtime::tickSensors(vec3 lara) {
     }
 }
 
+float Runtime::Weather::rainSoak() const {
+    // 0x52E180: a nonzero rain amount always contributes at least one percent during fade-in.
+    if (suppressRainSoak || rain <= 0) return 0;
+    const int32_t amount = std::min(100, rain) * 1024 / 100;
+    return float(std::max(1, (rainRamp * amount * 100) >> 22)) * 0.01f;
+}
+
 void Runtime::tick(const TickInput& in) {
+    weather_.rainRamp = weather_.rain > 0 ? std::min(4096, weather_.rainRamp + 16) : 0;
     events_.clear();
     playerAnimPosts_.clear();
     ++tick_;
@@ -3087,30 +3514,7 @@ void Runtime::tick(const TickInput& in) {
         run(c.uid, c.vt, args);
     }
     // Queued messages: the recipients are taken per message (a handler's own Sends wait for the next tick).
-    for (auto& msg : std::exchange(messages_, {})) {
-        std::vector<int32_t> uids;
-        // 0x5D0670 MessageChannel_Post: each referrer of the named channel receives when its mode (the member's first init word) is 1 or 2;
-        // mode 3 receives only its own posts. Mode 0 only sends.
-        auto subscribed = [&](const vm::Instance& in) {
-            if (!in.program) return false;
-            const bool self = in.uid == msg.sender;
-            for (const ScriptType* t = in.program->type(in.typeId); t; t = in.program->type(t->superId))
-                for (const Member& m : t->members)
-                    if (!std::strcmp(in.program->nativeName(m.typeId), "messagechannel")) {
-                        const auto it = in.fields.find(m.offset);
-                        const uint32_t mode = m.init.value_or(2);
-                        if (it != in.fields.end() && it->second == msg.channel && (self ? mode == 3 : mode == 1 || mode == 2))
-                            return true;
-                    }
-            return false;
-        };
-        for (const Object& o : objects_) if (o.script && subscribed(*o.script)) uids.push_back(o.uid);
-        for (const auto& [key, in] : auxiliary_) if (subscribed(*in)) uids.push_back(in->uid);
-        if (playerScript_ && subscribed(*playerScript_)) uids.push_back(playerScript_->uid);
-        vm::Value args[3] = {vm::Value::scalar(msg.channel), vm::Value::scalar(msg.id), {}};
-        args[2].kind = vm::Value::Kind::Constant, args[2].text = &*payloads_.insert(std::move(msg.payload)).first;
-        for (const int32_t uid : uids) run(uid, 0, args);
-    }
+    for (auto& msg : std::exchange(messages_, {})) deliverMessage(std::move(msg));
     // Clocks (NtClockThread update 0x4A3960): a running clock reaching its alarm fires once (Start and SetAlarm re-arm
     // it) and calls its owner's corebase prototype-25 slot with the clock (0x7961A0 CoreBase_CallClockAlarm; NsCoreBase bind 0x7B3920 NsCoreBase_ScriptType::BindNatives).
     std::vector<uint64_t> alarms;
@@ -3180,6 +3584,11 @@ void Runtime::tick(const TickInput& in) {
                 // A tracked instance entering (0x5CD520 TriggerVolume_TestInstancesInside -> 0x5C8A40 TriggerVolume_UpdateInstanceInside): Lara calls prototype 10 (vt 58) with reason 1
                 // [I: 2/3 = the first update / teleport cases, not distinguished]; soundvolumes set music variable 0x7D.
                 if (o.tracksLara) callback(o.uid, "triggervolumebase", 10, std::array{vm::Value::scalar(1)});
+            } else if (now && spawnFrame_ == 2) {
+                // 0x5CD6B6..CB: TriggerVolume_TestPlayer result 1 (still inside) and gameTracker+0x24
+                // equal to 2 call 0x79CE80. 0x7B6509 binds prototype 14 (vt 62 OnSpawned). This is
+                // separate from Enter and registered-instance Add, e.g. Mexico's revisit bike spawner.
+                callback(o.uid, "triggervolumebase", 14, {});
             } else if (!now && o.inside) { // Exit (vt 55)
                 o.inside = false;
                 fire(EventKind::Out, o);
@@ -3239,7 +3648,8 @@ void Runtime::tick(const TickInput& in) {
         }
     }
     if (useSwitch && useSwitch->graph) {
-        graphUse(useSwitch->uid, 0); // [I] the message's value (0x166 +4)
+        const int32_t uid = useSwitch->uid;
+        if (graphUse(uid, 0)) used_ = uid; // only an accepted transition starts the paired player action
     } else if (useSwitch) {
         useSwitch->state = useSwitch->clips ? 1 : 2, useSwitch->t = 0;
         used_ = useSwitch->uid;
@@ -3253,11 +3663,12 @@ void Runtime::tick(const TickInput& in) {
         const auto d = dormant_.find(uid);
         if (d == dormant_.end() || born(uid)) continue; // its unit streamed out meanwhile
         born_.push_back(uid);
-        if (onBirth) onBirth(uid);
+        if (onBirth && !d->second.pending) onBirth(uid);
         introduce(d->second.unit, d->second.program, d->second.intro, true);
         ++visibilityVersion_;
     }
     hasLast_ = true, lastPos_ = in.pos, interactHeld_ = in.interact;
+    if (spawnFrame_ < 3) ++spawnFrame_; // 0x5E003F increments after the game loop frame
 }
 
 std::vector<vec3> Runtime::usePoints(const Object& o) {
@@ -3310,12 +3721,13 @@ void Runtime::setAnimPose(int32_t uid, std::vector<glm::mat4> palette) {
     if (Object* o = findMut(uid)) o->animPose = std::move(palette);
 }
 
-void Runtime::setJointPosition(int32_t uid, float position) {
+void Runtime::setJointPosition(int32_t uid, float position, uint32_t axis, uint32_t joint) {
     Object* o = findMut(uid);
     if (!o || !o->joint) return;
-    o->joint->position = position;
+    if (joint == 0 && axis == 1) o->joint->position = position;
     std::vector<std::pair<int32_t, bool>> changed; // {range id, entered}
     for (auto& r : o->joint->ranges) {
+        if (r.axis != axis || r.joint != joint) continue;
         const bool in = r.lo <= position && position <= r.hi;
         if (in != r.inside) changed.push_back({r.id, in});
         r.inside = in;
@@ -3324,7 +3736,7 @@ void Runtime::setJointPosition(int32_t uid, float position) {
     // first two].
     for (const auto& [id, entered] : changed)
         callback(uid, "instance", entered ? 47 : 50,
-                 std::array{vm::Value::scalar(0), vm::Value::scalar(0), vm::Value::scalar(uint32_t(id))});
+                 std::array{vm::Value::scalar(0), vm::Value::scalar(joint), vm::Value::scalar(uint32_t(id))});
 }
 
 std::vector<std::pair<std::pair<vec3, vec3>, uint32_t>> Runtime::debugLines() const {
@@ -3402,7 +3814,10 @@ void Runtime::AudioState::apply(const MusicRequest& r) {
 nlohmann::json Runtime::serialize() const {
     nlohmann::json j = stash_;
     j["gameValues"] = gameValues_;
+    if (!globalStickies_.empty()) j["globalStickies"] = globalStickies_;
+    if (!boolProperties_.empty()) j["boolProperties"] = boolProperties_;
     j["graphSeed"] = graphSeed_;
+    if (scriptRandom_.target) j["scriptRandom"] = {scriptRandom_.source, scriptRandom_.target, scriptRandom_.values};
     nlohmann::json music = nlohmann::json::array();
     for (size_t i = 0; i < audio_.slots.size(); ++i)
         if (!audio_.slots[i].track.empty())
@@ -3421,6 +3836,7 @@ nlohmann::json Runtime::serialize() const {
                 fields[std::to_string(offset)] = value;
     j["player"] = {{"hiddenGroups", playerHiddenGroups_}, {"objects", playerObjects_}, {"scriptFields", std::move(fields)}, {"lastBike", lastBike_}};
     if (gauntletCharged_) j["player"]["gauntletCharged"] = true; // larabase 19 (absent: not charged, as in saves before it)
+    if (playerVariationMask_) j["player"]["variationMask"] = playerVariationMask_;
     // The running script itself (version 1): sleeping threads, unit / global script instances (by unit and type: their
     // uids depend on load order, so a load gives them the saved ones), the objects then alive (a load resumes them rather
     // than constructing them again), clocks, queued messages, the fade. A load's entries still waiting for their unit
@@ -3444,7 +3860,10 @@ nlohmann::json Runtime::serialize() const {
         nlohmann::json setup = nlohmann::json::object();
         if (o.joint) {
             nlohmann::json ranges = nlohmann::json::array();
-            for (const auto& r : o.joint->ranges) ranges.push_back({r.lo, r.hi, r.id, r.inside});
+            for (const auto& r : o.joint->ranges) {
+                ranges.push_back({r.lo, r.hi, r.id, r.inside});
+                if (r.axis != 1 || r.joint != 0) ranges.back().push_back(r.axis), ranges.back().push_back(r.joint);
+            }
             setup["joint"] = {o.joint->prismatic, std::move(ranges), o.joint->speed};
         }
         if (o.tracksLara) setup["tracksLara"] = true;
@@ -3471,9 +3890,14 @@ nlohmann::json Runtime::serialize() const {
                     {"fade", {fade_, fadeTarget_, fadeStep_}}, {"control", playerControl_}, {"uiFlag", uiFlag_},
                     {"unitEffect", unitEffect_}, {"last", {lastPos_.x, lastPos_.y, lastPos_.z, hasLast_}}, {"interactHeld", interactHeld_},
                     {"weather", {weather_.snow, weather_.rain, weather_.lightningMin, weather_.lightningMax}},
+                    {"rainRamp", weather_.rainRamp}, {"suppressRainSoak", weather_.suppressRainSoak}, {"overlayUnits", overlayUnits_},
                     {"deferredUnits", deferredUnits_}, {"grappleOff", grappleOff_}, {"born", born_}, {"anchors", anchors_},
                     {"floatProperties", floatProperties_}};
+    // Engine posts can arrive after the script tick, e.g. a grapple attachment (instance vt 46).
+    // Save the ordered next-tick work along with the attachment and the VM that will receive it.
+    for (const auto& c : calls_) j["runtime"]["calls"].push_back({c.uid, c.vt, c.args});
     if (!monsterControl_) j["runtime"]["monsterControl"] = false; // a stream's or reveal's hold on the enemies
+    if (spawnFrame_ < 3) j["runtime"]["spawnFrame"] = spawnFrame_;
     if (!away_.empty()) { // instances away from their birth unit; the loaded ones where they are now
         nlohmann::json away = nlohmann::json::array();
         for (const auto& [uid, a] : away_) {
@@ -3497,16 +3921,40 @@ nlohmann::json Runtime::serialize() const {
 }
 
 void Runtime::restore(const nlohmann::json& j) {
+    // Restored generator children are introduced from the saved enemy list. Returning to an
+    // earlier slot must remove any child's script for a birth that has yet to happen.
+    std::erase_if(objects_, [](const Object& o) { return generatedEnemy(o.uid); });
     gameValues_.fill(0);
     messages_.clear(), mounts_.clear(); // a load replaces a chapter start still being announced
+    levelRequest_.reset();
+    if (!overlayUnits_.empty()) overlayUnits_.clear(), ++overlayVersion_;
+    // A load or New Game cannot consume a checkpoint, movie or deferred action from the game it replaces.
+    events_.clear(), movies_.clear(), popups_.clear(), calls_.clear(), placements_.clear(), teleport_.reset();
+    clocks_.clear(), sensors_.clear(), grappleOff_.clear(), anchors_.clear(), floatProperties_.clear();
+    playerControl_ = monsterControl_ = true, uiFlag_ = false, unitEffect_ = 0;
+    fade_ = fadeTarget_ = fadeStep_ = 0;
+    playerUnit_.reset();
+    for (auto& [key, in] : auxiliary_)
+        if (key.second == kGameGlobals) in->fields = in->initial;
     savedAux_.clear(), savedMachines_.clear(), savedLive_.clear(), savedThreads_.clear();
     if (j.is_object() && j.contains("gameValues") && j["gameValues"].is_array())
         for (size_t i = 0; i < gameValues_.size() && i < j["gameValues"].size(); ++i)
             gameValues_[i] = j["gameValues"][i].get<uint8_t>();
     stash_ = j.is_object() ? j : nlohmann::json::object();
     stash_.erase("gameValues");
+    globalStickies_ = stash_.value("globalStickies", decltype(globalStickies_){});
+    stash_.erase("globalStickies");
+    boolProperties_ = stash_.value("boolProperties", decltype(boolProperties_){});
+    stash_.erase("boolProperties");
     graphSeed_ = stash_.value("graphSeed", 0u);
     stash_.erase("graphSeed");
+    scriptRandom_ = {};
+    if (const auto it = stash_.find("scriptRandom"); it != stash_.end()) {
+        const auto a = it->at(0).get<uint32_t>(), b = it->at(1).get<uint32_t>();
+        if (!a || a > 55 || !b || b > 55 || it->at(2).size() != 55) throw std::runtime_error("invalid script random state");
+        scriptRandom_ = {it->at(2).get<decltype(scriptRandom_.values)>(), a, b};
+        stash_.erase(it);
+    }
     audio_ = {};
     if (const auto a = stash_.find("audio"); a != stash_.end() && a->is_object()) {
         audio_.slots.fill({});
@@ -3531,6 +3979,7 @@ void Runtime::restore(const nlohmann::json& j) {
     playerObjects_ = player.value("objects", std::set<std::string>{});
     lastBike_ = player.value("lastBike", 0);
     gauntletCharged_ = player.value("gauntletCharged", false);
+    playerVariationMask_ = player.value("variationMask", 0u);
     if (playerScript_) {
         playerScript_->fields = playerScript_->initial;
         if (const auto f = player.find("scriptFields"); f != player.end() && f->is_object())
@@ -3539,6 +3988,8 @@ void Runtime::restore(const nlohmann::json& j) {
                     playerScript_->fields[uint32_t(std::stoul(key))] = value.get<uint32_t>();
     }
     // Born dormant intros as saved (older saves: none): their objects follow the others, created after the state below.
+    for (const int32_t uid : births_)
+        if (const auto d = dormant_.find(uid); d != dormant_.end()) d->second.pending.reset();
     births_.clear();
     if (auto born = runtime.value("born", std::vector<int32_t>{}); born != born_) {
         std::erase_if(objects_, [&](const Object& o) { return dormant_.contains(o.uid); });
@@ -3586,18 +4037,23 @@ void Runtime::restore(const nlohmann::json& j) {
     }
     for (auto& o : objects_) {
         const auto key = std::to_string(o.uid);
+        const auto wasHidden = o.hidden;
+        const auto groups = o.hiddenGroups;
         applyState(o, stash_.contains(key) ? &stash_[key] : nullptr);
+        if (o.script) bindBoolProperties(*o.script);
+        if (wasHidden != o.hidden || groups != o.hiddenGroups) ++visibilityVersion_;
         stash_.erase(key);
     }
     introduceBorn(false); // resumed below (live)
     threads_.clear();
     hasLast_ = false; // older saves: no plane crossings across the jump
+    spawnFrame_ = 3;
     if (runtime.value("version", 0) == 1) {
         try {
             restoreRuntime(runtime);
         } catch (const std::exception& e) { // a bad block: threads start afresh, as for older saves
             savedAux_.clear(), savedMachines_.clear(), savedLive_.clear(), savedThreads_.clear();
-            threads_.clear(), clocks_.clear(), sensors_.clear(), messages_.clear();
+            threads_.clear(), clocks_.clear(), sensors_.clear(), messages_.clear(), calls_.clear();
             for (auto& o : objects_) o.machine.reset(), o.fibers.clear();
             std::fprintf(stderr, "script: saved runtime state not restored: %s\n", e.what());
         }
@@ -3637,7 +4093,14 @@ void Runtime::restoreRuntime(const nlohmann::json& r) {
     for (const auto& t : r.at("threads")) (void)t.at(0).get<int32_t>(), machineShape(t.at(1));
     // Unit / global script instances and Lara's take their saved uids, the ones not in the save go below them all.
     int32_t lowest = std::min(r.at("nextAux").get<int32_t>(), r.at("player").get<int32_t>() - 1);
+    const bool legacyGlobals = !globalStickies_.contains(kReachedLevel);
     for (const auto& a : r.at("aux")) {
+        // Older saves carried independent copies. Only the furthest chapter reached is unambiguous.
+        if (legacyGlobals && a.at(1) == kGameGlobals) {
+            const auto fields = a.at(3).get<std::map<uint32_t, uint32_t>>();
+            if (const auto it = fields.find(kReachedLevel); it != fields.end() && it->second > 0 && it->second <= 8)
+                globalStickies_[kReachedLevel] = std::max(globalStickies_[kReachedLevel], it->second);
+        }
         savedAux_[{a.at(0).get<std::string>(), a.at(1).get<uint32_t>()}] = {a.at(2), a.at(3), a.at(4), a.at(5)};
         lowest = std::min(lowest, a.at(2).get<int32_t>() - 1);
     }
@@ -3655,8 +4118,12 @@ void Runtime::restoreRuntime(const nlohmann::json& r) {
         in->fields = a->second.at(1).get<std::map<uint32_t, uint32_t>>();
         in->strings = a->second.at(2).get<std::map<uint32_t, std::string>>();
         in->properties = a->second.at(3).get<std::map<uint64_t, uint32_t>>();
+        bindBoolProperties(*in);
         savedAux_.erase(a);
     }
+    for (const auto& [key, in] : auxiliary_)
+        if (key.second == kGameGlobals)
+            for (const auto& [off, value] : globalStickies_) in->fields[off] = value;
     nextAuxiliaryUid_ = lowest;
     for (auto& o : objects_) resume(o);
     attachSavedThreads();
@@ -3669,9 +4136,13 @@ void Runtime::restoreRuntime(const nlohmann::json& r) {
         for (const auto& c : *sn)
             sensors_[uint64_t(uint32_t(c.at(0).get<int32_t>())) << 32 | c.at(1).get<uint32_t>()] =
                 Sensor{c.at(2).get<int32_t>(), c.at(3).get<int32_t>(), c.at(4).get<bool>(), c.at(5).get<bool>()};
+    if (const auto q = r.find("calls"); q != r.end())
+        for (const auto& c : *q)
+            calls_.push_back({c.at(0).get<int32_t>(), c.at(1).get<int16_t>(), c.at(2).get<std::vector<uint32_t>>()});
     for (const auto& m : r.at("messages"))
         messages_.push_back({m.at(0).get<uint32_t>(), m.at(1).get<uint32_t>(), m.at(2).get<std::string>(), m.at(3).get<int32_t>()});
     tick_ = r.at("tick");
+    spawnFrame_ = r.value("spawnFrame", uint8_t(3));
     if (const auto& p = r.at("playerUnit"); p.is_array())
         playerUnit_ = {p.at(0).get<uint32_t>(), p.at(1).is_null() ? std::nullopt : std::optional<uint32_t>(p.at(1).get<uint32_t>())};
     else
@@ -3685,6 +4156,10 @@ void Runtime::restoreRuntime(const nlohmann::json& r) {
     weather_ = {};
     if (const auto it = r.find("weather"); it != r.end()) // saves from before 0.30 have none
         weather_ = {it->at(0).get<int32_t>(), it->at(1).get<int32_t>(), it->at(2).get<int32_t>(), it->at(3).get<int32_t>()};
+    weather_.rainRamp = std::clamp(r.value("rainRamp", 0), 0, 4096);
+    weather_.suppressRainSoak = r.value("suppressRainSoak", false);
+    overlayUnits_ = r.value("overlayUnits", std::set<std::string>{});
+    if (!overlayUnits_.empty()) ++overlayVersion_;
     deferredUnits_ = r.value("deferredUnits", std::set<std::string>{});
     grappleOff_ = r.value("grappleOff", std::set<int32_t>{}); // older saves have none
     anchors_ = r.value("anchors", std::map<int32_t, std::pair<int32_t, int32_t>>{});

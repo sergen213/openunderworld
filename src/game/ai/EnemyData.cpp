@@ -192,7 +192,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
         t->tuning.attacks.push_back({off, clipRef(s, r + 0x78), clipRef(s, r + 0x7C), clipRef(s, r + 0x84),
                                      read<float>(s, r + 0x154), int(read<uint32_t>(s, r + 0x158)), read<int16_t>(s, r + 0x13E),
                                      read<int16_t>(s, r + 0x144), read<int16_t>(s, r + 0x13A), float(read<uint32_t>(s, r + 0x34)) / 1000.0f,
-                                     deg(read<uint8_t>(s, r + 0x1F0))});
+                                     deg(read<uint8_t>(s, r + 0x1F0)), (read<uint32_t>(s, r + 8) & 0x400000) != 0});
     }
     if (const auto p = field(0x64)) {
         const cdc::Section& s = drm->sections[p->section];
@@ -419,7 +419,16 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
     std::vector<const Attack*> melee;
     for (const auto& a : t->tuning.attacks)
         if (!a.ranged() && !a.clip.empty()) melee.push_back(&a);
-    const auto m = std::find_if(melee.begin(), melee.end(), [&](const Attack* a) { return a->clip == t->roles[size_t(Role::Attack)]; });
+    // A clip in the animation list alone needn't be a usable blow. Tiger has
+    // both static clips, but only +0x8C (static2) in its attack list.
+    auto& role = t->roles[size_t(Role::Attack)];
+    auto m = std::find_if(melee.begin(), melee.end(), [&](const Attack* a) { return a->clip == role; });
+    if (m == melee.end() && role == "simple_attack_static1") {
+        m = std::find_if(melee.begin(), melee.end(), [&](const Attack* a) {
+            return a->clip == "simple_attack_static2" && t->clips.count(a->clip);
+        });
+        if (m != melee.end()) role = (*m)->clip;
+    }
     if (const Attack* a = m != melee.end() ? *m : melee.size() == 1 ? melee[0] : nullptr) {
         t->tuning.attackDamage = a->damage;
         t->tuning.attackType = a->type == 2 ? kDamageHeavy : kDamageLight;
@@ -521,7 +530,69 @@ void Enemy::restore(const EnemyState& s) {
 // World <-> unit frame of every position a saved / stashed state holds.
 static void shift(EnemyState& s, vec3 d) {
     s.pos += d, s.lastSeen += d, s.cover += d, s.goal += d, s.leapFrom += d, s.leapTo += d;
+    if (s.scriptedPoint) s.scriptedPoint->pos += d;
     for (vec3& r : s.recent) r += d;
+}
+
+void Enemies::setLinkEnabled(const NavMesh::LinkId& id, bool enabled) {
+    // 0x48C3B0 matches the original record pointer. NavMesh indices differ between layers
+    // because snapping can discard a link, so identify it by its source record instead.
+    const auto u = links_.find(id.first);
+    if (u == links_.end() || id.second >= u->second.size()) return;
+    if (enabled ? !disabledLinks_.erase(id) : !disabledLinks_.insert(id).second) return;
+    for (auto& [layer, mesh] : navs_) mesh.setLinkEnabled(id, enabled);
+}
+
+bool Enemies::obstacleEnabled(const NavMesh::LinkId& id) const {
+    const auto group = obstacles_.find(id.first);
+    if (group == obstacles_.end() || id.second >= group->second.size()) return false;
+    const auto change = obstacleOverrides_.find(id);
+    return change == obstacleOverrides_.end() ? group->second[id.second].enabled : change->second;
+}
+
+void Enemies::setObstacleEnabled(const NavMesh::LinkId& id, bool enabled) {
+    // A unit's constructor can run before setUnits introduces its nav data.
+    const bool changed = obstacleEnabled(id) != enabled;
+    obstacleOverrides_[id] = enabled;
+    if (changed && obstacles_.contains(id.first)) rebuildNav();
+}
+
+void Enemies::rebuildNav() {
+    navs_.clear();
+    for (const auto& [name, graphs] : graphs_)
+        for (const auto& g : graphs) navs_[g.layer].add(g, offsets_[name]);
+    for (auto& [layer, mesh] : navs_) {
+        for (const auto& [name, group] : obstacles_)
+            for (uint32_t i = 0; i < group.size(); ++i)
+                if (obstacleEnabled({name, i})) mesh.carve(group[i], offsets_[name]);
+        // 0x48B770 leaves the default layer mask (all). Snap after carving.
+        for (const auto& [name, links] : links_)
+            for (uint32_t i = 0; i < links.size(); ++i) {
+                const NavMesh::LinkId id{name, i};
+                mesh.addLink(links[i], offsets_[name], id, !disabledLinks_.contains(id));
+            }
+    }
+}
+
+// 0x66A240 clears a planner node's cover cone but keeps its navigation position.
+// 0x669D00 numbers nodes across records within one unit and reapplies the changes on load.
+void Enemies::applyDisabledCover() {
+    if (disabledCover_.empty()) return;
+    size_t base = 0;
+    for (const auto& [unit, records] : nodes_) {
+        size_t count = 0;
+        for (const auto& record : records) count += record.size();
+        for (auto it = disabledCover_.lower_bound({unit, 0}); it != disabledCover_.end() && it->first == unit; ++it) {
+            if (it->second >= count) break;
+            auto& node = worldNodes_[base + it->second];
+            node.angle = node.depth = node.height = 0;
+        }
+        base += count;
+    }
+}
+
+void Enemies::disableCover(const NavMesh::LinkId& id) {
+    if (id.second <= INT32_MAX && disabledCover_.insert(id).second) applyDisabledCover();
 }
 
 void Enemies::setUnits(const std::vector<script::UnitRef>& units) {
@@ -531,14 +602,12 @@ void Enemies::setUnits(const std::vector<script::UnitRef>& units) {
     const size_t before = enemies_.size();
     std::erase_if(enemies_, [&](const auto& e) {
         if (e->unit.empty() || loaded(e->unit)) return false;
-        EnemyState s = e->state();
-        shift(s, -offsets_[e->unit]);
-        stash_[e->uid()] = s; // generator spawns: uid = their generator's, re-spawned with it below
+        stash_[e->uid()] = {e->state(), offsets_[e->unit]};
         return true;
     });
     std::erase_if(generators_, [&](const Generator& g) {
         if (loaded(g.unit)) return false;
-        if (g.fired) firedGenerators_.insert(g.uid);
+        generatorStash_[g.uid] = g.state;
         return true;
     });
     if (enemies_.size() != before) ++version_, sync();
@@ -546,7 +615,8 @@ void Enemies::setUnits(const std::vector<script::UnitRef>& units) {
     std::erase_if(nodes_, [&](const auto& kv) { return !loaded(kv.first); });
     std::erase_if(graphs_, [&](const auto& kv) { return !loaded(kv.first); });
     std::erase_if(links_, [&](const auto& kv) { return !loaded(kv.first); });
-    std::erase_if(dormant_, [&](const auto& kv) { return !loaded(kv.second.first); });
+    std::erase_if(obstacles_, [&](const auto& kv) { return !loaded(kv.first); });
+    std::erase_if(dormant_, [&](const auto& kv) { return !loaded(kv.second.unit); });
     const auto rebuildNodes = [&] { // in unit-name order (std::map), so streaming order never changes them
         worldNodes_.clear();
         for (const auto& [name, records] : nodes_)
@@ -555,12 +625,8 @@ void Enemies::setUnits(const std::vector<script::UnitRef>& units) {
                     p.frame[3] += glm::vec4(offsets_[name], 0);
                     worldNodes_.push_back(p);
                 }
-        navs_.clear();
-        for (const auto& [name, graphs] : graphs_)
-            for (const auto& g : graphs) navs_[g.layer].add(g, offsets_[name]);
-        for (auto& [layer, m] : navs_) // every layer: 0x48B770 NavLink_Create keeps bfx's default layer mask (all)
-            for (const auto& [name, links] : links_)
-                for (const auto& l : links) m.addLink(l, offsets_[name]);
+        applyDisabledCover();
+        rebuildNav();
     };
     rebuildNodes();
     if (!bigfile_) return;
@@ -577,13 +643,14 @@ void Enemies::setUnits(const std::vector<script::UnitRef>& units) {
         nodes_[u.name] = parsed.plannerNodes;
         graphs_[u.name] = parsed.navGraphs;
         links_[u.name] = parsed.navLinks;
+        obstacles_[u.name] = parsed.navObstacles;
         rebuildNodes();
         for (const auto& in : parsed.intros) {
             if (formats::dormant(in) && !(born && born(in.uniqueId))) {
-                dormant_.insert_or_assign(in.uniqueId, std::pair{u.name, in}); // not introduced at load (0x5C2360 Unit_IntroduceInstancesAtLoad)
+                dormant_.insert_or_assign(in.uniqueId, Dormant{u.name, in, u.drm}); // 0x5C2360 Unit_IntroduceInstancesAtLoad
                 continue;
             }
-            spawnIntro(u.name, in);
+            spawnIntro(u.name, in, *u.drm);
         }
     }
 }
@@ -591,12 +658,12 @@ void Enemies::setUnits(const std::vector<script::UnitRef>& units) {
 void Enemies::birth(int32_t uid) {
     const auto d = dormant_.find(uid);
     if (d == dormant_.end()) return;
-    auto [unit, in] = std::move(d->second);
+    auto [unit, in, drm] = std::move(d->second);
     dormant_.erase(d);
-    spawnIntro(unit, in);
+    spawnIntro(unit, in, *drm);
 }
 
-void Enemies::spawnIntro(const std::string& unit, const formats::Intro& in) {
+void Enemies::spawnIntro(const std::string& unit, const formats::Intro& in, const cdc::Drm& drm) {
     const auto n = objectNames_.find(in.objectId);
     if (n == objectNames_.end()) return;
     const vec3 offset = offsets_[unit];
@@ -619,28 +686,63 @@ void Enemies::spawnIntro(const std::string& unit, const formats::Intro& in) {
     const vec3 pos = vec3(in.position[0], in.position[1], in.position[2]) + offset;
     const float yaw = in.rotation[2] - kPi / 2; // intro rotation z is the model yaw (as findSpawn)
     if (n->second.ends_with("_generator")) {
-        // [O] generator ObjectBase +0xDE spawnedObject u16 = the spawned object (mayan_thrall_pool_generator -> 600 mayan_thrall)
-        auto& spawned = generatorObjects_[n->second];
-        if (spawned.empty())
-            if (const auto d = readObject(*bigfile_, n->second))
-                if (const auto b = formats::objectBaseSection(*d))
-                    if (const auto it = objectNames_.find(read<uint16_t>(d->sections[*b], 0xDE)); it != objectNames_.end())
-                        spawned = it->second;
-        if (spawned.empty()) return;
-        const bool fired = firedGenerators_.contains(in.uniqueId);
-        // by uid (as enemies_): a born generator lands where a load puts it
-        Generator& g = *generators_.insert(std::ranges::upper_bound(generators_, in.uniqueId, {}, &Generator::uid),
-                                           Generator{in.uniqueId, unit, spawned, pos, yaw, 2528.45f, fired});
+        // 0x780D20: type 0x400 at instance +0x104. All 79 campaign generators start disabled (+0x5C bit 0).
+        if (!in.data) return;
+        const auto& data = drm.sections.at(in.data->section);
+        const uint32_t off = in.data->offset;
+        if (read<uint32_t>(data, off) != 0x400) return;
+        // 0x781163..0x781176 use the selected 0x1C-byte entry of the intro's table. Every campaign
+        // table has one entry. Its u16 object ID overrides the shared ObjectBase even when the same
+        // generator name occurs in another room (Yggdrasil uses 791, the normal yeti is 705).
+        std::string spawned;
+        if (const auto table = ptrAt(drm, in.data->section, off + 0x64)) {
+            const auto& entries = drm.sections.at(table->section);
+            if (read<uint32_t>(entries, table->offset) != 1) {
+                warnings.push_back("generator " + std::to_string(in.uniqueId) + ": unsupported spawn table");
+                return;
+            }
+            const auto it = objectNames_.find(read<uint16_t>(entries, table->offset + 4));
+            if (it == objectNames_.end()) return;
+            spawned = it->second;
+        } else {
+            auto& fallback = generatorObjects_[n->second];
+            if (fallback.empty())
+                if (const auto d = readObject(*bigfile_, n->second))
+                    if (const auto b = formats::objectBaseSection(*d))
+                        if (const auto it = objectNames_.find(read<uint16_t>(d->sections[*b], 0xDE)); it != objectNames_.end())
+                            fallback = it->second;
+            if (fallback.empty()) return;
+            spawned = fallback;
+        }
+        Generator& g = *generators_.emplace(std::ranges::upper_bound(generators_, in.uniqueId, {}, &Generator::uid));
+        g.uid = in.uniqueId, g.unit = unit, g.object = spawned, g.pos = pos, g.yaw = yaw;
+        g.simultaneous = read<uint16_t>(data, off + 0x30);
+        g.total = read<int16_t>(data, off + 0x34);
+        g.burst = read<uint16_t>(data, off + 0x38);
+        g.interval = {read<float>(data, off + 0x3C), read<float>(data, off + 0x40)};
+        g.pause = {read<float>(data, off + 0x44), read<float>(data, off + 0x48)};
+        g.inner = read<float>(data, off + 0x50);
+        g.range = read<float>(data, off + 0x58); // undrawn generator, 0x780F0E
+        g.state.enabled = !(read<uint8_t>(data, off + 0x5C) & 1);
+        g.state.rng = uint32_t(g.uid) * 2654435761u + 1u;
         g.patrolPaths = patrol(), g.patrolMode = in.patrolMode;
-        if (const auto s = stash_.find(in.uniqueId); fired && s != stash_.end())
+        if (const auto it = generatorStash_.find(g.uid); it != generatorStash_.end()) {
+            g.state = std::move(it->second);
+            generatorStash_.erase(it);
+        }
+        for (const int32_t child : g.state.children) {
+            const auto s = stash_.find(child);
+            if (s == stash_.end()) continue;
             if (auto type = typeOf(spawned)) {
-                auto& e = add(std::move(type), in.uniqueId, pos, yaw);
+                auto& e = add(std::move(type), child, pos, yaw);
                 e.unit = unit, e.generator = in.uniqueId;
                 e.patrolPaths = g.patrolPaths, e.patrolMode = g.patrolMode;
-                EnemyState st = s->second;
-                shift(st, offset);
+                EnemyState st = s->second.state;
+                if (s->second.offset != offset) shift(st, offset - s->second.offset);
                 e.restore(st);
+                stash_.erase(s);
             }
+        }
         return;
     }
     auto& isEnemy = enemyObjects_.try_emplace(n->second, -1).first->second;
@@ -654,10 +756,11 @@ void Enemies::spawnIntro(const std::string& unit, const formats::Intro& in) {
     e.patrolPaths = patrol();
     e.setPatrol(0);
     if (const auto s = stash_.find(in.uniqueId); s != stash_.end()) {
-        EnemyState st = s->second;
-        shift(st, offset);
+        EnemyState st = s->second.state;
+        if (s->second.offset != offset) shift(st, offset - s->second.offset);
         e.restore(st);
         if (st.path == kUnknownPath) e.setPatrol(0); // a save from before patrols
+        stash_.erase(s);
     }
 }
 
@@ -665,7 +768,12 @@ namespace {
 nlohmann::json vec(vec3 v) { return {v.x, v.y, v.z}; }
 vec3 vec(const nlohmann::json& j) { return {j.at(0).get<float>(), j.at(1).get<float>(), j.at(2).get<float>()}; }
 
-nlohmann::json toJson(const EnemyState& s) {
+nlohmann::json toJson(const EnemyState& s, vec3 offset) {
+    // Unit coordinates on disk, with the subtraction in double so a fractional offset
+    // does not round a world position twice. See EnemyStateSaveRestore.
+    const auto local = [offset](vec3 v) -> nlohmann::json {
+        return {double(v.x) - offset.x, double(v.y) - offset.y, double(v.z) - offset.z};
+    };
     nlohmann::json ragdoll = nlohmann::json::array();
     for (const glm::mat4& m : s.ragdoll) ragdoll.push_back(std::vector<float>(&m[0][0], &m[0][0] + 16));
     nlohmann::json pieces = nlohmann::json::array();
@@ -673,48 +781,64 @@ nlohmann::json toJson(const EnemyState& s) {
     nlohmann::json pieceVel = nlohmann::json::array();
     for (const vec3 v : s.pieceVel) pieceVel.push_back(vec(v));
     nlohmann::json recent = nlohmann::json::array();
-    for (const vec3 v : s.recent) recent.push_back(vec(v));
-    return {{"mode", int(s.mode)}, {"pos", vec(s.pos)}, {"yaw", s.yaw}, {"vz", s.vz}, {"clip", s.clip}, {"clipTime", s.clipTime},
+    for (const vec3 v : s.recent) recent.push_back(local(v));
+    nlohmann::json out = {{"mode", int(s.mode)}, {"pos", local(s.pos)}, {"yaw", s.yaw}, {"vz", s.vz}, {"clip", s.clip}, {"clipTime", s.clipTime},
             {"loop", s.loop}, {"health", s.health}, {"modeTime", s.modeTime}, {"unseenTime", s.unseenTime},
             {"cooldown", s.cooldown}, {"blowLanded", s.blowLanded}, {"damageSinceReaction", s.damageSinceReaction},
-            {"lastSeen", vec(s.lastSeen)}, {"fire", s.fire}, {"shotsLeft", s.shotsLeft}, {"shotTimer", s.shotTimer},
+            {"lastSeen", local(s.lastSeen)}, {"fire", s.fire}, {"shotsLeft", s.shotsLeft}, {"shotTimer", s.shotTimer},
             {"fireCooldown", s.fireCooldown}, {"rng", s.rng}, {"tip", s.tip}, {"sleep", s.sleep}, {"drowsy", s.drowsy},
-            {"tilt", {s.tilt.x, s.tilt.y}}, {"down", s.down}, {"melee", s.melee}, {"cover", vec(s.cover)},
+            {"tilt", {s.tilt.x, s.tilt.y}}, {"down", s.down}, {"melee", s.melee}, {"cover", local(s.cover)},
             {"coverCooldown", s.coverCooldown}, {"path", s.path}, {"patrolIndex", s.patrolIndex}, {"patrolStep", s.patrolStep},
             {"visited", s.visited}, {"phase", s.phase}, {"phaseTime", s.phaseTime}, {"phaseLength", s.phaseLength},
-            {"goal", vec(s.goal)}, {"searchTime", s.searchTime}, {"ragdollPhase", s.ragdollPhase}, {"ragdoll", std::move(ragdoll)},
+            {"goal", local(s.goal)}, {"searchTime", s.searchTime}, {"ragdollPhase", s.ragdollPhase}, {"ragdoll", std::move(ragdoll)},
             {"killAt", vec(s.killAt)}, {"killDir", vec(s.killDir)}, {"knock", vec(s.knock)}, {"ragdollAt", s.ragdollAt}, {"pieces", std::move(pieces)},
             {"pieceVel", std::move(pieceVel)}, {"flankWait", s.flankWait}, {"dodgeWait", s.dodgeWait}, {"recent", std::move(recent)},
-            {"recentNext", s.recentNext}, {"recentCount", s.recentCount}, {"leap", s.leap}, {"leapFrom", vec(s.leapFrom)},
-            {"leapTo", vec(s.leapTo)}, {"leapTime", s.leapTime}, {"leapLength", s.leapLength}};
+            {"recentNext", s.recentNext}, {"recentCount", s.recentCount}, {"leap", s.leap}, {"leapFrom", local(s.leapFrom)},
+            {"leapTo", local(s.leapTo)}, {"leapTime", s.leapTime}, {"leapLength", s.leapLength}};
+    if (const auto& p = s.scriptedPoint) out["scriptedPoint"] = {local(p->pos), vec(p->facing), p->look, p->mode};
+    if (s.preferredTarget) out["preferredTarget"] = {s.preferredTarget, s.targetScore};
+    if (s.birthPending) out["birthPending"] = true;
+    if (s.deathPending) out["deathPending"] = true;
+    return out;
 }
 
-EnemyState stateFromJson(const nlohmann::json& j) {
+EnemyState stateFromJson(const nlohmann::json& j, vec3 offset) {
+    const auto world = [offset](const nlohmann::json& v) -> vec3 {
+        return {float(v.at(0).get<double>() + offset.x), float(v.at(1).get<double>() + offset.y), float(v.at(2).get<double>() + offset.z)};
+    };
     EnemyState s;
     const int mode = j.at("mode").get<int>();
     if (mode < 0 || mode > int(Mode::Circle)) throw std::runtime_error("enemy mode " + std::to_string(mode));
     s.mode = Mode(mode);
-    s.pos = vec(j.at("pos")), s.yaw = j.at("yaw"), s.vz = j.at("vz"), s.clip = j.at("clip"), s.clipTime = j.at("clipTime");
+    s.birthPending = j.value("birthPending", false);
+    s.deathPending = j.value("deathPending", false);
+    s.pos = world(j.at("pos")), s.yaw = j.at("yaw"), s.vz = j.at("vz"), s.clip = j.at("clip"), s.clipTime = j.at("clipTime");
     s.loop = j.at("loop"), s.health = j.at("health"), s.modeTime = j.at("modeTime"), s.unseenTime = j.at("unseenTime");
     s.cooldown = j.at("cooldown"), s.blowLanded = j.at("blowLanded"), s.damageSinceReaction = j.at("damageSinceReaction");
-    s.lastSeen = vec(j.at("lastSeen")), s.fire = j.at("fire"), s.shotsLeft = j.at("shotsLeft"), s.shotTimer = j.at("shotTimer");
+    s.lastSeen = world(j.at("lastSeen")), s.fire = j.at("fire"), s.shotsLeft = j.at("shotsLeft"), s.shotTimer = j.at("shotTimer");
     s.fireCooldown = j.at("fireCooldown"), s.rng = j.at("rng"), s.tip = j.at("tip");
     s.sleep = j.value("sleep", 0.0f), s.drowsy = j.value("drowsy", 0.0f); // older saves: awake
     if (const auto t = j.find("tilt"); t != j.end()) s.tilt = {t->at(0).get<float>(), t->at(1).get<float>()};
     s.down = j.value("down", 0.0f), s.melee = j.value("melee", -1);
-    if (const auto c = j.find("cover"); c != j.end()) s.cover = vec(*c);
+    if (const auto c = j.find("cover"); c != j.end()) s.cover = world(*c);
     s.coverCooldown = j.value("coverCooldown", 0.0f);
     s.path = j.value("path", kUnknownPath), s.patrolIndex = j.value("patrolIndex", -1), s.patrolStep = j.value("patrolStep", 1);
     s.visited = j.value("visited", 0u), s.phase = j.value("phase", 0), s.phaseTime = j.value("phaseTime", 0.0f);
     s.phaseLength = j.value("phaseLength", 0.0f), s.searchTime = j.value("searchTime", 0.0f);
-    if (const auto g = j.find("goal"); g != j.end()) s.goal = vec(*g);
+    if (const auto g = j.find("goal"); g != j.end()) s.goal = world(*g);
+    if (const auto p = j.find("scriptedPoint"); p != j.end())
+        s.scriptedPoint = PatrolPoint{world(p->at(0)), vec(p->at(1)), p->at(2).get<bool>(), p->at(3).get<int>()};
+    if (const auto p = j.find("preferredTarget"); p != j.end()) {
+        s.preferredTarget = p->at(0).get<int32_t>();
+        s.targetScore = std::clamp(p->at(1).get<float>(), 0.0f, 100.0f);
+    }
     s.flankWait = j.value("flankWait", 0.0f), s.dodgeWait = j.value("dodgeWait", 0.0f); // older saves: ready
     if (const auto r = j.find("recent"); r != j.end())
-        for (size_t k = 0; k < s.recent.size() && k < r->size(); ++k) s.recent[k] = vec(r->at(k));
+        for (size_t k = 0; k < s.recent.size() && k < r->size(); ++k) s.recent[k] = world(r->at(k));
     s.recentNext = j.value("recentNext", 0), s.recentCount = j.value("recentCount", 0);
     s.leap = j.value("leap", 0), s.leapTime = j.value("leapTime", 0.0f), s.leapLength = j.value("leapLength", 0.0f); // older saves: none
-    if (const auto l = j.find("leapFrom"); l != j.end()) s.leapFrom = vec(*l);
-    if (const auto l = j.find("leapTo"); l != j.end()) s.leapTo = vec(*l);
+    if (const auto l = j.find("leapFrom"); l != j.end()) s.leapFrom = world(*l);
+    if (const auto l = j.find("leapTo"); l != j.end()) s.leapTo = world(*l);
     s.ragdollPhase = j.value("ragdollPhase", 0); // older saves: none (dead bodies hold their clip's last frame)
     for (const auto& m : j.value("ragdoll", nlohmann::json::array())) {
         const auto f = m.get<std::vector<float>>();
@@ -736,35 +860,91 @@ EnemyState stateFromJson(const nlohmann::json& j) {
 } // namespace
 
 nlohmann::json Enemies::serialize() const {
-    std::map<int32_t, EnemyState> states = stash_; // streamed out; loaded ones overwrite below
-    std::set<int32_t> fired = firedGenerators_;
+    std::map<int32_t, SavedEnemy> states = stash_; // streamed out; loaded ones overwrite below
+    std::set<int32_t> fired;
     for (const auto& e : enemies_) {
         if (e->unit.empty()) continue; // added by hand (tests), not from a unit
-        EnemyState s = e->state();
         const auto off = offsets_.find(e->unit);
         const vec3 o = off == offsets_.end() ? vec3(0) : off->second;
-        shift(s, -o);
-        states[e->uid()] = s;
+        states[e->uid()] = {e->state(), o};
     }
+    nlohmann::json generators = nlohmann::json::object();
+    const auto group = [&](int32_t uid, const Generator::State& s) {
+        if (s.births()) fired.insert(uid);
+        auto& record = generators[std::to_string(uid)] = {{"enabled", s.enabled}, {"delay", s.delay}, {"rng", s.rng}, {"children", s.children}};
+        if (s.retired) record["retired"] = s.retired;
+        if (s.pendingRemoval) record["pendingRemoval"] = s.pendingRemoval;
+    };
+    for (const auto& [uid, s] : generatorStash_) group(uid, s);
     for (const auto& g : generators_)
-        if (g.fired) fired.insert(g.uid);
+        if (!g.unit.empty()) group(g.uid, g.state); // as with manually added enemies above
     nlohmann::json st = nlohmann::json::object();
-    for (const auto& [uid, s] : states) st[std::to_string(uid)] = toJson(s);
+    for (const auto& [uid, s] : states) {
+        auto& record = st[std::to_string(uid)] = toJson(s.state, s.offset);
+        if (s.offset != vec3(0)) record["frame"] = vec(s.offset);
+    }
     nlohmann::json guards = nlohmann::json::object();
     for (const auto& [uid, g] : guards_) {
         auto& a = guards[std::to_string(uid)] = nlohmann::json::array();
         for (const Guard& z : g) a.push_back({z.record, z.node, z.inner, z.outer});
     }
-    return {{"states", st}, {"firedGenerators", fired}, {"deadAtCheckpoint", deadAtCheckpoint_}, {"guards", guards}};
+    return {{"states", st}, {"firedGenerators", fired}, {"generators", generators}, {"nextChild", nextChild_}, {"deadAtCheckpoint", deadAtCheckpoint_},
+            {"guards", guards}, {"disabledLinks", disabledLinks_}, {"obstacles", obstacleOverrides_},
+            {"disabledCover", disabledCover_}};
 }
 
 void Enemies::restore(const nlohmann::json& j) {
-    std::map<int32_t, EnemyState> states;
+    std::map<int32_t, SavedEnemy> states;
     std::set<int32_t> fired, dead;
+    std::map<int32_t, Generator::State> groups;
+    int32_t next = kFirstChild;
     try {
-        for (const auto& [uid, s] : j.at("states").items()) states[std::stoi(uid)] = stateFromJson(s);
+        for (const auto& [uid, s] : j.at("states").items()) {
+            const vec3 offset = s.contains("frame") ? vec(s.at("frame")) : vec3(0);
+            states[std::stoi(uid)] = {stateFromJson(s, offset), offset};
+        }
         fired = j.at("firedGenerators").get<std::set<int32_t>>();
+        if (const auto gs = j.find("generators"); gs != j.end()) {
+            std::set<int32_t> seen;
+            if (!gs->is_object()) throw std::runtime_error("invalid generator table");
+            for (const auto& [key, a] : gs->items()) {
+                const int32_t uid = std::stoi(key);
+                if (uid <= 0 || uid >= kFirstChild || key != std::to_string(uid)) throw std::runtime_error("invalid generator uid");
+                auto& s = groups[uid];
+                s.enabled = a.at("enabled").get<bool>();
+                s.delay = a.at("delay").get<float>();
+                s.rng = a.at("rng").get<uint32_t>();
+                s.children = a.at("children").get<std::vector<int32_t>>();
+                s.retired = a.value("retired", 0u);
+                s.pendingRemoval = a.value("pendingRemoval", 0u);
+                const bool wasFired = fired.erase(uid) != 0;
+                if (s.delay < 0 || !std::isfinite(s.delay) || wasFired != (s.births() > 0) ||
+                    s.pendingRemoval > s.children.size() || s.births() > size_t(script::Runtime::kGeneratedEnemy) + 1)
+                    throw std::runtime_error("invalid generator state");
+                for (size_t i = 0; i < s.children.size(); ++i) {
+                    const int32_t id = s.children[i];
+                    if ((i && id < kFirstChild) || (!i && id != uid && id < kFirstChild) || !seen.insert(id).second || !states.contains(id) ||
+                        id >= kFirstChild + script::Runtime::kGeneratedEnemy)
+                        throw std::runtime_error("invalid generator child");
+                    next = std::max(next, id + 1);
+                }
+            }
+            if (!fired.empty()) throw std::runtime_error("missing fired generator");
+            const int32_t value = j.value("nextChild", next);
+            if (value < next || value > kFirstChild + script::Runtime::kGeneratedEnemy)
+                throw std::runtime_error("invalid generator next child");
+            next = value;
+            for (const auto& [uid, state] : states)
+                if (uid >= kFirstChild && !seen.contains(uid)) throw std::runtime_error("orphaned generator child");
+        } else {
+            // Old saves could represent one spawn per generator, under the generator's own uid.
+            for (int32_t uid : fired)
+                if (states.contains(uid)) groups[uid] = {false, 0, uint32_t(uid) * 2654435761u + 1u, {uid}};
+        }
         dead = j.at("deadAtCheckpoint").get<std::set<int32_t>>();
+        disabledLinks_ = j.value("disabledLinks", decltype(disabledLinks_){});
+        disabledCover_ = j.value("disabledCover", decltype(disabledCover_){});
+        obstacleOverrides_ = j.value("obstacles", decltype(obstacleOverrides_){});
         guards_.clear(); // older saves: none (the intro scripts' constructors set them again)
         if (const auto g = j.find("guards"); g != j.end())
             for (const auto& [uid, a] : g->items())
@@ -776,7 +956,7 @@ void Enemies::restore(const nlohmann::json& j) {
     std::erase_if(enemies_, [](const auto& e) { return !e->unit.empty(); });
     generators_.clear();
     units_.clear(), dormant_.clear(); // setUnits() spawns every loaded unit again, from the restored stash
-    stash_ = std::move(states), firedGenerators_ = std::move(fired), deadAtCheckpoint_ = std::move(dead);
+    stash_ = std::move(states), generatorStash_ = std::move(groups), nextChild_ = next, deadAtCheckpoint_ = std::move(dead);
     ++version_;
     sync();
 }

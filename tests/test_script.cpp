@@ -4,6 +4,7 @@
 #include "script/Vm.hpp"
 
 #include "formats/Formats.hpp"
+#include "formats/AnimGraph.hpp"
 
 #include <gtest/gtest.h>
 
@@ -143,6 +144,24 @@ TEST(ScriptRuntime, StateRoundTrip) {
     EXPECT_EQ(r.find(11)->script->fields.count(8), 0u);
 }
 
+TEST(ScriptRuntime, OrderedNextTickCallsRoundTripOnce) {
+    Runtime r;
+    r.call(11, 46);
+    r.call(10, 68, {7, 0xffffffffu});
+    r.call(10, 69);
+    const auto saved = r.serialize();
+    ASSERT_EQ(saved.at("runtime").at("calls").size(), 3u);
+    r.call(12, 56);
+    r.restore(saved);
+    EXPECT_EQ(r.serialize(), saved);
+    r.tick(at({0, 0, 0}));
+    const auto delivered = r.serialize();
+    EXPECT_FALSE(delivered.at("runtime").contains("calls"));
+    r.call(12, 56);
+    r.restore(delivered); // includes older slots without an engine call queue
+    EXPECT_FALSE(r.serialize().at("runtime").contains("calls"));
+}
+
 TEST(ScriptRuntime, RestoreBeforeLoadAndStreamOut) {
     Runtime r;
     r.restore({{"10", {{"state", 2}}}, {"99", {{"state", 2}}}}); // 99: a unit that is not loaded
@@ -162,6 +181,58 @@ TEST(ScriptRuntime, RestoreBeforeLoadAndStreamOut) {
     EXPECT_EQ(after.at("runtime").at("order"), nlohmann::json::array());
     for (auto* s : {&before, &after}) (*s)["runtime"].erase("live"), (*s)["runtime"].erase("machines"), (*s)["runtime"].erase("order");
     EXPECT_EQ(after, before) << nlohmann::json::diff(before, after).dump();
+}
+
+TEST(ScriptRuntime, CoreBaseRandomRangesResumeAfterReload) {
+    ScriptType core, owner;
+    core.id = 230;
+    core.nativeName = "corebase";
+    core.functions.resize(10);
+    for (uint32_t i : {8u, 9u}) {
+        auto& f = core.functions[i];
+        f.self = {1, i * 0x20};
+        f.native = true;
+        f.argCount = 2;
+        f.returnType = 1;
+    }
+    auto ins = [](uint8_t op, int32_t arg = 0) { Instr i; i.op = op; i.arg = arg; return i; };
+    Instr integer = ins(0x66), real = ins(0x66), one = ins(0x02);
+    integer.ptrs = {core.functions[8].self};
+    real.ptrs = {core.functions[9].self};
+    one.imm = std::bit_cast<uint32_t>(1.0f);
+    Function enter;
+    enter.vtIndex = kVtOnIn;
+    enter.self = {2, 0x64};
+    enter.code = {ins(0x0F, 4), ins(0x03, 1), ins(0x03, 7), integer,
+                  ins(0x0F, 8), ins(0x03, 0), one, real, ins(0x7B)};
+    owner.id = 100;
+    owner.functions = {enter};
+    const auto program = std::make_shared<vm::Program>(std::vector<ScriptType>{core, owner});
+    Runtime r;
+    auto v = volume(1, {0, 0, 0}, {100, 100, 100});
+    v.script = program->instantiate(v.uid, owner.id);
+    r.addObject(std::move(v));
+    const auto draw = [&] {
+        r.tick(at({200, 200, 200}));
+        r.tick(at({0, 0, 0}));
+        const auto& fields = r.find(1)->script->fields;
+        return std::pair{fields.at(4), std::bit_cast<float>(fields.at(8))};
+    };
+    // 0x5976F0's default seed gives 1865271532, 652359418 for the first two draws.
+    EXPECT_EQ(draw(), std::make_pair(6u, float(652359418u & 0x7FFFFF) / 8388607.0f));
+    const auto checkpoint = r.serialize();
+    std::vector<std::pair<uint32_t, float>> values;
+    for (int i = 0; i < 60; ++i) {
+        const auto [n, f] = values.emplace_back(draw());
+        EXPECT_TRUE(n >= 1 && n <= 7);
+        EXPECT_TRUE(f >= 0.0f && f <= 1.0f);
+    }
+    EXPECT_EQ(values.front().first, 7u);
+    r.restore(checkpoint);
+    for (const auto& value : values) EXPECT_EQ(draw(), value);
+    auto corrupt = checkpoint;
+    corrupt["scriptRandom"][1] = 56;
+    EXPECT_THROW(r.restore(corrupt), std::runtime_error);
 }
 
 TEST(ScriptRuntime, VolumeHandlerSleepsAcrossTicks) {
@@ -292,6 +363,90 @@ TEST(ScriptVm, ArithmeticRawWordBranchAndNativeCall) {
         EXPECT_EQ(calls, condition ? 1 : 0);
         ASSERT_TRUE(completed);
     }
+}
+
+TEST(ScriptVm, NullWaypointSkipsCoverChangeButLocalNodeZeroIsValid) {
+    ScriptType instance, waypoint, owner;
+    instance.id = 3; instance.nativeName = "instance";
+    instance.functions.resize(64);
+    Function& disable = instance.functions[63];
+    disable.self = {1, 0x54}; disable.native = true; disable.argCount = 1;
+    waypoint.id = 57; waypoint.nativeName = "waypointnode";
+    owner.id = 100;
+    Member first;
+    first.typeId = waypoint.id; first.offset = 4; first.init = 0; first.init2 = 0;
+    Function entry;
+    entry.vtIndex = 54; entry.self = {2, 0x64}; entry.localCount = 12; entry.locals = {first};
+    auto ins = [](uint8_t op, int arg = 0) { Instr i; i.op = op; i.arg = arg; return i; };
+    auto call = ins(0x65);
+    call.ptrs = {disable.self};
+    entry.code = {ins(0x03), ins(0x0F, 8), call, ins(0x09, 4), ins(0x0F, 8), call, ins(0x7B)};
+    owner.functions = {entry};
+    auto program = std::make_shared<vm::Program>(std::vector<ScriptType>{instance, waypoint, owner});
+    auto object = program->instantiate(1, owner.id);
+    int calls = 0;
+    vm::Machine machine([&](int32_t) { return object; }, [&](vm::NativeContext& nc) {
+        ++calls;
+        EXPECT_EQ(nc.function, 63u);
+        EXPECT_EQ(nc.args.front().bits, 0u);
+        return true;
+    });
+    ASSERT_TRUE(machine.call(*object, entry.vtIndex));
+    EXPECT_EQ(calls, 1);
+}
+
+TEST(ScriptVm, NativeSequenceRemembersLaunchUntilItFinishesOrIsReplaced) {
+    ScriptType animated;
+    animated.id = 777;
+    animated.nativeName = "animated";
+    Function play;
+    play.self = {1, 0x54};
+    play.native = true;
+    play.argCount = 1;
+    animated.functions.push_back(play);
+    auto ins = [](uint8_t op, int32_t arg, uint32_t word) {
+        Instr i;
+        i.op = op, i.arg = arg, i.word = word;
+        return i;
+    };
+    ScriptType type;
+    type.id = 100;
+    Function entry;
+    entry.vtIndex = 54, entry.self = {2, 0x64}, entry.localCount = 1, entry.wordCount = 5;
+    entry.code = {ins(0x0F, 16, 0), ins(0x0F, 4, 1), ins(0x6B, 0, 2), ins(0x7B, 0, 4)};
+    entry.code[2].ptrs = {play.self};
+    type.functions = {entry};
+    auto program = std::make_shared<vm::Program>(std::vector<ScriptType>{animated, type});
+    auto object = program->instantiate(1, 100);
+    int launches = 0, polls = 0;
+    bool complete = false;
+    auto resolve = [&](int32_t) { return object; };
+    auto native = [&](vm::NativeContext& nc) {
+        EXPECT_EQ(nc.receiver.offset, 4u);
+        EXPECT_EQ(nc.args[0].offset, 16u);
+        nc.resuming ? ++polls : ++launches;
+        nc.wait = !complete;
+        return true;
+    };
+    vm::Machine first(resolve, native);
+    ASSERT_TRUE(first.call(*object, 54));
+    ASSERT_TRUE(first.active());
+    ASSERT_EQ(launches, 1);
+    vm::Machine restored(resolve, native);
+    ASSERT_TRUE(restored.load(first.save()));
+    ASSERT_TRUE(restored.tick(1.0f / 60));
+    ASSERT_TRUE(restored.active());
+    EXPECT_EQ(launches, 1);
+    EXPECT_EQ(polls, 1);
+    complete = true;
+    ASSERT_TRUE(restored.tick(1.0f / 60));
+    EXPECT_FALSE(restored.active());
+    EXPECT_EQ(launches, 1);
+    EXPECT_EQ(polls, 2);
+    complete = false;
+    ASSERT_TRUE(first.call(*object, 54)); // a new state has replaced the previous waiting frame
+    EXPECT_EQ(launches, 2);
+    EXPECT_EQ(polls, 2);
 }
 
 // ---- Real data ---------------------------------------------------------------------------------------
@@ -711,21 +866,28 @@ TEST(ScriptRealData, InstanceRefPropertySetGet) {
     Instr setCall = ins(0x65); setCall.ptrs = {set.self};
     Instr getCall = ins(0x65); getCall.ptrs = {get.self};
     onIn.code = {ins(0x03, 7), ins(0x04, 1), ins(0x0F, 8), setCall,
-                 ins(0x0F, 4), ins(0x03, 7), ins(0x0F, 8), getCall, ins(0x7B)};
+                 ins(0x0F, 4), ins(0x03, 7), ins(0x0F, 12), getCall, ins(0x7B)};
     type.functions = {onIn};
     auto program = std::make_shared<vm::Program>(std::vector<ScriptType>{instanceRef, type});
     Runtime r;
     r.setBigfile(&bf);
     auto v = volume(1, {0, 0, 0}, {100, 100, 100});
     v.script = program->instantiate(v.uid, 100);
-    v.script->fields[8] = 10;
+    v.script->fields[8] = v.script->fields[12] = 10; // two references to the same unloaded target
     r.addObject(std::move(v));
     r.tick(at({0, 0, 0}));
     const Object* object = r.find(1);
     ASSERT_TRUE(object && object->script);
     EXPECT_TRUE(object->inside);
-    EXPECT_EQ(object->script->fields.count(4), 1u);
-    EXPECT_EQ(object->script->properties.count((8ull << 32) | 7), 1u);
+    EXPECT_EQ(object->script->fields.at(4), 1u);
+    auto saved = r.serialize();
+    const auto properties = saved.at("boolProperties");
+    const std::map<std::pair<int32_t, uint16_t>, bool> expected{{{10, 7}, true}};
+    EXPECT_EQ(properties, nlohmann::json(expected));
+    saved.erase("boolProperties");
+    saved["1"]["scriptProperties"][std::to_string((8ull << 32) | 7)] = 1;
+    r.restore(saved); // pre-symbol saves stored the setting on the caller
+    EXPECT_EQ(r.serialize().at("boolProperties"), properties);
 }
 
 TEST(ScriptVm, StartRunsFreshFiberAndReturnsToCaller) {
@@ -799,6 +961,78 @@ TEST(ScriptRealData, BallcourtStartupUsesMultibody) {
     r.setUnits({{"l4_ballcourt", std::make_shared<const cdc::Drm>(cdc::parseDrm(*bf.read("pc-w\\l4_ballcourt.drm"))), {}}});
     EXPECT_TRUE(std::find(calls.begin(), calls.end(), std::pair{6505, 77u}) != calls.end());
     EXPECT_TRUE(std::find(calls.begin(), calls.end(), std::pair{6505, 2u}) != calls.end());
+}
+
+// Exercise the actual type 14785 constructor and its independent planar range records. This supplies
+// joint coordinates directly to the range watcher, so it does not establish player access or motion.
+TEST(ScriptRealData, TrapRoomRangeWatchesKeepTheirAxesAcrossReload) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    Runtime r;
+    r.setBigfile(&bf);
+    r.setMultibodyNative([](int32_t, uint32_t, std::span<const vm::Value>, uint32_t& result) {
+        result = 0;
+        return true;
+    });
+    r.setUnits({{"l4_traprooms", std::make_shared<const cdc::Drm>(cdc::parseDrm(*bf.read("pc-w\\l4_traprooms.drm"))), {}}});
+    for (int i = 0; i < 90; ++i) r.tick(at({7400, -34900, 4440}));
+    constexpr int32_t uid = 5709;
+    const auto* obj = r.find(uid);
+    ASSERT_TRUE(obj && obj->joint);
+    ASSERT_TRUE(obj->interactionDisabled);
+    ASSERT_EQ(obj->joint->ranges.size(), 2u);
+    EXPECT_EQ(obj->joint->ranges[0].axis, 3u);
+    EXPECT_EQ(obj->joint->ranges[1].axis, 2u);
+    r.setJointPosition(uid, -90, 3);
+    EXPECT_FALSE(obj->joint->ranges[0].inside);
+    EXPECT_TRUE(obj->joint->ranges[1].inside);
+    r.setJointPosition(uid, 0, 2);
+    r.setJointPosition(uid, 90, 3, 1); // right angle, wrong joint
+    EXPECT_FALSE(obj->joint->ranges[0].inside);
+    r.setJointPosition(uid, -1450, 2);
+    const auto saved = r.serialize();
+    r.setJointPosition(uid, 90, 3);
+    EXPECT_TRUE(obj->joint->ranges[0].inside && obj->joint->ranges[1].inside);
+    EXPECT_FLOAT_EQ(obj->joint->position, 0);
+    r.restore(saved);
+    obj = r.find(uid);
+    ASSERT_TRUE(obj && obj->joint && obj->interactionDisabled);
+    ASSERT_EQ(obj->joint->ranges.size(), 2u);
+    EXPECT_FALSE(obj->joint->ranges[0].inside);
+    EXPECT_TRUE(obj->joint->ranges[1].inside);
+    EXPECT_EQ(obj->joint->ranges[0].axis, 3u);
+    EXPECT_EQ(obj->joint->ranges[1].axis, 2u);
+}
+
+// The portable keeps the pickup clip when the next graph state has no animation.
+// A graph-only object can still have a live request number and clock without a decoded skeleton.
+TEST(ScriptRealData, SceptreGraphPreservesRequestAndClockAcrossLoad) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    Runtime r;
+    r.setBigfile(&bf);
+    r.setUnits({{"l4_traprooms", std::make_shared<const cdc::Drm>(cdc::parseDrm(*bf.read("pc-w\\l4_traprooms.drm"))), {}}});
+    constexpr int32_t uid = 5883;
+    ASSERT_TRUE(r.find(uid) && r.find(uid)->graph);
+    r.portableEvent(uid, formats::kStimulusPickup);
+    for (int i = 0; i < 120; ++i) r.tick(at({7400, -34900, 4440}));
+    r.portableEvent(uid, formats::kStimulusInsert);
+    for (int i = 0; i < 120; ++i) r.tick(at({7400, -34900, 4440}));
+    const auto before = *r.find(uid)->graph;
+    ASSERT_EQ(before.state, 2);
+    ASSERT_GE(before.clip, 0);
+    const auto saved = r.serialize();
+    r.tick(at({7400, -34900, 4440}));
+    const auto next = *r.find(uid)->graph;
+    r.restore(saved);
+    ASSERT_TRUE(r.find(uid) && r.find(uid)->graph);
+    EXPECT_EQ(r.find(uid)->graph->clip, before.clip) << "decoded clips " << before.set->clips.size();
+    EXPECT_EQ(r.find(uid)->graph->t, before.t);
+    r.tick(at({7400, -34900, 4440}));
+    EXPECT_EQ(r.find(uid)->graph->state, next.state);
+    EXPECT_EQ(r.find(uid)->graph->t, next.t);
 }
 
 TEST(ScriptRuntime, CheckpointNativeEmitsCheckpoint) {

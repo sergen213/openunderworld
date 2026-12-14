@@ -4563,7 +4563,7 @@ Wetness,0x1C,regionDirt,bytes,high,dirt of seven body regions (docs/GAMEPLAY.md:
 Wetness,0x38,inWaterMask,u32,high,region mask: in water (docs/GAMEPLAY.md:2036)
 Wetness,0x3C,inMudMask,u32,high,region mask: in mud (docs/GAMEPLAY.md:2036)
 Wetness,0x40,soakSlowMask,u32,high,region mask: soaking slowly (docs/GAMEPLAY.md:2036)
-Wetness,0x44,rainMask,u32,high,region mask: rain (docs/GAMEPLAY.md:2037)
+Wetness,0x44,rainSoak,f32,high,src/game/World.cpp 0x709D10 scales the rain percent by 0.01 before 0x6FF200
 Wetness,0x50,dirtColour,vec4,high,dirt colour (PS InstanceParams 0 = c132) (docs/GAMEPLAY.md:2037)
 Wetness,0x60,boneWetDirt,vec4,high,per-bone (wetness, dirt) array (docs/GAMEPLAY.md:2038)
 WheelRecord,0xC,brake,f32,low,brake velocity change per 30Hz frame (src/game/Vehicle.cpp:174)
@@ -4647,3 +4647,51 @@ cdc::Prototype,0xC,arguments,ptr,high,argument records 0x14 bytes each (docs/for
 cdc::ScriptType,0xC,nativeType,ptr,high,back-pointer to native type object (docs/re/SCRIPT_NATIVES.md:30)
 fx::WeatherDef,0x0,sheetTextures,bytes,high,three sheet textures (docs/formats/EFFECTS.md:507)
 fx::WeatherDef,0xC,tierRainLevels,f32,high,rain levels of tiers (+0x0C..+0x18) (docs/formats/EFFECTS.md:508)
+
+# Interactive objects and their authored records, PC GOG 1fdbd345.
+Engagement,0x30,poseType,s32,high,src/physics/Physics.hpp:81 switch use placement mode at 0x703B50
+Engagement,0x34,poseMarker,s32,high,src/physics/Physics.hpp:81 HInfo marker used for placement
+Engagement,0x38,poseOffset,vec3,high,src/physics/Physics.hpp:85 marker-relative offset for type 3 or first float as approach distance for type 1
+Engagement,0x44,useDistance,f32,high,src/physics/Physics.hpp:82 approach distance test at 0x72CB70
+Engagement,0x48,facingToleranceDegrees,f32,high,src/physics/Physics.hpp:82 facing check at 0x738F50
+Engagement,0x4C,settleFrames,s32,high,src/physics/Physics.hpp:83 alignment slide in 30 Hz frames via 0x72C8A0
+Engagement,0x50,noAlign,s32,high,src/physics/Physics.hpp:84 skips alignment target at 0x772C00
+Engagement,0x54,iconObject,u16,high,src/physics/Physics.hpp:92 helper object id at 0x70E3B0
+Engagement,0x58,iconOffset,vec3,high,src/physics/Physics.hpp:93 icon position offset in cm
+Engagement,0x64,iconOffsetLocal,u32,high,src/physics/Physics.hpp:93 rotates the icon offset with the instance
+Engagement,0x68,checkClearance,u32,high,src/physics/Physics.hpp:97 0x6F3D40 tests available room at the use position
+EngagementSet,0x0,id,s32,high,src/physics/Physics.cpp:123 query 0x53 returns a selectable set
+EngagementSet,0x4,records,ptr,high,src/physics/Physics.cpp:125 array of 0x8C-byte Engagement records
+EngagementSet,0x8,count,u32,high,src/physics/Physics.cpp:126 number of records
+TerrainGroupExtra,0x0,collisionFlags,u32,high,src/collision/Collision.hpp:63 mesh +0x3C to group +0x30 then flags used in 0x48D2D0
+PhysicsBody,0x9D,collisionClass,u8,high,src/collision/Collision.hpp:63 class read at 0x4D93C0 and compared to 11 by 0x69CE70
+RigidJointRecord,0x0,marker,u32,high,src/physics/Physics.cpp class 34 record stride 0x68
+RigidJointRecord,0xC,axis2LowerLimit,f32,high,src/physics/Physics.cpp class 34 second axis
+RigidJointRecord,0x10,axis2UpperLimit,f32,high,src/physics/Physics.cpp class 34 second axis
+RigidJointRecord,0x14,axis3LowerLimit,f32,high,src/physics/Physics.cpp class 34 third axis
+RigidJointRecord,0x18,axis3UpperLimit,f32,high,src/physics/Physics.cpp class 34 third axis
+RigidJointRecord,0x24,axis2MotorSpeed,f32,high,src/physics/Physics.cpp class 34 authored units per second
+RigidJointRecord,0x28,axis2MotorBound,f32,high,src/physics/Physics.cpp class 34 limit on axis 2 motor
+RigidJointRecord,0x2C,axis3MotorSpeed,f32,high,src/physics/Physics.cpp class 34 authored units per second
+RigidJointRecord,0x30,axis3MotorBound,f32,high,src/physics/Physics.cpp class 34 limit on axis 3 motor
+RigidJointRecord,0x61,soundPosition,u8,high,src/physics/Physics.cpp class 34 joint sound location
+RigidJointRecord,0x64,sound,ptr,high,src/physics/Physics.cpp class 34 SoundPlex
+MultibodyRecord,0x20,defaultEngagementSet,ptr,medium,src/physics/Physics.cpp class 34
+MultibodyRecord,0x2C,joints,ptr,high,src/physics/Physics.cpp class 34 RigidJointRecord array
+MultibodyRecord,0x30,jointCount,u32,high,src/physics/Physics.cpp class 34
+UberAngularPair,0x0,kind,u32,high,src/formats/Uber.cpp joint type 5 parameter record applied in 0x4D27F0
+UberAngularPair,0x4,axis1LowerDegrees,f32,high,src/formats/Uber.cpp 0x4D27F0
+UberAngularPair,0x8,axis1UpperDegrees,f32,high,src/formats/Uber.cpp 0x4D27F0
+UberAngularPair,0xC,axis2LowerDegrees,f32,high,src/formats/Uber.cpp 0x4D27F0
+UberAngularPair,0x10,axis2UpperDegrees,f32,high,src/formats/Uber.cpp 0x4D27F0
+UberAngularPair,0x14,limitMask,u8,high,src/formats/Uber.cpp 0x4D27F0
+PortableRecord,0x70,startState,ptr,high,src/formats/AnimGraph.cpp:112 0x6C5B1B class 50 initial state
+PortableRecord,0x78,states,ptr,high,src/formats/AnimGraph.cpp:119 class 50 indirect state table
+PortableRecord,0x7C,transitions,ptr,high,src/formats/AnimGraph.cpp:120 class 50 indirect transition table
+PdaMarker,0x0,nameHash,u32,high,src/script/Script.cpp:1733 0x6DD6D0 hash lookup in 0x6E37B0
+PdaMarker,0x24,flagged,u8,high,src/script/Script.cpp:1733 cleared at 0x6E3935 and set at 0x6DF043
+LaggedFibonacciRng,0x0,sourceIndex,u32,high,src/script/Script.cpp:1434 one-based source in 0x597780
+LaggedFibonacciRng,0x4,targetIndex,u32,high,src/script/Script.cpp:1434 one-based target in 0x597780
+LaggedFibonacciRng,0xC,firstWord,u32,high,src/script/Script.cpp:1434 first of 55 generator words at 0x5976F0
+Wetness,0x48,suppressRainSoak,u8,high,src/game/World.cpp 0x709D10 skips 0x52E180 when this byte is set by 0x6ED5B0
+StreamUnit,0x5,overlay,u8,high,src/script/Script.cpp 0x776C50 stores the byte that distinguishes 0x5D23F0 and 0x5D2610

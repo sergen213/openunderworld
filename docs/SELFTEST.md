@@ -56,6 +56,90 @@ Strand hair has its own runner, not a scenario: `ou-game --self-test-hair REPORT
 report format and results: docs/hair/TEST_RESULTS.md. Exit `0` pass, `1` a check failed, `77` skipped or a check could
 not measure (a skip is never a pass).
 
+## Bundled suites and puzzle inspection
+
+The game binary includes the input scenarios from the build. The same commands work in the AppImage after `game`.
+
+```sh
+ou-game --game-dir "$OU_GAME_DIR" --self-test-puzzles puzzles.json --render-hz 144
+ou-game --game-dir "$OU_GAME_DIR" --self-test gameplay.json --render-hz variable
+ou-game --game-dir "$OU_GAME_DIR" --chapter 1 --puzzle-log eyes.jsonl --report-objects 231,232,233,970,971
+```
+
+Use a new JSON path or a previous suite report. An existing scenario passed to `--self-test` still runs that single
+scenario. Each suite case starts a fresh process with private data and configuration directories. The puzzle suite
+selects the chapter routes plus interaction, movement and checkpoint cases named in `src/app/game/TestSuite.cpp`.
+The report includes the actual checks and observations, chapter, scenario identifier, duration, exit code, display
+rate, failed condition and script faults. A missing renderer or unexecuted case prevents a passing suite.
+
+The evidence field marks placed starts and injected setup as `fixture`, a chapter entry as `chapter_input` and a
+local unit entry as `local_input`. A chapter route can end at any stated objective. No suite verdict certifies an
+entire playthrough. For example, `ch02_avalon_eyes_and_treasures` follows the normal yacht start through the
+eye door to the ninth treasure in the pool. Its checks include carry, insertion, individual draw groups, checkpoint
+IDs, inventory changes, door traversal and the water exit. It ends before the serpent plates.
+
+The simulation advances in fixed 60 Hz ticks. `--render-hz` accepts numeric presentation rates, a repeating
+`variable` frame schedule or wall-clock `uncapped` execution with VSync disabled. OpenGL runs can skip intermediate
+draws. Inspect the draw count and RT status before treating a rate test as rendering evidence.
+
+Inspection runs separately from suites. Choose explicit object IDs and a `.jsonl` file. F1 toggles the overlay.
+Use `--show-triggers` or `--show-collision` for geometry. Each line records a simulation tick with the current unit,
+checkpoint, prompt, camera, player and upper-body clips, watched object transforms and draw groups, script calls,
+engagement checks, rope anchors, grapple candidates, sounds and inventory. Pickup records include the actual item
+ID and fractional animation frame. During carrying, use, grappling or pushing, `contact_bones` gives the
+world positions of feet (6, 11), hands (55, 80) and the seafloor key's marker parent (71) when available.
+Keep the watch list short for long traces.
+
+### Compare two runs
+
+Use the same scenario files, starting state and watch list. Use fresh output paths for each run.
+
+```sh
+ou-game --game-dir "$OU_GAME_DIR" --renderer opengl --render-hz 30 --self-test-puzzles puzzles30.json
+ou-game --game-dir "$OU_GAME_DIR" --renderer opengl --render-hz 144 --self-test-puzzles puzzles144.json
+python3 tools/puzzle-compare.py puzzles30.json puzzles144.json
+```
+
+The first argument is the baseline. Each later file gets a JSON result on stdout. A difference,
+an incomplete suite, a script fault or a failed condition returns a nonzero exit status. For
+reports the tool compares evidence type, starting state, fixtures, every step, tick count and
+simulation digest. It reports the first differing field per scenario. A different set of
+expectations also counts as a difference. Rendering statistics are reported separately.
+
+For tick timing, pass two `.jsonl` inspection logs instead. The tool reads one record per
+file at a time and reports the first differing tick and field. This catches an event
+delayed by one tick even when a step contains the same sounds in the same order. Identical
+partial logs can match. Verify the corresponding complete reports before claiming that
+the objective was reached. Run `python3 tests/test_puzzle_compare.py` for the synthetic
+comparison checks.
+
+### Compare animation timing with a Windows recording
+
+Record each PC interaction separately with [Wine chart trace](../tools/wine-ref/README.md). Use
+the room offset for the PC coordinate conversion. Include at least one sample before entry and
+three after exit. Add `VARS=carried:pd:858,held:D858:58,l1a4:L:3c4:f` for the carried UID and
+upper-body layer weight. A capture with only `held` cannot establish ownership.
+
+Use `--window STATE CLIP PC_TSV` once per occurrence in the native playback order. For a native
+eye-door recording with the buried handle first, compare the four transfer clips like this.
+
+```sh
+python3 tools/puzzle-wine.py eyes.jsonl --origin 0.3 0.5 -39497.9 \
+  --window 1297 hosted:2672 collect971.tsv --window 1303 hosted:2675 insert971.tsv \
+  --window 1297 hosted:2672 collect970.tsv --window 1303 hosted:2675 insert970.tsv
+```
+
+Supply the room's native translation as `--origin X Y Z`.
+Use this only for comparisons in that one room. All occurrences of the requested clips must be
+accounted for. Each PC file must contain exactly one interval in the requested state.
+
+`timing_matched` covers the duration in simulation ticks and, where recorded, ownership and the
+layer weight (absolute tolerance 0.00002). A missing measurement is `null`. A timing discrepancy
+or incomplete window exits nonzero. Inspect the pose results separately. `exit_delta` gives the
+native position minus the PC position at the first sample after exit in local XYZ coordinates.
+The maximum position and yaw differences cover ticks in the common portion of the two clips.
+Different approaches can change the pose at entry. The report does not certify puzzle completion.
+
 ## Scenario
 
 ```json
@@ -258,6 +342,7 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `ik.second_arm` | degrees her left arm was swung to a second target (0 without one) |
 | `pose.arms.hand` `.wrist` `.elbow` | how far her left hand (forearm, upper arm) is to the left of the right one, across her chest, units: negative = the arms cross |
 | `pose.bone.<segment>.x` `.y` `.z` | the origin of that bone of Lara's skeleton in the world (6 / 11 ankles, 55 / 80 hands, 17 head, 1 pelvis) |
+| `pose.bone.<segment>.held_distance` | distance from this bone to the carried item's origin in game units. Unavailable if the bone or item is missing. |
 
 ### Weapons and combat
 
@@ -294,6 +379,7 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `grapple.on_wall` = `grapple.rappel` | feet on the wall on the rope (state grapplerappel) |
 | `grapple.wall_run` | running along the wall: grapplerappel playing `ng_ground_to_wallrun_*` or `grapple_rappel_left/right*` |
 | `water.in`, `water.under`, `water.air` | in a water volume or swimming; head under water; breath 0..1 |
+| `water.volume`, `water.flow_speed` | Active volume UID and current speed at the player in world units per second. Both are null outside water. |
 | `water.depth` | her root under her volume's wave surface (treading: 44.1); unavailable out of the water |
 | `bike.count`, `bike.mounts` | bikes known to the World; mounts so far |
 | `bike.mounted` | Lara is mounting, riding or leaving a bike. The probes below are unavailable when she is not |
@@ -339,6 +425,7 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `object.<uid>.feature.x/.y/.z` | where its grapple target point is now (`World::grappleTargetNow`: a pull target's feature moves with the section showing its model), null when it is no grapple target |
 | `object.<uid>.lara.x/.y/.z` | Lara's root in that object's own frame (intro frame, displacement, loose motion): her height on a floating deck |
 | `object.<uid>.graph` | its anim-graph state id |
+| `object.<uid>.hidden_groups` | Bit n−1 hides draw group n on that instance. For the eye puzzle it selects which symbols appear. |
 | `object.<uid>.joint` | its multibody joint's position (plate units, hinge degrees) |
 | `object.<uid>.uber.<n>` | uber section n's state, -1 while it is in a transition |
 | `object.<uid>.uberjoint.<n>` | simulated uber joint n's position (units; a hinge: radians) |
@@ -360,6 +447,7 @@ frame probes (`engine.water*`, `engine.ao*`, `engine.rt*`) are unavailable until
 | `engine.sdl.video_driver`, `engine.sdl.audio_driver` | SDL's current drivers (`""` none) |
 | `engine.renderer`, `engine.device` | the backend (`opengl` / `vulkan`) and `Renderer::description()` (API version, GPU) |
 | `engine.frames` | frames drawn since the start |
+| `engine.fx_underwater` | Whether the simulation camera is underwater for effect emitters this tick. This is available with drawing skipped and can differ from Lara’s own `water.under`. |
 | `engine.water`, `engine.water_surfaces` | the last frame's water quality (`original` / `enhanced`); its surface draws with Enhanced water's own shading (`RtStatus::waterSurfaces`, 0 with Original) |
 | `engine.water_as_requested` | Enhanced and surfaces drawn with it, or Original and none (false: Enhanced asked, no water drawn with it, e.g. none in view) |
 | `engine.ao_requested`, `engine.ao` | `FrameOptions::ao` (`off` / `cortao` / `rt`) and the AO the frame drew (`RtStatus::ao`) |
@@ -415,6 +503,7 @@ Recorded for every step and written to the report whether or not anything expect
 | `step.calls` | script virtual calls made during the step as `"<callee uid>:<vt>"`, first-call order (`-1` = constructor; negative callees are unit / global scripts) |
 | `step.events` | script events as `"<kind>:<source>><target>"` (`enter`, `in`, `out`, `activate`, ...), first-seen order |
 | `step.pickups` | pickups collected as `"<kind>:<id>"` (`treasure`, `relic`, `healthpack`) |
+| `step.pickup_frames` | `"<id>@<frame>"` at the tick the inventory actually changes, rounded to the nearest 30 Hz animation frame. Check `step.clips` alongside this value. |
 | `step.hazards` | contact-hazard hits that hurt her as `"<object name>:<damage>"`, one entry per hit in order (`ca_ei_flame_trap:800`; docs/GAMEPLAY.md "Hazards") |
 | `step.sounds` | the sounds ou-game started during the step, by source, first-start order (`app/game/Sound.hpp` `GameSound::started`): `script:<owner>:<member>` (script `sound` native), `slot:<object>:<slot>` (a SoundComponent slot), `anim:<object>:<dtp>` (an animation sound record: `anim:ma_ei_wall_switch_electric:12241`), `marker:<unit>:<marker id>:<sound>` (sfxmarkers), `bark:<uid>:<category>`, `joint:<uid>:<joint>`, `voice:<stream path>`, `drown`, `engine` (the bike). Recorded with or without an audio device (`--no-audio` keeps a device-less mixer) |
 | `step.toasts`, `step.titles`, `step.hints` | the HUD notifications, title cards and training popups shown during the step, first-shown order |
@@ -603,7 +692,7 @@ tested behaviour happen.
 | `ch10_maproom_rope_step_off` | l2_maproom | section 10 (C10-03): wall ring 2595 offered and thrown at from the near bridge stub's corner (rope 3404); roped she walks off the stub: the arc takes her under the pool, the rope is let go and she swims (surface root -9662); the far stub's spiders do not bite a swimmer under them |
 | `ch10_maproom_wall_run` | l2_maproom | A Puppet No Longer C10-03..05: a running jump off the near stub's corner, Grapple at ring 2595 in the air (she keeps her arc; the rope takes up its slack, taut at the least distance: tru.exe under Wine), onto the wall over the water, reel to 1500, rest, three runs along the wall, the back jump at the south apex onto the far stub |
 | `ch11_chapel_dais_furnace` | l3_chapel | section 11 (C11-16): onto pressure plate 4834 (joint -50): fire 4818 lit, gates 4830 / 4831 opening; off it: the fire goes out, the gates shut |
-| `ch11_study_gauntlet` | l3_stairhall -> l3_secretchamber | section 11 (C11-24, C11-25): from checkpoint 4699 down the passage into the study: checkpoint 4621 (its marker at the passage's start), volume 4669, cinematic 4654 (gauntlet); the two enemies alive are l3_stairhall spiders: the study's panther thralls do not appear (OU-CMB-005) |
+| `ch11_study_gauntlet` | l3_stairhall → l3_secretchamber | From checkpoint 4698 through 4699 and 4621, the tape sequence 4654 gives the gauntlet at 4622. The 0.77.0 puzzle log records both panther thralls (4684 and 4685) at tick 1134. Their descent remains unverified (OU-CMB-005). |
 | `ch11_stairhall_spiders` | l3_stairhall | section 11 (C11-24): from checkpoint 4698 the autopilot's `fight` kills the spider that drops at the stair foot, she climbs and goes round the pit's north side, where six drop and bite (60 lost); the fight kills them; on to checkpoint 4699 |
 | `ch11_rockhall_switch` | l3_chamberrockhall | section 11 (C11-32): the stone door 4528 stops her; switch 4617 used with Interact opens it; through to checkpoint 4453 |
 | `ch12_trailstart_ride_in` | l4_trailstart | section 12 (C12-03, C12-04): the ride of `bike_ride`, then the upper road: plane 6712 starts reveal 6677, which sets her down beside the bike (larabase 54); mount again, ride into the temple courtyard (volumes 6713, 6703) |
@@ -627,8 +716,8 @@ tested behaviour happen.
 | `ch16_tower_base_panel` | l5_valgrind | Gate of the Dead leg 4 (C16-15): after the three power blocks cog wheel 7312's panel gripped (`thor_engage`, facing the tower's axis), the sidestep right (`thor_right`) turns the base from 89 degrees off with her carried round; at the range watch -2..2 degrees the wheel's solved state brakes it against her push and its event lights glyphs 7330 and beam 7331 (calls `7330:55`, `7331:55`) |
 | `ch17_maze_to_relic_door` | l5_valaskjalf_entry | Valhalla: the maze's first half on foot from inside the gate to the relic-room door 7227 (41 000 units, 2530 down), which is shut and stays shut |
 | `ch17_hammer_chamber` | l5_valaskjalf | Valhalla C17-70: from checkpoint 7067 a running jump catches the chamber block's edge 1542 (790 over the floor), the pull-up (clearance class 2: the hang clearance's rays pass terrain group 5, the smooth ramp over the steps, as tru.exe's player rays skip TerrainGroupExtra 0x800 groups), up the steps into volume 6866: 250_val_hammer, chapter 6 in l6_ship_exterior, Mjolnir drawn |
-| `ch18_bow_deck` | chapter 6 start | Rituals Old leg 1: Change Weapon once = the secondary, twice = Mjolnir; a bolt; nobody on the bow, the first soldiers once she heads down to the container deck; `fight 9000 90 all` hunts both (generators 7661 / 7662) down with bolts, unhurt |
-| `ch18_container_climb` | chapter 6 start | Rituals Old leg 2: ch18_bow_deck's steps by input, then the walkthrough's container climb: the high climb onto the lone container 1765, the running jump north to the two-high stack 1763 (re-aimed at its rim) and up; from its far end the running jump south over the lone container to the three-high stack 1766 (635 up, 1278 beyond the double's edge): S296's re-aimed arc onto its rim. tru.exe under Wine (2026-11-28) catches that rim from take-offs 1151.3 .. 1466.3 short of it and not from 1487.7: the capsule entry's 1581 from her root at the jump press (`Player::aimGroundJump`); the rush (S535) only on the result record's flag 2. Not chained yet: the triple stacks to the upper deck's ledge 1775 and checkpoint 7666, the upper deck, helipad and stern (checkpoints 7667 .. 7672), the hallways and ch18_engine_hall_to_cell |
+| `ch18_bow_deck` | chapter 6 start | Check both weapon changes, the empty bow, the first bolt and the five deck soldiers. Two reinforcements are alive beyond 9000 units when the fight ends. |
+| `ch18_container_climb` | chapter 6 start | Play the bow route, return via the open aisle, deal with the two reinforcements, climb 1765 and jump to 1763 and 1766. Assert the hang at each rim and the final pull-up to Z 5776. In Wine the last jump catches the rim from 1151.3 to 1466.3 units short and misses at 1487.7 (`Player::aimGroundJump`). Further traversal to the upper deck and checkpoint 7666 is separate. |
 | `ch18_engine_hall_to_cell` | l6_ship_engine_hall | Rituals Old last leg: with the hammer from checkpoint 7557 through the hall firing on the run, volume 7566, plane 7565 -> 270_shp_escape -> chapter 7 in l7_thin_ice, unhurt |
 | `ch19_thin_ice_dive` | chapter 7 start | section 19 (C19-01, C19-02): cinematic 9071 leaves her swimming under the ice in l7_arctic_sea (checkpoint 9094); the unit's constructor sets the puzzle up (wheels 9095 / 9096 vt 62, 9098 / 9103 vt 63); 63 s of diving on the tanks to the front of the building, breath 1.0 throughout (autopilot `swim` lines) |
 | `ch19_arctic_sea_stone_niche` | l7_arctic_sea | section 19 (C19-17, C19-18), swimming: the locked drawbridge wheel 9103 refuses (chains 9114 / 9115 rattle, bridge 9116 stays up); power stone 9273 lifted, carried to niche 9120 and seated (9120 vt 56, rune strip 9137 lit, the unit counts a key); with one stone the wheel still refuses |

@@ -39,6 +39,15 @@ inline constexpr std::array<Chapter, 9> kChapters{{
     {"l7_himalaya_end", 58},  // 8 epilogue
 }};
 inline constexpr int16_t kStringOneWeekEarlier = 1307; // "ONE WEEK EARLIER..." (after the prologue) [I placement]
+// Campaign choices of g_pda.drm, type 3364 vt 17. Revisit skips the two cinematic start units.
+struct Revisit {
+    int chapter;
+    std::string_view unit;
+};
+inline constexpr std::array<Revisit, 6> kRevisits{{
+    {1, "l1_seatop"}, {2, "l2_cliffclimb"}, {3, "l3_caverns_start"}, {4, "l4_trailstart"},
+    {5, "l5_valgrind_tunnel"}, {7, "l7_arctic_sea"},
+}};
 // Thor's gear objects Lara carries entering chapter n (GAMEPLAY.md "Thor's gear"). [O] the original under Wine
 // (larabase 38's slots, *(*0xFADB58+0x500)): a new game's prologue and a load of l4_trailstart carry none; loading
 // l5_startsnow (even from a fresh prologue) gives both gauntlets and the belt, and l7_thin_ice keeps all three.

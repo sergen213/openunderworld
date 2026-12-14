@@ -561,10 +561,12 @@ TEST(Menus, MainCentreTreasureHuntAndRevisit) {
     EXPECT_EQ(m.cursor(), 6);
     m.input(ui::Nav::Accept);
     ASSERT_EQ(m.screen(), ui::Screen::Revisit);
-    ASSERT_EQ(m.items().size(), 7u);
+    ASSERT_EQ(m.items().size(), 6u);
     EXPECT_EQ(m.items()[0].stringId, 52);
+    EXPECT_EQ(m.items()[4].stringId, 56);
+    EXPECT_EQ(m.items()[5].stringId, 58); // g_pda skips Andaman Sea
     for (int i = 0; i < 9; ++i) m.input(ui::Nav::Down);
-    EXPECT_EQ(m.cursor(), 6); // stops at the end
+    EXPECT_EQ(m.cursor(), 5); // stops at the end
     m.input(ui::Nav::Back);
     EXPECT_EQ(m.screen(), ui::Screen::Pda);
     m.input(ui::Nav::Accept), m.input(ui::Nav::Down);
@@ -592,6 +594,18 @@ TEST(Menus, MainCentreTreasureHuntAndRevisit) {
     EXPECT_EQ(m.revisitChapter(), 4);
     EXPECT_EQ(m.revisitWeapon(), 4);
     EXPECT_EQ(m.screen(), ui::Screen::None);
+    for (const bool weapon : {true, false}) {
+        if (!weapon) m.pda.weapons.clear();
+        m.open(ui::Screen::Pda);
+        for (int i = 0; i < 4; ++i) m.input(ui::Nav::Down);
+        m.input(ui::Nav::Accept);
+        ASSERT_EQ(m.screen(), ui::Screen::Revisit);
+        for (int i = 0; i < 5; ++i) m.input(ui::Nav::Down);
+        if (weapon) ASSERT_EQ(m.input(ui::Nav::Accept), ui::Action::None);
+        EXPECT_EQ(m.input(ui::Nav::Accept), ui::Action::Revisit);
+        EXPECT_EQ(m.revisitChapter(), 7);
+        EXPECT_EQ(m.revisitWeapon(), weapon ? 1 : -1);
+    }
 }
 
 // EXTRAS [O extras captures]: the mirrored category ring, a category's rows (LOCKED until unlocked), the preview image,
@@ -895,6 +909,155 @@ TEST(ChaptersReal, StartUnitsAndLevelEnds) {
     }
 }
 
+// Revisit Location's six campaign choices come from the confirmation dialog argument in the retail PDA.
+TEST(ChaptersReal, TreasureHuntEntriesFromPda) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto pda = bf.read("pc-w\\g_pda.drm");
+    ASSERT_TRUE(pda);
+    const auto drm = cdc::parseDrm(*pda);
+    std::vector<std::string> units;
+    for (uint32_t i = 0; i < drm.sections.size(); ++i) {
+        if (drm.sections[i].type != cdc::SectionType::Script || drm.sections[i].id != 3364) continue;
+        for (const auto& fn : script::parseScriptType(drm, i).functions)
+            if (fn.vtIndex == 17)
+                for (const auto& op : fn.code)
+                    if (op.text.size() > 3 && op.text[0] == 'L' && op.text[2] == '_') units.push_back("l" + op.text.substr(1));
+    }
+    ASSERT_EQ(units.size(), game::kRevisits.size());
+    for (size_t i = 0; i < units.size(); ++i) {
+        const auto& r = game::kRevisits[i];
+        EXPECT_EQ(units[i], r.unit);
+        EXPECT_EQ(game::chapterOfUnit(units[i]), r.chapter);
+        EXPECT_NE(game::chapterRewards(r.chapter).relic, 0);
+    }
+}
+
+// Isolated cinematic callback and level-entry fixture. The ending script owns the ReachedLevel write and the
+// checkpoint request. This does not stand in for solving the endgame machinery or reaching any collectible.
+TEST(ChaptersReal, EndgameSaveAndRevisit) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto load = [&](const std::string& n) { return game::loadUnitData(bf, n); };
+    game::World w(load, "l7_monastery", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    w.chapter = 7;
+    w.tick({});
+    const auto before = save::parse(save::serialize(save::captureCheckpoint(w)));
+    EXPECT_THROW(save::startTreasureHunt(before, w), save::SaveError);
+    const auto requests = w.autosaveRequests();
+    w.script().call(8138, 60); // 342_hel_endgame's end handler
+    w.tick({});
+    EXPECT_EQ(w.script().takeMovies(), std::vector<std::string>{"credits"});
+    EXPECT_GT(w.autosaveRequests(), requests);
+    EXPECT_EQ(w.checkpoint(), (game::CheckpointRef{"l7_monastery", 8138}));
+    EXPECT_EQ(w.checkpointSave().at("ticks"), w.ticks());
+    using Fields = std::map<uint32_t, uint32_t>;
+    const auto committed = save::parse(save::serialize(save::captureCheckpoint(w)));
+    const auto& script = committed.checkpointSave.at("script");
+    ASSERT_TRUE(script.contains("globalStickies"));
+    EXPECT_EQ(script.at("globalStickies").get<Fields>().at(16), 8u);
+    const auto target = committed.checkpointSave.at("saveTarget").get<uint16_t>();
+    const auto sea = load("l1_seafloor");
+    EXPECT_TRUE(std::ranges::any_of(sea.portals, [&](const auto& p) { return p.toStreamId == target && p.toUnit == "l1_seatop"; }));
+    // Explicitly loading the ending autosave honours the same unitref as choosing the main menu item.
+    save::apply(committed, w);
+    ASSERT_TRUE(w.treasureHunt);
+    EXPECT_EQ(w.currentUnit().data.name, "l1_seatop");
+    w.tick({});
+    EXPECT_FALSE(w.checkpointSave().contains("saveTarget"));
+    EXPECT_EQ(w.health().value(), w.health().max());
+    save::startTreasureHunt(committed, w);
+    EXPECT_TRUE(w.treasureHunt);
+    EXPECT_EQ(w.currentUnit().data.name, "l1_seatop");
+    EXPECT_EQ(w.respawns(), 0u);
+    for (const auto& r : game::kRevisits) {
+        SCOPED_TRACE(r.unit);
+        if (r.chapter != 1) w.startChapter(r.chapter);
+        EXPECT_EQ(w.currentUnit().data.name, r.unit);
+        EXPECT_TRUE(w.currentUnit().data.spawn && w.currentUnit().data.spawn->fromIntro);
+        const int32_t spawner = r.chapter == 4 ? 6699 : r.chapter == 5 ? 6715 : 0;
+        const int32_t volume = r.chapter == 4 ? 6700 : 7402;
+        int dispatches = 0;
+        w.script().onCall = [&](int32_t from, int32_t to, int16_t vt) {
+            if (from == volume && to == spawner && vt == 55) ++dispatches;
+        };
+        for (int i = 0; i < 12; ++i) {
+            w.tick({});
+            if (spawner) EXPECT_EQ(dispatches, i < 2 ? 0 : 1) << "level frame " << i;
+            if (spawner && i == 1) { // reload one tick before the scheduled OnSpawned check
+                EXPECT_FALSE(w.born.contains(formats::bornUid(spawner)));
+                save::apply(save::parse(save::serialize(save::capture(w))), w);
+            }
+        }
+        w.script().onCall = {};
+        if (spawner) {
+            const int32_t motorcycle = formats::bornUid(spawner);
+            EXPECT_TRUE(w.born.contains(motorcycle));
+            ASSERT_TRUE(w.bikes().contains(motorcycle));
+            const auto mount = w.bikeMountSpot(motorcycle);
+            ASSERT_TRUE(mount);
+            EXPECT_EQ(w.bikes().at(motorcycle).unit, r.unit);
+            EXPECT_FALSE(w.bikeMountSpot(r.chapter == 4 ? 5482 : 7229));
+            const auto slot = save::parse(save::serialize(save::capture(w)));
+            save::apply(slot, w);
+            for (int i = 0; i < 10; ++i) w.tick({});
+            ASSERT_TRUE(w.bikeMountSpot(motorcycle));
+            EXPECT_LT(glm::distance(*mount, *w.bikeMountSpot(motorcycle)), 1.0f);
+            EXPECT_EQ(w.script().memberBits(spawner, 12), 1u) << "a live load must not repeat OnSpawned";
+            // Walk from the real entry point to the parked vehicle. Its marker can be visible yet too
+            // far above the ground to mount. Interact drives the regular clip and seat handoff.
+            const auto mounts = w.bikeMounts;
+            bool mounting = false;
+            for (int i = 0; i < 240; ++i) {
+                game::Actions input;
+                if (!w.ridden()) {
+                    const glm::vec2 delta(*mount - w.player().state().pos);
+                    if (glm::length(delta) < 120) input.interact = i % 4 == 0;
+                    else {
+                        const auto d = glm::normalize(delta);
+                        const float yaw = w.camera().yaw;
+                        input.move = {d.x * std::sin(yaw) - d.y * std::cos(yaw), d.x * std::cos(yaw) + d.y * std::sin(yaw)};
+                    }
+                }
+                w.tick(input);
+                if (const auto* bike = w.ridden()) {
+                    ASSERT_EQ(bike->uid, motorcycle);
+                    if (bike->phase == game::BikePhase::Mount) mounting = true;
+                    if (bike->phase == game::BikePhase::Ride) break;
+                }
+            }
+            ASSERT_TRUE(mounting);
+            ASSERT_TRUE(w.ridden());
+            ASSERT_EQ(w.ridden()->phase, game::BikePhase::Ride);
+            EXPECT_EQ(w.bikeMounts, mounts + 1);
+            save::apply(save::parse(save::serialize(save::capture(w))), w);
+            for (int i = 0; i < 30; ++i) w.tick({});
+            ASSERT_TRUE(w.ridden());
+            EXPECT_EQ(w.ridden()->uid, motorcycle);
+            EXPECT_EQ(w.ridden()->phase, game::BikePhase::Ride);
+            EXPECT_EQ(w.player().state().state, game::State::Vehicle);
+            EXPECT_EQ(w.bikeMounts, mounts + 1);
+            EXPECT_EQ(w.health().value(), w.health().max());
+        }
+        EXPECT_FALSE(w.health().dead());
+        EXPECT_TRUE(w.script().playerControl());
+        EXPECT_TRUE(w.script().takeMovies().empty());
+        const auto live = w.script().serialize();
+        EXPECT_EQ(live.at("globalStickies").get<Fields>().at(16), 8u);
+        for (const auto& row : live.at("runtime").at("aux")) {
+            if (row.at(1) == 5) EXPECT_EQ(row.at(3).get<Fields>().at(16), 8u) << row.at(0);
+        }
+    }
+    auto legacy = script;
+    legacy.erase("globalStickies");
+    w.script().restore(legacy);
+    EXPECT_EQ(w.script().serialize().at("globalStickies").get<Fields>().at(16), 8u);
+    w.script().restore(nlohmann::json::object());
+    EXPECT_FALSE(w.script().serialize().contains("globalStickies"));
+}
+
 // generalbank.drm menu art: the font table and the hor+ 640x480 mapping reproduce tru.exe's measured layout
 // (docs/GAMEPLAY.md "Menus": "PLAY GAME" ink from x 287.0 at 1920x1080, i.e. 66 wide centred on 320).
 TEST(MenusReal, ArtAndFontMetrics) {
@@ -981,9 +1144,10 @@ TEST(MenusReal, RawImagesAndPdaArt) {
 
 // Chapter ends that run through trigger scripts: the volume around the exit preloads the closing cinematic (vt 63, state 2:
 // stream created, nothing plays), the plane beyond it plays it (vt 57); World then plays the stream(s) and starts the next
-// chapter. Lara spawns in the preload volume and walks through the plane.
+// chapter. This fixture starts in the preload volume and places Lara on each side of the plane. Count simulation
+// ticks from the crossing with synchronous movie callbacks. These are script regression timings, not video durations.
 static void endingPlays(const char* unitName, int chapter, int32_t preload, int32_t plane, const std::vector<std::string>& streams,
-                 int next) {
+                        int next, int releaseTick) {
     const cdc::BigfileSet bf(gameDir());
     const auto unit = game::loadUnitData(bf, unitName);
     game::World w(game::UnitLoader([&](const std::string& name) { return game::loadUnitData(bf, name); }), unitName,
@@ -1005,24 +1169,50 @@ static void endingPlays(const char* unitName, int chapter, int32_t preload, int3
         w.restore(s, 0, 0);
         w.tick({});
     }
-    for (int i = 0; i < 120 && w.chapter == chapter; ++i) w.tick({});
+    std::vector<int> destinations;
+    w.onLevelChange = [&](int destination) { destinations.push_back(destination); };
+    std::optional<save::SaveGame> midWait;
+    int elapsed = 0;
+    for (; elapsed < releaseTick && w.chapter == chapter; ++elapsed) {
+        if (elapsed == 90) midWait = save::parse(save::serialize(save::capture(w))); // 4070's state 3
+        w.tick({});
+    }
+    EXPECT_EQ(elapsed, releaseTick);
+    EXPECT_EQ(destinations, std::vector<int>{next});
     EXPECT_EQ(played, streams) << unitName;
-    EXPECT_EQ(w.chapter, next) << unitName;
+    ASSERT_EQ(w.chapter, next) << unitName;
+    EXPECT_TRUE(w.checkpointSave().is_null()) << "never commit a previous chapter's state under the destination name";
+    w.tick({});
+    ASSERT_TRUE(w.checkpointSave().is_object());
+    const auto destination = save::captureCheckpoint(w);
+    EXPECT_EQ(destination.chapter, next);
+    EXPECT_EQ(destination.unit, game::kChapters.at(size_t(next)).unit);
+    if (midWait) {
+        destinations.clear();
+        played.clear();
+        save::apply(*midWait, w);
+        ASSERT_EQ(w.chapter, chapter);
+        for (elapsed = 90; elapsed < releaseTick && w.chapter == chapter; ++elapsed) w.tick({});
+        EXPECT_EQ(elapsed, releaseTick);
+        EXPECT_EQ(w.chapter, next);
+        EXPECT_EQ(destinations, std::vector<int>{next});
+        EXPECT_TRUE(played.empty()) << "loading the post-cinematic wait must not replay either movie";
+    }
 }
 
 TEST(ChaptersReal, MediterraneanEndingRunsThroughTriggerScript) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
-    endingPlays("l1_ship_sinking_hall", 1, 1082, 1074, {"070_med_dive"}, 2);
+    endingPlays("l1_ship_sinking_hall", 1, 1082, 1074, {"070_med_dive"}, 2, 57);
 }
 
 TEST(ChaptersReal, CroftManorEndingRunsBothCinematics) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
-    endingPlays("l3_main_hall", 3, 4137, 4128, {"160_man_shot", "170_man_exit"}, 4);
+    endingPlays("l3_main_hall", 3, 4137, 4128, {"160_man_shot", "170_man_exit"}, 4, 206);
 }
 
 TEST(ChaptersReal, NatlaShipEndingPassesLoadedGuard) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
-    endingPlays("l6_ship_engine_hall", 6, 7566, 7565, {"270_shp_escape"}, 7);
+    endingPlays("l6_ship_engine_hall", 6, 7566, 7565, {"270_shp_escape"}, 7, 69);
 }
 
 // The cutscene duck is the cinematic object's script (soundgroup fades), as tru.exe under Wine measured it (CINEMATICS.md "Transitions",
@@ -1645,18 +1835,36 @@ TEST(ChaptersReal, RewardSurveyMatchesTheRewardTable) {
     std::map<int, int32_t> relic;
     std::map<int, int> packs;
     std::set<uint16_t> indices;
-    int urns = 0, plainUrns = 0;
+    int urns = 0, plainUrns = 0, scriptlessRewards = 0, scriptlessPlain = 0;
+    script::Runtime runtime;
+    runtime.setBigfile(&bf);
     for (const auto& name : unitNames(bf)) {
         const int ch = game::chapterOfUnit(name);
         if (ch < 1 || ch > 7 || !bf.read("pc-w\\" + name + ".drm")) continue;
         SCOPED_TRACE(name);
         const auto u = game::loadUnitData(bf, name);
         std::map<int32_t, std::string> intro;
+        std::vector<int32_t> breakable;
         for (const auto& in : formats::parseUnit(*u.drm).intros)
             if (const auto n = names.find(in.objectId); n != names.end()) {
                 intro[in.uniqueId] = n->second;
-                plainUrns += n->second.find("_pt_weightbreak") != std::string::npos && !formats::birthParent(n->second);
+                if (n->second.find("_pt_weightbreak") == std::string::npos) continue;
+                const bool reward = formats::birthParent(n->second);
+                plainUrns += !reward;
+                if (!in.scriptId) ++(reward ? scriptlessRewards : scriptlessPlain);
+                breakable.push_back(in.uniqueId);
             }
+        // A table entry alone cannot be kicked. The live runtime must also introduce the parent,
+        // including rooms where none of the reward urns has an attached script.
+        if (!breakable.empty()) {
+            runtime.setUnits({{name, u.drm, {}}});
+            for (const int32_t uid : breakable) {
+                const auto* o = runtime.find(uid);
+                ASSERT_TRUE(o) << uid;
+                EXPECT_EQ(o->name, intro.at(uid));
+                EXPECT_FALSE(o->dead);
+            }
+        }
         EXPECT_EQ(u.births.size(), size_t(std::count_if(intro.begin(), intro.end(), [](const auto& kv) { return formats::birthParent(kv.second); })));
         for (const auto& b : u.births) {
             EXPECT_EQ(names.at(b.intro.objectId), "tp_rw_artifact_spawned");
@@ -1684,6 +1892,8 @@ TEST(ChaptersReal, RewardSurveyMatchesTheRewardTable) {
     }
     EXPECT_EQ(indices.size(), 185u);
     EXPECT_EQ(urns, 101);
+    EXPECT_EQ(scriptlessRewards, 38);
+    EXPECT_EQ(scriptlessPlain, 141);
     EXPECT_EQ(plainUrns, 32 + 48 + 41 + 78 + 50); // the urns without a treasure (GAMEPLAY.md "Breakables")
     for (int ch = 0; ch <= 7; ++ch) {
         std::vector<int32_t> ids;
@@ -1766,6 +1976,11 @@ void urnGivesItsTreasure(const char* unitName, int chapter, int32_t urn, uint16_
 TEST(PickupsReal, MediterraneanUrnGivesItsTreasure) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     urnGivesItsTreasure("l1_baldrs_sideroom", 1, 94, 12);
+}
+
+TEST(PickupsReal, KrakenEntranceUrnGivesItsTreasure) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    urnGivesItsTreasure("l1_kraken_entrance", 1, 679, 17);
 }
 
 TEST(PickupsReal, ThailandUrnGivesItsTreasure) {
@@ -1987,7 +2202,7 @@ TEST(ChaptersReal, CheckpointListMatchesTheData) {
             }
         }
     }
-    EXPECT_EQ(unique.size(), 303u) << "checkpoint intros on the chapter routes";
+    EXPECT_EQ(unique.size(), 309u) << "checkpoint intros on the chapter routes";
     for (size_t ch = 0; ch + 1 < doc.routes.size(); ++ch)
         EXPECT_TRUE(std::any_of(doc.checkpoints.begin(), doc.checkpoints.end(), [&](const auto& r) { return r.chapter == int(ch); })) << ch;
 }

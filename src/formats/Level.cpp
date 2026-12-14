@@ -174,8 +174,21 @@ Unit parseUnit(const cdc::Drm& d) {
     std::map<uint32_t, View> views; // intro data sections (most intros share one)
     const auto view = [&](uint32_t s) -> const View& { return views.try_emplace(s, d, s).first->second; };
     const auto patrol = [&](Intro& in) {
-        const View& dv = view(in.data->section);
-        const uint32_t o = in.data->offset;
+        auto data = *in.data;
+        const auto& intro = view(data.section);
+        if (intro.at<uint32_t>(data.offset) == 0x400) {
+            // The generator passes the selected object's intro data into the birth (0x781237,
+            // 0x780AAF..0x780ABB). All PC campaign spawn tables contain one 0x1C-byte entry.
+            const auto table = intro.ptrs.find(data.offset + 0x64);
+            if (table == intro.ptrs.end()) return;
+            const auto& entries = view(table->second.section);
+            if (entries.at<uint32_t>(table->second.offset) != 1) return;
+            const auto child = entries.ptrs.find(table->second.offset + 0x1C);
+            if (child == entries.ptrs.end()) return;
+            data = child->second;
+        }
+        const View& dv = view(data.section);
+        const uint32_t o = data.offset;
         if (dv.at<uint32_t>(o) != 13) return; // 13: enemy (0x63C7A0 Enemy_IntroBirth)
         const auto rec = dv.ptrs.find(o + 0x34);
         if (rec == dv.ptrs.end() || !records || rec->second.section != records->section || rec->second.offset < records->offset ||
@@ -265,14 +278,14 @@ Unit parseUnit(const cdc::Drm& d) {
     // Planner nodes (0x5C8EA0 Unit_GetPlannerNodePoint / 0x669D00 Planner_BuildNodeCoverFlags): +0x118 plannerRecordCount count, +0x11C plannerRecords -> 0x60-byte records {matrix, +0x4C nodeCount node count,
     // +0x50 -> 0x60-byte nodes {matrix, +0x40 pointMode u8 mode, +0x44 angle, +0x48 depth, +0x4C height, +0x50 flags}}
     // (PlannerNode). Scripts name one as a noderef {record, node} (enemybase 27 GuardNode).
+    const auto matrix = [](const View& v, size_t b) {
+        glm::mat4 m;
+        for (int i = 0; i < 16; ++i) m[i / 4][i % 4] = v.at<float>(b + 4 * i);
+        return m;
+    };
     if (const auto n = ud.at<uint32_t>(up.offset + 0x118); n && ud.ptrs.count(up.offset + 0x11C)) {
         const auto rp = ud.ptr(up.offset + 0x11C, "unit planner records");
         const View rv(d, rp.section);
-        const auto matrix = [](const View& v, size_t b) {
-            glm::mat4 m;
-            for (int i = 0; i < 16; ++i) m[i / 4][i % 4] = v.at<float>(b + 4 * i);
-            return m;
-        };
         for (uint32_t r = 0; r < n; ++r) {
             const size_t b = rp.offset + 0x60 * size_t(r);
             const glm::mat4 rm = matrix(rv, b);
@@ -285,6 +298,18 @@ Unit parseUnit(const cdc::Drm& d) {
                 nodes.push_back({rm * matrix(nv, q), std::min(std::abs(nv.at<float>(q + 0x44)), 85.0f), std::abs(nv.at<float>(q + 0x48)),
                                  std::abs(nv.at<float>(q + 0x4C)), nv.at<int8_t>(q + 0x40), nv.at<uint32_t>(q + 0x50)});
             }
+        }
+    }
+
+    // 0x48C3F0 registers each 0x60-byte obstacle. Flag 2 enables it at load.
+    // 0x48C220 constructs the local box from minus and plus these half extents.
+    if (const auto n = ud.at<uint32_t>(up.offset + 0x140); n && ud.ptrs.count(up.offset + 0x144)) {
+        const auto p = ud.ptr(up.offset + 0x144, "planner obstacles");
+        const View v(d, p.section);
+        for (uint32_t i = 0; i < n; ++i) {
+            const size_t b = p.offset + 0x60 * size_t(i);
+            const glm::vec3 half(v.at<float>(b + 0x40), v.at<float>(b + 0x44), v.at<float>(b + 0x48));
+            u.navObstacles.push_back({matrix(v, b), half, (v.at<uint8_t>(b + 0x50) & 2) != 0});
         }
     }
 
@@ -953,7 +978,7 @@ std::vector<uint32_t> objectRenderModels(const cdc::Drm& d) {
     return out;
 }
 
-std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& d) {
+std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& d, bool includeBaseHinges) {
     const auto base = objectBaseSection(d);
     if (!base) return {};
     const View ob(d, *base);
@@ -976,9 +1001,12 @@ std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& d) {
     const View mv(d, mk->second.section);
     if (mk->second.offset + 0x30 * size_t(models) > d.sections[mk->second.section].data.size()) return {};
     std::vector<uint32_t> out;
-    for (uint32_t k = 1; k < models; ++k)
-        if (mv.at<uint32_t>(mk->second.offset + 0x30 * k + 0x20) == 0 && mv.at<int32_t>(mk->second.offset + 0x30 * k + 0x24) == 0)
-            out.push_back(k);
+    const bool planar = includeBaseHinges && mv.at<uint32_t>(mk->second.offset + 0x20) == 3;
+    for (uint32_t k = 1; k < models; ++k) {
+        const auto marker = mk->second.offset + 0x30 * k;
+        const auto parent = mv.at<int32_t>(marker + 0x24);
+        if (mv.at<uint32_t>(marker + 0x20) == 0 && (parent == 0 || (planar && parent == -1))) out.push_back(k);
+    }
     return out;
 }
 

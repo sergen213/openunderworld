@@ -2,6 +2,7 @@
 // interpolates between the last two ticks. Docs: docs/GAMEPLAY.md.
 #include <algorithm>
 #include <bit>
+#include <charconv>
 #include <iostream>
 #include <array>
 #include <atomic>
@@ -28,6 +29,8 @@
 #include "app/game/Graphics.hpp"
 #include "app/game/Autopilot.hpp"
 #include "app/game/SelfTest.hpp"
+#include "app/game/TestSuite.hpp"
+#include "app/game/PuzzleInspect.hpp"
 #include "app/game/Cinematic.hpp"
 #include "app/game/Sound.hpp"
 #include "app/game/HairTest.hpp"
@@ -84,7 +87,9 @@ struct Options {
     std::filesystem::path screenshot, inputScript;
     std::filesystem::path autopilot, recordScript; // --autopilot PLAN --record-script OUT (app/game/Autopilot.hpp)
     // --self-test FILE.json [--self-test-report OUT.json] [--self-test-trace]: a gameplay scenario (docs/SELFTEST.md)
-    std::filesystem::path selfTest, selfTestReport;
+    std::filesystem::path selfTest, selfTestReport, puzzleSuite;
+    std::string testRate;
+    std::filesystem::path puzzleLog;
     bool selfTestTrace = false;
     // --self-test-hair / --benchmark-hair REPORT.json (app/game/HairTest.hpp); --hair-groom FILE.json (dev: a groom file)
     std::filesystem::path hairSelfTest, hairBenchmark, hairGroom;
@@ -137,6 +142,7 @@ void usage() {
                  "               [--record-input FILE] [--replay-input FILE] (keyboard / mouse / gamepad events per tick)\n"
                  "               [--self-test FILE.json [--self-test-report OUT.json] [--self-test-trace]] (a gameplay scenario, docs/SELFTEST.md;\n"
                  "                exit 0: every step passed, 1: a step failed, 2: malformed scenario)\n"
+                 "               [--self-test REPORT.json | --self-test-puzzles REPORT.json] [--render-hz HZ|variable|uncapped] (bundled suites)\n"
                  "               [--self-test-hair REPORT.json [--hair-strict-budget] | --benchmark-hair REPORT.json] [--hair-groom FILE.json] (strand hair, docs/hair/TEST_RESULTS.md)\n"
                  "               [--chart-shadow] [--chart-trace FILE.tsv] [--chart-state N[@TICK[@X,Y,Z,YAW[@FRAMES]]]] [--chart-rng FILE] (Lara's state chart beside the controller, docs/re/PLAYER_CHART.md)\n"
                  "               [--traversal legacy|chart] (who decides Lara's traversal; config game.traversal, default legacy)\n"
@@ -145,6 +151,7 @@ void usage() {
                  "       ou-game chart-dump [--game-dir DIR] [--state N] [--coverage] [--upper] [--names conditions.json]\n"
                  "               [--width W --height H] [--fov DEG] [--no-vsync] [--fullscreen] [--no-overlay] [--cine NAME [--cine-shots N] [--cine-frames F,F,...]] [--cine-inspect] [--cine-inspect-at FRAME] [--cine-dump FILE.json]\n"
                  "               [--spawn X,Y,Z,YAWDEG] [--camera X,Y,Z,TX,TY,TZ[,UX,UY,UZ[,FOVDEG[,NEAR]]]] [--intro] [--intro-frames N] [--no-movies] [--no-cinematics] [--no-audio] [--sync-loads] [--music-wav out.wav]\n"
+                 "               [--puzzle-log FILE.jsonl --report-objects UID,...] (mechanism inspector, F1 and optional --show-triggers)\n"
                  "               [--report-objects UID,...] (with --frames: the script calls to / from them and their state at exit; 0 = every object)\n"
                  "               [--load SLOT] [--die SECONDS] [--target X,Y,Z]... [--weapon uzi|shotgun|speargun|rifle|tranquilizer|thorhammer]\n"
                  "               [--show-collision] [--show-triggers] [--show-enemies] [--draw-last]\n"
@@ -245,6 +252,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--input-script") o.inputScript = v;
         else if (a == "--autopilot") o.autopilot = v;
         else if (a == "--self-test") o.selfTest = v;
+        else if (a == "--self-test-puzzles") o.puzzleSuite = v;
         else if (a == "--self-test-report") o.selfTestReport = v;
         else if (a == "--self-test-hair") o.hairSelfTest = v;
         else if (a == "--benchmark-hair") o.hairBenchmark = v;
@@ -260,19 +268,36 @@ bool parseArgs(int argc, char** argv, Options& o) {
             if (std::string(v) != "assisted" && std::string(v) != "original") throw std::runtime_error("--camera-rule: assisted or original");
             o.cameraRule = v;
         }
+        else if (a == "--puzzle-log") o.puzzleLog = v;
         else if (a == "--report-objects") {
-            for (const char* p = v; *p;) {
-                char* end = nullptr;
-                const long uid = std::strtol(p, &end, 10);
-                if (end == p) { std::fprintf(stderr, "--report-objects wants UID,UID,...\n"); return false; }
-                o.reportObjects.push_back(int32_t(uid));
-                p = *end == ',' ? end + 1 : end;
+            const char* last = v + std::string_view(v).size();
+            for (const char* p = v;;) {
+                int32_t uid;
+                const auto [end, ec] = std::from_chars(p, last, uid);
+                if (ec != std::errc{} || (end != last && *end != ',')) {
+                    std::fprintf(stderr, "--report-objects wants UID,UID,...\n");
+                    return false;
+                }
+                o.reportObjects.push_back(uid);
+                if (end == last) break;
+                p = end + 1;
             }
         }
         else if (a == "--record-script") o.recordScript = v;
         else if (a == "--record-input") o.recordInput = v;
         else if (a == "--replay-input") o.replayInput = v;
-        else if (a == "--render-hz") o.renderHz = std::atof(v);
+        else if (a == "--render-hz") {
+            o.testRate = v;
+            if (o.testRate == "uncapped" || o.testRate == "variable") o.renderHz = 0;
+            else {
+                char* end = nullptr;
+                o.renderHz = std::strtod(v, &end);
+                if (end == v || *end || !std::isfinite(o.renderHz) || o.renderHz < 0 || (o.renderHz && o.renderHz < 1)) {
+                    std::fprintf(stderr, "invalid --render-hz\n");
+                    return false;
+                }
+            }
+        }
         else if (a == "--intro-frames") o.intro = true, o.introFrames = std::atoi(v);
         else if (a == "--spawn") {
             std::array<float, 4> s{};
@@ -320,6 +345,11 @@ bool parseArgs(int argc, char** argv, Options& o) {
         }
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return false; }
     }
+    if (!o.puzzleLog.empty() && (o.reportObjects.empty() || std::ranges::find(o.reportObjects, 0) != o.reportObjects.end() ||
+                                  o.puzzleLog.extension() != ".jsonl" || !o.puzzleSuite.empty())) {
+        std::fprintf(stderr, "--puzzle-log needs a .jsonl and --report-objects with explicit UIDs in a single run\n");
+        return false;
+    }
     if (o.gameDir.empty()) { std::fprintf(stderr, "--game-dir is required\n"); return false; }
     if (o.renderer != "auto" && o.renderer != "opengl" && o.renderer != "vulkan") {
         std::fprintf(stderr, "--renderer wants auto, opengl or vulkan\n");
@@ -351,11 +381,19 @@ bool parseArgs(int argc, char** argv, Options& o) {
     if (!o.cameraRule.empty()) o.game.camera = o.cameraRule;
     else if (!o.inputScript.empty() || !o.replayInput.empty() || !o.autopilot.empty() || !o.selfTest.empty()) o.game.camera = "original";
     if (!o.inputScript.empty() && !o.replayInput.empty()) { std::fprintf(stderr, "--input-script and --replay-input exclude each other\n"); return false; }
-    if (!o.selfTest.empty() && (!o.inputScript.empty() || !o.replayInput.empty() || !o.autopilot.empty() || o.frames || !o.cine.empty())) {
+    if ((!o.puzzleSuite.empty() && (!o.selfTest.empty() || !o.selfTestReport.empty())) ||
+        (o.selfTest.empty() && o.puzzleSuite.empty() && (o.testRate == "variable" || o.testRate == "uncapped"))) {
+        std::fprintf(stderr, "invalid test suite or timing options\n");
+        return false;
+    }
+    if ((!o.selfTest.empty() || !o.puzzleSuite.empty()) && (!o.inputScript.empty() || !o.replayInput.empty() || !o.autopilot.empty() || o.frames || !o.cine.empty())) {
         std::fprintf(stderr, "--self-test excludes --input-script / --replay-input / --autopilot / --frames / --cine\n");
         return false;
     }
-    if (!o.selfTest.empty() && o.renderHz == 0) o.renderHz = 60;
+    if (!o.selfTest.empty() || !o.puzzleSuite.empty()) {
+        if (o.testRate == "uncapped") o.vsync = false;
+        else if (o.testRate != "variable" && o.renderHz == 0) o.renderHz = 60, o.testRate = "60";
+    }
     return true;
 }
 
@@ -1188,17 +1226,24 @@ struct StreamedScene {
             for (const auto& src : s.meshes) {
                 if (loaded)
                     if (const auto id = ou::scene::terrainSection(src); id && !w.terrainDrawn(*loaded, id)) continue; // a terrain group switched off
+                uint32_t hidden = 0;
                 if (const auto at = src.origin.rfind(" @intro "); at != std::string::npos) {
                     const int32_t uid = std::atoi(src.origin.c_str() + at + 8);
                     if (enemyIntros.contains(uid) || hiddenIntros.contains(uid)) continue;
                     if (src.origin.find(" @dormant ") != std::string::npos && !w.introduced(uid)) continue; // not introduced
+                    if (const auto* object = w.script().find(uid)) hidden = object->hiddenGroups;
                 }
                 float transform[16];
                 std::copy_n(src.transform, 16, transform);
                 transform[12] += offset.x, transform[13] += offset.y, transform[14] += offset.z;
-                const auto it = src.key ? oldMeshes.find(src.key) : oldMeshes.end();
+                const auto it = src.key && !hidden ? oldMeshes.find(src.key) : oldMeshes.end();
                 const bool same = it != oldMeshes.end() && std::equal(transform, transform + 16, old.meshes[it->second].transform);
                 ou::scene::MeshData m = same ? take(old.meshes, oldMeshes, src.key, src) : src;
+                if (hidden) {
+                    // A later mask can reveal previously discarded submeshes. Always filter a pristine source.
+                    if (!ou::scene::hideDrawGroups(m, hidden)) continue;
+                    m.key = 0;
+                }
                 std::copy_n(transform, 16, m.transform);
                 m.skeleton = src.skeleton >= 0 ? src.skeleton + skelBase : -1;
                 if (indices) indices->push_back(out.meshes.size());
@@ -1331,6 +1376,22 @@ struct StreamedScene {
     }
 };
 
+// Sample the same stacked water boxes at the tick eye for emitters and the interpolated eye for the renderer.
+void sampleWaterVolumes(const ou::game::World& w, glm::vec3 eye, double seconds,
+                        std::vector<ou::render::WaterVolume>& volumes, bool shaderWaves) {
+    volumes.clear();
+    for (const auto& m : w.collision().markup) {
+        if (m.type != 10 || m.points.size() < 2) continue;
+        const float surface = ou::game::waterSurface(m, glm::vec2(eye), seconds);
+        auto& v = volumes.emplace_back(ou::render::WaterVolume{{m.points[0].x, m.points[0].y, m.points[0].z},
+                                                               {m.points[1].x, m.points[1].y, surface}});
+        if (!shaderWaves) continue;
+        const auto r = ou::game::waveRegisters(m, seconds);
+        for (int i = 0; i < 4; ++i)
+            for (int k = 0; k < 4; ++k) v.waves[i][k] = r[size_t(i)][k];
+    }
+}
+
 // Original particle effects (src/fx, docs/formats/EFFECTS.md): every loaded unit's intros run their object's birth
 // effects (enabled event-0 records, tru.exe 0x5BA480 INSTANCE_InitModelBirthEffects), simulated each game tick, drawn as sprites. Owner = intro uid.
 // Combat: each shot plays its weapon object's "fire" clip events at the muzzle and its ammo's hit object (bullet_hit,
@@ -1456,17 +1517,7 @@ struct EffectsView {
                 for (const auto& [fx, m, uid] : list) system.runEvent(fx, 0x2E, m, uid);
         if (!system.visuals) return weather.musicVar();
         ou::fx::Weather::World q;
-        q.ceiling = [&w](glm::vec3 p) { // 0x5C32C0 Level_GetPrecipitationHeight: the current unit, then the first other loaded unit with data
-            const auto at = [&](const ou::game::LoadedUnit& u) {
-                const int32_t h = u.data.rainMap.height(p.x - u.offset.x, p.y - u.offset.y);
-                return h == ou::formats::Unit::RainMap::kNone ? h : h + int32_t(u.offset.z);
-            };
-            int32_t best = at(w.currentUnit());
-            for (const auto& u : w.units())
-                if (&u != &w.currentUnit())
-                    if (const int32_t h = at(u); h != ou::formats::Unit::RainMap::kNone) return std::max(best, h);
-            return best;
-        };
+        q.ceiling = [&w](glm::vec3 p) { return w.precipitationHeight(p); };
         q.water = [&w](glm::vec3 p) -> std::optional<float> { // 0x5C8F50 Weather_FindWaterSurfaceZ: a water volume within +3160 / -9481 of p [I: no waves]
             for (const auto& m : w.collision().markup)
                 if (m.type == 10 && m.points.size() >= 2 && m.points[1].z > p.z - 9481.5f && m.points[1].z < p.z + 3160.5f &&
@@ -1492,7 +1543,11 @@ struct EffectsView {
         return weather.musicVar();
     }
 
+    std::optional<std::array<uint64_t, 4>> syncedSources;
     void sync(const ou::cdc::BigfileSet& bf, const ou::game::World& w, std::vector<std::string>& warnings) {
+        const std::array<uint64_t, 4> sources{w.unitsVersion(), w.script().visibilityVersion(), w.bornVersion(), w.enemies().version()};
+        if (syncedSources == sources) return;
+        syncedSources = sources; // avoid restarting partial births on every tick if one resource failed
         if (!library) {
             library.emplace(bf);
             for (auto& t : ou::fx::precipTextures()) library->addTexture(std::move(t)); // Enhanced weather (fx::Precip)
@@ -1966,7 +2021,8 @@ struct EffectsView {
     }
     ou::render::UnderwaterRays rays; // the camera unit's light rays (tru.exe 0x6D8C20 Water_DrawUnderwaterPass), reset on a unit change
     std::string raysUnit;
-    bool submerged = false;
+    bool renderedUnderwater = false;
+    std::vector<ou::render::WaterVolume> tickWaterVolumes;
     glm::vec3 waterAt{0};
     // The interaction icon (docs/formats/UI.md §11): tru.exe births the record's icon object (52 fx_saving_grab_prompt, 0x70CC50 PlayerHelperObject_Spawn) and runs
     // its event 0x78 (an XInput pad active: glow 0, the Y) else 0x79 (glow 1, the hand); 0x70E3B0 Player_UpdateHelperObject moves it each frame, releases it when
@@ -1989,8 +2045,30 @@ struct EffectsView {
                 }
     }
     static constexpr int32_t kWaterOwner = -3; // the enter list's effects, carried by Lara (tru.exe player prims 0x402)
-    void water(const ou::render::Camera& cam, float aspect, float dt, const ou::game::World& w, ou::render::FrameOptions& fo,
-               bool lists, std::vector<std::string>& warnings) {
+    void waterTick(const ou::game::World& w, glm::vec3 eye, bool lists, std::vector<std::string>& warnings) {
+        const double seconds = double(w.ticks()) * ou::game::kTickSeconds;
+        bool under = false;
+        if (const auto ew = ou::game::eyeWater(w, eye, seconds)) {
+            sampleWaterVolumes(w, eye, seconds, tickWaterVolumes, false);
+            const auto& m = w.collision().markup[size_t(ew->markup)];
+            under = ou::render::eyeUnderWater(eye, m.points[0], m.points[1], ew->surface, tickWaterVolumes).under;
+        }
+        const auto& ps = w.player().state();
+        const auto& unit = w.currentUnit().data;
+        const bool changed = system.cameraUnderwater != under;
+        system.cameraUnderwater = under;
+        if (changed && !under) system.stopOwner(kWaterOwner);
+        if (changed && lists && library && unit.drm) {
+            const auto& uw = unitEntry(unit);
+            const auto model = w.player().modelMatrix(ps.pos, ps.yaw, ps.pitch, ps.roll);
+            if (const auto* l = library->effectList(*unit.drm, unit.name, uw.env.waterList[under ? 0 : 1], &warnings))
+                system.startPointSet(*l, model, under ? kWaterOwner : kWaterOwner - 1);
+        } else if (under) {
+            system.moveOwner(kWaterOwner, ps.pos - waterAt);
+        }
+        waterAt = ps.pos;
+    }
+    void water(const ou::render::Camera& cam, float aspect, float dt, const ou::game::World& w, ou::render::FrameOptions& fo) {
         waterFilters.clear();
         const auto& unit = w.currentUnit().data;
         const auto& uw = unitEntry(unit);
@@ -2035,7 +2113,6 @@ struct EffectsView {
             // Enhanced, submerged: sprites above this surface are behind it (fx::System::spritesBelowZ)
             if (enhancedUnder) system.spritesBelowZ = ew->surface;
         }
-        system.cameraUnderwater = under; // particle defs' water side (fx::ParticleDef::water): bubbles only under water
         if (uw.own && ownWeight > 0) waterFilters.push_back({uw.own.get(), ownWeight});
         std::copy(&uw.env.waterPass[0][0], &uw.env.waterPass[0][0] + 8, &underwater.pass[0][0]);
         std::copy(uw.env.waterPassFar, uw.env.waterPassFar + 4, underwater.passFar);
@@ -2082,19 +2159,10 @@ struct EffectsView {
         if (!under) interiorShafts(eye, w, underwater); // 0x6D9DA0 Underwater_UpdateState -> 0x6D9660 UnderwaterRays_DrawInterior: only above water
         fo.underwater = &underwater; // the colours tint Enhanced water from above too; strength 0 = no pass, no fog
         finishFog(fo, nullptr);
-        if (lists && library && unit.drm && under != submerged) {
-            const auto& ps = w.player().state();
-            const glm::mat4 model = w.player().modelMatrix(ps.pos, ps.yaw, ps.pitch, ps.roll);
-            if (!under) system.stopOwner(kWaterOwner);
-            if (const auto* l = library->effectList(*unit.drm, unit.name, uw.env.waterList[under ? 0 : 1], &warnings))
-                system.startPointSet(*l, model, under ? kWaterOwner : kWaterOwner - 1);
-        } else if (under) {
-            system.moveOwner(kWaterOwner, lara - waterAt);
-        }
-        if (under != submerged)
+        if (under != renderedUnderwater)
             std::fprintf(stderr, "ou-game: camera %s water (%s: pass %s, fog %.0f..%.0f)\n", under ? "under" : "out of",
                          unit.name.c_str(), uw.env.waterPass[1][3] > 0 ? "yes" : "no", underwater.fogNear, underwater.fogFar);
-        submerged = under, waterAt = lara;
+        renderedUnderwater = under;
     }
 };
 
@@ -2326,7 +2394,7 @@ void logState(const char* what, const ou::game::World& w) {
                  u.data.name.c_str(), std::string(ou::game::stateName(s.state)).c_str(), s.pos.x - u.offset.x, s.pos.y - u.offset.y,
                  s.pos.z - u.offset.z, s.yaw, s.clip.c_str(), s.clipTime, w.checkpoint() ? w.checkpoint()->id : 0);
 }
-bool quickSave(const ou::game::World& w, const std::string& slot) {
+bool quickSave(const ou::game::World& w, const std::string& slot, bool live = false) {
     // ponytail: no saving while Lara is dead (her death state does not round-trip; the respawn reloads the checkpoint
     // anyway). [I] whether the original allows it.
     if (w.health().dead()) {
@@ -2335,7 +2403,9 @@ bool quickSave(const ou::game::World& w, const std::string& slot) {
     }
     try {
         const auto path = ou::save::slotPath(slot);
-        ou::save::writeFile(path, ou::save::serialize(ou::save::capture(w)));
+        const auto snapshot = live ? ou::save::capture(w) : ou::save::captureCheckpoint(w);
+        ou::save::writeFile(path, ou::save::serialize(snapshot));
+        if (w.treasureHunt && slot == ou::ui::kAutosaveSlot) ou::save::archiveTreasureHunt(snapshot);
         logState(("saved " + path.string()).c_str(), w);
         return true;
     } catch (const std::exception& e) {
@@ -2573,6 +2643,12 @@ int main(int argc, char** argv) {
                                        .level = opt.level, .renderer = opt.renderer, .groom = opt.hairGroom, .gfx = opt.gfx,
                                        .width = opt.width, .height = opt.height, .frames = opt.frames, .strictBudget = opt.hairStrictBudget});
     }
+    if (!opt.puzzleSuite.empty() || (!opt.selfTest.empty() && opt.selfTestReport.empty() && ou::app::suiteOutput(opt.selfTest))) {
+        if (!opt.puzzleLog.empty()) { std::fprintf(stderr, "--puzzle-log requires a single run\n"); return 2; }
+        if (opt.renderer == "auto") opt.renderer = opt.graphics.rt == "full" || opt.graphics.rt == "shadows" ? "vulkan" : "opengl";
+        return ou::app::runSuite(opt.gameDir, opt.puzzleSuite.empty() ? opt.selfTest : opt.puzzleSuite, !opt.puzzleSuite.empty(),
+                                 opt.testRate, opt.renderer, opt.graphics.rt);
+    }
     // --self-test: the scenario names how the game is entered; a malformed one ends the run before anything loads.
     std::optional<ou::app::SelfTest> selfTest;
     if (!opt.selfTest.empty()) {
@@ -2600,6 +2676,11 @@ int main(int argc, char** argv) {
             return 2;
         }
         if (opt.selfTestReport.empty()) opt.selfTestReport = opt.selfTest.stem().string() + ".report.json";
+        std::error_code sameFileError;
+        if (std::filesystem::equivalent(opt.selfTest, opt.selfTestReport, sameFileError)) {
+            std::fprintf(stderr, "ou-game: the self-test report would overwrite the input scenario\n");
+            return 2;
+        }
     }
     int exitCode = 0;
     const bool menuStart = opt.level.empty() && opt.chapter < 0 && opt.loadSlot.empty() && opt.cine.empty();
@@ -2620,6 +2701,7 @@ int main(int argc, char** argv) {
     // 2 = Vulkan with ray queries. Set when the renderer starts or is swapped.
     std::atomic<int> spirvWarm{0};
     std::unique_ptr<ou::game::World> world;
+    std::unique_ptr<ou::app::PuzzleInspect> inspector;
     std::optional<ou::locale::Strings> strings;
     std::optional<ou::ui::Art> art; // generalbank.drm menu art and font
     ou::scene::SceneData scene;
@@ -2751,6 +2833,7 @@ int main(int argc, char** argv) {
                 if ((watched(from) || watched(to)) && std::ranges::find(reportedCalls, std::pair{to, vt}) == reportedCalls.end())
                     reportedCalls.emplace_back(to, vt);
             };
+        if (!opt.puzzleLog.empty()) inspector = std::make_unique<ou::app::PuzzleInspect>(*world, opt.reportObjects, opt.puzzleLog);
         world->enemies().setBigfile(&bf);
         // Pad rumble sequences and camera shakes (game/Feedback.hpp), and the effect records' rumble commands: 0xD by
         // name, 0xE / 0xF the shocks, 0x10 motor 1 by distance ((8000 - d) * a1 / 8000, + 50 up to a1, from Lara [I]);
@@ -2902,7 +2985,7 @@ int main(int argc, char** argv) {
         try {
             sound.emplace(*bigfile, mixer);
             sound->setLanguage(language);
-            sound->record = selfTest.has_value(); // step.sounds
+            sound->record = selfTest.has_value() || inspector; // step.sounds
             sound->attach(*world);
             if (effects.library) // Lara's and the weapons' sounds decoded up front (not on the first step / shot)
                 for (int i = -1; i < ou::game::kWeaponCount; ++i)
@@ -3341,6 +3424,7 @@ int main(int argc, char** argv) {
         }
     };
     auto openPda = [&] {
+        world->script().openPda();
         fillPda();
         menus.treasureHunt = world->treasureHunt; // REVISIT LOCATION
         menus.journal = ou::ui::journalEntries(world->treasureHunt ? 7 : world->chapter);
@@ -3523,16 +3607,22 @@ int main(int argc, char** argv) {
     auto autosaveKey = [&] { return AutoKey{world->chapter, world->checkpoint(), world->autosaveRequests()}; };
     auto autosaveHere = [&] { autoKey = autosaveKey(); };
     // New Game / Treasure Hunt / REVISIT LOCATION (`chosen`: the secondary picked on its weapon page)
-    auto startChapter = [&](int n, bool keepFinds, std::optional<ou::game::Weapon> chosen = std::nullopt) {
+    auto startChapter = [&](int n, bool keepFinds, std::optional<ou::game::Weapon> chosen = std::nullopt,
+                            const ou::save::SaveGame* hunt = nullptr) {
         showLoading(n);
         menuAudio(false, "game starts"), resetAudio("chapter start");
         try {
-            if (!keepFinds) world->collected.clear(), world->found = {};
-            world->script().restore(nlohmann::json::object());
-            world->startChapter(n, chosen);
+            if (!keepFinds) {
+                world->collected.clear(), world->found = {};
+                world->script().setUnits({});
+                world->script().restore(nlohmann::json::object());
+            }
+            if (hunt) ou::save::startTreasureHunt(*hunt, *world);
+            else world->startChapter(n, chosen);
             if (!keepFinds) world->resetObjects(); // New Game: no puzzle state of the game before (urns, doors pulled off their slides)
             shownChapter = -1;
-            autoKey = AutoKey{-1, {}, 0};
+            if (hunt && hunt->treasureHunt) autosaveHere();
+            else autoKey = AutoKey{-1, {}, 0};
         } catch (const std::exception& e) {
             std::fprintf(stderr, "ou-game: chapter %d: %s\n", n, e.what());
         }
@@ -3556,20 +3646,27 @@ int main(int argc, char** argv) {
             [[fallthrough]];
         case Action::NewGame:
             std::fprintf(stderr, "ou-game: new game\n");
+            if (profile.finished) {
+                try {
+                    // An older installation may have the completed campaign only in the autosave about to rotate.
+                    ou::save::archiveTreasureHunt(ou::save::readTreasureHunt());
+                } catch (const std::exception& e) {
+                    std::fprintf(stderr, "ou-game: treasure hunt archive: %s\n", e.what());
+                }
+            }
             if (!opt.noMovies) playMovieQuiet("explode.bik"); // frontend state 8 PlayNewGameMovie (tru.exe 0x5DB110 Frontend_PlayNewGameMovie)
             world->treasureHunt = false;
             startChapter(0, false);
             break;
-        case Action::TreasureHunt: // [O] l1_seatop, keeping what the finished game found (its autosave)
+        case Action::TreasureHunt:
             try {
-                const auto g = ou::save::readFile(ou::save::slotPath(ou::ui::kAutosaveSlot));
-                world->collected = g.collected, world->found = g.found;
+                const auto game = ou::save::readTreasureHunt();
+                startChapter(game.treasureHunt ? game.chapter : 1, true, std::nullopt, &game);
             } catch (const std::exception& e) {
-                world->collected.clear(), world->found = {};
-                std::fprintf(stderr, "ou-game: treasure hunt without the autosave: %s\n", e.what());
+                std::fprintf(stderr, "ou-game: treasure hunt load: %s\n", e.what());
+                hud.notify(std::string(strings->get(3)), 2.0);
+                menus.open(ou::ui::Screen::Main);
             }
-            world->treasureHunt = true;
-            startChapter(1, true);
             break;
         case Action::Revisit: // PDA REVISIT LOCATION (Treasure Hunt): the chapter, then its secondary weapon
             startChapter(menus.revisitChapter(), true,
@@ -3728,18 +3825,9 @@ int main(int argc, char** argv) {
             fo.waterField = {true, ws.originX(), ws.originY(), ou::game::WaveWindow::kCell, ws.surfaceZ(), ws.depth(),
                              ws.generation(), waveKicks, waveBodies, win.mask(), ou::game::WaveWindow::kMaskN, win.version()};
         }
-        waterVolumes.clear();
         fo.oceanTime = waveSeconds; // the swell the sim's sea includes (game::setSeaSwell)
-        for (const auto& m : world->collision().markup)
-            if (!inMenu && m.type == 10 && m.points.size() >= 2) {
-                // max z = the surface under the camera: a sea's waves lower it below the box top (water look, fog, caustics)
-                const float surface = ou::game::waterSurface(m, glm::vec2(cam.position), waveSeconds);
-                auto& v = waterVolumes.emplace_back(ou::render::WaterVolume{{m.points[0].x, m.points[0].y, m.points[0].z},
-                                                                            {m.points[1].x, m.points[1].y, surface}});
-                const auto r = ou::game::waveRegisters(m, waveSeconds);
-                for (int i = 0; i < 4; ++i)
-                    for (int k = 0; k < 4; ++k) v.waves[i][k] = r[size_t(i)][k];
-            }
+        if (inMenu) waterVolumes.clear();
+        else sampleWaterVolumes(*world, cam.position, waveSeconds, waterVolumes, true);
         fo.waterVolumes = waterVolumes;
         fluidBursts.clear();
         if (const auto bursts = ws.bursts(); !bursts.empty()) {
@@ -4181,12 +4269,15 @@ int main(int argc, char** argv) {
         }
         if (interactive) SDL_SetWindowRelativeMouseMode(window.get(), menus.screen() == ou::ui::Screen::None);
         const uint64_t now = SDL_GetTicksNS();
-        const double dt = opt.renderHz > 0 ? 1.0 / opt.renderHz : double(now - last) * 1e-9;
+        // Scripted jitter crosses zero-, one- and multi-tick frames, including a hitch above the catch-up limit.
+        static constexpr double jitter[] = {1./240, 1./30, 1./144, 1./60, 1./165, 1./120, .05, .16};
+        const double dt = opt.renderHz > 0 ? 1.0 / opt.renderHz : opt.testRate == "variable" ? jitter[frame % std::size(jitter)]
+                                                                                          : double(now - last) * 1e-9;
         if (opt.frames && frame > 30) frameMs.push_back(double(now - last) * 1e-6); // wall time, after 30 warm-up frames
         if (opt.frames && frameTimesPath) allFrameMs.push_back(double(now - last) * 1e-6);
         last = now;
 
-        for (int n = clock.advance(dt), first = n; n > 0 && running; --n) {
+        for (int n = clock.advance(dt), first = n; n > 0 && running && !(selfTest && selfTest->done()); --n) {
             if (replay)
                 while (const auto ev = replay->next(appTicks)) handleInput(*ev);
             if (selfTest) // a step's SDL events: the same handling as live ones (device state, bindings, menus)
@@ -4257,7 +4348,7 @@ int main(int argc, char** argv) {
             a.look -= mouse * kMouseSensitivity * opt.controls.mouseScale / float(ou::game::kTickSeconds);
             mouse = glm::vec2(0);
             if (a.save && !held.save) {
-                const bool ok = quickSave(*world, "quick");
+                const bool ok = quickSave(*world, "quick", true); // F5 preserves the port's live save
                 if (selfTest) selfTest->saved(*world, ok);
             }
             if (sound && a.hint && !held.hint) sound->playHelp(*world, false); // PDA Hint / Answer (help on demand)
@@ -4292,15 +4383,27 @@ int main(int argc, char** argv) {
             if (world->unitsVersion() != unitsBefore) // streaming cost on the main thread (ROADMAP "Unit streaming")
                 std::fprintf(stderr, "ou-game: tick %llu stream world %.2f ms\n", (unsigned long long)world->ticks(),
                              double(SDL_GetTicksNS() - tickStart) * 1e-6);
-            if (autosaves && autoKey && !menus.mainMenu()) {
+            if (autosaves && autoKey && !menus.mainMenu() && world->checkpointSave().is_object()) {
                 const AutoKey key = autosaveKey();
                 if (key != *autoKey) quickSave(*world, std::string(ou::ui::kAutosaveSlot)), autoKey = key;
             }
+            if (world->treasureHunt && std::ranges::any_of(world->pickedUp(), [](const auto& p) {
+                    return p.kind != ou::game::PickupKind::HealthPack;
+                })) reached(0, false); // the last reward may be found without another chapter ending
             // Script movies (unlockablemovie 3) leave the game for the frontend [O 0x5D6A80]. The endgame's "credits"
             // (after 342_hel_endgame and its end game save, the autosave above) is the ending: then the main menu with
             // TREASURE HUNT.
             for (const auto& movie : world->script().takeMovies()) {
-                if (movie == "credits") reached(1u << 7 | 1u << 8, true);
+                if (movie == "credits") {
+                    if (autosaves) {
+                        try {
+                            ou::save::archiveTreasureHunt(ou::save::captureCheckpoint(*world));
+                        } catch (const std::exception& e) {
+                            std::fprintf(stderr, "ou-game: treasure hunt archive: %s\n", e.what());
+                        }
+                    }
+                    reached(1u << 7 | 1u << 8, true);
+                }
                 if (!opt.noMovies) playMovieQuiet(movie + ".bik");
                 act(ou::ui::Action::QuitToMenu);
                 break;
@@ -4321,6 +4424,7 @@ int main(int argc, char** argv) {
                 if (opt.camera && (*opt.camera)[9] > 0) tc.verticalFovDeg = (*opt.camera)[9];
             }
             effects.system.view = tc.projection(effects.weatherAspect) * tc.view(); // 0x540B80 emitter view gate (fx::System::view)
+            effects.waterTick(*world, tc.position, opt.gfx.effects, warnings);
             effects.system.tick(tc.position);
             // OU_FX_STATS=T1,T2,...: the live effects at those ticks (fx::System::inventory), for scene comparisons with tru.exe.
             if (static const char* fxStats = std::getenv("OU_FX_STATS"); fxStats)
@@ -4417,11 +4521,17 @@ int main(int argc, char** argv) {
             }
             if (audioOn) music.update(float(ou::game::kTickSeconds), world->script().gameValues(), tick);
             if (sound) sound->tick(*world);
+            // A stream join or reward birth starts its effects on that tick, even between two draws.
+            try {
+                effects.sync(*bigfile, *world, warnings);
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "ou-game: streaming effects failed: %s\n", e.what());
+            }
             if (loadingChapter >= 0 && world->levelLoads() != loadingLoads) finishLoading(); // a level end's chapter
             loadFade = std::max(0.0f, loadFade - float(ou::game::kTickSeconds) / kLoadFadeSeconds);
             hud.tick(ou::game::kTickSeconds);
             hud.update(CombatView::hudState(*world), ou::game::kTickSeconds);
-            if (selfTest) { // the HUD and the mixer after this tick (hud.* / audio.* probes)
+            if (selfTest || inspector) { // the HUD and the mixer after this tick (hud.* / audio.* probes)
                 const auto& hs = hud.shown();
                 engineState.hudAlpha = {hud.alpha(ou::ui::Hud::Health), hud.alpha(ou::ui::Hud::Weapons), hud.alpha(ou::ui::Hud::Gear)};
                 engineState.hudHealth = std::clamp(hs.health / std::max(1.0f, hs.healthMax), 0.0f, 1.0f);
@@ -4437,7 +4547,12 @@ int main(int argc, char** argv) {
                 }
                 engineState.toast = hud.toast(), engineState.title = hud.title(), engineState.hint = hud.hint();
                 engineState.sounds.clear();
+                engineState.fxUnderwater = effects.system.cameraUnderwater;
                 if (sound) engineState.sounds.swap(sound->started);
+                if (inspector && !inspector->tick(a, engineState.sounds)) {
+                    std::fprintf(stderr, "ou-game: cannot write %s\n", opt.puzzleLog.c_str());
+                    return 1;
+                }
                 engineState.audioOn = audioOn, engineState.voices = audioOn ? mixer.activeVoices() : 0;
                 engineState.renderer = chosen, engineState.device = renderer->description(); // initialised (drawn or not)
                 engineState.sdlVideo = SDL_WasInit(SDL_INIT_VIDEO), engineState.sdlAudio = SDL_WasInit(SDL_INIT_AUDIO);
@@ -4546,10 +4661,19 @@ int main(int argc, char** argv) {
         // --draw-last: the frame pacing and ticks are those of the render rate, the drawing is skipped (simulation never
         // reads it; ctest game_render_rate_smoke under ASan).
         if (selfTest && selfTest->done()) { // the report, the verdict on stdout, the exit code
-            const auto report = selfTest->report();
+            auto report = selfTest->report();
+            report["timing"] = {{"render_hz", opt.testRate}, {"simulation_hz", 60}, {"frames", frame + 1},
+                                {"drawn", engineState.frames}, {"dropped_frames", clock.droppedFrames()}};
+            report["renderer"] = chosen;
+            report["rt_active"] = engineState.rtActive;
+            report["cinematics"] = !opt.noCinematics;
+            report["script_failures"] = nlohmann::json::array();
+            for (const auto& [key, count] : world->script().failures())
+                report["script_failures"].push_back({{"uid", key.first}, {"reason", key.second}, {"count", count}});
             std::fputs(selfTest->summary().c_str(), stdout);
             std::ofstream out(opt.selfTestReport);
             out << report.dump(2) << "\n";
+            out.close();
             if (!out) std::fprintf(stderr, "ou-game: cannot write %s\n", opt.selfTestReport.string().c_str());
             else std::fprintf(stderr, "ou-game: self-test report %s\n", opt.selfTestReport.string().c_str());
             // the chart's tallies (unported conditions / actions), as a --frames run prints them at its end
@@ -4750,6 +4874,8 @@ int main(int argc, char** argv) {
                         if (u.data.name == b.unit) // grey [V sonar_full_1]
                             pawns.push_back({&viewMesh("ping_map_icon_motorcycle"),
                                              glm::rotate(glm::translate(glm::mat4(1), b.pos + u.offset), b.yaw, {0, 0, 1}), glm::vec3(0.75f)});
+                for (const auto& [name, marker] : world->script().pdaMarkers())
+                    pawns.push_back({&ou::ui::Sonar::marker(), glm::translate(glm::mat4(1), marker.position), marker.color});
                 sonar.render(size.x, size.y, sonarCam, units, pawns);
                 shownCam = sonarCam, shownSonarSize = size, ++sonarVersion;
             }
@@ -4761,6 +4887,10 @@ int main(int argc, char** argv) {
         // lines change every frame (HUD, effects), so consecutive frames must never share a pointer.
         auto& frameLines = lineBuffers[frame & 1];
         frameLines.assign(debugLines.begin(), debugLines.end());
+        if (inspector && overlay) {
+            lines.insert(lines.begin(), inspector->overlay.begin(), inspector->overlay.end());
+            frameLines.insert(frameLines.end(), inspector->lines.begin(), inspector->lines.end());
+        }
         if (opt.showTriggers) appendTriggerLines(world->script(), frameLines);
         if (opt.showEnemies) appendEnemyLines(*world, frameLines);
         enemyMeshes.tracerLines(world->ticks(), frameLines);
@@ -4865,7 +4995,7 @@ int main(int argc, char** argv) {
         effects.timeOfDay = ou::render::TimeOfDay(opt.gfx.timeOfDay), effects.dayLength = opt.gfx.dayLength;
         effects.todSeconds = waveSeconds;
         effects.todClearSky = fo.weather.kind == ou::render::Weather::Kind::None && world->currentUnit().data.weatherObject.empty();
-        if (!mainMenu) effects.water(cam, float(w) / float(std::max(1, h)), float(dt), *world, fo, opt.gfx.effects, warnings);
+        if (!mainMenu) effects.water(cam, float(w) / float(std::max(1, h)), float(dt), *world, fo);
         // Original: the camera's far plane is the blended unit look's (0x5C7CA0 Unit_BlendNeighbourLooks -> view +0x3C farPlane; l4_ballcourt 113 570 [O]).
         // Enhanced keeps 200 000 but never less than the look's: the exterior (l1_seatop's 240 000-unit sky dome) cut
         // by a nearer far plane showed the clear colour through a round hole in the middle of the view.

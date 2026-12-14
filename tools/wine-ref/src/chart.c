@@ -434,7 +434,7 @@ int main(int argc, char** argv) {
     if (getenv("CAMUNTIL")) { char cb[128]; strncpy(cb, getenv("CAMUNTIL"), 127); cb[127] = 0;
         for (char* tk = strtok(cb, ","); tk && camUntilN < 8; tk = strtok(0, ",")) camUntilS[camUntilN++] = atoi(tk);
         if (camUntilN) camUntil = camUntilS[0]; }
-    // VARS bases: pd player data, D<hex> the pointer at player data + hex (a carried instance: D500), p instance, c chart, L Lara's main anim layer *(*(p+0x280)+0x14) (its +0x00..+0x24 is the
+    // VARS bases: pd player data, D<hex> the pointer at player data + hex (carried UID: held:D858:58), p instance, c chart, L Lara's main anim layer *(*(p+0x280)+0x14) (its +0x00..+0x24 is the
     // alignment record 0x43E480 AnimLayer_SetAlignTargetPosRot / 0x43E370 AnimLayer_SetAlignTargetPos write: +0 target position, +0x10 rotation, +0x20 end time, +0x24 mode), r the
     // layer's crossfade record *(L+0x7C) (0x441FB0 AnimLayer_StartClip: +0x50 outgoing root velocity, +0x60 incoming), k channel 0 *(L+0x80),
     // s the stick controller *(*(0xFADFB0 g_PlayerControl)+0xB0), m the gameplay camera g_camera *(0xE80534), q the player's proxy *(p+0x288), a an absolute address (the offset is the address). Without :f the

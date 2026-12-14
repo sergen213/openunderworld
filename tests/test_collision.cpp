@@ -545,6 +545,25 @@ TEST(CollisionRealData, LaraSkipsTheTerrainGroupsTruSkipsForThePlayer) {
     EXPECT_TRUE(u.col.groundProbe({54, -22100, 6500}, 400)) << "the aisle's floor is hers";
 }
 
+// Group 9 is a 0x20000 curtain across the intact staircase up to the second club, not the
+// physical treads (group 0). tru.exe 0x48D2D0 rejects this bit for Lara, 0x69CE70 admits the bike.
+TEST(CollisionRealData, ThroneRoomStairsExcludeOnlyTheBike) {
+    if (!std::getenv("OU_GAME_DIR")) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const Unit u = loadUnit("pc-w\\l4_traprooms.drm");
+    const vec3 p{3890, -29900, 5230}, d = glm::normalize(vec3(-1, 1, 0));
+    const auto wall = u.col.raycast(p, d, 650);
+    ASSERT_TRUE(wall);
+    EXPECT_EQ(u.col.faces[wall->face].group, 9);
+    EXPECT_NEAR(wall->point.x, 3556.0f, 3.0f);
+    EXPECT_FALSE(u.col.raycast(p, d, 650, collision::kLaraMask));
+    EXPECT_FALSE(u.col.playerRay(p, d, 650));
+    EXPECT_FALSE(u.col.sweepCapsule(p, p + vec3(0, 0, 225), 79, d * 650.0f, collision::kLaraMask));
+    const auto stair = u.col.groundProbe({3395, -29195, 5600}, 800, collision::kLaraMask);
+    ASSERT_TRUE(stair);
+    EXPECT_EQ(u.col.faces[stair->face].group, 0);
+    EXPECT_GT(stair->point.z, 4800.0f);
+}
+
 TEST(CollisionRealData, PoolCollisionMarkupAndRenderAgreement) {
     if (!std::getenv("OU_GAME_DIR")) GTEST_SKIP() << "OU_GAME_DIR not set";
     const Unit u = loadUnit("pc-w\\l4_pool.drm");

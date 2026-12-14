@@ -1,4 +1,5 @@
 #include "save/Save.hpp"
+#include "script/Vm.hpp"
 
 #include "cdc/Cdc.hpp"
 #include "formats/Formats.hpp"
@@ -10,7 +11,9 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
+#include <bit>
 #include <set>
 #include <zlib.h>
 
@@ -310,6 +313,67 @@ TEST(Save, AtomicWriteKeepsBackup) {
     fs::remove_all(dir.parent_path());
 }
 
+TEST(Save, TreasureHuntArchiveSurvivesNewGameAndInterruptedWrites) {
+    const fs::path dir = tempDir("hunt");
+    const auto ordinary = save::slotPath("autosave", dir);
+    const auto archive = dir / "treasure-hunt" / "checkpoint.ousave";
+    save::SaveGame arctic;
+    arctic.chapter = 7, arctic.unit = "l7_thin_ice";
+    save::writeFile(ordinary, save::serialize(arctic));
+    EXPECT_THROW(save::readTreasureHunt(dir), save::SaveError);
+    EXPECT_FALSE(save::archiveTreasureHunt(arctic, dir));
+    save::SaveGame ending;
+    ending.chapter = 7, ending.unit = "l7_monastery", ending.ticks = 10;
+    ending.collected = {321, 3838}, ending.found = {1, 1, 0};
+    save::writeFile(ordinary, save::serialize(ending));
+    EXPECT_EQ(save::readTreasureHunt(dir).collected, ending.collected) << "legacy profile";
+    EXPECT_TRUE(save::archiveTreasureHunt(ending, dir));
+    auto hunt = ending;
+    hunt.chapter = 2, hunt.unit = "l2_cliffclimb", hunt.treasureHunt = true;
+    hunt.collected.insert(2588), ++hunt.found[1], hunt.ticks = 20;
+    EXPECT_TRUE(save::archiveTreasureHunt(hunt, dir));
+    save::SaveGame newGame;
+    newGame.unit = "l3_main_bedroom";
+    for (int i = 0; i < 3; ++i) save::writeFile(ordinary, save::serialize(newGame));
+    EXPECT_FALSE(save::archiveTreasureHunt(newGame, dir));
+    EXPECT_FALSE(save::archiveTreasureHunt(ending, dir));
+    auto stale = hunt;
+    stale.collected.erase(2588), stale.ticks = 999;
+    save::writeFile(ordinary, save::serialize(stale));
+    EXPECT_EQ(save::readTreasureHunt(dir).collected, hunt.collected);
+    EXPECT_FALSE(save::archiveTreasureHunt(stale, dir));
+    spit(archive.string() + ".tmp", "partial");
+    EXPECT_EQ(save::readTreasureHunt(dir).collected, hunt.collected);
+    spit(archive, "damaged");
+    EXPECT_TRUE(save::archiveTreasureHunt(hunt, dir));
+    EXPECT_EQ(save::readFile(archive.string() + ".bak").collected, ending.collected);
+    EXPECT_EQ(save::readFile(archive).collected, hunt.collected);
+    EXPECT_FALSE(fs::exists(archive.string() + ".tmp"));
+    EXPECT_TRUE(save::archiveTreasureHunt(hunt, dir));
+    EXPECT_EQ(save::readFile(archive.string() + ".bak").collected, ending.collected) << "unchanged archive retained its backup";
+    const save::Profile completed{0x1ff, true, false, true};
+    save::writeProfile(completed, dir);
+    save::writeProfile(completed, dir);
+    spit(dir / "profile.json", "partial");
+    EXPECT_EQ(save::readProfile(dir), completed);
+    save::writeProfile(completed, dir);
+    spit(dir / "profile.json", "partial");
+    EXPECT_EQ(save::readProfile(dir), completed) << "a second interrupted write retained the good backup";
+    fs::remove_all(dir);
+}
+
+TEST(Stream, RejectsContradictoryCheckpointMetadata) {
+    game::World w(syntheticUnit, "a", syntheticAnims());
+    w.tick({});
+    auto slot = save::captureCheckpoint(w);
+    EXPECT_NO_THROW(save::parse(save::serialize(slot)));
+    slot.collected.insert(123);
+    EXPECT_THROW(save::parse(save::serialize(slot)), save::SaveError);
+    slot = save::captureCheckpoint(w);
+    ++slot.ticks;
+    EXPECT_THROW(save::parse(save::serialize(slot)), save::SaveError);
+}
+
 // ---- streaming world (synthetic units) ---------------------------------------------------------
 
 TEST(Stream, CrossesPortalLoadsNeighboursUnloadsOld) {
@@ -350,8 +414,9 @@ TEST(Stream, CheckpointAndRespawn) {
     for (int i = 0; i < 30; ++i) w.tick(forward());
     w.respawn();
     EXPECT_EQ(w.currentUnit().data.name, "b");
-    EXPECT_EQ(w.currentUnit().offset, vec3(0));
-    EXPECT_EQ(w.player().state().pos, vec3(11500, 6000, 500));
+    EXPECT_EQ(w.currentUnit().offset, vec3(-8000, -6000, -500));
+    EXPECT_EQ(w.player().state().pos, vec3(3500, 0, 0));
+    EXPECT_EQ(w.player().state().pos - w.currentUnit().offset, vec3(11500, 6000, 500));
     EXPECT_EQ(w.player().state().yaw, 0.5f);
     w.setCheckpoint(std::nullopt);
     w.respawn(); // no checkpoint: start unit + start spawn
@@ -389,10 +454,14 @@ TEST(Stream, DeathRestoresTheCheckpointSave) {
     EXPECT_LT(w.health().value(), w.health().max());
     const auto bytes = save::serialize(save::capture(w)); // a save game taken after the checkpoint
     EXPECT_EQ(save::serialize(save::parse(bytes)), bytes);
+    const auto manual = save::serialize(save::captureCheckpoint(w));
+    EXPECT_EQ(save::serialize(save::parse(manual)), manual);
+    EXPECT_NE(manual, bytes);
 
     const auto expectRestored = [&](game::World& x, const char* what) {
         EXPECT_EQ(x.currentUnit().data.name, "b") << what;
-        EXPECT_EQ(x.player().state().pos, vec3(11500, 6000, 500)) << what;
+        EXPECT_EQ(x.player().state().pos, vec3(3500, 0, 0)) << what;
+        EXPECT_EQ(x.player().state().pos - x.currentUnit().offset, vec3(11500, 6000, 500)) << what;
         EXPECT_EQ(x.collected, (std::set<int32_t>{3})) << what;
         EXPECT_EQ(x.found, (std::array<int, 3>{1, 0, 2})) << what;
         EXPECT_EQ(x.grenades, grenades0 - 1) << what;
@@ -407,6 +476,12 @@ TEST(Stream, DeathRestoresTheCheckpointSave) {
         EXPECT_EQ(x.checkpoint(), (game::CheckpointRef{"b", 77})) << what;
         EXPECT_EQ(x.checkpointSave(), atCheckpoint) << what << ": it can be restored again";
     };
+    game::World menu(syntheticUnit, "c", syntheticAnims());
+    save::apply(save::parse(manual), menu);
+    expectRestored(menu, "manual menu load");
+    EXPECT_EQ(menu.respawns(), 0u);
+    menu.respawn();
+    expectRestored(menu, "death after manual load");
     w.respawn();
     expectRestored(w, "death");
     w.collected.insert(9);
@@ -425,12 +500,88 @@ TEST(Stream, DeathRestoresTheCheckpointSave) {
     s.tick({});
     s.collected = {8}, s.grenades = 0;
     for (int i = 0; i < 20; ++i) s.tick(forward());
+    save::apply(save::parse(save::serialize(save::captureCheckpoint(s))), menu);
+    EXPECT_EQ(menu.currentUnit().data.name, "a");
+    EXPECT_EQ(menu.player().state().pos, vec3(1500, 0, 0));
+    EXPECT_TRUE(menu.collected.empty());
+    EXPECT_EQ(menu.grenades, grenades0);
+    EXPECT_EQ(menu.ticks(), 1u);
     s.respawn();
     EXPECT_EQ(s.currentUnit().data.name, "a");
     EXPECT_EQ(s.player().state().pos, vec3(1500, 0, 0));
     EXPECT_TRUE(s.collected.empty());
     EXPECT_EQ(s.grenades, grenades0);
     EXPECT_EQ(s.ticks(), 1u);
+}
+
+TEST(Stream, DeadCrossingDoesNotMoveCheckpoint) {
+    const auto loader = [](const std::string& name) {
+        auto u = syntheticUnit(name);
+        if (name == "a") u.checkpoints = {{101, {0, 0, 0}, 0}, {102, {1200, 0, 0}, 0}};
+        return u;
+    };
+    game::World w(loader, "a", syntheticAnims());
+    w.tick({});
+    ASSERT_EQ(w.checkpoint(), (game::CheckpointRef{"a", 101}));
+    const auto first = w.checkpointSave();
+    auto p = w.player().state();
+    p.pos.x = 1200;
+    w.restore(p, 0, 0);
+    w.kill();
+    w.tick({});
+    ASSERT_TRUE(w.health().dead());
+    EXPECT_EQ(w.checkpointSave(), first);
+    EXPECT_EQ(w.checkpoint(), (game::CheckpointRef{"a", 101}));
+    w.respawn();
+    EXPECT_NEAR(w.player().state().pos.x, 0, 1);
+    EXPECT_EQ(w.health().value(), w.health().max());
+}
+
+TEST(Stream, LoadingBeforeFirstCheckpointRestoresTheCorrectStart) {
+    game::World a(syntheticUnit, "a", syntheticAnims());
+    a.tick({});
+    ASSERT_FALSE(a.checkpoint());
+    game::World b(syntheticUnit, "b", syntheticAnims());
+    save::apply(save::parse(save::serialize(save::capture(a))), b);
+    b.respawn();
+    EXPECT_EQ(b.currentUnit().data.name, "a");
+    EXPECT_EQ(b.player().state().pos, a.player().state().pos);
+    auto legacy = save::capture(a);
+    legacy.checkpointSave.erase("startUnit");
+    save::apply(save::parse(save::serialize(legacy)), b);
+    b.respawn();
+    EXPECT_EQ(b.currentUnit().data.name, "a");
+    auto broken = save::captureCheckpoint(a);
+    broken.checkpointSave["startSpawn"] = {1, 2, 3, 4};
+    EXPECT_THROW(save::parse(save::serialize(broken)), save::SaveError);
+    broken.checkpointSave = nullptr;
+    EXPECT_THROW(save::parse(save::serialize(broken)), save::SaveError);
+}
+
+TEST(Stream, LoadingRemovesBikesFromThePreviousSession) {
+    auto loader = [](const std::string& unit) {
+        auto u = syntheticUnit(unit);
+        if (unit == "c") u.vehicles.push_back({5482, {0, 0, 0}, 0});
+        return u;
+    };
+    game::World w(loader, "a", syntheticAnims());
+    w.tick({});
+    const auto s = save::parse(save::serialize(save::capture(w)));
+    ASSERT_TRUE(w.bikes().empty());
+    w.enterUnit("b", std::nullopt); // c streams in with its bike
+    ASSERT_TRUE(w.bikes().contains(5482));
+    save::apply(s, w);
+    EXPECT_TRUE(w.bikes().empty());
+    EXPECT_EQ(w.serializeVehicles(), s.vehicles);
+    auto legacy = s;
+    legacy.enemies = legacy.vehicles = legacy.objects = nullptr;
+    w.enterUnit("b", std::nullopt);
+    ASSERT_TRUE(w.bikes().contains(5482));
+    save::apply(legacy, w);
+    EXPECT_EQ(w.serializeVehicles(), s.vehicles);
+    EXPECT_EQ(w.enemies().serialize(), s.enemies);
+    w.tick({});
+    EXPECT_TRUE(w.bikes().empty());
 }
 
 TEST(Stream, MissingNeighbourIsAWarning) {
@@ -475,6 +626,38 @@ TEST(Stream, AsyncLoadsMatchSync) {
     EXPECT_TRUE(async.warnings.empty());
 }
 
+TEST(Stream, SaveBeforeNeighbourJoinsPreservesFrameAndDeadline) {
+    game::World w(syntheticUnit, "a", syntheticAnims(), game::Spawn{{1500, 0, 0}, 0});
+    w.setAsyncStreaming(syntheticUnit);
+    for (int i = 0; i < 100 && w.currentUnit().data.name == "a"; ++i) w.tick(forward());
+    ASSERT_EQ(w.currentUnit().data.name, "b");
+    ASSERT_TRUE(w.streaming());
+    const auto due = w.ticks() + game::World::kStreamTicks;
+    for (int i = 0; i < 7; ++i) w.tick({});
+    auto slot = save::parse(save::serialize(save::capture(w)));
+    w.finishStreaming();
+    ASSERT_EQ(w.units().size(), 3u);
+    save::apply(slot, w);
+    ASSERT_TRUE(w.streaming());
+    ASSERT_EQ(w.units().size(), 2u);
+    EXPECT_EQ(w.units()[0].data.name, "a");
+    EXPECT_EQ(w.units()[1].data.name, "b");
+    while (w.ticks() < due) {
+        ASSERT_TRUE(w.streaming());
+        w.tick({});
+    }
+    ASSERT_FALSE(w.streaming());
+    ASSERT_EQ(w.units().size(), 3u);
+    EXPECT_EQ(w.units()[2].data.name, "c");
+    EXPECT_EQ(w.units()[2].offset, vec3(6000, -1000, 0));
+    auto broken = slot;
+    broken.runtime["stream"]["loaded"][0][0] = "b";
+    EXPECT_THROW(save::parse(save::serialize(broken)), save::SaveError);
+    broken = slot;
+    broken.runtime["stream"]["pending"][0][2] = due + 100;
+    EXPECT_THROW(save::parse(save::serialize(broken)), save::SaveError);
+}
+
 TEST(Stream, SaveMoveLoadLandsOnSameState) {
     game::World w(syntheticUnit, "a", syntheticAnims(), game::Spawn{{1500, 0, 0}, 0});
     for (int i = 0; i < 70; ++i) w.tick(forward()); // into b, mid-run
@@ -490,16 +673,49 @@ TEST(Stream, SaveMoveLoadLandsOnSameState) {
     w.collected.clear();
     save::apply(save::parse(bytes), w);
     EXPECT_EQ(w.currentUnit().data.name, "b");
-    game::PlayerState expect = saved;
-    expect.pos -= savedOffset; // b is now the base unit (offset 0)
-    expectSame(w.player().state(), expect);
+    EXPECT_EQ(w.currentUnit().offset, savedOffset);
+    expectSame(w.player().state(), saved);
     EXPECT_EQ(w.collected, (std::set<int32_t>{3, 4}));
     EXPECT_EQ(w.checkpoint(), (game::CheckpointRef{"a", 1}));
     auto again = save::capture(w);
     again.ticks = first.ticks;
     EXPECT_EQ(save::serialize(again), bytes); // the same document
     w.tick(forward());
-    EXPECT_GT(w.player().state().pos.x, expect.pos.x); // and it keeps running
+    EXPECT_GT(w.player().state().pos.x, saved.pos.x); // and it keeps running
+    // A previous slot names all positions in the current room's frame and has no saved stream.
+    auto original = first;
+    original.runtime = original.controller = nullptr;
+    original.player.pos -= savedOffset;
+    original.player.fallStartZ -= savedOffset.z;
+    save::apply(save::parse(save::serialize(original)), w);
+    EXPECT_EQ(w.currentUnit().offset, vec3(0));
+    EXPECT_EQ(w.player().state().pos, saved.pos - savedOffset);
+}
+
+TEST(Stream, DetachedLedgeControllerSurvivesReload) {
+    game::World w(syntheticUnit, "a", syntheticAnims(), game::Spawn{{1500, 0, 0}, 0});
+    for (int i = 0; i < 30; ++i) w.tick({});
+    auto p = w.player().state();
+    ASSERT_EQ(p.ledge, -1);
+    p.ledgeT = 138.30155945f; // measured after climbing out of the crypt at 4735
+    p.ledgeSeg = 3;
+    p.ledgeSide = -1;
+    w.restore(p, 0, 0);
+    auto saved = save::capture(w);
+    EXPECT_TRUE(saved.ledgeUnit.empty());
+    auto read = save::parse(save::serialize(saved));
+    save::apply(read, w);
+    EXPECT_EQ(w.player().state().ledge, -1);
+    EXPECT_EQ(w.player().state().ledgeT, p.ledgeT);
+    EXPECT_EQ(w.player().state().ledgeSeg, p.ledgeSeg);
+    EXPECT_EQ(w.player().state().ledgeSide, p.ledgeSide);
+    saved.controller.erase("detachedLedge");
+    const auto legacy = save::parse(save::serialize(saved));
+    EXPECT_EQ(legacy.player.ledgeT, 0);
+    EXPECT_EQ(legacy.player.ledgeSeg, 0);
+    EXPECT_EQ(legacy.player.ledgeSide, 1);
+    saved.controller["detachedLedge"] = {3, p.ledgeT};
+    EXPECT_THROW(save::parse(save::serialize(saved)), save::SaveError);
 }
 
 // Health survives save -> load (it used to load at full); saves without it load at full; bad values are rejected.
@@ -631,6 +847,470 @@ TEST(StreamReal, BedroomNeighbourLights) {
     EXPECT_TRUE(w.lightEnabled("l3_chamberrockhall", 5));
 }
 
+// Script and placement fixture. Exercise the two authored falls and the hammer callback without claiming
+// a traversal of the serpent puzzle. The high-water spawn sweep has no preceding drains or hammer support.
+TEST(StreamReal, PoolCheckpointsFollowSerpentsAndHammer) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l4_pool", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    w.chapter = 4;
+    w.onCinematic = [](const std::string&, bool) {};
+    auto step = [&](int n) { for (int k = 0; k < n; ++k) w.tick({}); };
+    auto live = [&] { return save::parse(save::serialize(save::capture(w))); };
+    auto depth = [&] {
+        uint32_t bits = 0;
+        EXPECT_TRUE(w.waterNative(5608, "watervolumebase", 4, {}, bits));
+        return std::bit_cast<float>(bits);
+    };
+    step(15);
+    const auto cps = w.currentUnit().data.checkpoints;
+    ASSERT_EQ(cps.size(), 12u);
+    const auto wet = live();
+    ASSERT_NEAR(depth(), 2022.5f, 1);
+    ASSERT_TRUE(w.script().find(5506));
+    ASSERT_TRUE(w.script().find(5507));
+    EXPECT_TRUE(w.script().find(5506)->interactionDisabled);
+    EXPECT_TRUE(w.script().find(5507)->interactionDisabled);
+
+    // 5612 and 5613 each call watervolumebase 1 on 5608. The direction and rate come from their scripts.
+    auto change = [&](int serpent, int16_t vt, float goal) {
+        SCOPED_TRACE(serpent);
+        const float initial = depth();
+        w.script().call(serpent, vt);
+        step(120);
+        const float intermediate = depth();
+        EXPECT_GT(intermediate, std::min(initial, goal));
+        EXPECT_LT(intermediate, std::max(initial, goal));
+        const auto moving = live();
+        step(15);
+        const float continued = depth();
+        save::apply(moving, w);
+        EXPECT_EQ(depth(), intermediate);
+        step(15);
+        EXPECT_EQ(depth(), continued);
+        // The second refill covers 1,072 depth units at speed 1. After the first stage has
+        // fully stopped this takes about 2,260 ticks. Bound the wait by the observed single-stage rate.
+        const float perTick = std::abs(intermediate - initial) / 120;
+        ASSERT_GT(perTick, 0);
+        const int budget = int(std::ceil(std::abs(goal - continued) / perTick)) + 10;
+        for (int i = 0; i < budget && std::abs(depth() - goal) >= 1; ++i) step(1);
+        step(8);
+        EXPECT_NEAR(depth(), goal, 1);
+        EXPECT_FALSE(w.health().dead());
+    };
+    change(5612, 56, 950);
+    EXPECT_TRUE(w.script().find(5507)->interactionDisabled);
+    change(5613, 56, 400);
+    EXPECT_FALSE(w.script().find(5507)->interactionDisabled);
+    w.script().call(5606, 55); // hides the falls and removes lethal plane 5628
+    step(12);
+    const float low = depth();
+    const auto dry = live();
+    // 5620 event 2 opens the hammer and enables 5506, event 1 closes it again. Check the saved
+    // availability flags separately from the physical support, which needs a real grapple operation.
+    w.script().uberEvent(5620, 2);
+    step(1);
+    EXPECT_FALSE(w.script().find(5506)->interactionDisabled);
+    const auto open = live();
+    w.script().uberEvent(5620, 1);
+    step(1);
+    EXPECT_TRUE(w.script().find(5506)->interactionDisabled);
+    save::apply(open, w);
+    step(1);
+    EXPECT_FALSE(w.script().find(5506)->interactionDisabled);
+    int survived = 0;
+    for (const auto& c : cps) {
+        if (c.id == 5497 || c.id == 5502 || c.id == 5505 || c.id == 5508) continue;
+        SCOPED_TRACE(c.id);
+        save::apply(dry, w);
+        const auto previous = w.checkpoint();
+        game::PlayerState at;
+        at.pos = c.pos, at.yaw = c.yaw;
+        w.restore(at, c.yaw, 0);
+        w.script().playerJumped(); // placement did not cross the intervening planes
+        step(1);
+        if (c.id == 5506) {
+            EXPECT_TRUE(w.script().find(5506)->interactionDisabled);
+            EXPECT_EQ(w.checkpoint(), previous) << "no save on the missing hammer";
+            continue;
+        }
+        ASSERT_EQ(w.checkpoint(), (game::CheckpointRef{"l4_pool", c.id}));
+        const auto manual = save::parse(save::serialize(save::captureCheckpoint(w)));
+        save::apply(wet, w);
+        EXPECT_GT(depth(), 2000);
+        save::apply(manual, w);
+        EXPECT_EQ(depth(), low);
+        step(150);
+        EXPECT_EQ(depth(), low);
+        EXPECT_FALSE(w.health().dead());
+        EXPECT_EQ(w.respawns(), 0u);
+        ++survived;
+    }
+    EXPECT_EQ(survived, 7);
+    save::apply(dry, w);
+    step(1);
+    change(5613, 55, 950);
+    EXPECT_TRUE(w.script().find(5507)->interactionDisabled);
+    change(5612, 55, 2022);
+    EXPECT_TRUE(w.script().find(5499)->interactionDisabled);
+}
+
+// The descending liquid effect in l4_pool. State 1 plays 7, waits two seconds, then plays 0
+// as a blocking sequence before it clears its +40 busy flag. vt55 interrupts with clip 5.
+TEST(StreamReal, PoolFallAnimationSurvivesCheckpoint) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l4_pool", game::loadLaraAnims(bf));
+    auto& r = w.script();
+    r.setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    w.chapter = 4;
+    w.onCinematic = [](const std::string&, bool) {};
+    auto tick = [&] { w.tick({}); };
+    for (int i = 0; i < 15; ++i) tick();
+    constexpr int uid = 5593;
+    ASSERT_TRUE(r.find(uid) && r.find(uid)->graph && r.find(uid)->script);
+    auto clip = [&] { return r.find(uid)->graph->clip; };
+    auto time = [&] { return r.find(uid)->graph->t; };
+    auto busy = [&] { return r.find(uid)->script->fields.at(40) != 0; };
+    r.call(uid, 54);
+    tick();
+    ASSERT_TRUE(busy());
+    ASSERT_EQ(clip(), 7);
+    for (int i = 0; i < 160 && clip() != 0; ++i) tick();
+    ASSERT_EQ(clip(), 0);
+    ASSERT_TRUE(busy());
+    const auto& cps = w.currentUnit().data.checkpoints;
+    const auto cp = std::ranges::find(cps, 5502, &game::Checkpoint::id);
+    ASSERT_NE(cp, cps.end());
+    game::PlayerState at;
+    at.pos = cp->pos, at.yaw = cp->yaw;
+    w.restore(at, cp->yaw, 0);
+    r.playerJumped();
+    tick();
+    ASSERT_EQ(w.checkpoint(), (game::CheckpointRef{"l4_pool", 5502}));
+    const auto progress = time();
+    const auto saved = save::parse(save::serialize(save::captureCheckpoint(w)));
+    tick();
+    const auto next = time();
+    EXPECT_GT(next, progress);
+    save::apply(saved, w);
+    tick();
+    EXPECT_EQ(time(), next);
+    for (int i = 0; i < 600 && busy(); ++i) tick();
+    EXPECT_FALSE(busy());
+    EXPECT_GE(time(), r.find(uid)->graph->set->clips.at(0).durationSeconds());
+    w.respawn();
+    tick();
+    EXPECT_EQ(time(), next);
+    r.call(uid, 55);
+    tick();
+    ASSERT_EQ(clip(), 5);
+    tick();
+    EXPECT_EQ(clip(), 5);
+    EXPECT_FALSE(busy());
+    EXPECT_EQ(r.failures().count({uid, "native animated fn 0"}), 0u);
+}
+
+// Plane 2571 in l2_hubhall drives a terrain group and its lighting together (GameReal.TerrainGroupNativeUpdatesMergedCollision).
+TEST(StreamReal, TerrainAndLightsFollowTheSavedScript) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto loader = [&](const std::string& n) { return game::loadUnitData(bf, n); };
+    game::World w(loader, "l2_hubhall", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    const auto legacy = save::parse(save::serialize(save::capture(w))); // before the unit's constructor, no switch keys
+    w.tick({});
+    // Script type 9524's constructor selects vt 56 by default. Exercise the other side first (vt 57).
+    w.script().call(2571, 57);
+    w.tick({});
+    ASSERT_TRUE(w.lightEnabled("l2_hubhall", 4));
+    ASSERT_FALSE(w.lightEnabled("l2_hubhall", 3));
+    ASSERT_EQ(w.collision().terrainGroupEnabled(5), true);
+    ASSERT_EQ(w.collision().terrainGroupEnabled(1), false);
+    const auto before = save::parse(save::serialize(save::capture(w)));
+    const auto* plane = w.script().find(2571);
+    ASSERT_TRUE(plane);
+    const glm::mat4 rot = glm::rotate(glm::mat4(1), plane->rot.x, {1, 0, 0}) *
+                          glm::rotate(glm::mat4(1), plane->rot.y, {0, 1, 0}) *
+                          glm::rotate(glm::mat4(1), plane->rot.z, {0, 0, 1});
+    const vec3 step = vec3(rot[1]) * 1000.0f, p = plane->pos;
+    w.script().tick({p - step, false});
+    w.script().tick({p + step, false});
+    const auto changed = [](const game::World& x) {
+        EXPECT_EQ(x.currentUnit().data.col.terrainGroupEnabled(5), false);
+        EXPECT_EQ(x.collision().terrainGroupEnabled(5), false);
+        EXPECT_EQ(x.collision().terrainGroupEnabled(1), true);
+        EXPECT_FALSE(x.lightEnabled("l2_hubhall", 4));
+        EXPECT_TRUE(x.lightEnabled("l2_hubhall", 3));
+    };
+    changed(w);
+    const auto after = save::parse(save::serialize(save::capture(w)));
+    game::World fresh(loader, "l2_hubhall", game::loadLaraAnims(bf));
+    fresh.script().setBigfile(&bf);
+    save::apply(after, fresh);
+    changed(fresh);
+    fresh.enterUnit("l3_main_bedroom", std::nullopt);
+    fresh.enterUnit("l2_hubhall", std::nullopt);
+    changed(fresh);
+    fresh.script().restore(nlohmann::json::object());
+    fresh.resetObjects();
+    EXPECT_TRUE(fresh.lightEnabled("l2_hubhall", 4));
+    EXPECT_EQ(fresh.currentUnit().data.col.terrainGroupEnabled(5), true);
+    EXPECT_EQ(fresh.collision().terrainGroupEnabled(5), true);
+    save::apply(before, w);
+    EXPECT_TRUE(w.lightEnabled("l2_hubhall", 4));
+    EXPECT_FALSE(w.lightEnabled("l2_hubhall", 3));
+    EXPECT_EQ(w.collision().terrainGroupEnabled(5), true);
+    EXPECT_EQ(w.collision().terrainGroupEnabled(1), false);
+    save::apply(legacy, w);
+    EXPECT_TRUE(w.lightEnabled("l2_hubhall", 4));
+    EXPECT_TRUE(w.lightEnabled("l2_hubhall", 3));
+    EXPECT_EQ(w.collision().terrainGroupEnabled(5), true);
+    EXPECT_EQ(w.collision().terrainGroupEnabled(1), true);
+}
+
+// These are isolated save fixtures. The supplied poses start inside authored engagement records and
+// deliberately omit traversal. Every pickup, alignment, insertion and removal uses the normal Interact path.
+namespace {
+void placeForInteraction(game::World& w, vec3 pos, float yaw) {
+    game::PlayerState p;
+    p.pos = pos, p.yaw = yaw;
+    w.restore(p, yaw, -0.25f);
+    w.script().playerJumped();
+    for (int i = 0; i < 20; ++i) w.tick({});
+}
+void pressInteract(game::World& w) {
+    game::Actions action;
+    action.interact = true;
+    w.tick(action);
+}
+auto savedLive(const game::World& w) { return save::parse(save::serialize(save::capture(w))); }
+} // namespace
+
+TEST(StreamReal, PotionResumesBeforeAndAfterHandContact) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto load = [&](const std::string& n) { return game::loadUnitData(bf, n); };
+    const auto unit = load("l1_kraken_entrance");
+    const auto item = std::ranges::find(unit.pickups, 680, &game::Pickup::id);
+    ASSERT_NE(item, unit.pickups.end());
+    const auto anims = game::loadLaraAnims(bf);
+    const game::Spawn spot{item->pos + vec3(168.6f, 221.1f, 1), -1.5708f};
+    game::World w(load, unit.name, anims, spot);
+    w.script().setBigfile(&bf);
+    for (int i = 0; i < 10; ++i) w.tick({});
+    const size_t packs = size_t(game::PickupKind::HealthPack);
+    const int before = w.found[packs];
+    pressInteract(w);
+    for (int i = 0; i < 180 && w.player().state().clip != "hosted:2409"; ++i) w.tick({});
+    ASSERT_EQ(w.player().state().clip, "hosted:2409");
+    for (int i = 0; i < 31; ++i) w.tick({});
+    for (const bool after : {false, true}) {
+        ASSERT_EQ(w.collected.contains(680), after);
+        game::World loaded(load, unit.name, anims, spot);
+        loaded.script().setBigfile(&bf);
+        save::apply(savedLive(w), loaded);
+        ASSERT_EQ(loaded.player().state().clip, w.player().state().clip);
+        EXPECT_NEAR(loaded.player().state().clipTime, w.player().state().clipTime, 1e-6);
+        EXPECT_EQ(loaded.found[packs], before + int(after));
+        loaded.tick({});
+        EXPECT_TRUE(loaded.collected.contains(680));
+        for (int i = 0; i < 100; ++i) loaded.tick({});
+        pressInteract(loaded);
+        EXPECT_EQ(loaded.found[packs], before + 1);
+        EXPECT_NE(loaded.prompt().uid, 680);
+        w.tick({});
+    }
+}
+
+// The two gems in the side rooms have actual holders (2397, 2396). Later uncollected copies in the statue
+// area must never replace them. A load on either side of hosted_pickup's event 0x4E must resume its stow.
+TEST(StreamReal, NorsehubGemPickupAndCheckpoint) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto load = [&](const std::string& n) { return game::loadUnitData(bf, n); };
+    const auto anims = game::loadLaraAnims(bf);
+    struct Gem { int uid, holder, switchId, linked; vec3 feet; float yaw; };
+    for (const auto& gem : {Gem{2388, 2397, 2385, 2400, {-27500, 27574, 981}, 3.141593f},
+                            Gem{2398, 2396, 2384, 2401, {-13429, 27535, 981}, 0}}) {
+        SCOPED_TRACE(gem.uid);
+        game::World w(load, "l2_norsehub", anims, game::Spawn{gem.feet, gem.yaw});
+        w.script().setBigfile(&bf);
+        w.onCinematic = [](const std::string&, bool) {};
+        for (int i = 0; i < 50; ++i) w.tick({});
+        ASSERT_EQ(w.insertedIn(gem.uid), gem.holder);
+        ASSERT_TRUE(w.stowedPortables().empty());
+        ASSERT_EQ(w.script().memberBits(gem.uid, 24), 0u);
+        const auto before = savedLive(w);
+        pressInteract(w);
+        for (int i = 0; i < 20; ++i) w.tick({});
+        ASSERT_TRUE(w.player().state().clip.starts_with("hosted:")) << w.player().state().clip;
+        ASSERT_EQ(w.insertedIn(gem.uid), gem.holder);
+        const auto reaching = savedLive(w);
+        for (int i = 0; i < 40; ++i) w.tick({});
+        ASSERT_EQ(w.heldPortable(), gem.uid);
+        ASSERT_EQ(w.insertedIn(gem.uid), 0);
+        ASSERT_EQ(w.script().memberBits(gem.uid, 24), 1u);
+        const auto taken = savedLive(w);
+        game::World restored(load, "l2_norsehub", anims, game::Spawn{gem.feet, gem.yaw});
+        restored.script().setBigfile(&bf);
+        restored.onCinematic = w.onCinematic;
+        int signals = 0;
+        restored.script().onCall = [&](int32_t from, int32_t to, int16_t vt) {
+            if (from == gem.switchId && to == gem.linked && vt == 55) ++signals;
+        };
+        const auto check = [&] {
+            EXPECT_EQ(restored.stowedPortables(), std::vector<int32_t>{gem.uid});
+            EXPECT_EQ(restored.heldPortable(), 0);
+            EXPECT_EQ(restored.insertedIn(gem.uid), 0);
+            EXPECT_EQ(restored.script().memberBits(gem.uid, 24), 1u);
+            EXPECT_EQ(signals, 1);
+        };
+        for (const auto* slot : {&reaching, &taken}) {
+            signals = 0;
+            save::apply(*slot, restored);
+            EXPECT_EQ(restored.player().state().clip, slot->player.clip);
+            EXPECT_EQ(restored.player().state().clipTime, slot->player.clipTime);
+            ASSERT_NE(restored.anims().find(slot->player.clip), nullptr);
+            for (int i = 0; i < 320; ++i) restored.tick({});
+            check();
+        }
+        // Touch the authored checkpoint in this fixture. Its inventory must outlive both death and a manual load.
+        const auto& checkpoints = restored.currentUnit().data.checkpoints;
+        const auto cp = std::ranges::find_if(checkpoints, [](const auto& c) { return c.id == 2082; });
+        ASSERT_NE(cp, checkpoints.end());
+        placeForInteraction(restored, cp->pos, cp->yaw);
+        ASSERT_EQ(restored.checkpoint(), (game::CheckpointRef{"l2_norsehub", 2082}));
+        const auto manual = save::parse(save::serialize(save::captureCheckpoint(restored)));
+        restored.respawn();
+        for (int i = 0; i < 8; ++i) restored.tick({});
+        check();
+        save::apply(before, restored);
+        restored.tick({});
+        EXPECT_EQ(restored.insertedIn(gem.uid), gem.holder);
+        EXPECT_TRUE(restored.stowedPortables().empty());
+        EXPECT_EQ(restored.script().memberBits(gem.uid, 24), 0u);
+        save::apply(manual, restored);
+        for (int i = 0; i < 12; ++i) restored.tick({});
+        check();
+    }
+}
+
+// Shiva's pan controls markup 475. Pole 2967 comes out of hole 2969 on the hosted remove event (0x50).
+TEST(StreamReal, PoleRemovalAndMarkupSurviveLiveSave) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto load = [&](const std::string& n) { return game::loadUnitData(bf, n); };
+    const auto anims = game::loadLaraAnims(bf);
+    const game::Spawn spot{{-18625.463f, 40570.852f, 5537.301f}, -2.3561945f};
+    game::World w(load, "l2_puzzleroom", anims, spot);
+    w.script().setBigfile(&bf);
+    w.onCinematic = [](const std::string&, bool) {};
+    for (int i = 0; i < 50; ++i) w.tick({});
+    const auto markup = [](const game::World& x, bool enabled) {
+        const auto& u = x.currentUnit();
+        const auto it = std::ranges::find_if(u.data.col.markup, [](const auto& m) { return m.id == 475; });
+        ASSERT_NE(it, u.data.col.markup.end());
+        const auto index = u.markupBase + size_t(it - u.data.col.markup.begin());
+        EXPECT_EQ(x.markupEnabled(u.data.name, 475), enabled);
+        EXPECT_EQ(x.collision().markup.at(index).type, enabled ? it->type : game::World::kMarkupDisabled);
+    };
+    markup(w, false);
+    const auto before = savedLive(w);
+    w.script().call(2063, 55);
+    w.tick({});
+    markup(w, true);
+    ASSERT_EQ(w.insertedIn(2967), 2969);
+    const auto* pole = w.script().find(2967);
+    ASSERT_TRUE(pole);
+    const auto* def = w.portableDef(pole->name);
+    ASSERT_TRUE(def && def->clip("hosted_remove"));
+    const int frame = def->frame("hosted_remove", 0x50).value_or(-1);
+    ASSERT_EQ(frame, 18);
+    pressInteract(w);
+    for (int i = 0; i < 12; ++i) w.tick({});
+    ASSERT_EQ(w.player().state().clip, *def->clip("hosted_remove"));
+    ASSERT_EQ(w.insertedIn(2967), 2969);
+    const auto save = savedLive(w);
+    game::World loaded(load, "l2_puzzleroom", anims, spot);
+    loaded.script().setBigfile(&bf);
+    loaded.onCinematic = w.onCinematic;
+    save::apply(save, loaded);
+    markup(loaded, true);
+    for (int tick = 0; tick < 100 && w.insertedIn(2967); ++tick) {
+        w.tick({}), loaded.tick({});
+        ASSERT_EQ(loaded.insertedIn(2967), w.insertedIn(2967)) << tick;
+        ASSERT_EQ(loaded.player().state().clipTime, w.player().state().clipTime) << tick;
+    }
+    EXPECT_EQ(loaded.heldPortable(), 2967);
+    EXPECT_GE(loaded.player().state().clipTime * 30, frame);
+    EXPECT_LT(loaded.player().state().clipTime * 30, frame + 2);
+    save::apply(before, loaded);
+    for (int i = 0; i < 80; ++i) loaded.tick({});
+    EXPECT_EQ(loaded.insertedIn(2967), 2969);
+    EXPECT_EQ(loaded.heldPortable(), 0);
+    markup(loaded, false);
+    loaded.enterUnit("l2_norsehub", game::Spawn{{-27500, 27574, 981}, 0});
+    loaded.enterUnit("l2_puzzleroom", spot);
+    markup(loaded, false);
+}
+
+// The first calendar's headdress. Save both during the engagement turn and halfway through the insertion.
+TEST(StreamReal, CalendarWalkAndInsertionSurviveLiveSave) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto load = [&](const std::string& n) { return game::loadUnitData(bf, n); };
+    const auto anims = game::loadLaraAnims(bf);
+    const game::Spawn item{{-4141.818f, 6282.425f, -911.972f}, -2.3561945f};
+    game::World w(load, "l4_ballcourt", anims, item);
+    w.script().setBigfile(&bf);
+    w.onCinematic = [](const std::string&, bool) {};
+    for (int i = 0; i < 50; ++i) w.tick({});
+    pressInteract(w);
+    for (int i = 0; i < 200; ++i) w.tick({});
+    ASSERT_TRUE(w.heldPortable() == 6498 || std::ranges::find(w.stowedPortables(), 6498) != w.stowedPortables().end());
+    placeForInteraction(w, {-16392.736f, 10994.686f, 3570.320f}, 0.7853982f);
+    pressInteract(w);
+    for (int i = 0; i < 12; ++i) w.tick({});
+    ASSERT_TRUE(w.player().state().clip.starts_with("engagement_")) << w.player().state().clip;
+    const auto walking = savedLive(w);
+    ASSERT_EQ(w.insertedIn(6498), 0);
+    for (int i = 0; i < 60; ++i) w.tick({});
+    ASSERT_TRUE(w.player().state().clip.starts_with("hosted:")) << w.player().state().clip;
+    const auto inserting = savedLive(w);
+    ASSERT_EQ(w.insertedIn(6498), 0);
+    for (int i = 0; i < 180 && !w.insertedIn(6498); ++i) w.tick({});
+    ASSERT_EQ(w.insertedIn(6498), 6506);
+    const auto tick = w.ticks();
+    const auto at = w.player().state();
+    game::World loaded(load, "l4_ballcourt", anims, item);
+    loaded.script().setBigfile(&bf);
+    loaded.onCinematic = w.onCinematic;
+    for (const auto* slot : {&walking, &inserting}) {
+        SCOPED_TRACE(slot->player.clip);
+        save::apply(*slot, loaded);
+        ASSERT_LT(loaded.ticks(), tick);
+        const auto untilEvent = tick - loaded.ticks();
+        ASSERT_LE(untilEvent, 240u);
+        for (uint64_t i = 1; i < untilEvent && !loaded.insertedIn(6498); ++i) loaded.tick({});
+        ASSERT_EQ(loaded.insertedIn(6498), 0);
+        loaded.tick({});
+        EXPECT_EQ(loaded.ticks(), tick);
+        EXPECT_EQ(loaded.insertedIn(6498), 6506);
+        EXPECT_EQ(loaded.player().state().clip, at.clip);
+        EXPECT_EQ(loaded.player().state().clipTime, at.clipTime);
+        EXPECT_LT(glm::distance(loaded.player().state().pos, at.pos), 0.1f);
+        EXPECT_NEAR(loaded.player().state().yaw, at.yaw, 0.001f);
+        for (int i = 0; i < 120; ++i) loaded.tick({});
+        EXPECT_EQ(loaded.insertedIn(6498), 6506);
+        EXPECT_EQ(loaded.heldPortable(), 0);
+        EXPECT_TRUE(loaded.stowedPortables().empty());
+    }
+}
+
 // Units loaded by the background streamer are the ones a synchronous load gives: same units, offsets and collision.
 TEST(StreamReal, AsyncLoadsMatchSync) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -682,25 +1362,27 @@ TEST(StreamReal, PoolToRagnarokOnFootThenSaveLoad) {
     const auto saved = w.player().state();
     const vec3 offset = w.currentUnit().offset;
     const auto bytes = save::serialize(save::capture(w));
-    std::vector<game::PlayerState> after; // the 40 ticks following the save, in ragnarok's frame
+    const auto target = w.camera().target;
+    std::vector<game::PlayerState> after;
+    std::vector<uint64_t> digests;
     for (int i = 0; i < 40; ++i) {
         w.tick(fixedCamera(w, back, yaw0));
         after.push_back(w.player().state());
-        after.back().pos -= offset;
+        digests.push_back(w.stateHash());
     }
     save::apply(save::parse(bytes), w);
     EXPECT_EQ(w.currentUnit().data.name, "l4_ragnarok_room");
-    EXPECT_EQ(w.currentUnit().offset, vec3(0));
-    game::PlayerState expect = saved;
-    expect.pos -= offset;
-    expectSame(w.player().state(), expect);
-    // Same inputs after the load replay the same 40 ticks (up to float rounding of the other frame).
+    EXPECT_EQ(w.currentUnit().offset, offset);
+    EXPECT_EQ(w.camera().target, target);
+    expectSame(w.player().state(), saved);
+    // Preserving the original frame avoids a camera jump on load and a drift in every following tick.
     for (int i = 0; i < 40; ++i) {
         w.tick(fixedCamera(w, back, yaw0));
         const auto& s = w.player().state();
         ASSERT_EQ(s.state, after[size_t(i)].state) << "tick " << i;
         ASSERT_EQ(s.clip, after[size_t(i)].clip) << "tick " << i;
-        ASSERT_LT(glm::length(s.pos - after[size_t(i)].pos), 0.5f) << "tick " << i;
+        ASSERT_EQ(s.pos, after[size_t(i)].pos) << "tick " << i;
+        ASSERT_EQ(w.stateHash(), digests[size_t(i)]) << "tick " << i;
     }
 }
 
@@ -2169,6 +2851,7 @@ TEST(StreamReal, DeathRestoresTheCheckpointSave) {
     EXPECT_EQ(w.checkpointSave(), atCheckpoint);
     const auto bytes = save::serialize(save::capture(w));
     EXPECT_EQ(save::serialize(save::parse(bytes)), bytes) << "bit-exact with the checkpoint save inside";
+    const auto manual = save::serialize(save::captureCheckpoint(w));
 
     const auto die = [&](game::World& x) { // ticks from the death to the respawn
         for (int i = 0; i < 200 && !x.health().dead(); ++i) x.kill(), x.tick({}); // once the hit's invulnerability window is over
@@ -2194,6 +2877,13 @@ TEST(StreamReal, DeathRestoresTheCheckpointSave) {
     l.script().setBigfile(&bf);
     l.enemies().setBigfile(&bf);
     l.onCinematic = [](const std::string&, bool) {};
+    save::apply(save::parse(manual), l);
+    EXPECT_EQ(l.ticks(), at);
+    EXPECT_EQ(l.respawns(), 0u);
+    for (int i = 0; i < 20; ++i) l.tick({});
+    ASSERT_TRUE(l.uberState(4837));
+    EXPECT_EQ(*l.uberState(4837), pillars0);
+    EXPECT_EQ(l.combat().reserve[shotgun], reserve0);
     save::apply(save::parse(bytes), l);
     for (int i = 0; i < 20; ++i) l.tick({});
     EXPECT_EQ(*l.uberState(4837), pillars1);
@@ -2213,16 +2903,49 @@ TEST(StreamReal, DeathRestoresTheCheckpointSave) {
     ASSERT_TRUE(treasure);
     const int32_t id = *treasure;
     place(treasureAt);
+    const uint32_t requests = w.autosaveRequests();
     w.tick(use); // a reward with a use record walks her up first (World::collectPickups)
     for (int i = 0; i < 300 && !w.collected.contains(id); ++i) w.tick({});
     ASSERT_TRUE(w.collected.contains(id));
     w.tick({});
     EXPECT_TRUE(w.checkpointSave().at("collected").get<std::set<int32_t>>().contains(id));
+    EXPECT_EQ(w.autosaveRequests(), requests + 1) << "the same checkpoint commits the reward to disk";
+    save::apply(save::parse(save::serialize(save::captureCheckpoint(w))), l);
+    ASSERT_TRUE(l.collected.contains(id));
+    for (int i = 0; i < 20; ++i) l.tick({});
+    ASSERT_TRUE(l.uberState(4837));
+    EXPECT_EQ(*l.uberState(4837), pillars1);
+    EXPECT_EQ(l.checkpoint(), (game::CheckpointRef{"l3_chapel", 4738}));
     die(w);
     for (int i = 0; i < 30; ++i) w.tick({});
     EXPECT_TRUE(w.collected.contains(id));
     EXPECT_EQ(*w.uberState(4837), pillars1);
     EXPECT_LT(glm::distance(glm::vec2(w.player().state().pos), glm::vec2(*checkpointPos())), 60.0f);
+
+    // Isolate persistence across a direct chapter entry. The pending chapter announcement reaches
+    // the adjacent Himalaya unit and plays 7996 (343_hel_engame). The regular campaign ending at
+    // 8138 is exercised separately in ChaptersReal.EndgameSaveAndRevisit.
+    w.startChapter(7);
+    std::vector<std::string> endings;
+    w.onCinematic = [&](const std::string& name, bool) { endings.push_back(name); };
+    w.enterUnit("l7_monastery", std::nullopt);
+    w.tick({});
+    w.tick({});
+    EXPECT_EQ(endings, std::vector<std::string>{"343_hel_engame"});
+    EXPECT_EQ(w.checkpoint(), (game::CheckpointRef{"l7_himalaya_end", 7996}));
+    ASSERT_EQ(w.script().takeMovies(), std::vector<std::string>{"credits"});
+    const auto ending = save::parse(save::serialize(save::captureCheckpoint(w)));
+    save::startTreasureHunt(ending, l);
+    ASSERT_TRUE(l.treasureHunt);
+    ASSERT_EQ(l.currentUnit().data.name, "l1_seatop");
+    for (int i = 0; i < 10; ++i) l.tick({});
+    l.startChapter(3);
+    l.enterUnit("l3_chapel", std::nullopt);
+    for (int i = 0; i < 30; ++i) l.tick({});
+    EXPECT_TRUE(l.collected.contains(id));
+    ASSERT_TRUE(l.uberState(4837));
+    EXPECT_EQ(*l.uberState(4837), pillars1);
+    EXPECT_FALSE(l.health().dead());
 }
 
 // A restore replaces the physics scene (physics::Scene::restore drops every hinge), so the colliders of the world
@@ -2242,6 +2965,7 @@ TEST(StreamReal, RestoreWithHingedDoorsLoaded) {
     for (int i = 0; i < 30; ++i) w.tick({});
     const size_t hinges = w.physics().hinges.size();
     ASSERT_GT(hinges, 0u) << "the unit has hinged doors";
+    ASSERT_EQ(w.checkpointSave().at("vehicles").at("riding"), 0); // 5486 precedes the scripted mount
     const auto die = [&] {
         const int before = w.respawns();
         for (int i = 0; i < 200 && !w.health().dead(); ++i) w.kill(), w.tick({});
@@ -2251,6 +2975,9 @@ TEST(StreamReal, RestoreWithHingedDoorsLoaded) {
     };
     die();
     EXPECT_EQ(w.physics().hinges.size(), hinges) << "the doors hang on their hinges again";
+    EXPECT_TRUE(w.physics().lastRestoreApplied());
+    ASSERT_TRUE(w.ridden());
+    EXPECT_EQ(w.ridden()->uid, 5482);
 
     // A save game loaded into the running world.
     const auto bytes = save::serialize(save::capture(w));
@@ -2258,6 +2985,8 @@ TEST(StreamReal, RestoreWithHingedDoorsLoaded) {
     save::apply(save::parse(bytes), w);
     for (int i = 0; i < 30; ++i) w.tick({});
     EXPECT_EQ(w.physics().hinges.size(), hinges);
+    EXPECT_TRUE(w.physics().lastRestoreApplied());
+    ASSERT_EQ(w.checkpointSave().at("vehicles").at("riding"), 5482); // 5485 was taken on the bike
 
     // Streamed on: Lara stands in the neighbour unit (its joints and doors exist now), dies and is restored into the
     // checkpoint save's unit.
@@ -2274,6 +3003,9 @@ TEST(StreamReal, RestoreWithHingedDoorsLoaded) {
     die();
     EXPECT_EQ(w.currentUnit().data.name, "l4_trailstart");
     EXPECT_EQ(w.physics().hinges.size(), hinges);
+    EXPECT_TRUE(w.physics().lastRestoreApplied()) << "restore the body and contacts before parking the bike";
+    EXPECT_EQ(w.ridden(), nullptr);
+    EXPECT_TRUE(w.bikes().contains(5482));
 }
 
 // Ragdolls save and load mid-fall: l4_ballcourt poacher 6540 (born and killed by the scripts as Lara crosses plane 6546)
@@ -2339,6 +3071,159 @@ TEST(StreamReal, RagdollSaveLoad) {
         for (size_t i = 0; i < std::min(pa.size(), pb.size()); ++i)
             if (pa[i] != pb[i]) ADD_FAILURE() << "part " << i << ": " << pa[i].first << " / " << pb[i].first;
     }
+}
+
+// Intro +0x72 hides the generator's own contact shapes, independently of its ability to spawn.
+// A visible bat-generator contact at the starting point pins the new actor to an invisible wall.
+TEST(StreamReal, ChapelGeneratorCollisionHonoursIntroOnRestore) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto load = [&](const std::string& name) { return game::loadUnitData(bf, name); };
+    game::World w(load, "l3_chapel", game::loadLaraAnims(bf), game::Spawn{{4936, 199, -4672}, 0});
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    w.onCinematic = [](const std::string&, bool) {};
+    w.chapter = 3;
+    for (int i = 0; i < 30; ++i) w.tick({});
+    const auto present = [&] {
+        const auto& col = w.collision();
+        const auto hits = col.overlapCapsule({1422, 5205, -3664}, {1422, 5205, -3514}, 95, physics::kObjectMask);
+        return std::ranges::any_of(hits, [&](const auto& hit) {
+            return hit.dynamic >= 0 && col.dynamics[size_t(hit.dynamic)].id == 4846;
+        });
+    };
+    const auto capture = [&] { return save::parse(save::serialize(save::capture(w))); };
+    for (int id = 4846; id <= 4848; ++id) {
+        ASSERT_TRUE(w.script().find(id));
+        EXPECT_TRUE(w.script().find(id)->hidden);
+    }
+    EXPECT_FALSE(present());
+    const auto before = capture();
+    w.script().setHidden(4846, false);
+    w.tick({});
+    ASSERT_TRUE(present());
+    const auto shown = capture();
+    save::apply(before, w);
+    w.tick({});
+    EXPECT_TRUE(w.script().find(4846)->hidden);
+    EXPECT_FALSE(present());
+    save::apply(shown, w);
+    w.tick({});
+    EXPECT_FALSE(w.script().find(4846)->hidden);
+    EXPECT_TRUE(present());
+}
+
+// Room fixture. Call the lower-ring handler and supply a lethal hit directly. The PC room scripts
+// select the four generators, react to each birth and send the asynchronous death message.
+TEST(StreamReal, YggdrasilBirthAndDeathMessagesSurviveReload) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto load = [&](const std::string& name) { return game::loadUnitData(bf, name); };
+    game::World w(load, "l7_yggdrasil_end", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    w.onCinematic = [](const std::string&, bool) {};
+    w.chapter = 7;
+    w.chapterLoadout(w.chapter);
+    const auto tick = [&](int n) { for (int i = 0; i < n; ++i) w.tick({}); };
+    const auto capture = [&] { return save::parse(save::serialize(save::capture(w))); };
+    const auto field = [&](int uid, int offset) { return w.script().find(uid)->script->fields.at(offset); };
+    const auto child = [&](int uid) -> game::ai::Enemy* {
+        for (const auto& e : w.enemies().all())
+            if (e->generator == uid) return e.get();
+        return nullptr;
+    };
+    std::vector<int> effects;
+    int deaths = 0;
+    w.script().onCall = [&](int32_t src, int32_t dst, int16_t vt) {
+        if (src >= 8675 && src <= 8678 && vt == 54) effects.push_back(dst);
+        if (src == 8448 && dst == 8448 && vt == 65) ++deaths;
+    };
+    tick(4);
+    ASSERT_TRUE(w.script().find(8448) && w.script().find(8448)->script);
+    ASSERT_FALSE(child(8675));
+    const auto before = capture();
+    w.script().call(8448, 64);
+    tick(10);
+    ASSERT_EQ(effects, (std::vector<int>{8359, 8358, 8357, 8356}));
+    EXPECT_EQ(field(8448, 108), 1u);
+    EXPECT_EQ(field(8448, 120), 0u);
+    const auto active = capture();
+    const auto activeScene = w.physics().save();
+    save::apply(active, w);
+    tick(1);
+    for (int uid = 8675; uid <= 8678; ++uid) {
+        ASSERT_TRUE(child(uid));
+        const auto id = script::Runtime::kGeneratedEnemy | child(uid)->uid();
+        const auto* o = w.script().find(id);
+        ASSERT_TRUE(o && o->script);
+        EXPECT_EQ(o->script->typeId, 19278u);
+        EXPECT_EQ(field(id, 16), script::channelId("13"));
+    }
+
+    auto& yeti = *child(8675);
+    game::Hit hit{100000, yeti.position() + vec3(0, 0, 200), {1, 0, 0}, game::Team::Player};
+    hit.damageClass = 13, hit.damageType = 3;
+    yeti.onHit(hit);
+    ASSERT_TRUE(yeti.state().deathPending);
+    const auto dying = capture();
+    tick(1);
+    EXPECT_EQ(field(8448, 120), 0u);
+    const auto posted = capture();
+    tick(1);
+    EXPECT_EQ(field(8448, 120), 1u);
+    EXPECT_EQ(deaths, 1);
+    const auto counted = capture();
+    for (const auto* s : {&dying, &posted, &counted}) {
+        deaths = 0;
+        save::apply(*s, w);
+        tick(4);
+        EXPECT_EQ(deaths, s == &counted ? 0 : 1);
+        EXPECT_EQ(field(8448, 120), 1u);
+        EXPECT_EQ(effects.size(), 4u) << "no repeat generator effects after load";
+    }
+    // Leaving the encounter disables the four groups and removes existing spawns. Removing
+    // the yetis is not a lethal hit. Both the pending callbacks and the resulting removal
+    // requests must survive if a save intervenes before the next enemy tick.
+    save::apply(active, w);
+    ASSERT_FALSE(activeScene.empty());
+    EXPECT_EQ(w.physics().save(), activeScene);
+    w.script().call(8451, 69);
+    w.script().call(8451, 70);
+    const auto leaving = capture();
+    for (int pass = 0; pass < 3; ++pass) {
+        if (pass == 1) save::apply(leaving, w);
+        if (pass == 2) {
+            save::apply(active, w);
+            uint32_t result = 0;
+            for (int uid = 8675; uid <= 8678; ++uid) {
+                ASSERT_TRUE(w.enemies().generatorNative(uid, 4, result, {}));
+                ASSERT_TRUE(w.enemies().generatorNative(uid, 5, result, {}));
+            }
+            const auto requested = capture();
+            save::apply(before, w);
+            save::apply(requested, w);
+        }
+        deaths = 0;
+        tick(4);
+        EXPECT_TRUE(w.physics().lastRestoreApplied()) << "immediate save on pass " << pass;
+        for (int uid = 8675; uid <= 8678; ++uid) {
+            EXPECT_FALSE(child(uid));
+            EXPECT_FALSE(w.script().find(script::Runtime::kGeneratedEnemy | uid));
+        }
+        EXPECT_EQ(deaths, 0);
+        EXPECT_EQ(field(8448, 120), 0u);
+    }
+    const auto cleared = capture();
+    save::apply(cleared, w);
+    tick(4);
+    EXPECT_FALSE(child(8675));
+    EXPECT_EQ(field(8448, 120), 0u);
+    save::apply(before, w);
+    tick(4);
+    EXPECT_EQ(field(8448, 108), 0u);
+    EXPECT_FALSE(child(8675));
+    EXPECT_FALSE(w.script().find(script::Runtime::kGeneratedEnemy | 8675));
 }
 
 namespace {
@@ -2443,12 +3328,22 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
              a.move.x = t >= 120 && t < 260 ? 1.0f : 0.0f;
              return a;
          }, nullptr, [](const game::World& w) { return w.player().state().state == State::Hang; }},
-        {"l4_temple", game::Spawn{{-8771.2f, -9922.7f, 2600}, 0}, 140, 240, [](uint64_t t) {
+        // On grip 1187 Lara shimmies on ticks 121..137, then hangs at the inset from tick 138.
+        {"l4_temple", game::Spawn{{-8771.2f, -9922.7f, 2600}, 0}, 130, 240, [](uint64_t t) {
              game::Actions a;
              a.jump = t == 5;
              a.move.x = t >= 120 && t < 260 ? 1.0f : 0.0f;
              return a;
          }, nullptr, [](const game::World& w) { return w.player().state().state == State::Shimmy; }},
+        {"l4_temple", game::Spawn{{-8771.2f, -9922.7f, 2600}, 0}, 140, 240, [](uint64_t t) {
+             game::Actions a;
+             a.jump = t == 5;
+             a.move.x = t >= 120 && t < 260 ? 1.0f : 0.0f;
+             return a;
+         }, nullptr, [](const game::World& w) {
+             const auto& s = w.player().state();
+             return s.state == State::Hang && std::abs(s.ledgeT - 248.f) < 0.1f;
+         }},
         // Free climbing on l2_cliffclimb's DICE holds, mid-step (a DICE_<s>_to_<s>_<dir> clip carrying her between holds).
         {"l2_cliffclimb", game::Spawn{{-23835, -3600, 300}, 1.5707963f}, 100, 300, [](uint64_t) {
              game::Actions a;

@@ -270,6 +270,13 @@ struct NavLink {
     float maxSnap = 0, mayUse = 0, mustUse = 0, penalty = 1;
 };
 
+// Unit data +0x140 count, +0x144 array. NavPower receives a box in the unit frame.
+struct NavObstacle {
+    glm::mat4 frame{1};
+    glm::vec3 half{0};
+    bool enabled = false;
+};
+
 struct Unit {
     std::vector<Intro> intros;
     // Unit data +0x130 count / +0x134 records (0x60 bytes): fixed cameras, a 4x4 matrix (rows x, y, z axes, position) first [I: the rest
@@ -286,6 +293,7 @@ struct Unit {
     std::vector<std::vector<PlannerNode>> plannerNodes; // [record][node] (noderef {record, node})
     std::vector<NavGraph> navGraphs;
     std::vector<NavLink> navLinks;
+    std::vector<NavObstacle> navObstacles;
     scene::Environment environment; // Level+0x70 renderSettings render settings (fog, ambient)
     // Level+0x70 DTP +0x294 playerObjectId u16: objectlist.txt id of the Lara outfit object the unit loads (tru.exe 0x5DE2B0 LEVEL_SelectPlayerOutfit,
     // 0x5D4340 PLAYER_ReloadDefaultObject); 0 without a settings DTP. docs/GAMEPLAY.md "Outfits".
@@ -355,14 +363,22 @@ bool sampleIrradiance(const scene::IrradianceVolume& v, glm::vec3 pos, float sh[
 // objectlist.txt ("count\r\n" then "id,name" lines) -> id → lower-case name.
 std::map<uint16_t, std::string> parseObjectList(std::string_view text);
 
+// 0x5D40C0 uses the generic names for a fresh start. A saved UID can also
+// name one of the two one-way checkpoint classes in the Mediterranean.
+constexpr bool isCheckpointIntro(std::string_view name) {
+    return name == "checkpoint" || name == "invis_checkpoint" ||
+           name == "checkpoint_l1_going_in" || name == "checkpoint_l1_going_out";
+}
+
 // Render-model resource ids of an object DRM's models, in Object model-list order (0 = no render
 // model). Object section (type 11) +0 → ObjectBase DTP; +0xA0 numModels_A0 u16 numModels, +0xA4 models Model**;
 // Model DTP +0x64 renderModel → render model. Empty if the DRM has no object section.
 std::vector<uint32_t> objectRenderModels(const cdc::Drm& object);
 // A rigid body's (physical class 34) further models hinged on its first: model k >= 1 whose joint marker (model 0's marker k, one per
 // model) is a hinge (kind 0) linked to atom 0 (+0x24). [I] tru.exe's multibody builds one atom per model, each joined by its marker;
-// l4_traprooms' ca_rb_active_throne_b: model 1 = the statue's sceptre (Wine 195_mex_lords f75: in its hand). Drawn riding model 0.
-std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& object);
+// l4_traprooms' ca_rb_active_throne_b: model 1 = the statue's sceptre (Wine 195_mex_lords f75: in its hand).
+// For a planar base, includeBaseHinges also lists hinged restraints fixed to the floor (link -1).
+std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& object, bool includeBaseHinges = false);
 // ObjectBase +0 flags ("oflags") of an object DRM; 0 if it has no object section.
 // INSTANCE_IntroduceInstance (0x5BCC30) sets instance flag 0x800 (not drawn) for kObjectHiddenAtBirth.
 uint32_t objectFlags(const cdc::Drm& object);

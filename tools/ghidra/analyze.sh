@@ -7,7 +7,7 @@
 #   --exports-only   skip import/analysis, only (re)run post-scripts (default if program exists)
 #
 # Post-scripts (in order): ApplyNames (names/tru_gog_*.csv incl. the batch-20 tru_gog_b20.csv, then the curated names/tru_gog.csv), ExportRtti
-# (also labels vftables), ApplyStructs (names/tru_gog_fields.csv + tru_gog_types.csv), ExportFunctions,
+# (also labels vftables), ApplyStructs (names/tru_gog_fields.csv + tru_gog_types.csv), ApplyVariables, ExportFunctions,
 # ExportStrings, ExportImports. Names, labels and types are saved into the project (docs/re/NAMES.md).
 #
 # Environment overrides:
@@ -48,6 +48,7 @@ POST=(
     -postScript ExportRtti.java "$EXPORT_DIR" apply
     -postScript ApplyStructs.java "$SCRIPT_DIR/names/tru_gog_fields.csv" "$SCRIPT_DIR/names/tru_gog_types.csv"
         "$REPO_ROOT/docs/re/db/functions.tsv"
+    -postScript ApplyVariables.java "$SCRIPT_DIR/names/puzzle_variables.csv"
     -postScript ExportFunctions.java "$EXPORT_DIR"
     -postScript ExportStrings.java "$EXPORT_DIR"
     -postScript ExportImports.java "$EXPORT_DIR"

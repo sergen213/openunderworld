@@ -3,7 +3,7 @@
  "name": "ch18_bow_deck",
  "chapter": "18 Rituals Old: the bow deck from the chapter start: Mjolnir by Change Weapon, a bolt, down the stairs where the first soldiers appear (docs/matrix/18_rituals_old.md C18-01, C18-02, C18-03, C18-07)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/17andaman.html",
- "note": "Chapter 6 as chapter select starts it: 260_ship_intro (7652; not shown) warps her onto the bow of l6_ship_exterior. Change Weapon cycles pistols -> secondary -> hammer [O tru.exe 0x704930]. No enemy exists while she stays on the bow; going down the stairs towards the container deck brings the first soldiers (generators). The two soldiers (generator 7661 / 7662, merc_generator_run) come up the aisle; the autopilot's `fight ... all` line (target lock + fire with the hammer, docs/SELFTEST.md) hunts them down and kills both with bolts, unhurt in the run that wrote this. Walking on to the container deck without fighting them kills her within seconds (a draft run: 1037 health lost by (359, 17542)). The container climb is not played (docs/matrix/18_rituals_old.md C18-10).",
+ "note": "Chapter 6 from chapter select. The opening cinematic places Lara on the bow. Test the Change Weapon cycle, descend the stairs and fight the five soldiers on the container deck. The first two pursuers come from generators 7661 and 7662. Two more men can spawn outside the encounter radius before the fight ends. See ch18_container_climb for the return to the centre aisle.",
  "start_chapter": 6,
  "steps": [
   {
@@ -157,8 +157,34 @@
      "eq": false
     },
     {
+     "probe": "enemy.7657.alive",
+     "eq": false
+    },
+    {
+     "probe": "enemy.7658.alive",
+     "eq": false
+    },
+    {
+     "probe": "enemy.1073741824.alive",
+     "eq": false,
+     "note": "First five on the deck. The generator assigns the fifth a runtime ID."
+    },
+    {
      "probe": "enemies.alive",
-     "eq": 0
+     "eq": 2
+    },
+    {
+     "probe": "enemies.nearest",
+     "min": 9000,
+     "note": "The two reinforcements are still on the far side of the stairs, outside the first encounter."
+    },
+    {
+     "probe": "enemy.7660.alive",
+     "eq": true
+    },
+    {
+     "probe": "enemy.1073741825.alive",
+     "eq": true
     },
     {
      "probe": "weapon.current",

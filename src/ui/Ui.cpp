@@ -2,6 +2,7 @@
 // from tru.exe captures. Strings and ids, measured layout: docs/GAMEPLAY.md "Menus".
 #include "ui/Ui.hpp"
 
+#include "game/Progress.hpp"
 #include "locale/Locale.hpp"
 #include "ui/Art.hpp"
 
@@ -766,11 +767,11 @@ std::vector<Item> Menus::itemsOf(Screen screen) {
         for (int16_t i = 0; i < journal; ++i) v.push_back({.stringId = int16_t(1145 + i), .message = int16_t(1190 + i)});
         return v;
     }
-    case Screen::Revisit: { // the chapters by name (52..58), their loading-screen story beside [I: not captured]
+    case Screen::Revisit: { // g_pda.drm type 3364 vt 17, their loading-screen story beside [I: not captured]
         std::vector<Item> v; // each opens the weapon choice when the PDA lists secondaries, else starts the chapter
-        for (int16_t c = 1; c <= 7; ++c)
-            v.push_back({.stringId = int16_t(51 + c), .action = Action::Revisit,
-                         .opens = pda.weapons.empty() ? Screen::None : Screen::RevisitWeapon, .message = int16_t(59 + c)});
+        for (const auto& r : game::kRevisits)
+            v.push_back({.stringId = game::kChapters[size_t(r.chapter)].nameId, .action = Action::Revisit,
+                         .opens = pda.weapons.empty() ? Screen::None : Screen::RevisitWeapon, .message = int16_t(59 + r.chapter)});
         return v;
     }
     case Screen::RevisitWeapon: { // the secondary the level starts with
@@ -945,7 +946,7 @@ Action Menus::activate(Item it) {
     const Screen scr = screen();
     if (it.opens != Screen::None) {
         if (it.opens == Screen::Message) message_ = it.message;
-        if (it.opens == Screen::RevisitWeapon) revisit_ = cursor_ + 1;
+        if (it.opens == Screen::RevisitWeapon) revisit_ = game::kRevisits.at(size_t(cursor_)).chapter;
         if (it.opens == Screen::ExtrasCategory) extras_ = kExtrasOutfits; // APPEARANCE > OUTFIT
         open(it.opens);
         return Action::None;
@@ -969,7 +970,7 @@ Action Menus::activate(Item it) {
     if (it.action == Action::Equip) equip_ = pda.weapons[size_t(cursor_)].weapon;
     if (it.action == Action::Revisit) {
         if (scr == Screen::RevisitWeapon) revisitWeapon_ = pda.weapons[size_t(cursor_)].weapon;
-        else revisit_ = cursor_ + 1, revisitWeapon_ = -1;
+        else revisit_ = game::kRevisits.at(size_t(cursor_)).chapter, revisitWeapon_ = -1;
     }
     if (it.action == Action::Resume || it.action == Action::NewGame || it.action == Action::Continue || it.action == Action::Load ||
         it.action == Action::TreasureHunt || it.action == Action::Revisit)

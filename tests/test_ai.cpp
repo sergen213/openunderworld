@@ -304,6 +304,44 @@ TEST(Ai, SimulationIndependentOfRenderRate) {
     EXPECT_GT(glm::length(glm::vec2(a.first.pos)), 500); // it actually chased
 }
 
+// Measure from the child, even with the generator disabled. A 3D distance between 90% and 100%
+// of the radius prevents a new birth without removing an existing actor (0x780EB0 and 0x781400).
+TEST(Ai, GeneratorRemovalHasItsOwnDistanceAndPreservesTotal) {
+    CollisionMesh m;
+    addFloor(m, -5000, -5000, 5000, 5000, 0);
+    const auto col = built(m);
+    std::vector<game::Damageable*> targets;
+    game::ai::Enemies es(&targets);
+    es.addType(syntheticType());
+    game::ai::Generator g{9, "", "synthetic", {0, 0, 0}, 0};
+    g.range = 1000;
+    g.total = 2;
+    g.simultaneous = 2;
+    es.addGenerator(g);
+    uint32_t result = 0;
+    ASSERT_TRUE(es.generatorNative(9, 1, result, {0, 0, 950}));
+    EXPECT_TRUE(es.all().empty());
+    ASSERT_TRUE(es.generatorNative(9, 1, result, {0, 0, 890}));
+    ASSERT_EQ(targets.size(), 1u);
+    ASSERT_TRUE(es.generatorNative(9, 4, result, {}));
+    es.tick(col, {{0, 0, 950}}, {}, kDt);
+    ASSERT_EQ(targets.size(), 1u);
+    int removed = 0;
+    const auto above = es.all().front()->position() + vec3(0, 0, 1001);
+    es.tick(col, {above}, {}, kDt, [&](const game::ai::Enemy& e) {
+        EXPECT_EQ(e.uid(), 9);
+        EXPECT_TRUE(e.alive());
+        EXPECT_TRUE(targets.empty());
+        ++removed;
+    });
+    EXPECT_EQ(removed, 1);
+    EXPECT_TRUE(es.all().empty());
+    ASSERT_TRUE(es.generatorNative(9, 1, result, {0, 0, 890}));
+    ASSERT_EQ(es.all().size(), 1u);
+    EXPECT_NE(es.all().front()->uid(), 9);
+    EXPECT_EQ(es.generators().front().state.births(), 2u);
+}
+
 // Lara's death resets the enemies to the last checkpoint: those dead when it was reached stay dead, the rest are
 // back at their placement at full health; generator spawns go and the generator fires again.
 TEST(Ai, ResetOnRespawnKeepsCheckpointDead) {
@@ -329,7 +367,7 @@ TEST(Ai, ResetOnRespawnKeepsCheckpointDead) {
     EXPECT_EQ(a.state().mode, Mode::Idle);
     EXPECT_EQ(a.health(), 700);
     EXPECT_EQ(b.state().mode, Mode::Dead);
-    EXPECT_FALSE(es.generators()[0].fired);
+    EXPECT_TRUE(es.generators()[0].state.children.empty());
     es.tick(col, {{-1000, 0, 0}}, {}, kDt);
     EXPECT_EQ(es.all().size(), 3u);
 }
@@ -530,6 +568,35 @@ TEST(Ai, PoacherAndBatIndependentOfRenderRate) {
     EXPECT_FALSE(std::get<2>(a).empty()); // something hurt Lara
 }
 
+TEST(Ai, ScriptedNodeReplacesALoopAndFinishesOnce) {
+    CollisionMesh m;
+    addFloor(m, -6000, -6000, 6000, 6000, 0);
+    const auto col = built(m);
+    auto t = std::make_shared<game::ai::EnemyType>(*syntheticType());
+    t->roles[size_t(Role::Walk)] = "walk_forward_2";
+    t->clips["walk_forward_2"] = rootClip(20, 5);
+    t->patrol.arrive = 100;
+    game::ai::Enemies es;
+    auto& e = es.add(t, 1, {0, 0, 0}, 0);
+    e.patrolPaths = {{{{0, 1500, 0}}}};
+    e.patrolMode = 0;
+    e.setPatrol(0);
+    e.moveToNode({{1200, 0, 0}});
+    const game::ai::Target away{{0, 0, -50000}};
+    for (int i = 0; i < 120; ++i) es.tick(col, away, {}, kDt);
+    EXPECT_EQ(e.state().mode, Mode::Patrol);
+    EXPECT_GT(e.position().x, 100.0f);
+    EXPECT_LT(e.position().x, 600.0f);
+    for (int i = 0; i < 600; ++i) es.tick(col, away, {}, kDt);
+    EXPECT_EQ(e.state().mode, Mode::Idle);
+    EXPECT_EQ(e.state().patrolIndex, -1);
+    EXPECT_NEAR(e.position().x, 1200.0f, 100.5f);
+    EXPECT_NEAR(e.position().y, 0.0f, 1.0f);
+    e.setPatrol(0);
+    EXPECT_FALSE(e.state().scriptedPoint);
+    EXPECT_EQ(e.state().patrolIndex, 0);
+}
+
 // Patrol (an intro path in ping-pong order: PatrolMove, the point's idle, PatrolIncr), alert on seeing Lara, chase,
 // search after losing her (to where she was, idles, possible positions), then back on its path.
 TEST(Ai, PatrolsAlertsSearchesAndReturnsToPost) {
@@ -616,6 +683,34 @@ formats::NavGraph lGraph() {
 }
 } // namespace
 
+TEST(Ai, PlannerObstacleSplitsAnAreaAndItsSharedEdge) {
+    game::ai::NavMesh nav;
+    nav.add(lGraph(), vec3(0));
+    formats::NavObstacle box;
+    box.frame[0] = {0, 1, 0, 0};
+    box.frame[1] = {-1, 0, 0, 0};
+    box.frame[3] = {400, 800, 0, 1};
+    box.half = {100, 50, 150};
+    nav.carve(box, {100, 200, 0});
+    EXPECT_EQ(nav.locate({500, 1000, 0}), -1);
+    EXPECT_EQ(nav.locate({500, 820, 0}), -1);
+    EXPECT_GE(nav.locate({675, 1000, 0}), 0);
+    const auto path = nav.path({500, 300, 0}, {500, 1700, 0});
+    ASSERT_GE(path.size(), 3u);
+    EXPECT_EQ(path.back(), vec3(500, 1700, 0));
+    vec3 start(500, 300, 0);
+    for (auto end : path) {
+        for (int i = 0; i <= 20; ++i) {
+            const vec3 p = glm::mix(start, end, float(i) / 20);
+            EXPECT_FALSE(std::abs(p.x - 500) < 149.9f && std::abs(p.y - 1000) < 199.9f);
+        }
+        start = end;
+    }
+    box.half.y = 600;
+    nav.carve(box, {100, 200, 0});
+    EXPECT_TRUE(nav.path({500, 300, 0}, {500, 1700, 0}).empty());
+}
+
 // The nav mesh routes around the missing square through the corner both areas share; off the mesh there is no route.
 TEST(Ai, NavMeshRoutesAroundAWall) {
     game::ai::NavMesh nav;
@@ -654,7 +749,8 @@ TEST(Ai, NavMeshRoutesOverALink) {
     const auto [g, l] = gapGraph();
     game::ai::NavMesh nav;
     nav.add(g, vec3(0));
-    nav.addLink(l, vec3(0));
+    const game::ai::NavMesh::LinkId id{"source", 11};
+    nav.addLink(l, vec3(0), id);
     ASSERT_EQ(nav.links(), 1u);
     EXPECT_TRUE(nav.route({500, 500, 0}, {500, 2500, -800}, 0).empty()); // no link usage: no route
     const auto r = nav.route({300, 500, 0}, {300, 2500, -800}, 4);
@@ -666,6 +762,12 @@ TEST(Ai, NavMeshRoutesOverALink) {
     EXPECT_EQ(r[1].at, vec3(300, 2500, -800));
     EXPECT_TRUE(nav.route({300, 2500, -800}, {300, 500, 0}, 4).empty()); // one way
     EXPECT_EQ(nav.steer({300, 990, 0}, {300, 2500, -800}, 4).link, 0); // a take-off is never skipped as too near
+    nav.setLinkEnabled({"neighbor", 11}, false);
+    EXPECT_EQ(nav.route({300, 500, 0}, {300, 2500, -800}, 4).size(), 2u);
+    nav.setLinkEnabled(id, false);
+    EXPECT_TRUE(nav.route({300, 500, 0}, {300, 2500, -800}, 4).empty());
+    nav.setLinkEnabled(id, true);
+    EXPECT_EQ(nav.route({300, 500, 0}, {300, 2500, -800}, 4).size(), 2u);
 }
 
 // A cat chasing Lara across the gap runs to the take-off, faces the landing, plays jump_down_start, flies with
@@ -888,6 +990,35 @@ const char* gameDir() { return std::getenv("OU_GAME_DIR"); }
 // Every enemy intro (ObjectBase oflags2 0x400000) and generator spawn of Mexico (l4_*) and of Thailand's first enemy
 // units resolves to an enemy object with a model-0 skeleton and enemy data (magic, hit points); the spawnable ones
 // (cats, thralls, spiders, poachers, bats) also to their role clips and are spawned.
+TEST(AiReal, PlannerObstacleStartupStreamingAndRestore) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto u = game::loadUnitData(bf, "l2_junglehub");
+    const auto parsed = formats::parseUnit(*u.drm);
+    ASSERT_EQ(parsed.navObstacles.size(), 7u);
+    const auto& wall = parsed.navObstacles[0];
+    EXPECT_NEAR(wall.half.y, 6824.055f, 0.01f);
+    EXPECT_NEAR(wall.frame[3].z, 4772.373f, 0.01f);
+    ASSERT_TRUE(wall.enabled);
+    game::ai::Enemies es;
+    es.setBigfile(&bf);
+    const game::ai::NavMesh::LinkId id{u.name, 0};
+    es.setObstacleEnabled(id, false); // constructor before the unit's navigation data
+    es.setUnits({{u.name, u.drm, {}}});
+    EXPECT_FALSE(es.obstacleEnabled(id));
+    EXPECT_TRUE(es.obstacleEnabled({u.name, 1}));
+    const auto save = es.serialize();
+    es.setObstacleEnabled(id, true);
+    EXPECT_TRUE(es.obstacleEnabled(id));
+    es.setUnits({});
+    es.setUnits({{u.name, u.drm, {1000, 0, 0}}});
+    EXPECT_TRUE(es.obstacleEnabled(id));
+    es.restore(save);
+    es.setUnits({{u.name, u.drm, {}}});
+    EXPECT_FALSE(es.obstacleEnabled(id));
+    EXPECT_TRUE(es.obstacleEnabled({u.name, 1}));
+}
+
 TEST(AiReal, EnemyIntrosResolveToSkinnedEnemyTypes) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -954,6 +1085,85 @@ TEST(AiReal, EnemyIntrosResolveToSkinnedEnemyTypes) {
     const vec3 cyc = game::rootTranslation(*run, d, true) - game::rootTranslation(*run, 0, true);
     std::fprintf(stderr, "panther run_forward_2: %.1f units over %.3f s -> %.0f units/s (x %.1f z %.1f)\n", -cyc.y, d, -cyc.y / d, cyc.x, cyc.z);
     EXPECT_LT(cyc.y, -100);
+}
+
+TEST(AiReal, JunglehubHuntersSearchUntilLaraEntersTheirNavLayer) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto u = game::loadUnitData(bf, "l2_junglehub");
+    u.col.build();
+    game::ai::Enemies es;
+    es.setBigfile(&bf);
+    es.born = [](int uid) { return uid == 2574 || uid == 2575; }; // 3641 → 2570 vt66
+    es.setUnits({{u.name, u.drm, {}}});
+    // Unit coordinates at the crawl, the hang from 798, the gallery exit and the run
+    // into the courtyard. Both hunters see her throughout the Wine hang (flags 0x80F7).
+    const game::ai::Target crawl{{-19835, 19212, 7743}}, hang{{-20062, 18724, 7249}};
+    const game::ai::Target exit{{-21476, 16894, 7743}}, court{{-22256, 16977, 7743}};
+    int hunters = 0;
+    Hurt hurt;
+    for (const auto& e : es.all()) {
+        if (e->uid() != 2574 && e->uid() != 2575) continue;
+        ++hunters;
+        SCOPED_TRACE(e->uid());
+        const auto start = e->position();
+        e->nav = es.navFor(e->type()); // same per-actor layer assignment as Enemies::tick
+        ASSERT_TRUE(e->nav);
+        ASSERT_GE(e->nav->locate(start), 0);
+        for (const auto& target : {crawl, hang, exit}) {
+            ASSERT_LT(e->nav->locate(target.pos), 0);
+            ASSERT_TRUE(e->perceives(u.col, target));
+            for (int t = 0; t < 260; ++t) e->tick(u.col, target, hurt.fn(), kDt);
+            EXPECT_EQ(e->state().mode, Mode::Search);
+            EXPECT_EQ(e->state().lastSeen, target.pos);
+            EXPECT_EQ(glm::vec2(e->position()), glm::vec2(start));
+        }
+        ASSERT_GE(e->nav->locate(court.pos), 0);
+        const auto searching = e->state();
+        for (int pass = 0; pass < 2; ++pass) {
+            if (pass) e->restore(searching);
+            for (int t = 0; t < 60; ++t) e->tick(u.col, court, hurt.fn(), kDt);
+            EXPECT_EQ(e->state().mode, Mode::Chase);
+            EXPECT_GT(glm::distance(glm::vec2(e->position()), glm::vec2(start)), 0);
+        }
+    }
+    EXPECT_EQ(hunters, 2);
+    EXPECT_TRUE(hurt.blows.empty());
+}
+
+TEST(AiReal, JunglehubTigerChecksContactAcrossTheGalleryLip) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto unit = game::loadUnitData(bf, "l2_junglehub");
+    unit.col.build();
+    const auto tiger = game::ai::loadEnemyType(bf, "tiger");
+    ASSERT_EQ(tiger->clipName(Role::Attack), "simple_attack_static2");
+    EXPECT_FLOAT_EQ(tiger->tuning.attackDamage, 100);
+    // C07 route at t25257 in unit coordinates. A tiger on the gallery
+    // can still see Lara's head as she hangs on ledge 798.
+    const vec3 from{-20354, 19140, 7743};
+    const game::ai::Target hanging{{-20257, 18743, 7247}};
+    const game::ai::Target standing{{-20257, 18743, 7743}};
+    game::ai::Enemies es;
+    auto& e = es.add(tiger, 2574, from, std::atan2(-397.0f, 97.0f));
+    auto chase = e.state();
+    chase.mode = Mode::Chase;
+    e.restore(chase);
+    ASSERT_TRUE(e.perceives(unit.col, hanging));
+    Hurt hurt;
+    e.tick(unit.col, hanging, hurt.fn(), kDt);
+    EXPECT_NE(e.state().mode, Mode::Attack);
+
+    e.restore(chase);
+    e.tick(unit.col, standing, hurt.fn(), kDt);
+    ASSERT_EQ(e.state().mode, Mode::Attack);
+    const auto start = e.state();
+    for (int i = 0; i < 120 && e.state().mode == Mode::Attack; ++i) e.tick(unit.col, hanging, hurt.fn(), kDt);
+    EXPECT_TRUE(hurt.blows.empty()); // she dropped over the lip before the hit window
+    e.restore(start);
+    for (int i = 0; i < 120 && e.state().mode == Mode::Attack; ++i) e.tick(unit.col, standing, hurt.fn(), kDt);
+    ASSERT_EQ(hurt.blows.size(), 1u);
+    EXPECT_FLOAT_EQ(hurt.blows[0].second, 100);
 }
 
 // Decoded enemy-data records [O] (values: openunderworld-work scratch dumps, agent report): senses (node +0x30 /
@@ -1242,6 +1452,14 @@ TEST(AiReal, PoolGeneratorSpawnsThrall) {
     ASSERT_NE(g, es.generators().end());
     EXPECT_EQ(g->object, "mayan_thrall");
     const size_t placed = es.all().size(); // panther_thrall 5645
+    EXPECT_FALSE(g->state.enabled);
+    const vec3 inRange = g->pos + vec3(1500, 0, 0);
+    es.tick(unit.col, {inRange}, {}, kDt);
+    EXPECT_EQ(es.all().size(), placed); // disabled until the script enables it
+    uint32_t result = 0;
+    ASSERT_TRUE(es.generatorNative(g->uid, 3, result, inRange));
+    es.tick(unit.col, {g->pos + vec3(g->inner - 1, 0, 0)}, {}, kDt);
+    EXPECT_EQ(es.all().size(), placed); // inside the authored exclusion radius
     const vec3 lara = g->pos + vec3(g->range + 200, 0, 0);
     es.tick(unit.col, {lara}, {}, kDt);
     EXPECT_EQ(es.all().size(), placed); // Lara out of range
@@ -1255,7 +1473,175 @@ TEST(AiReal, PoolGeneratorSpawnsThrall) {
     for (int i = 0; i < 6.7 / kDt + 2; ++i) es.tick(unit.col, {g->pos + vec3(1500, 0, 0)}, {}, kDt);
     EXPECT_NE(e.state().mode, Mode::Spawning); // 6.7 s clip done
     es.tick(unit.col, {g->pos + vec3(1500, 0, 0)}, {}, kDt);
-    EXPECT_EQ(es.all().size(), placed + 1); // generators fire once
+    EXPECT_EQ(es.all().size(), placed + 1); // 5637 permits only one live child
+}
+
+// Isolated generator fixture. The chapel entrance dispatcher 4850 enables 4846, 4847 and 4848 with
+// generatorbase 3. Test 4846 independently, including a pause and a stream-out between the two births.
+TEST(AiReal, ChapelGeneratorWaitAndChildrenSurviveReload) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto unit = game::loadUnitData(bf, "l3_chapel");
+    unit.col.build();
+    const std::vector<script::UnitRef> units{{unit.name, unit.drm, vec3(0)}};
+    game::ai::Enemies es;
+    es.setBigfile(&bf);
+    es.setUnits(units);
+    const auto group = [](const game::ai::Enemies& run) -> const game::ai::Generator& {
+        return *std::ranges::find(run.generators(), 4846, &game::ai::Generator::uid);
+    };
+    ASSERT_NE(std::ranges::find(es.generators(), 4846, &game::ai::Generator::uid), es.generators().end());
+    EXPECT_FALSE(group(es).state.enabled);
+    EXPECT_EQ(group(es).simultaneous, 2);
+    EXPECT_EQ(group(es).total, 2);
+    EXPECT_EQ(group(es).burst, 1);
+    const vec3 lara(4936, 199, -4672); // actual chapel entrance, well beyond the former fixed 8 m cutoff
+    const auto tick = [&](game::ai::Enemies& run) { run.tick(unit.col, {lara}, {}, kDt); };
+    uint32_t result = 0;
+    ASSERT_TRUE(es.generatorNative(4846, 3, result, lara));
+    tick(es);
+    ASSERT_EQ(group(es).state.children, (std::vector<int32_t>{4846}));
+    EXPECT_EQ(group(es).state.delay, 10);
+    for (int i = 0; i < 180; ++i) tick(es);
+    const float remaining = group(es).state.delay;
+    EXPECT_NEAR(remaining, 7, 0.001);
+    ASSERT_TRUE(es.generatorNative(4846, 4, result, lara));
+    for (int i = 0; i < 30; ++i) tick(es);
+    EXPECT_EQ(group(es).state.delay, remaining);
+    es.setUnits({});
+    auto saved = nlohmann::json::parse(es.serialize().dump());
+    es.setUnits(units);
+    game::ai::Enemies loaded;
+    loaded.setBigfile(&bf);
+    loaded.restore(saved);
+    loaded.setUnits(units);
+    EXPECT_FALSE(group(loaded).state.enabled);
+    EXPECT_EQ(group(loaded).state.delay, remaining);
+    ASSERT_TRUE(loaded.generatorNative(4846, 3, result, lara));
+    ASSERT_TRUE(es.generatorNative(4846, 3, result, lara));
+    int elapsed = 0;
+    for (; elapsed < 425 && group(loaded).state.children.size() < 2; ++elapsed) {
+        tick(loaded);
+        tick(es);
+        ASSERT_EQ(group(loaded).state.delay, group(es).state.delay);
+        ASSERT_EQ(group(loaded).state.children, group(es).state.children);
+    }
+    EXPECT_NEAR(elapsed, 420, 1);
+    ASSERT_EQ(group(loaded).state.children.size(), 2u);
+    const auto second = group(loaded).state.children[1];
+    EXPECT_NE(second, 4846);
+    ASSERT_TRUE(loaded.generatorNative(4846, 6, result, lara));
+    EXPECT_EQ(result, 2u);
+    const auto both = nlohmann::json::parse(loaded.serialize().dump());
+    loaded.restore(both);
+    loaded.setUnits(units);
+    EXPECT_EQ(group(loaded).state.children, (std::vector<int32_t>{4846, second}));
+    for (const auto uid : {4846, second}) {
+        const auto child = std::ranges::find_if(loaded.all(), [uid](const auto& e) { return e->uid() == uid; });
+        ASSERT_NE(child, loaded.all().end());
+        EXPECT_EQ((*child)->generator, 4846);
+    }
+    ASSERT_TRUE(loaded.generatorNative(4846, 4, result, lara));
+    ASSERT_TRUE(loaded.generatorNative(4846, 5, result, lara));
+    const auto pending = nlohmann::json::parse(loaded.serialize().dump());
+    loaded.restore(pending);
+    loaded.setUnits(units);
+    tick(loaded);
+    EXPECT_TRUE(group(loaded).state.children.empty());
+    EXPECT_EQ(group(loaded).state.births(), 2u);
+    ASSERT_TRUE(loaded.generatorNative(4846, 1, result, lara));
+    EXPECT_TRUE(group(loaded).state.children.empty()) << "removal must not reset the lifetime limit";
+
+    // An old slot with a single spawned child has only a fired-uid set. No new children on load.
+    saved.erase("generators");
+    loaded.restore(saved);
+    loaded.setUnits(units);
+    EXPECT_FALSE(group(loaded).state.enabled);
+    EXPECT_EQ(group(loaded).state.children, (std::vector<int32_t>{4846}));
+    auto bad = both;
+    bad.at("generators").at("4846").at("children")[1] = 4846;
+    EXPECT_THROW(loaded.restore(bad), std::runtime_error);
+    bad = both;
+    bad.at("generators").erase("4846");
+    EXPECT_THROW(loaded.restore(bad), std::runtime_error);
+    bad = both;
+    bad.at("generators").at("4846").at("children").erase(1);
+    EXPECT_THROW(loaded.restore(bad), std::runtime_error);
+    bad = both;
+    bad.at("generators").at("4846").at("delay") = -1;
+    EXPECT_THROW(loaded.restore(bad), std::runtime_error);
+    bad = pending;
+    bad.at("generators").at("4846").at("pendingRemoval") = 3;
+    EXPECT_THROW(loaded.restore(bad), std::runtime_error);
+    bad = both;
+    bad.at("nextChild") = second;
+    EXPECT_THROW(loaded.restore(bad), std::runtime_error);
+    EXPECT_EQ(group(loaded).state.children, (std::vector<int32_t>{4846}));
+}
+
+TEST(AiReal, ChapelBatRetainsExactFractionalStreamPosition) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = game::loadUnitData(bf, "l3_chapel");
+    const vec3 offset(23.25f, -509.f / 4096.f, -0.09375f);
+    const std::vector<script::UnitRef> units{{unit.name, unit.drm, offset}};
+    game::ai::Enemies es;
+    es.setBigfile(&bf);
+    es.setUnits(units);
+    uint32_t result = 0;
+    ASSERT_TRUE(es.generatorNative(4846, 1, result, {4936, 199, -4672}));
+    const auto bat = [&]() -> game::ai::Enemy& {
+        for (const auto& e : es.all())
+            if (e->uid() == 4846) return *e;
+        throw std::runtime_error("missing chapel bat");
+    };
+    // Position from an input run at the chapel. The stream Y offset puts a unit coordinate
+    // exactly between two floats. A float subtraction followed by a float addition drifts.
+    const vec3 p(1525.0126953125f, 5093.48291015625f, -3717.84521484375f);
+    ASSERT_NE((p - offset) + offset, p);
+    auto state = bat().state();
+    state.pos = state.lastSeen = state.goal = state.recent[0] = p;
+    bat().restore(state);
+    for (bool unload : {false, true}) {
+        if (unload) es.setUnits({});
+        const auto saved = nlohmann::json::parse(es.serialize().dump());
+        es.restore(saved);
+        es.setUnits(units);
+        EXPECT_EQ(bat().state().pos, p);
+        EXPECT_EQ(bat().state().lastSeen, p);
+        EXPECT_EQ(bat().state().goal, p);
+        EXPECT_EQ(bat().state().recent[0], p);
+    }
+    es.setUnits({});
+    es.setUnits(units);
+    EXPECT_EQ(bat().state().pos, p);
+}
+
+TEST(AiReal, YggdrasilGeneratorUsesItsOwnEnemyVariant) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = game::loadUnitData(bf, "l7_yggdrasil_end");
+    const std::vector<script::UnitRef> units{{unit.name, unit.drm, vec3(0)}};
+    game::ai::Enemies es;
+    es.setBigfile(&bf);
+    es.setUnits(units);
+    for (int uid : {8675, 8676, 8677, 8678}) {
+        const auto g = std::ranges::find(es.generators(), uid, &game::ai::Generator::uid);
+        ASSERT_NE(g, es.generators().end());
+        EXPECT_EQ(g->object, "yeti_thrall_yggdrasil");
+        EXPECT_FALSE(g->state.enabled);
+        uint32_t result = 0;
+        ASSERT_TRUE(es.generatorNative(uid, 1, result, g->pos + vec3(1500, 0, 0)));
+        ASSERT_EQ(g->state.children, (std::vector<int32_t>{uid}));
+    }
+    es.restore(nlohmann::json::parse(es.serialize().dump()));
+    es.setUnits(units);
+    for (int uid : {8675, 8676, 8677, 8678}) {
+        const auto child = std::ranges::find_if(es.all(), [uid](const auto& e) { return e->uid() == uid; });
+        ASSERT_NE(child, es.all().end());
+        EXPECT_EQ((*child)->generator, uid);
+        EXPECT_EQ((*child)->type().name, "yeti_thrall_yggdrasil");
+    }
 }
 
 // Save games: l4_pool with the thrall spawned by generator 5637 mid-chase and panther 5645 killed after the checkpoint.
@@ -1275,6 +1661,8 @@ TEST(AiReal, EnemyStateSaveRestore) {
     ASSERT_NE(g, es.generators().end());
     const vec3 lara = g->pos + vec3(1500, 0, 0);
     es.checkpoint();
+    uint32_t result = 0;
+    ASSERT_TRUE(es.generatorNative(5637, 3, result, lara));
     for (int i = 0; i < 8.0 / kDt; ++i) es.tick(unit.col, {lara}, {}, kDt);
     game::ai::Enemy* panther = nullptr;
     for (const auto& e : es.all())
@@ -1312,7 +1700,11 @@ TEST(AiReal, EnemyStateSaveRestore) {
     EXPECT_EQ(byUid(loaded, 5637).generator, 5637);
     EXPECT_EQ(byUid(loaded, 5645).state().mode, Mode::Dead);
     for (const auto& gen : loaded.generators())
-        if (gen.uid == 5637) EXPECT_TRUE(gen.fired);
+        if (gen.uid == 5637) {
+            EXPECT_TRUE(gen.state.enabled);
+            EXPECT_EQ(gen.state.children, (std::vector<int32_t>{5637}));
+            EXPECT_EQ(gen.state.delay, g->state.delay);
+        }
     // Restored in place, the chase goes on exactly as the original.
     game::ai::Enemies again;
     again.setBigfile(&bf);
@@ -1730,6 +2122,15 @@ TEST(AiReal, MercsGuardZonesCoverAndAlert) {
         // saved with the enemies
         const auto j = w.enemies().serialize();
         EXPECT_EQ(j.at("guards").at("1650").at(0).at(1).get<int>(), 127);
+        // Its own vt65 releases just this guard (enemybase 28). Removing only the
+        // live zone would let the next AI tick or a reload put the guard back.
+        w.script().call(1650, 65);
+        for (int i = 0; i < 3; ++i) w.tick({});
+        const auto after = w.enemies().serialize().at("guards");
+        EXPECT_FALSE(after.contains("1650"));
+        EXPECT_TRUE(after.contains("1651"));
+        for (const auto& e : w.enemies().all())
+            if (e->uid() == 1650) EXPECT_TRUE(e->zones.empty());
     }
 
     u.col.build();

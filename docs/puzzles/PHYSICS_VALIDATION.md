@@ -1,0 +1,46 @@
+# Puzzle physics and timing
+
+The native world steps at 60 Hz (`game::kTickSeconds`). A render frame may contain zero, one or
+several simulation ticks. The grade of a replay depends on its observed states and its starting point.
+See the [run ledger](TEST_RESULTS.md) for measured presentation rates and the
+[PC readings](REVERSE_ENGINEERING.md) for original time units.
+
+## What drives each mechanism
+
+| Mechanism | Input to the native simulation | What would disprove the current interpretation |
+|---|---|---|
+| Rotating and sliding parts | `loadRigidJoints` reads each model's angular limits and motor bits at +0x34. PC `0x6B6440` distinguishes the low three limit bits from the next three motor bits. `Scene::setJoints` builds constraints for those records. | A second piece taking the first model's stops, drive or sounds. |
+| Gears and linked arms | `0x4E17B0` and `0x4E1FF0` link two scalar joint coordinates. Jolt's hinge angle wraps. Keep the driver's turn count when applying a fractional ratio. Watchers may still compare wrapped angles. | A phase jump at ±π, movement during disconnection or a snap when re-engaged. |
+| Loose bodies and plates | The character proxy moves with the capsule. Heavy bodies bear on plates through Jolt contacts. Kinematic loads contribute a weight impulse over the simulation interval. See `Scene::Impl::driveCharacter` and the collision filter in `src/physics/Physics.cpp`. | A nearby stationary object opening a gate without touching the pad, a second weight having no effect, or a plate sticking after unloading. |
+| Hanging pans and cage | `World::makeUberSwing` uses marker axes and each body's bind frame. The cage collides with the suspended pan. The actuator reverses independently of the blocking contact. | A pan following an imposed angle through a cage, a discontinuity on restore, or a second activation when the cage clears. |
+| Moving anchors | `Grapple.cpp` updates the moving endpoint, rope path and length. The swing uses the body mass of 55 and damping of 0.022 from the player tuning block. Its per-frame damping conversion is inferred. | A valid hook with no corresponding load or event, releases at a different length, or a moving endpoint that stays behind. |
+| Breakable cover | The crate's script disables planner cover, then hides its geometry after the authored delay. Collision follows visibility for the hit-gated graph. | A projectile passing through during the delay, hitting invisible geometry after it, or a neighbour losing its cover. |
+
+These observations do not measure every mass, material pair, damping constant or contact manifold.
+In particular the player's load on a pan and the pendulum correction are still estimates.
+Keep original tuning fields separate from live player fields at numerically equal offsets.
+
+## Checks and tolerances
+
+| Evidence | Assertion | Scope |
+|---|---|---|
+| `Physics.FractionalGearLinkPreservesPhaseAcrossTurnsAndReengagement` | For the 2/3 test ratio the follower stays within 0.1° of the unwrapped relationship. The driver travels beyond 300°, disconnects, reconnects and reverses past −180°. | Synthetic Jolt assembly. The ratio is a test input. |
+| `Physics.IdleLinkageSleepsAndWakesFromEitherEnd` | Both directions of a settled linkage respond to renewed input. | Synthetic Jolt assembly. |
+| `Physics.PushBlockWeighsOnAPlate` and `Physics.PlatesWeighedByContactsAndProxyPushesLooseBodies` | Contacts and proxy movement drive the plate and loose bodies. | Component tests. The serpent room still needs both loads in a continuous run from the yacht. |
+| `Physics.SavedSceneContinuesBitIdentically` | Check live motion and saved physics state after restoration. | Isolated scene on the same build. Cross-platform bit identity is untested. |
+| `ProgressionReal.BhogavatiOppositePanBeforeArmStops` | The arm reverses in motion. The native reload stays within 0.002 radians of the uninterrupted run for 316 ticks. | Authored room with placed actor. |
+| `ProgressionReal.BhogavatiCageAndBothBeams` | Stones, independent mirror placement, contact, two lit paths, graph sections, terrain changes, one activation and checkpoint order. | Room fixture. See the [angles and item identities](EARLY_CAMPAIGN.md#bhogavati). |
+| `ProgressionReal.AndamanCrateReleasesCollisionAfterTheScriptedDelay` | At five ticks the obstruction still exists. At eight it has cleared. Check the saved unit and node pair and adjacent nodes. | Real room fixture plus a separate [chapter-start replay](../../tests/selftests/ch18_container_climb.json). |
+
+## Render and save checks
+
+The mirror test reads the mechanism graph and authored angle and position windows. It has no screen
+samples. A visible beam, readable glyph and correct shadow are separate presentation checks. The
+Mediterranean glyph capture does not measure the Thai light paths.
+
+For a timing comparison, start from the same input scenario on the same build. Compare each step's
+ending reason, tick count, probes, unresolved script calls and simulation digest. Record drawn frames,
+actual RT state and dropped frames alongside the requested render rate. A fast simulation with zero
+drawn frames cannot verify visual output. Checkpoint tests additionally require the held object,
+joint limits, collision and trigger state to agree on the first resumed tick. See
+[checkpoint evidence](CHECKPOINT_VALIDATION.md) for the restore cases and remaining gaps.

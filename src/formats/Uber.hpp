@@ -41,7 +41,8 @@ struct UberTransition {
 };
 // State entry action (0x10 bytes {type, 3 words}; 0x4D86A0 switchD_006d5ed4::default): 2 / 3 play an animation (value), 9 create / 10 remove
 // a physics joint, 12 set its limit, 13 its motor (param), 0x14 / 0x15 add / remove a range watch on it (value = mode:
-// 0 position, 1 velocity; param = range, 0x4D7380 UberObject_SetRangeWatch). Pointer operands are indices into UberObjectData::joints / params.
+// 0 position, 1 velocity; param = range, 0x4D7380 UberObject_SetRangeWatch), 0x16 / 0x17 engage / disengage a link joint.
+// Pointer operands are indices into UberObjectData::joints / params.
 // 0x1D (UberObjectSection_TR8 0x6D5EC0 UberObjectSection_TR8_vf2) sets the section's engagement set (+0xD4 engagementSet, answered to query 0x53) to word +4:
 // `engagement` = that set's offset in the object section, -1 none (an empty pointer clears it).
 struct UberAction {
@@ -87,8 +88,8 @@ struct UberParam {
     float a = 0, b = 0;
     bool flag = false;
     int32_t axis = 0;  // kind 7 range: +4
-    float v[6] = {};   // kind 7: +4..+0x1B
-    uint8_t bits = 0;  // kind 7: +0x1C
+    float v[6] = {};   // kind 7: +4..+0x1B; kind 5: two angular limits +4..+0x13
+    uint8_t bits = 0;  // kind 7: +0x1C; kind 5: +0x14
 };
 struct UberSection {
     uint32_t defaultState = 0, model = 0;

@@ -249,6 +249,19 @@ std::optional<vec3> World::bikeMountSpot(int32_t uid) const {
     return it->second.pos + bikeOffset(it->second) + rotYaw(it->second.yaw, rotZ(-clipYaw(*mount, end), -rootTranslation(*mount, end, false)));
 }
 
+// The two revisit spawners issue uber command 0, action 0x13 (object 658, no marker). The section's
+// transform at the event determines where the motorcycle stands. Repeated visits replace the previous
+// copy from this spawner, so leaving it elsewhere cannot duplicate a bike or strand the player.
+void World::birthVehicle(int32_t uid, const std::string& unit, vec3 at, const glm::mat4& frame) {
+    Bike b;
+    b.uid = uid, b.unit = unit;
+    b.pos = at - bikeOffset(b);
+    b.yaw = std::atan2(-frame[1].y, -frame[1].x);
+    settleBike(b);
+    b.prevPos = b.pos + bikeOffset(b), b.prevYaw = b.yaw, b.prevPitch = b.pitch;
+    bikes_.insert_or_assign(uid, std::move(b));
+}
+
 void World::syncVehicles() {
     for (const auto& u : units_)
         for (const auto& v : u.data.vehicles)
@@ -685,12 +698,21 @@ nlohmann::json World::serializeVehicles() const {
     // `riding` names the yacht, so builds without the feature refuse the save instead of loading her seated on nothing.
     if (!boats_.empty()) out["boats"] = serializeBoats();
     if (const Boat* b = helm()) out["riding"] = b->uid;
+    if (bikePlace_) out["placement"] = {*bikePlace_, bikePlaceTick_};
     return out;
 }
 
 void World::restoreVehicles(const nlohmann::json& j) {
+    if (j.is_null()) { // New Game or a slot from before vehicle persistence
+        bikes_.clear(), boats_.clear(), bikePlace_.reset();
+        riding_ = bikeMounts = 0;
+        bikeInteractHeld_ = false;
+        syncVehicles();
+        return;
+    }
     if (!j.is_object()) throw std::runtime_error("vehicle state is not an object");
     const auto v3 = [](const nlohmann::json& a) { return vec3(a.at(0).get<float>(), a.at(1).get<float>(), a.at(2).get<float>()); };
+    std::map<int32_t, Bike> bikes;
     for (const auto& e : j.at("bikes")) {
         Bike b;
         b.uid = e.at("uid").get<int32_t>();
@@ -715,13 +737,17 @@ void World::restoreVehicles(const nlohmann::json& j) {
         b.airStartZ = e.value("airStartZ", b.pos.z) + bikeOffset(b).z;
         b.prevPos = b.pos + bikeOffset(b), b.prevYaw = b.yaw, b.prevPitch = b.pitch, b.prevRoll = b.roll, b.prevSteer = b.steer;
         b.prevWheel = b.wheel, b.prevRearWheel = b.rearWheel;
-        bikes_[b.uid] = std::move(b);
+        bikes[b.uid] = std::move(b);
     }
     restoreBoats(j.value("boats", nlohmann::json::array()));
-    riding_ = j.value("riding", 0);
-    if (boats_.contains(riding_)) riding_ = 0; // at a yacht's wheel: the boat's own phase says so
+    int32_t riding = j.value("riding", 0);
+    if (boats_.contains(riding)) riding = 0; // at a yacht's wheel: the boat's own phase says so
+    if (riding && !bikes.contains(riding)) throw std::runtime_error("vehicle state: ridden bike " + std::to_string(riding) + " unknown");
+    bikes_ = std::move(bikes), riding_ = riding;
+    bikePlace_.reset();
+    if (const auto p = j.find("placement"); p != j.end())
+        bikePlace_ = p->at(0).get<std::array<int32_t, 3>>(), bikePlaceTick_ = p->at(1).get<uint64_t>();
     bikeMounts = j.value("mounts", 0);
-    if (riding_ && !bikes_.contains(riding_)) throw std::runtime_error("vehicle state: ridden bike " + std::to_string(riding_) + " unknown");
     bikeInteractHeld_ = true;
 }
 

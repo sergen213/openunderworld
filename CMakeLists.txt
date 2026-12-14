@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(OpenUnderworld VERSION 0.76.1 LANGUAGES CXX)
+project(OpenUnderworld VERSION 0.77.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -627,11 +627,22 @@ target_link_libraries(ou_ui PUBLIC ou_render_common ou_locale ou_formats)
 # ou-asset inspection subcommands (collision, script, cine, font; docs/formats/*.md "Tools").
 target_link_libraries(ou-asset PRIVATE ou_collision ou_cine ou_ui)
 add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/CineInspect.cpp src/app/game/Sound.cpp
-               src/app/game/HairTest.cpp)
+               src/app/game/HairTest.cpp src/app/game/TestSuite.cpp src/app/game/PuzzleInspect.cpp)
+# Bundle the same input scenarios in installed and development builds, even without CTest.
+file(GLOB OU_SELF_TESTS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/selftests/*.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${OU_SELF_TESTS})
+set(ou_scenarios "")
+foreach(scenario IN LISTS OU_SELF_TESTS)
+  get_filename_component(name ${scenario} NAME_WE)
+  file(READ "${scenario}" contents)
+  string(APPEND ou_scenarios "{\"${name}\", R\"ou_scenario(${contents})ou_scenario\"},\n")
+endforeach()
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Scenarios.inc" CONTENT "${ou_scenarios}")
+target_include_directories(ou-game PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(ou-game PRIVATE ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx ou_hair)
 if(OU_BUILD_TESTS)
-  add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp tests/test_climb_traversal.cpp tests/test_climb_framerate.cpp tests/test_ledge_hang.cpp
-                 src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
+  add_executable(ou_game_tests tests/test_puzzle_scripts.cpp tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp tests/test_climb_traversal.cpp tests/test_climb_framerate.cpp tests/test_ledge_hang.cpp
+                 src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp src/app/game/PuzzleInspect.cpp)
   target_link_libraries(ou_game_tests PRIVATE ou_game GTest::gtest_main)
   target_compile_definitions(ou_game_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   gtest_discover_tests(ou_game_tests DISCOVERY_TIMEOUT 30)
@@ -646,12 +657,16 @@ if(OU_BUILD_TESTS)
   # the final frame, so it fits Debug+ASan (tools/release.sh). 77 = skipped (no OU_GAME_DIR or display).
   add_test(NAME game_render_rate_smoke COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
-    game=$0 replay=$1 out=$(mktemp -d)
+    game=$0 replay=$1 out=$(mktemp -d) || exit 1
+    trap 'rm -rf "$out"' EXIT
     run() { "$game" --game-dir "$OU_GAME_DIR" --renderer opengl --level 'pc-w\l4_ballcourt.drm' --spawn -20066,14150,3540,0 \
               --input-script "$replay" --no-audio --no-movies --no-overlay --draw-last --width 160 --height 120 \
-              --render-hz "$1" --frames "$2" 2>&1 | grep 'final tick' > "$out/$1"; }
-    run 30 180 & run 240 1440 & wait
-    a=$(cat "$out/30") b=$(cat "$out/240"); rm -rf "$out"; echo "30 Hz:  $a"; echo "240 Hz: $b"
+              --render-hz "$1" --frames "$2" > "$out/$1" 2>&1 || { tail -30 "$out/$1"; exit 1; }; }
+    run 30 180
+    run 240 1440
+    # CTest logs this command too. Keep the diagnostic text out of the command header.
+    grep -E 'runtime[[:blank:]]+error:|ERROR: (Address|Leak)Sanitizer' "$out/30" "$out/240" && exit 1
+    a=$(grep 'final tick' "$out/30") b=$(grep 'final tick' "$out/240"); echo "30 Hz:  $a"; echo "240 Hz: $b"
     [ -n "$a" ] && [ "$a" = "$b" ]]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/replays/ballcourt_door_lever.txt)
   set_tests_properties(game_render_rate_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   # Recorded device sessions through ou-game's own input path (--replay-input, docs/GAMEPLAY.md "Recorded input"): the
@@ -659,12 +674,15 @@ if(OU_BUILD_TESTS)
   # pause menu, must end where the scripted actions do (keyboard within 5 units, the stick within 60).
   add_test(NAME game_input_replay_smoke COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
-    game=$0 dir=$1 out=$(mktemp -d)
+    game=$0 dir=$1 out=$(mktemp -d) || exit 1
+    trap 'rm -rf "$out"' EXIT
     run() { "$game" --game-dir "$OU_GAME_DIR" --renderer opengl --level 'pc-w\l4_ballcourt.drm' --spawn -20066,14150,3540,0 \
               "$@" --no-audio --no-movies --no-overlay --draw-last --width 160 --height 120 --frames 360 2>&1; }
-    run --input-script "$dir/ballcourt_door_lever.txt" > "$out/script" &
-    run --replay-input "$dir/ballcourt_door_lever_keyboard.events" > "$out/keyboard" &
-    run --replay-input "$dir/ballcourt_door_lever_gamepad.events" > "$out/gamepad" & wait
+    # Three simultaneous ASan instances exceed the 8 GiB test budget.
+    run --input-script "$dir/ballcourt_door_lever.txt" > "$out/script" || { cat "$out/script"; exit 1; }
+    run --replay-input "$dir/ballcourt_door_lever_keyboard.events" > "$out/keyboard" || { cat "$out/keyboard"; exit 1; }
+    run --replay-input "$dir/ballcourt_door_lever_gamepad.events" > "$out/gamepad" || { cat "$out/gamepad"; exit 1; }
+    grep -E 'runtime[[:blank:]]+error:|ERROR: (Address|Leak)Sanitizer' "$out/script" "$out/keyboard" "$out/gamepad" && exit 1
     pos() { grep 'final tick' "$out/$1" | sed 's/.* pos \([^ ]*\) \([^ ]*\) \([^ ]*\) .*/\1 \2 \3/'; }
     near() { echo "$(pos script) $(pos $1) $2" | awk '{ d = 0; for (i = 1; i <= 3; ++i) { e = $i - $(i + 3); d += e * e }
                                                        exit !(NF == 7 && d <= $7 * $7) }'; }
@@ -674,7 +692,7 @@ if(OU_BUILD_TESTS)
     near keyboard 5 || { echo "keyboard replay ended elsewhere"; ok=0; }
     near gamepad 60 || { echo "gamepad replay ended elsewhere"; ok=0; }
     grep -q 'tick 8 gamepad none' "$out/gamepad" && grep -q 'tick 9 gamepad ' "$out/gamepad" || { echo "no hotplug"; ok=0; }
-    rm -rf "$out"; [ $ok = 1 ]]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/replays)
+    [ $ok = 1 ]]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/replays)
   set_tests_properties(game_input_replay_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   # Puzzle replays (docs/GAMEPLAY.md "Receptacle replays"): from a spawn near the puzzle, input scripts recorded by
   # ou-game --autopilot pick a portable up, carry it to its receptacle and set it in (or pull it out, press a plate);
@@ -713,7 +731,6 @@ if(OU_BUILD_TESTS)
       exit $code]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/selftests/${name}.json ${CMAKE_BINARY_DIR}/selftest/${name}.report.json)
     set_tests_properties(game_selftest_${name} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   endfunction()
-  file(GLOB OU_SELF_TESTS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/selftests/*.json)
   list(REMOVE_ITEM OU_SELF_TESTS ${CMAKE_SOURCE_DIR}/tests/selftests/engine.json) # drawn, with audio: below
   foreach(scenario ${OU_SELF_TESTS})
     get_filename_component(name ${scenario} NAME_WE)
@@ -796,6 +813,7 @@ if(OU_BUILD_TESTS)
       out=$("$game" --game-dir "$OU_GAME_DIR" --renderer vulkan --preset enhanced --shaders original --rt shadows \
               --level "pc-w\\$1.drm" --spawn "$2" --no-audio --no-movies --no-overlay --width 640 --height 360 --frames 40 2>&1)
       code=$?
+      echo "$out" | grep -E '\[vk error\]|runtime[[:blank:]]+error:|ERROR: (Address|Leak)Sanitizer' && exit 1
       echo "$out" | grep -q 'ray queries yes' || exit 77
       echo "$out" | grep -E '^ou-game: (final tick|AO [^|]*\| RT )'
       [ $code -eq 0 ] && echo "$out" | grep -qE '^ou-game: AO [^|]*\| RT shadows .*BLAS' && ! echo "$out" | grep -q 'NOT ACTIVE' ||
@@ -1199,15 +1217,22 @@ PY
     [ -f "$2" ] || { echo "no lavapipe ICD (OU_LAVAPIPE_ICD)"; exit 77; }
     export VK_DRIVER_FILES="$2" VK_ICD_FILENAMES="$2" SDL_VIDEO_DRIVER=offscreen OU_VK_VALIDATION=1
     out=$("$1" 2>&1); code=$?
-    echo "$out" | grep -E '^\[ +(OK|SKIPPED|FAILED) +\]|\[vk error\]'
-    [ $code -eq 0 ] && ! echo "$out" | grep -q '\[vk error\]' || exit 1
+    errors='\[vk error\]|runtime[[:blank:]]+error:|ERROR: (Address|Leak)Sanitizer'
+    echo "$out" | grep -E "$errors" && exit 1
+    echo "$out" | grep -E '^\[ +(OK|SKIPPED|FAILED) +\]'
+    [ $code -eq 0 ] || exit 1
     [ -n "$OU_GAME_DIR" ] || exit 0
     out=$("$0" --game-dir "$OU_GAME_DIR" --renderer vulkan --level 'pc-w\l4_pool.drm' --upscaler fsr --no-audio \
             --no-movies --width 320 --height 180 --frames 5 2>&1); code=$?
-    echo "$out" | grep -E '^ou-game: (Vulkan|final tick|RT )|FSR|\[vk error\]'
-    [ $code -eq 0 ] && echo "$out" | grep -q llvmpipe && ! echo "$out" | grep -qE '\[vk error\]|FSR off']=]
+    echo "$out" | grep -E "$errors" && exit 1
+    echo "$out" | grep -E '^ou-game: (Vulkan|final tick|RT )|FSR'
+    [ $code -eq 0 ] && echo "$out" | grep -q llvmpipe && ! echo "$out" | grep -q 'FSR off']=]
     $<TARGET_FILE:ou-game> $<TARGET_FILE:ou_vk_tests> ${OU_LAVAPIPE_ICD})
   set_tests_properties(vulkan_lavapipe PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900 ENVIRONMENT "${OU_VK_TEST_ENV}")
+  if(OU_SANITIZE)
+    # Keep ICD globals and symbolized stacks visible until the leak check at process exit.
+    set_property(TEST vulkan_lavapipe game_vulkan_rt_smoke APPEND PROPERTY ENVIRONMENT VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING=1)
+  endif()
   add_executable(ou_ai_tests tests/test_ai.cpp)
   target_link_libraries(ou_ai_tests PRIVATE ou_game GTest::gtest_main)
   gtest_discover_tests(ou_ai_tests DISCOVERY_TIMEOUT 30)
@@ -1295,7 +1320,7 @@ if(OU_BUILD_TESTS)
   set_property(TEST game_input_replay_smoke game_render_rate_smoke game_vulkan_rt_smoke vulkan_lavapipe movie_intro_screenshot
                viewer_placeholder_screenshot viewer_vulkan_placeholder_screenshot viewer_vulkan_matches_gl
                viewer_vulkan_matches_gl_enhanced viewer_vulkan_matches_gl_agx APPEND PROPERTY ENVIRONMENT ${OU_TEST_XDG_ENV})
-  # Each starts 2-3 ou-game processes (~2.5 GB each): alone, so a parallel ctest stays inside a memory-capped scope.
+  # Keep the full-level replays isolated so parallel ctest stays inside a memory-capped scope.
   set_tests_properties(game_input_replay_smoke game_render_rate_smoke PROPERTIES RUN_SERIAL TRUE)
   if(TEST launcher_self_test)
     set_tests_properties(launcher_self_test PROPERTIES LABELS protected)

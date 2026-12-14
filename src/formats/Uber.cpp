@@ -64,7 +64,10 @@ std::optional<UberObjectData> loadUberObject(const cdc::Drm& drm) {
     const auto param = [&](uint32_t o) {
         if (const auto it = paramAt.find(o); it != paramAt.end()) return it->second;
         UberParam r{at<uint8_t>(ob, o), at<float>(ob, o + 4), at<float>(ob, o + 8), at<uint8_t>(ob, o + 12) != 0};
-        if (r.kind == 7) {
+        if (r.kind == 5) { // 0x4D4510 -> 0x4D27F0, two {min, max} pairs in degrees and enable bits 0 and 1
+            for (uint32_t k = 0; k < 4; ++k) r.v[k] = at<float>(ob, o + 4 + 4 * k);
+            r.bits = at<uint8_t>(ob, o + 0x14);
+        } else if (r.kind == 7) {
             r.axis = at<int32_t>(ob, o + 4);
             // a range record ends at +0x10: read the longer limit / motor layout only where the section has it
             for (uint32_t k = 0; k < 6 && size_t(o) + 8 + 4 * k <= ob.data.size(); ++k) r.v[k] = at<float>(ob, o + 4 + 4 * k);
@@ -167,6 +170,10 @@ std::optional<UberObjectData> loadUberObject(const cdc::Drm& drm) {
                         if (a.type >= 12 && p2) a.param = param(*p2);
                     } else if ((a.type == 0x14 || a.type == 0x15) && p2 && p3) {
                         a.joint = joint(*p2), a.param = param(*p3);
+                    } else if ((a.type == 0x16 || a.type == 0x17) && p1) {
+                        // The enable/disable actions can precede the creation record in another section.
+                        // Defer this reference so the stored indices of existing joints do not change.
+                        a.joint = int32_t(*p1);
                     } else if (a.type == 0x1D && p1) {
                         a.engagement = int32_t(*p1);
                     } else if (a.type == 0x13 && p1 && size_t(*p1) + 8 <= ob.data.size()) {
@@ -181,6 +188,13 @@ std::optional<UberObjectData> loadUberObject(const cdc::Drm& drm) {
         if (nst && section.defaultState >= nst) throw FormatError("uber: default state");
         out.sections.push_back(std::move(section));
     }
+    for (auto& section : out.sections)
+        for (auto& actions : section.stateActions)
+            for (auto& a : actions)
+                if ((a.type == 0x16 || a.type == 0x17) && a.joint >= 0) {
+                    const auto link = jointAt.find(uint32_t(a.joint));
+                    a.joint = link == jointAt.end() ? -1 : link->second;
+                }
     for (uint32_t i = 0; i < nc; ++i) {
         const uint32_t c = commands + 0x0C * i;
         UberCommand command;

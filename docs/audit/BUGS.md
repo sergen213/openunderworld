@@ -172,7 +172,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PZL-015 | progression | `multibody` 3/4 bound and saved (caller is l2_maproom planes 2637/2638, not ch08); ch14 throne native still unknown | Partly fixed (0.53.0, 171100e) | pre-existing | C-VM |
 | OU-SCR-001 | script VM | Fire-volume handlers stop at opcode 0x65 (CALLU without a function pointer) | Fixed-verified (0.52.0, 8daa2ee) | pre-existing | C-VM |
 | OU-SCR-002 | script VM | Native `anchor` 1 (vector values) unbound | Fixed-verified (0.55.0, merge 0846176: vector values, anchor / vector / rotation / larabase 21-22 bound; fire overlay 0.56.0, merge 8f6a440: upper-body chart S90, anim section 1) | pre-existing | C-VM |
-| OU-SCR-003 | script VM | Natives `instanceref` 10, `instance` 27 / 63, `gamebase` 27, `cinematic` 10, `unitref` 1 unbound | Partly fixed (0.52.0, f9676fd; `instance` 63 open, record narrowed) | pre-existing | C-VM |
+| OU-SCR-003 | script VM | Natives `instanceref` 10, `instance` 27 / 63, `gamebase` 27, `cinematic` 10, `unitref` 1 unbound | Fixed (f9676fd and 0.77.0 for `instance` 63) | pre-existing | C-VM |
 | OU-SCR-004 | script VM | Fire-volume damage loop spins to the VM budget when its sound wait does not block | Fixed-verified (0.54.0, merge b6c1b47) | pre-existing | C-VM |
 | OU-SCR-005 | script VM | Level-change fade to white unsupported (always black) | Open | pre-existing | C-VM |
 | OU-SCR-006 | script / sound | Fire volume 4517: the burn repeats only when flinch volume 4541 was entered first; ours then burnt every 1 s with SDL's dummy audio | Fixed (0.60.0, agent/Hazards11 d1fde0b; the "repeat" was entry order, Wine re-measured) | pre-existing | C-VM |
@@ -737,6 +737,34 @@ Open · pre-existing.
 - Test: `game_vulkan_rt_smoke` (needs `OU_GAME_DIR`, a display, a ray-query device).
 - Status · Origin: Fixed-verified (one real-GPU pass at 1da8102; hang cause of 0.12/0.13 unidentified, not reproduced)
   · test defect (regex since 0.51.0) + unreproduced driver/engine hang (0.12.0-0.13.0).
+
+**OU-VK-008 Misaligned FSR 3 upscaler context on x86-64**
+
+The five-frame `l4_pool` scene in `vulkan_lavapipe` produced 469 UBSan reports.
+The first invalid access was in `ffx_fsr3upscaler.cpp` at line 588. The
+[SDK provider](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v2.4.0/Kits/FidelityFX/upscalers/fsr3/internal/ffx_provider_fsr3upscale.cpp)
+stored its opaque array after 17 resource indices. Its offset was 284 in
+`InternalFsr3UpscalerUContext`. The private type needs eight-byte alignment.
+The allocator returned an aligned base address.
+
+Local SDK patch 9 applies `alignas(FfxFsr3UpscalerContext_Private)` to that member.
+The same compiler now places it at 288. The enclosing type is still 1,048,880 bytes.
+The test rejects any sanitizer diagnostic, including those from the SDK.
+
+**OU-VK-007 Leak report after unloading the lavapipe driver**
+
+The 0.77.0 sanitizer build ran all nine Vulkan unit tests successfully on lavapipe.
+At exit, LeakSanitizer reported 896 bytes in 16 allocations. Every stack after
+`calloc` referred to an unloaded module. The same executable and test data passed
+all nine tests without the report with `VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING=1`.
+The [Vulkan loader setting](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderInterfaceArchitecture.md)
+keeps driver code and data mapped during the leak check. The original stacks do
+not establish ownership of those allocations.
+
+The sanitizer configuration sets this variable for `vulkan_lavapipe` and
+`game_vulkan_rt_smoke` only. No suppression was added. The test scripts propagate
+Vulkan and sanitizer errors even when the process exits successfully. Release
+gameplay keeps the default loader behavior.
 
 **OU-VK-006 Vulkan validation errors in every Enhanced run (wave field layout, gather feature, staged-copy order)**
 - Repro: any Vulkan run with `OU_VK_VALIDATION=1` (+ `VK_LAYER_VALIDATE_SYNC=1` for the third), e.g. the
@@ -1884,12 +1912,10 @@ loop, not a gate). Fix: add a vec3 value kind to the VM. Status · Origin: Fixed
 - Fixed in f9676fd (on main since 0.53.0): `instanceref` 10/13/16, `unitref` 1, `gamebase` 27, `instance` 27 and
   `cinematic` 10 for every receiver (SCRIPT_NATIVES.md; test `ScriptRealData.MissingNativesBound`,
   `GameReal.UnitScriptsStoreFloatProperty`).
-- Open: `instance` 63 (0x798F50 ScriptNative_instance_fn63 → 0x7769A0 ScriptNative_Instance_Fn63 → 0x66A640 AIManager_QueueUnitRequestThunk → 0x66A240 AIManager_QueueUnitRequest on the AI manager `*0xE922A8 g_AIManager`). Narrowed 2026-11-19
-  (agent/ScriptVec7, SCRIPT_NATIVES.md row): it queues `{unit record word, args[0]+4, 0, 0, 0}` at +0x25FE4
-  (0x661050 Array20_PushBack) and zeroes floats +0x78 / +0x7C / +0x80 of the kind-1 entry keyed (unit, id) in the 0x90-byte records at
-  +0x1F50; what those records are and who reads the three floats is [U], so no binding (the survey never reaches the
-  crates).
-- Status · Origin: Partly fixed · pre-existing.
+- Fixed in 0.77.0. `instance` 63 clears a cover cone on a planner waypoint (SCRIPT_NATIVES.md).
+  The crate's script continues through its delay and hides the obstruction. Regression coverage includes
+  the live collision ray, adjacent nodes, saved overrides and a chapter-start run through the first deck.
+- Status · Origin: Fixed · pre-existing.
 
 **OU-SCR-004 VM budget stops** — `firetriggervolume` 16, `dispatcher` 6 `handler stopped: budget` [O logs]; the per-resume
 budget is ours (100000 instructions, `Vm.cpp:352`).

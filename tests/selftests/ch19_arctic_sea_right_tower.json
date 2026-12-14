@@ -1,0 +1,344 @@
+{
+  "version": 1,
+  "name": "ch19_arctic_sea_right_tower",
+  "chapter": "19 Helheim · Right tower ascent, power stone and treasures 14–16 (C19-20 through C19-24)",
+  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/18helheim.html",
+  "note": "Room input replay starting at the position of checkpoint 9112. Swim to the right tower, break the jar at the air pocket, cross both wall corners and climb all three ladders. At the first long beam, walk to the stop before the forward jump. Collect the stone from the upper ledge and cross to the optional side ledge. Drop from the long cross beam, swim out and place the stone in a right niche. Check the lit rune, the three rewards and the inserted stone again after a manual load.",
+  "level": "l7_arctic_sea",
+  "spawn": [5667.6, -35588.5, -23576.4, -90],
+  "steps": [
+    {
+      "step": "dive_to_the_right_tower",
+      "duration": 60,
+      "plan": ["wait 1", "swim -5030 -41828 -24616 220", "swim -5030 -42348 -26176 180", "swim -5022 -42916 -26512 170"],
+      "expect": [
+        {"probe": "world.treasures", "eq": 0},
+        {"probe": "portable.9271.in", "eq": 9275},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_out_below_the_first_ladder",
+      "duration": 45,
+      "plan": ["swim -5022 -45374 -25772 140", "swim -5022 -47124 -24272 170", "swim -5022 -45760 -23956 195", "wait 0.8"],
+      "expect": [
+        {"clips": ["swim_climbout_B"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "object.9196.uber.0", "eq": 0},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "treasure_14",
+      "duration": 18,
+      "plan": ["engage 9196", "press interact", "wait 2.5", "go -3931 -45431 90", "press interact", "wait 1.8"],
+      "expect": [
+        {"clips": ["melee_kick_mid"]},
+        {"probe": "object.9196.uber.0", "eq": 1},
+        {"probe": "step.pickups", "has": ["treasure:536880108"]},
+        {"probe": "world.treasures", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_the_first_ladder",
+      "duration": 20,
+      "plan": ["go -5056 -45630 63 walk", "wait 0.6", "run 90 3.3", "wait 1.3"],
+      "expect": [
+        {"clips": ["ladder_attach_ground_bottom", "ladder_climb_up"]},
+        {"probe": "player.state", "eq": "ladder"},
+        {"probe": "player.ledge", "eq": 2047},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "round_the_first_corner",
+      "duration": 17,
+      "plan": ["run 0 0.7 jump 0.18", "wait 1.2", "run 0 3.4", "wait 0.8", "press jump", "wait 1.3"],
+      "expect": [
+        {"clips": ["ladder_jump_right", "ledgeb_concave_right_phase1", "Wall_Hug_Idle"]},
+        {"probe": "player.ledge", "eq": 2061},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_the_wall_gap",
+      "duration": 15,
+      "plan": ["run -90 2.8", "wait 0.7", "run -90 0.85 jump 0.11", "wait 1.3"],
+      "expect": [
+        {"clips": ["Wall_Hug_jump_left", "ledgeb_attach_S"]},
+        {"probe": "player.hanging", "eq": true},
+        {"probe": "player.ledge", "eq": 2060},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "round_the_second_corner",
+      "duration": 15,
+      "plan": ["run -90 4.5", "wait 0.7", "press jump", "wait 1.6"],
+      "expect": [
+        {"clips": ["ledgeb_concave_right_phase2", "Wall_Hug_Idle"]},
+        {"probe": "player.ledge", "eq": 2060},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "grab_the_long_beam",
+      "duration": 17,
+      "plan": ["run 180 2.8", "wait 0.7", "run 180 0.85 jump 0.12", "wait 1.3", "press jump", "wait 1.7"],
+      "expect": [
+        {"clips": ["Wall_Hug_jump_left", "bbeam_ledgeu_climbup"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2038},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "walk_to_the_end",
+      "duration": 18,
+      "plan": ["run 90 10.7", "wait 0.6"],
+      "expect": [
+        {"clips": ["bbeam_walk"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2038},
+        {"probe": "player.pos.y", "min": -45934},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_to_second_ladder",
+      "duration": 15,
+      "plan": ["run 90 1.2 jump 0.13", "wait 1.6", "run 90 3.5", "wait 1"],
+      "expect": [
+        {"clips": ["bbeam_jumpfwd_rftfwd", "ladder_attach_M", "ladder_climb_up"]},
+        {"probe": "player.state", "eq": "ladder"},
+        {"probe": "player.ledge", "eq": 2046},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "reverse_jump_to_the_lower_floor",
+      "duration": 10,
+      "plan": ["press jump", "wait 1.8"],
+      "expect": [
+        {"clips": ["ladder_jump_back"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "player.pos.z", "min": -20800},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_the_third_ladder",
+      "duration": 12,
+      "plan": ["run -90 4.7", "wait 1.4"],
+      "expect": [
+        {"clips": ["ladder_attach_ground_bottom", "ladder_climb_up"]},
+        {"probe": "player.state", "eq": "ladder"},
+        {"probe": "player.ledge", "eq": 2045},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "catch_the_cross_beam",
+      "duration": 14,
+      "plan": ["press jump", "wait 1.6", "press jump", "wait 1.4"],
+      "expect": [
+        {"clips": ["ladder_jump_back", "bbeam_ledgeu_climbup"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2039},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_to_the_short_beam",
+      "duration": 15,
+      "plan": ["run 98 0.8 jump 0.12", "wait 1.9", "run 90 3.1", "wait 0.7"],
+      "expect": [
+        {"clips": ["bbeam_jumpland"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2040},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "reach_the_top_ledge",
+      "duration": 15,
+      "plan": ["press jump", "wait 1.4", "run 90 1 jump 0.14", "wait 1.5", "press jump", "wait 1.6"],
+      "expect": [
+        {"clips": ["bbeam_jumpup_rftfwd", "ledgeb_jump_up", "ledgeb_jumpuptostand"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "portable.9271.in", "eq": 9275},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "take_the_right_power_stone",
+      "duration": 12,
+      "plan": ["go -5060 -44300 90", "face 90", "press interact", "wait 2.8"],
+      "expect": [
+        {"clips": ["hosted:3081"]},
+        {"probe": "world.checkpoint", "eq": 9225},
+        {"probe": "portable.9271.in", "eq": 0},
+        {"probe": "object.9271.stowed", "eq": true},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "treasure_15",
+      "duration": 18,
+      "plan": ["engage 9197", "press interact", "wait 2.5", "go -3908 -44237 90", "press interact", "wait 1.8"],
+      "expect": [
+        {"clips": ["melee_kick_mid"]},
+        {"probe": "object.9197.uber.0", "eq": 1},
+        {"probe": "step.pickups", "has": ["treasure:536880109"]},
+        {"probe": "world.treasures", "eq": 2},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_to_the_uneven_side_ledge",
+      "duration": 16,
+      "plan": ["go -4200 -44500 90 walk", "face -90", "wait 0.5", "run -75 1.42 jump 0.585", "wait 1"],
+      "expect": [
+        {"clips": ["ng_running_jump_forwards"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "player.pos.z", "min": -17750},
+        {"probe": "player.pos.y", "max": -46000},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "treasure_16",
+      "duration": 20,
+      "plan": ["press interact", "wait 2.5", "engage 9194", "press interact", "wait 2.5", "go -3920 -46938 90", "press interact", "wait 1.8"],
+      "expect": [
+        {"probe": "object.9189.uber.0", "eq": 1},
+        {"probe": "object.9194.uber.0", "eq": 1},
+        {"probe": "step.pickups", "has": ["treasure:536880106"]},
+        {"probe": "world.treasures", "eq": 3},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "hang_from_the_optional_ledge",
+      "duration": 12,
+      "plan": ["go -4000 -46567 45 walk", "run 180 0.7", "wait 1.5"],
+      "expect": [
+        {"probe": "player.hanging", "eq": true},
+        {"probe": "player.ledge", "eq": 2070},
+        {"clips": ["drop_to_ledgeb"]},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "drop_back_to_the_cross_beam",
+      "duration": 24,
+      "plan": ["press drop", "wait 1.8", "run 180 11.1", "wait 0.6"],
+      "expect": [
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2039},
+        {"clips": ["bbeam_walk"]},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "drop_into_the_pool",
+      "duration": 13,
+      "plan": ["run -90 1 drop 0.12", "wait 1", "press drop", "wait 3"],
+      "expect": [
+        {"probe": "player.swimming", "eq": true},
+        {"clips": ["swim_jump_land"]},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "world.treasures", "eq": 3},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "dive_through_the_lower_door",
+      "duration": 45,
+      "plan": ["hold drop 1.2", "wait 0.2", "swim -5070 -46820 -25620 180", "swim -5025 -44930 -26350 180", "swim -5020 -42400 -26520 170"],
+      "expect": [
+        {"probe": "player.state", "eq": "swimunder"},
+        {"clips": ["swim_surfacedive"]},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "reach_the_right_niche",
+      "duration": 50,
+      "plan": ["swim -5010 -40920 -25600 260", "swim -4900 -39330 -24060 220", "swim 1260 -38100 -23930 190", "wait 0.5", "swim 1270 -40270 -23920 125"],
+      "expect": [
+        {"probe": "object.9134.uber.0", "eq": 0},
+        {"probe": "object.9135.uber.0", "eq": 0},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "light_the_right_niche",
+      "duration": 14,
+      "plan": ["press interact", "wait 9"],
+      "expect": [
+        {"clips": ["hosted:4157"]},
+        {"calls": ["9123:56", "9134:55", "-2:24", "9112:57"]},
+        {"probe": "portable.9271.in", "eq": 9123},
+        {"probe": "portable.stowed", "eq": 0},
+        {"probe": "object.9134.uber.0", "eq": 1},
+        {"probe": "object.9135.uber.0", "eq": 0},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "save_after_lighting_the_rune",
+      "input": ["0.2 save 1", "0.3 save 0"],
+      "duration": 1,
+      "expect": [
+        {"probe": "save.saves", "eq": 1},
+        {"probe": "save.failed", "eq": 0}
+      ]
+    },
+    {
+      "step": "restore_the_stone_and_treasures",
+      "input": ["0.2 load 1", "0.3 load 0"],
+      "duration": 1,
+      "expect": [
+        {"probe": "save.loads", "eq": 1},
+        {"probe": "save.failed", "eq": 0},
+        {"probe": "save.restored", "eq": true},
+        {"probe": "portable.9271.in", "eq": 9123},
+        {"probe": "object.9134.uber.0", "eq": 1},
+        {"probe": "object.9135.uber.0", "eq": 0},
+        {"probe": "world.treasures", "eq": 3}
+      ]
+    }
+  ]
+}

@@ -87,6 +87,7 @@ inline constexpr float kSonarGrid = 250.0f;          // world units between grid
 
 class Sonar {
 public:
+    static const ViewMesh& marker(); // the map's named script markers
     // Renders `units` and `pawns` seen from `cam` into a w x h image (black where nothing is).
     const Image& render(int w, int h, const SonarCamera& cam, std::span<const SonarUnit> units, std::span<const SonarPawn> pawns);
     const Image& image() const { return image_; } // the last render()
