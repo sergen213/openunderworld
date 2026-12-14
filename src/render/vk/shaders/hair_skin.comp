@@ -17,7 +17,7 @@
 //     velocity / acceleration, reset on push.flags bit 0, a never-simulated strand or a jump > teleportDistance);
 //     threads [guides, guides + colliders) skin the colliders into capsules[].
 //   1 render: threads [0, guides) write the render-time root frame (alpha 1).
-//   2 collision mesh: one thread per vertex, linear blend skinning at alpha 1 into collSkinned[] (w: part id), AABB into sdfBounds
+//   2 collision mesh: one thread per vertex, skin at the last substep's alpha into collSkinned[] (w: part id), AABB into sdfBounds
 //     (host clears it to min = ~0u, max = 0u first).
 layout(local_size_x = 64) in;
 #include "hair_common.glsl"
@@ -68,14 +68,15 @@ void main()
     if (pc.mode == 2u) {
         if (id >= uint(u.counts1.w)) return;
         HairCollVertex v = collRest[id];
-        vec4 p = vec4(0.0);
+        vec3 p = vec3(0.0);
         float wsum = 0.0;
         for (int i = 0; i < 4; ++i) {
             if (v.weight[i] <= 0.0) continue;
-            p += v.weight[i] * (bones[uint(u.counts1.x) + v.bone[i]] * vec4(vec3(v.pos), 1.0));
+            uint b = v.bone[i];
+            p += v.weight[i] * hairProxyPoint(bones[b], bones[uint(u.counts1.x) + b], vec3(v.pos), pc.alpha);
             wsum += v.weight[i];
         }
-        vec3 w = wsum > 0.0 ? vec3(p) / wsum : vec3(v.pos);
+        vec3 w = wsum > 0.0 ? p / wsum : vec3(v.pos);
         collSkinned[id] = vec4(w, v.pos.w); // w: the vertex's part (closed sub-mesh) id, for hair_sdf.comp
         atomicMin(sdfBounds[0], hairOrderedUint(w.x));
         atomicMin(sdfBounds[1], hairOrderedUint(w.y));
@@ -115,11 +116,15 @@ void main()
         s.tPrev = vec4(t, 0.0);
         s.tCur = vec4(t, 0.0);
         s.rootVel = vec4(0.0, 0.0, 0.0, 1.0);
+        s.pinLag = vec4(0.0);
     } else {
         vec3 v = (p1 - p1Prev) / h;
+        vec3 arm = vec3(rest[(id + 1u) * uint(u.counts0.z) - 1u]) - r1;
+        float accel = hairFrameAcceleration(s, q, v, arm, h);
         s.qPrev = s.qCur;
         s.tPrev = vec4(vec3(s.tCur), 0.0);
-        s.tCur = vec4(t, length(v - vec3(s.rootVel)) / h);
+        s.tCur = vec4(t, accel);
+        if (hairUsesPinLag(u)) s.pinLag = hairPinLag(vec3(s.rootVel), v, h);
         s.rootVel = vec4(v, 0.0);
     }
     s.qCur = q;

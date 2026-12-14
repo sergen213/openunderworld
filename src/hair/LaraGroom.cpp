@@ -7,8 +7,8 @@
 //      silhouette carry over without copying geometry.
 //   2. Card direction field: the hair texture's V runs root -> tip along every card (LARA_GROOM.md "Materials"), so the
 //      3D gradient of V on each card triangle is the authored strand direction there.
-//   3. Groups: scalp (roots Poisson-sampled on the cap, grown along the card field, converging into the tie ring), ponytail
-//      (roots on a disc inside the tie, cross-section per slab measured from the ponytail cards), six front locks (the
+//   3. Groups: scalp (a continuous hairline under swept locks, converging into the tie ring), ponytail
+//      (roots on a disc inside the tie, cross-section per slab measured from the ponytail cards), two front locks (the
 //      original chain bones' rest polylines, widened by the cards weighted to each lock), hairline fly-aways.
 //   4. Follow-strand offsets, deterministic LOD shuffle, bone binding (head bone; every root is rigid on it), colliders
 //      from the outfit's bone pivots, presets.
@@ -289,6 +289,7 @@ struct Context {
     uint16_t head = 17;
     glm::vec3 centre{0};
     Shell cap, volume;
+    std::vector<glm::vec4> hairline; // direction on the cap and cumulative chord length
     DirField field;
     glm::vec3 tieCentre{0};
     float tieRadius = 8, tieFrontY = 31, tieBackY = 38;
@@ -299,6 +300,21 @@ void prepare(Context& cx) {
     const auto& s = cx.src;
     cx.centre = sphereFit(s.cap.pos);
     cx.cap.build(cx.centre, s.cap.pos, s.cap.tris);
+    // Many cap triangles are doubled with opposite winding: counting open edges loses the
+    // hairline. Trace the lowest actual hit on each meridian, including the step behind each ear.
+    cx.hairline.reserve(Shell::kP + 1);
+    for (int j = 0; j < Shell::kP; ++j) {
+        for (int i = Shell::kT - 1; i >= 0; --i) {
+            if (!cx.cap.hit[i * Shell::kP + j]) continue;
+            const glm::vec3 u = Shell::dirOf((float(i) + 1) / Shell::kT * kPi, (float(j) + 0.5f) / Shell::kP * 2 * kPi);
+            cx.hairline.emplace_back(u, 0.0f);
+            break;
+        }
+    }
+    if (cx.hairline.size() < 2) fail("cap has no hairline");
+    cx.hairline.push_back(cx.hairline.front());
+    for (size_t i = 1; i < cx.hairline.size(); ++i)
+        cx.hairline[i].w = cx.hairline[i - 1].w + glm::length(glm::vec3(cx.hairline[i] - cx.hairline[i - 1]));
     // Scalp cards: everything but the ponytail sheets (>= 50 % weight on 116..122).
     std::vector<uint8_t> ponyV(s.cards.pos.size(), 0), scalpTri(s.cards.tris.size(), 0);
     for (size_t v = 0; v < s.cards.pos.size(); ++v) {
@@ -348,6 +364,15 @@ void prepare(Context& cx) {
     }
 }
 
+// Stratify by length, not longitude, so the nearly vertical sections at the ears get full density.
+glm::vec3 hairlineDir(const Context& cx, float t) {
+    const auto& line = cx.hairline;
+    const float d = t * line.back().w;
+    const auto b = std::lower_bound(line.begin() + 1, line.end(), d, [](const glm::vec4& p, float s) { return p.w < s; });
+    const auto a = b - 1;
+    return glm::normalize(glm::mix(glm::vec3(*a), glm::vec3(*b), (d - a->w) / (b->w - a->w)));
+}
+
 // Poisson-disc roots on the outer cap layer (dart throwing on a hash grid).
 std::vector<glm::vec3> scalpRoots(const Context& cx, uint32_t n, float tieExclude, Rng& rng) {
     const auto& cap = cx.src.cap;
@@ -394,7 +419,7 @@ std::vector<glm::vec3> scalpRoots(const Context& cx, uint32_t n, float tieExclud
 
 // Hanging strands (fringe over the forehead, hair over the ears): seeds on the visible card area that hangs off the cap,
 // traced up the card field to a root on the scalp and down it to where the cards end. Reproduces every hanging card strip.
-void addHanging(const Context& cx, Group& g, const json& p, Rng& rng) {
+void addHanging(const Context& cx, Group& scalp, Group& fringe, const json& p, Rng& rng) {
     const json& h = p.at("hanging");
     const uint32_t n = count(h, "guides", 0, 1 << 16);
     const float step = num(h, "step"), minField = num(h, "minField"), smooth = num(h, "smooth"), maxUp = num(h, "maxUp"), maxDown = num(h, "maxDown");
@@ -463,7 +488,9 @@ void addHanging(const Context& cx, Group& g, const json& p, Rng& rng) {
         const float ph = rng.uniform() * 2 * kPi, amp = noise * 0.3f * rng.uniform();
         for (size_t i = 1; i < path.size(); ++i) // slight per-strand wave so strands of one card do not stack
             path[i] += glm::vec3(std::sin(ph + float(i) * 0.4f), std::cos(ph + float(i) * 0.3f), 0) * (amp * float(i) / float(path.size()));
-        addStrand(g, path, cx.head);
+        // The loose ends over the forehead should move with the two front
+        // locks. Keep the short hairs behind the ears in the swept scalp.
+        addStrand(path.back().y < earY0 ? fringe : scalp, path, cx.head);
         ++made;
     }
 }
@@ -479,50 +506,74 @@ Group buildScalp(const Context& cx, Rng& rng) {
     const float partX = num(part, "x"), partMaxY = num(part, "maxY"), partW = num(part, "width"), partS = num(part, "strength");
     const glm::vec3 c = cx.centre;
     constexpr int M = 64;
-    for (const glm::vec3& root0 : scalpRoots(cx, n, num(p, "tieExclude"), rng)) {
-        const glm::vec3 u0 = glm::normalize(root0 - c);
+    // Reserve part of the existing budget for a close, continuous underlayer. Its paths
+    // bypass the card field: neighbouring sheets can diverge, exposing bare cap or sky.
+    const uint32_t lining = n * 2 / 5;
+    const auto roots = scalpRoots(cx, n - lining, num(p, "tieExclude"), rng);
+    const glm::vec3 axis = glm::normalize(cx.tieCentre - c);
+    const glm::vec3 across = safeNormalize(glm::cross(axis, glm::vec3(0, 0, 1)), {1, 0, 0});
+    const glm::vec3 up = glm::cross(across, axis);
+    std::vector<glm::vec3> path;
+    path.reserve(M + 2);
+    for (size_t index = 0; index < roots.size() + lining; ++index) {
+        const bool inner = index < lining;
+        const glm::vec3 u0 = inner ? hairlineDir(cx, (float(index) + rng.uniform()) / float(lining)) : glm::normalize(roots[index - lining] - c);
+        const glm::vec3 root0 = c + u0 * cx.cap.at(u0);
         const float layer = layerMin + (1 - layerMin) * rng.uniform();
         const float phase = rng.uniform() * 2 * kPi, amp = noise * (0.5f + rng.uniform());
         // End inside the tie band, on the side the strand comes from.
-        glm::vec2 side(root0.x - cx.tieCentre.x, root0.z - cx.tieCentre.z);
+        const glm::vec2 side(glm::dot(u0, across), glm::dot(u0, up));
         const float ang = glm::length(side) > 1e-3f ? std::atan2(side.y, side.x) : rng.uniform() * 2 * kPi;
         const float er = cx.tieRadius * tieFrac * (0.55f + 0.45f * std::sqrt(rng.uniform()));
-        const glm::vec3 E(cx.tieCentre.x + er * std::cos(ang), cx.tieFrontY + 1.5f, cx.tieCentre.z + er * std::sin(ang));
+        const glm::vec3 E(cx.tieCentre.x + er * std::cos(ang), 0.5f * (cx.tieFrontY + cx.tieBackY), cx.tieCentre.z + er * std::sin(ang));
         const glm::vec3 u1 = glm::normalize(E - c);
         const float partWeight = (root0.y < partMaxY && std::abs(root0.x - partX) < partW) ? partS * (1 - std::abs(root0.x - partX) / partW) : 0.0f;
-        const float partSign = root0.x >= partX ? 1.0f : -1.0f;
+        // Blend across a few root widths. A hard left/right split cuts a
+        // straight slot through the crown when seen from above the fringe.
+        const float partSign = 2 * glm::smoothstep(partX - 2.5f, partX + 2.5f, root0.x) - 1;
 
-        std::vector<glm::vec3> path;
-        path.push_back(c + u0 * (cx.cap.at(u0) - rootDepth));
+        path.clear();
+        path.push_back(root0 - u0 * (inner ? 0.4f : 1.0f) * rootDepth);
         glm::vec3 u = u0;
         for (int i = 0; i < M; ++i) {
             const float t = float(i) / M;
             const float remaining = std::acos(std::clamp(glm::dot(u, u1), -1.0f, 1.0f));
             if (remaining < 1e-5f) break;
             const glm::vec3 gdir = safeNormalize(tangentPart(u1, u), {0, 1, 0});
-            const glm::vec3 surf = c + u * cx.cap.at(u);
-            glm::vec3 f = tangentPart(glm::vec3(cx.field.at(surf)), u);
-            f = glm::dot(f, gdir) < -0.2f || glm::length(f) < 1e-6f ? gdir : glm::normalize(f);
-            glm::vec3 lateral = safeNormalize(glm::cross(u, gdir), {1, 0, 0});
-            glm::vec3 d = cardFollow * f + (1 - cardFollow) * gdir;
-            d += tangentPart(glm::vec3(partSign, 0, 0), u) * (partWeight * std::max(0.0f, 1 - t / 0.45f));
-            d += lateral * (amp * 0.15f * std::sin(phase + t * 2.5f * kPi));
-            const float w = glm::smoothstep(c0, c1, t);
-            d = safeNormalize(tangentPart(glm::mix(safeNormalize(d, gdir), gdir, w), u), gdir);
-            const float step = remaining / float(M - i) * (1 + 0.6f * (1 - w));
-            u = stepOnSphere(u, d, std::min(step, remaining));
+            glm::vec3 d = gdir;
+            float lift = 0.15f * layer;
+            if (!inner) {
+                const float w = glm::smoothstep(c0, c1, t);
+                const glm::vec3 lateral = safeNormalize(glm::cross(u, gdir), across);
+                // A shared, slightly winding comb around the tie axis. Adjacent fibres sweep
+                // toward the same crest, even when their roots start at different latitudes.
+                const float a = std::atan2(glm::dot(u, up), glm::dot(u, across));
+                const float y = glm::dot(u, axis);
+                const float comb = 26 * a + 1.6f * std::sin(5 * a + y) + 1.2f * std::sin(3 * a - 4 * y);
+                const float ridge = 0.5f + 0.5f * std::cos(comb);
+                lift = layer * (0.15f + ridge * (0.85f + 0.3f * std::sin(7 * a)) + 0.15f * std::cos(2 * comb + a));
+                if (w < 1) {
+                    const glm::vec3 surf = c + u * cx.cap.at(u);
+                    glm::vec3 f = tangentPart(glm::vec3(cx.field.at(surf)), u);
+                    f = glm::dot(f, gdir) < -0.2f ? gdir : safeNormalize(f, gdir);
+                    d = glm::mix(gdir, f, cardFollow);
+                    d += tangentPart(glm::vec3(partSign, 0, 0), u) * (partWeight * std::max(0.0f, 1 - t / 0.45f));
+                    d += lateral * (amp * 0.15f * std::sin(phase + t * 2.5f * kPi) - 0.09f * std::sin(comb));
+                    d = safeNormalize(glm::mix(d, gdir, w), gdir);
+                }
+            }
+            u = stepOnSphere(u, d, remaining / float(M - i));
             const float tt = float(i + 1) / M;
-            // The outermost guides stay volumeInset under the cards' outer surface: their follow strands and ribbon width
-            // reach it (the silhouette had grown ~1.6 units a side over the original's).
-            const float base = cx.cap.at(u), vol = std::clamp(cx.volume.covered(u) ? cx.volume.at(u) - volumeInset : base, base, base + volumeMax);
-            float h = base + 0.3f + layer * (vol - base) * glm::smoothstep(0.0f, 0.12f, tt);
-            h = glm::mix(h, glm::length(E - c), glm::smoothstep(0.82f, 1.0f, tt));
+            const float base = cx.cap.at(u);
+            if (!inner && cx.volume.covered(u))
+                lift += layer * std::max(0.0f, cx.volume.at(u) - volumeInset - base);
+            float h = base + 0.3f + std::min(lift, volumeMax) * glm::smoothstep(0.0f, 0.12f, tt);
+            h = glm::mix(h, glm::length(E - c), glm::smoothstep(0.75f, 1.0f, tt));
             path.push_back(c + u * h);
         }
         path.push_back(E);
         addStrand(g, path, cx.head);
     }
-    addHanging(cx, g, p, rng);
     return g;
 }
 
@@ -778,7 +829,7 @@ Group buildFrontLocks(const Context& cx, Rng& rng) {
             const float rho = std::sqrt((float(i) + 0.5f) / float(per)), a = float(i) * 2.39996323f + 0.3f * (rng.uniform() - 0.5f);
             const float al = rho * std::cos(a), be = rho * std::sin(a);
             const float ph = rng.uniform() * 2 * kPi, amp = noise * (0.5f + rng.uniform());
-            const float lenScale = 1 - 0.12f * rng.uniform() * rho; // a few shorter strands at the edge
+            const float lenScale = 1 - 0.26f * rng.uniform() * rho; // feather the edge of each fringe lock
             std::vector<glm::vec3> path;
             const glm::vec3 rootOff = tangentPart(A, ur) * (al * ext(0, ea) * 0.7f) + tangentPart(B, ur) * (be * ext(0, eb) * 0.5f);
             path.push_back(rootC + rootOff);
@@ -801,52 +852,30 @@ Group buildFlyaways(const Context& cx, Rng& rng) {
     Group g = makeGroup(p, "flyaways");
     const uint32_t n = count(p, "guides", 0, 1 << 16);
     const float lMin = num(p, "lengthMin"), lMax = num(p, "lengthMax"), lift = num(p, "lift"), curl = num(p, "curl");
-    const auto& cap = cx.src.cap;
-    // Hairline = boundary edges of the outer cap layer (edges used by one outer triangle), position-welded.
-    std::map<std::tuple<int, int, int>, uint32_t> weld;
-    std::vector<glm::vec3> wp;
-    auto id = [&](uint32_t v) {
-        const glm::vec3 q = cap.pos[v];
-        const auto k = std::tuple{int(std::lround(q.x * 100)), int(std::lround(q.y * 100)), int(std::lround(q.z * 100))};
-        const auto [it, fresh] = weld.try_emplace(k, uint32_t(wp.size()));
-        if (fresh) wp.push_back(q);
-        return it->second;
-    };
-    std::map<std::pair<uint32_t, uint32_t>, int> edges;
-    for (size_t t = 0; t < cap.tris.size(); ++t) {
-        if (!cx.capOuter[t]) continue;
-        const uint32_t a = id(cap.tris[t].x), b = id(cap.tris[t].y), c = id(cap.tris[t].z);
-        for (auto [x, y] : {std::pair{a, b}, {b, c}, {c, a}}) ++edges[{std::min(x, y), std::max(x, y)}];
-    }
-    std::vector<std::pair<glm::vec3, glm::vec3>> line;
-    std::vector<float> cdf;
-    float total = 0;
-    for (const auto& [e, uses] : edges) {
-        if (uses != 1) continue;
-        const glm::vec3 a = wp[e.first], b = wp[e.second];
-        if (glm::length(glm::vec2((a.x + b.x) * 0.5f - cx.tieCentre.x, (a.z + b.z) * 0.5f - cx.tieCentre.z)) < cx.tieRadius + 4 && a.y > cx.tieFrontY - 6) continue;
-        line.push_back({a, b});
-        total += glm::length(b - a);
-        cdf.push_back(total);
-    }
     const glm::vec3 c = cx.centre;
-    for (uint32_t i = 0; i < n && !line.empty(); ++i) {
-        const size_t e = std::min(line.size() - 1, size_t(std::lower_bound(cdf.begin(), cdf.end(), rng.uniform() * total) - cdf.begin()));
-        const glm::vec3 q = glm::mix(line[e].first, line[e].second, rng.uniform());
-        glm::vec3 u = glm::normalize(q - c);
-        const glm::vec3 root = c + u * (cx.cap.at(u) - 0.3f);
+    const glm::vec3 axis = glm::normalize(cx.tieCentre - c);
+    std::vector<glm::vec3> path;
+    constexpr int K = 16;
+    path.reserve(K + 1);
+    for (uint32_t i = 0; i < n; ++i) {
+        glm::vec3 u = hairlineDir(cx, (float(i) + rng.uniform()) / float(n));
+        // A few broken hairs catch light across the crown, not only along its edge.
+        if (i % 3 == 0) u = slerp(u, axis, rng.range(0.15f, 0.65f));
+        const float radius = cx.cap.at(u);
+        const glm::vec3 root = c + u * (radius - 0.3f);
         glm::vec3 f = tangentPart(glm::vec3(cx.field.at(root)), u);
         const glm::vec3 toTie = safeNormalize(tangentPart(cx.tieCentre - root, u), {0, 1, 0});
         f = glm::length(f) > 1e-6f && glm::dot(f, toTie) > -0.2f ? glm::normalize(f) : toTie;
-        const glm::vec3 dir = glm::normalize(f + u * lift);
-        glm::vec3 a, b;
-        basis(dir, a, b);
+        const glm::vec3 dir = safeNormalize(glm::mix(toTie, f, 0.4f), toTie);
+        const glm::vec3 lateral = glm::cross(u, dir);
         const float L = rng.range(lMin, lMax), ph = rng.uniform() * 2 * kPi, cr = curl * rng.uniform();
-        std::vector<glm::vec3> path;
-        constexpr int K = 16;
+        path.clear();
         for (int k = 0; k <= K; ++k) {
             const float s = float(k) / K;
-            path.push_back(root + dir * (s * L) - u * (0.15f * s * s * L) + (a * std::cos(ph + s * 4 * kPi) + b * std::sin(ph + s * 4 * kPi) - a * std::cos(ph)) * (cr * s));
+            const glm::vec3 v = stepOnSphere(u, dir, s * L / radius);
+            const float wave = ph + s * 2 * kPi;
+            const float h = cx.cap.at(v) - 0.3f + lift * L * s * (2 - s) + cr * s * std::sin(wave);
+            path.push_back(c + v * h + lateral * (cr * s * std::cos(wave)));
         }
         addStrand(g, path, cx.head);
     }
@@ -1047,6 +1076,7 @@ Groom generateLaraGroom(const LaraHairSource& src, std::string_view paramsJson) 
         std::vector<glm::vec3> ponyCentre;
         g.groups.push_back(buildPonytail(cx, rPony, ponyCentre));
         g.groups.push_back(buildFrontLocks(cx, rFront));
+        addHanging(cx, g.groups[0], g.groups[2], cx.P.at("scalp"), rScalp);
         if (cx.P.contains("flyaways") && count(cx.P["flyaways"], "guides", 0, 1 << 16)) g.groups.push_back(buildFlyaways(cx, rFly));
         g.skeletonBones = uint32_t(src.boneBind.size());
         for (const auto& jc : cx.P.at("colliders")) {
@@ -1088,7 +1118,9 @@ Groom generateLaraGroom(const LaraHairSource& src, std::string_view paramsJson) 
                 const int rounds = int(count(js, "rounds", 1, 16));
                 const float secs = num(js, "seconds"), margin = num(js, "margin");
                 const uint32_t bundles = i == 1 ? 1u : uint32_t(jg.at("locks").size());
-                const uint32_t per = gr.guideCount() / bundles;
+                // Only the authored locks form bundles. The traced fringe follows
+                // them in storage, but each of those guides has its own rest path.
+                const uint32_t per = i == 1 ? gr.guideCount() : jg.at("guidesPerLock").get<uint32_t>();
                 for (uint32_t b = 0; b < bundles; ++b) {
                     std::vector<glm::vec3> from;
                     if (i == 1) from = resample(ponyCentre, gr.pointsPerStrand);

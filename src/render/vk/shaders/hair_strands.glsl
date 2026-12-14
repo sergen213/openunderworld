@@ -23,7 +23,7 @@ layout(std140, set = 0, binding = 3) uniform HairDrawBlock {
     vec4 colorTip;   // redness, rootDarken, tipLighten, wetDarken
     vec4 shape;      // thicknessRoot, thicknessTip (units), thickness setting, roughnessR
     vec4 shade;      // cuticle shift (radians), wetness 0..1, -, -
-    ivec4 counts;    // pointsPerStrand, strands (all; the LOD draws a prefix, push viewport.w), -, -
+    ivec4 counts;    // pointsPerStrand, total strands, first drawn layer's offset, guides per layer
     vec4 light[9];   // colour pass: Lara's original hair light (vkhair::View::light), display-encoded: [0] sun colour c212,
                      // w 1 on / 0 off / < 0 none (generic light); [1] her light slots' summed colour at the head, w the SH
                      // clamp; [2..8] IrradianceState c70-c76 + g_Ambient c15 (Base) + the slot lights as SH lobes

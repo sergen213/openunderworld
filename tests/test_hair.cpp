@@ -144,21 +144,21 @@ TEST(HairLegacy, CardsHideByBonesAndMaterial) {
 
     auto shadow = hairMesh();
     EXPECT_TRUE(hair::stripLegacyHair(shadow, hair::LegacyMode::ShadowOnly, mats));
-    ASSERT_EQ(shadow.submeshes.size(), 4u);
-    EXPECT_FALSE(shadow.submeshes[0].shadowOnly);
-    EXPECT_TRUE(shadow.submeshes[1].shadowOnly);
-    EXPECT_TRUE(shadow.submeshes[2].shadowOnly) << "side card: head bone only, card material";
-    EXPECT_FALSE(shadow.submeshes[3].shadowOnly);
+    ASSERT_EQ(shadow.submeshes.size(), 3u);
+    EXPECT_TRUE(shadow.submeshes[0].shadowOnly);
+    EXPECT_TRUE(shadow.submeshes[1].shadowOnly) << "side card: head bone only, card material";
+    EXPECT_FALSE(shadow.submeshes[2].shadowOnly);
+    EXPECT_EQ(shadow.submeshes[2].materialId, 2397u);
 
     auto hidden = hairMesh();
     EXPECT_TRUE(hair::stripLegacyHair(hidden, hair::LegacyMode::Hidden, mats));
-    ASSERT_EQ(hidden.submeshes.size(), 2u);
-    EXPECT_EQ(hidden.submeshes[0].materialId, 2404u);
-    EXPECT_EQ(hidden.submeshes[1].materialId, 2397u);
+    ASSERT_EQ(hidden.submeshes.size(), 1u);
+    EXPECT_EQ(hidden.submeshes[0].materialId, 2397u);
 
-    auto noMaterials = hairMesh(); // without the material list only the chain-skinned card goes
+    auto noMaterials = hairMesh(); // without the material list the head-only side card cannot be identified
     hair::stripLegacyHair(noMaterials, hair::LegacyMode::Hidden);
-    EXPECT_EQ(noMaterials.submeshes.size(), 3u);
+    ASSERT_EQ(noMaterials.submeshes.size(), 2u);
+    EXPECT_EQ(noMaterials.submeshes[0].firstIndex, 6u);
 
     scene::MeshData cardsOnly = hairMesh();
     cardsOnly.submeshes = {cardsOnly.submeshes[1], cardsOnly.submeshes[2]};
@@ -191,7 +191,15 @@ TEST(HairController, FrameAndResets) {
     auto in = p.in(glm::vec3(1000, 0, 0));
     in.respawns = 1;
     EXPECT_TRUE(c.frame(in, 0.4f)->instances[0].reset) << "respawn";
-    EXPECT_FALSE(c.frame(in, 0.5f)->instances[0].reset);
+    in.cameraHidden = true;
+    f = c.frame(in, 0.45f);
+    ASSERT_NE(f, nullptr);
+    EXPECT_TRUE(f->cameraHidden);
+    EXPECT_FALSE(f->instances[0].reset);
+    in.cameraHidden = false;
+    f = c.frame(in, 0.5f);
+    EXPECT_FALSE(f->cameraHidden);
+    EXPECT_FALSE(f->instances[0].reset);
     in.cineFrame = 5, in.cineCut = -1;
     EXPECT_TRUE(c.frame(in, 0.6f)->instances[0].reset) << "play -> cutscene";
     in.cineFrame = 6, in.cineCut = 8;

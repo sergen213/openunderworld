@@ -125,6 +125,7 @@ struct HairRenderer::Res {
     struct Group {
         uint32_t index = 0, pps = 0, guides = 0, follow = 0, strands = 0, colliders = 0;
         int localIterations = 2;
+        float lodFraction = 1; // Main view, for debug roots and LOD.
         HairSimUniforms base{};
         hair::Material material;
         Buffer rest, infl, pos, prev, last, state, collider, capsules, followOff, tangent, render[kFrames];
@@ -152,8 +153,7 @@ struct HairRenderer::Res {
     // Bounding sphere of the drawn strands (bind space, around the root bone; radius = farthest root + its strand length,
     // so it holds every pose) and its world centre this frame: LOD scale and view culling.
     glm::vec3 centre{0}, centreWorld{0};
-    float radius = 0, thickness = 0; // thickest strand root (units, before the thickness setting)
-    float lodFraction = 1; // HairOit: the main view's LOD fraction this frame (debug lod / roots)
+    float radius = 0;
     uint32_t centreBone = 0;
     float lastGameTime = 0;
     bool haveBones = false, fresh = true, sdfOn = false;
@@ -761,6 +761,7 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
                     hair::Groom one;
                     one.skeletonBones = g.skeletonBones;
                     hair::Group& dst = one.groups.emplace_back();
+                    dst.name = src.name;
                     dst.pointsPerStrand = src.pointsPerStrand;
                     dst.restPositions.assign(src.restPositions.begin(), src.restPositions.begin() + size_t(keep) * src.pointsPerStrand);
                     dst.influenceCount.assign(src.influenceCount.begin(), src.influenceCount.begin() + keep);
@@ -787,7 +788,6 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
                     rg.colliders = uint32_t(pack.colliders().size());
                     rg.localIterations = src.sim.localIterations;
                     rg.material = src.material;
-                    r->thickness = std::max(r->thickness, src.material.thicknessRoot);
                     r->boneCount = std::max(r->boneCount, uint32_t(rg.base.counts1.x));
                     const VkPhysicalDevice gpu = dev_.gpu;
                     const size_t verts = size_t(rg.guides) * rg.pps;
@@ -949,7 +949,8 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
             d.colorTip = glm::vec4(m.redness, m.rootDarken, m.tipLighten, m.wetDarken);
             d.shape = glm::vec4(m.thicknessRoot, m.thicknessTip, frame_->thickness, m.roughnessR);
             d.shade = glm::vec4(m.shift, frame_->wetness ? in.wetness : 0.0f, 0, 0);
-            d.counts = glm::ivec4(int(rg.pps), int(rg.strands), 0, 0);
+            // Draw the woven layers before the coincident centre guides at reduced density.
+            d.counts = glm::ivec4(int(rg.pps), int(rg.strands), rg.base.limits.y > 0 && rg.follow ? int(rg.guides) : 0, int(rg.guides));
             d.light[0].w = -1.0f; // HairLook hook: generic light until drawMain gets View::light
             std::memcpy(rg.drawUbo[frameIndex].map, &d, sizeof d);
             status_.guides += rg.guides; // strands / vertices: the main view's LOD (drawMain)
@@ -1010,14 +1011,14 @@ void HairRenderer::simulate(VkCommandBuffer cmd) {
             computeBarrier(cmd);
             stage("sim:solve");
         }
-        if (r.sdfOn && !r.plan.empty()) { // SDF of the skinned proxy at the frame-end pose, then each group against it
+        if (r.sdfOn && !r.plan.empty()) { // Match the capsules at the last simulated pose, not the later render pose.
             vkCmdFillBuffer(cmd, r.sdfBounds.buf, 0, 16, ~0u);
             vkCmdFillBuffer(cmd, r.sdfBounds.buf, 16, 16, 0u);
             memoryBarrier(cmd, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                           VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
             const Res::Group& g0 = r.groups[0];
             const uint32_t cells = uint32_t(g0.base.sdfDims.x * g0.base.sdfDims.y * g0.base.sdfDims.z);
-            dispatch(g0, skin_, 2, 0, 1, 0, r.collVerts);
+            dispatch(g0, skin_, 2, 0, r.plan.back().alpha, 0, r.collVerts);
             computeBarrier(cmd);
             dispatch(g0, sdf_, 1, 0, 0, 0, cells);
             computeBarrier(cmd);
@@ -1079,17 +1080,21 @@ bool HairRenderer::draw(VkCommandBuffer cmd, VkPipeline pipeline, const glm::mat
         const float cx = glm::dot(r0, c) + w0, cy = glm::dot(r1, c) + w1;
         auto outside = [&](glm::vec3 n, float d) { return glm::dot(n, c) + d < -rad * glm::length(n); };
         if (outside(r3 + r0, w3 + w0) || outside(r3 - r0, w3 - w0) || outside(r3 + r1, w3 + w1) || outside(r3 - r1, w3 - w1)) continue;
-        // Pixels per unit at the centre (orthographic: r3 = 0, w = 1); camera inside the sphere: every strand.
-        float fraction = 1;
-        if (cw > 1e-3f && glm::length(c - glm::vec3(eye)) > rad * float(mode != kModeShadow && mode != kModeLinear)) {
+        // The sphere includes the entire swinging tail. Crossing it does not make subpixel
+        // scalp hairs resolvable; keep using projected density until the centre is behind us.
+        const bool close = cw <= 1e-3f;
+        float density = 0;
+        if (!close) {
             const float sx = glm::length(r0 - (cx / cw) * r3) / cw * 0.5f * size.x, sy = glm::length(r1 - (cy / cw) * r3) / cw * 0.5f * size.y;
-            fraction = std::clamp(res->thickness * frame_->thickness * std::max(sx, sy) / kLodPixels, kLodMin, 1.0f);
+            density = frame_->thickness * std::max(sx, sy) / kLodPixels;
         }
-        fraction = std::clamp(fraction * std::clamp(frame_->lodScale, 0.0f, 1.0f), kLodMin, 1.0f);
-        if (mainView) res->lodFraction = fraction; // HairOit: debug views
-        const DrawPush push{viewProj, glm::vec4(eye, mode), glm::vec4(size, kMinStrandPixels, fraction)};
-        vkCmdPushConstants(cmd, drawLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
-        for (const auto& rg : res->groups) {
+        // A thick plait must not increase the number of scalp and flyaway ribbons.
+        for (auto& rg : res->groups) {
+            const float coverage = close ? 1.0f : std::min(1.0f, rg.material.thicknessRoot * density);
+            const float fraction = std::clamp(coverage * std::clamp(frame_->lodScale, 0.0f, 1.0f), kLodMin, 1.0f);
+            if (mainView) rg.lodFraction = fraction;
+            const DrawPush push{viewProj, glm::vec4(eye, mode), glm::vec4(size, kMinStrandPixels, fraction)};
+            vkCmdPushConstants(cmd, drawLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
             const VkDescriptorSet set = rg.draw[f][motion && res->prevValid ? 0 : 1];
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, drawLayout_, 0, 1, &set, 0, nullptr);
             const uint32_t strands = std::clamp(uint32_t(std::ceil(double(fraction) * rg.strands)), 1u, rg.strands);
@@ -1114,6 +1119,7 @@ bool HairRenderer::drawShadow(VkCommandBuffer cmd, const glm::mat4& lightViewPro
 }
 
 bool HairRenderer::drawPrepass(VkCommandBuffer cmd, const View& v) {
+    if (frame_ && frame_->cameraHidden) return false;
     // HairOit: blended: only the opaque core is in the depth (the fringe in front of it blends; hair_strands.glsl).
     const bool drawn = draw(cmd, prepass_, v.viewProj, v.eye, blended_ ? kModeCore : kModeColor, v.size, VK_NULL_HANDLE, false, true);
     if (drawn) prepassSerial_ = serial_, prepassViewProj_ = v.viewProj;
@@ -1121,7 +1127,7 @@ bool HairRenderer::drawPrepass(VkCommandBuffer cmd, const View& v) {
 }
 
 bool HairRenderer::drawMain(VkCommandBuffer cmd, const View& v) {
-    if (!v.shadowSet) return false;
+    if (!v.shadowSet || (frame_ && frame_->cameraHidden)) return false;
     for (auto& res : live_) // HairLook hook: the original hair light joins this frame's draw uniforms (host-coherent)
         if (res && res->lastUse == serial_) // HairLook hook
             for (auto& rg : res->groups) { // HairLook hook
@@ -1151,7 +1157,7 @@ bool HairRenderer::drawMain(VkCommandBuffer cmd, const View& v) {
 }
 
 bool HairRenderer::drawMotion(VkCommandBuffer cmd, const View& v, const glm::mat4& current, const glm::mat4& previous) {
-    if (!active_ || !motion_) return false;
+    if (!active_ || !motion_ || frame_->cameraHidden) return false;
     for (auto& res : live_) // the matrices join this frame's draw uniforms (host-coherent, read after the submit)
         if (res && res->lastUse == serial_)
             for (auto& rg : res->groups) {
@@ -1312,7 +1318,7 @@ void HairRenderer::drawDebug(VkCommandBuffer cmd, const View& v) {
         if (!res || res->lastUse != serial_) continue;
         for (size_t gi = 0; gi < res->groups.size(); ++gi) {
             const Res::Group& rg = res->groups[gi];
-            const uint32_t drawn = std::clamp(uint32_t(std::ceil(double(res->lodFraction) * rg.strands)), 1u, rg.strands);
+            const uint32_t drawn = std::clamp(uint32_t(std::ceil(double(rg.lodFraction) * rg.strands)), 1u, rg.strands);
             const uint32_t sdfCells = uint32_t(rg.base.sdfDims.x * rg.base.sdfDims.y);
             switch (view) {
             case 1: drawKind(rg, debugOverlay_, 0, 1, 0, rg.guides * (rg.pps - 1) * 2); break;
@@ -1321,7 +1327,7 @@ void HairRenderer::drawDebug(VkCommandBuffer cmd, const View& v) {
                 drawKind(rg, debugOverlay_, 2, 1, 0, rg.colliders * 200);
                 if (gi == 0 && res->sdfOn) drawKind(rg, debugOverlay_, 3, 1, 0, res->collTris * 6);
                 break;
-            case 4: drawKind(rg, debugTested_, 4, res->lodFraction, int(drawn), drawn * (rg.pps - 1) * 2); break;
+            case 4: drawKind(rg, debugTested_, 4, rg.lodFraction, int(drawn), drawn * (rg.pps - 1) * 2); break;
             case 5: drawKind(rg, debugOverlay_, 5, 1, 0, rg.guides * rg.pps * 2); break;
             case 6: if (gi == 0 && res->sdfOn) drawKind(rg, debugOverlay_, 6, 1, 0, sdfCells * 4); break;
             default: break;

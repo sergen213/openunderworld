@@ -85,8 +85,8 @@ struct HairSimUniforms {
     vec4 env;     // waterSurfaceZ (<= -1e29: unknown), followTipSpread, airDrag (1/s), teleportDistance (units)
     ivec4 sdfDims; // cells x, y, z, collision triangle count
     vec4 sdfParams; // bounds padding (units), collision margin vs SDF (units), narrow band (cells beyond 1), -
-    ivec4 counts2; // followStride (the groom's followPerGuide; followOffsets stride), -, -, -
-    vec4 limits;  // maxStretch (strain limit, fraction of rest; default 0.02, >= 1e3 off), -, -, -
+    ivec4 counts2; // followStride (the groom's followPerGuide; followOffsets stride), front locks, -, -
+    vec4 limits;  // maxStretch, plait cycles (0 for loose fibres), curl amplitude or plait width, tie fraction
 };
 
 struct HairInfluence {
@@ -98,10 +98,11 @@ struct HairStrandState {
     vec4 qPrev;   // root frame (rotation quaternion, translation) at the previous substep
     vec4 tPrev;
     vec4 qCur;    // root frame at the current substep
-    vec4 tCur;    // w: root acceleration (units/s^2) measured at vertex 1
+    vec4 tCur;    // w: rigid-frame acceleration (units/s^2), max at vertex 1 and the bind tip
     vec4 qRender; // root frame at render time (frame end, alpha 1)
     vec4 tRender;
     vec4 rootVel; // xyz vertex-1 velocity (units/s), w: 1 = reset at this substep, 2 = never simulated
+    vec4 pinLag; // xyz inertial displacement from the pin's change of velocity this step
 };
 
 struct HairCollider {
@@ -225,15 +226,32 @@ vec3 hairSafeNormalize(vec3 v, vec3 fallback)
 bool hairFinite(vec3 v) { return abs(v.x) < 3e38f && abs(v.y) < 3e38f && abs(v.z) < 3e38f; } // false for NaN / inf
 
 // ---- skinning: bone frame at a fraction of the frame, blended into one rigid root frame ----
-// Bones are interpolated as rotation (normalised lerp, shortest arc) + translation, so a 30 fps palette spun at
-// 4 rev/s still gives rigid in-between root frames (matrix lerp would shrink them).
+// Normalized dual-quaternion blend. A skin matrix's translation includes the rotated inverse bind offset:
+// lerping it independently swings even a stationary head about the model origin between poses. Blend relative
+// to t0 to keep the large world offset out of the dual part, and use the original transforms at the endpoints.
 void hairBoneAt(mat4 mPrev, mat4 mCur, float alpha, HAIR_OUT(vec4) q, HAIR_OUT(vec3) t)
 {
+    vec3 t0 = vec3(mPrev[3]), t1 = vec3(mCur[3]);
+    if (alpha == 1.0f) { q = hairQuatFromMat(mCur); t = t1; return; }
     vec4 q0 = hairQuatFromMat(mPrev);
+    if (alpha == 0.0f) { q = q0; t = t0; return; }
     vec4 q1 = hairQuatFromMat(mCur);
     if (dot(q0, q1) < 0.0f) q1 = -q1;
-    q = hairQuatNormalize(mix(q0, q1, alpha));
-    t = mix(vec3(mPrev[3]), vec3(mCur[3]), alpha);
+    vec4 real = mix(q0, q1, alpha);
+    float norm2 = dot(real, real); // >= 0.5 on the shortest arc
+    q = real / sqrt(norm2);
+    vec4 dual2 = hairQuatMul(vec4(t1 - t0, 0.0f), q1);
+    t = t0 + (alpha / norm2) * vec3(hairQuatMul(dual2, hairQuatConj(real)));
+}
+
+// The field and the capsule pass must see the same pose, even with time left in the substep accumulator.
+vec3 hairProxyPoint(mat4 mPrev, mat4 mCur, vec3 p, float alpha)
+{
+    if (alpha == 1.0f) return vec3(mCur * vec4(p, 1.0f));
+    vec4 q;
+    vec3 t;
+    hairBoneAt(mPrev, mCur, alpha, q, t);
+    return hairQuatRotate(q, p) + t;
 }
 
 // Accumulates one influence: rotation sum (sign-aligned to the first) and the influence's image of the root point.
@@ -282,6 +300,20 @@ vec3 hairIntegrate(vec3 x, vec3 xp, vec3 tangent, float sub, HAIR_IN(HairSimUnif
     return x + decay * (x - xp) + vec3(0.0f, 0.0f, -g) * (h * h) + dv * h;
 }
 
+// A fast turn can pivot on the pin itself. Measure the same frame's acceleration at the end of the bind
+// strand too, using only the rotated lever arm (no second differencing of large world-space tip positions).
+float hairFrameAcceleration(HAIR_IN(HairStrandState) s, vec4 q, vec3 velocity, vec3 arm, float h)
+{
+    vec3 dv = velocity - vec3(s.rootVel);
+    vec3 cur = hairQuatRotate(s.qCur, arm);
+    vec3 dvTip = dv + ((hairQuatRotate(q, arm) - cur) - (cur - hairQuatRotate(s.qPrev, arm))) / h;
+    float accel = sqrt(max(dot(dv, dv), dot(dvTip, dvTip))) / h;
+    // The authored threshold measures a 1/60 s shock. At higher sim rates, a low-rate palette
+    // concentrates its entire velocity change at one substep boundary. Filter over that same time
+    // scale so a smooth turn doesn't repeatedly switch into rigid carry at low render rates.
+    return mix(s.tCur.w, accel, 1.0f - exp(-60.0f * h));
+}
+
 // Two-threshold Velocity Shock Propagation coefficient: the authored fraction below the threshold, ramping to 1 (the
 // strand moves rigidly with its root) between threshold and kHairVspRamp * threshold. Not converted per substep: each
 // substep carries the strand by c of that substep's root motion, i.e. c of the root's motion per second at any rate.
@@ -289,7 +321,50 @@ float hairVspCoeff(float accel, HAIR_IN(HairSimUniforms) u)
 {
     float c = clamp(u.shape1.z, 0.0f, 1.0f);
     float t0 = u.shape1.w;
+    if (t0 <= 0.0f) return accel > 0.0f ? 1.0f : c;
     return mix(c, 1.0f, smoothstep(t0, kHairVspRamp * t0, accel));
+}
+
+bool hairUsesPinLag(HAIR_IN(HairSimUniforms) u) { return u.limits.y > 0.0f || u.counts2.y != 0; }
+
+// In the translating frame of the pin, the loose end experiences -a_pin. Bound the
+// acceleration (about 4 g) so a single animation discontinuity cannot launch the tip.
+vec4 hairPinLag(vec3 previousVelocity, vec3 velocity, float h)
+{
+    vec3 dv = previousVelocity - velocity;
+    float limit = 12000.0f * h;
+    return vec4(dv * (0.75f * h * limit / max(limit, length(dv))), 0.0f);
+}
+
+// Carry both Verlet samples into the new root frame BEFORE pulling toward the current bind pose.
+// Pulling first applied the root displacement twice to stiff locks and left the excess as velocity.
+vec3 hairAdvance(vec3 x, HAIR_INOUT(vec3) xp, HAIR_OUT(vec3) carried, vec3 tangent, vec3 target, uint vi,
+                 HAIR_IN(HairStrandState) s, HAIR_IN(HairSimUniforms) u)
+{
+    vec3 xn = hairIntegrate(x, xp, tangent, hairSubmersion(x.z, u), u);
+    vec4 qD = hairQuatMul(s.qCur, hairQuatConj(s.qPrev));
+    float c = hairVspCoeff(s.tCur.w, u);
+    carried = hairQuatRotate(qD, x - vec3(s.tPrev)) + vec3(s.tCur);
+    vec3 shift = vec3(0.0f);
+    if (hairUsesPinLag(u)) {
+        // Transport both samples with the pin, but let the loose ends lag a turn.
+        // Only the new sample gets the acceleration impulse; uniform travel adds none.
+        float loose = smoothstep(0.10f, 0.80f, float(vi) / float(u.counts0.z - 1));
+        shift = vec3(s.rootVel) * u.shape2.w;
+        c *= 1.0f - 0.65f * loose;
+        xn += loose * vec3(s.pinLag);
+    }
+    xn = mix(xn + shift, hairQuatRotate(qD, xn - vec3(s.tPrev)) + vec3(s.tCur), c);
+    xp = mix(x + shift, carried, c);
+    float range = u.shape0.w * float(u.counts0.z);
+    if (float(vi) < range) xn += hairStepFraction(u.shape0.z, u.shape2.w) * (target - xn);
+    else if (u.counts2.y != 0) {
+        // A soft return keeps loose fringe out of the eyes without fixing its
+        // tips to the head. Ease from the root stiffness into the free section.
+        float weight = smoothstep(range, float(u.counts0.z - 1), float(vi));
+        xn += hairStepFraction(u.shape0.z * (1.0f - 0.75f * weight), u.shape2.w) * (target - xn);
+    }
+    return xn;
 }
 
 // Per-iteration local shape stiffness: the iterations of one substep together remove the per-substep fraction of
@@ -339,9 +414,8 @@ vec3 hairLocalShapeDelta(vec3 pm1, vec3 p, vec3 pp1, vec3 bindPrev, vec3 bindNex
     return l > maxLen ? del * (maxLen / l) : del;
 }
 
-// Contact response shared by capsules and the SDF: push x out along n by depth (to the margin; position projection,
-// so the inward motion is absorbed and the push becomes the next substep's velocity, as in PBD), then Coulomb
-// friction on the history: the tangential motion of this substep shrinks by at most friction * depth. Continuous in
+// Contact response shared by capsules and the SDF: push x out to the margin, then apply Coulomb friction
+// to the history: the tangential motion of this substep shrinks by at most friction * depth. Continuous in
 // depth (no velocity jump when a contact starts), so GPU and CPU stay together through grazing contacts.
 void hairContact(HAIR_INOUT(vec3) x, HAIR_INOUT(vec3) xp, vec3 n, float depth, float friction)
 {
@@ -367,8 +441,37 @@ bool hairCollideCapsule(HAIR_INOUT(vec3) x, HAIR_INOUT(vec3) xp, HAIR_IN(HairCap
     if (dist2 >= r * r) return false;
     float dist = sqrt(dist2);
     vec3 n = dist > 1e-6f ? d / dist : hairSafeNormalize(x - xp, vec3(0.0f, 0.0f, 1.0f));
-    hairContact(x, xp, n, r - dist, friction);
+    // Absorb inward motion, but don't turn a moving collider's remaining depenetration into a launch.
+    float depth = r - dist;
+    float inward = max(0.0f, dot(xp - x, n));
+    hairContact(x, xp, n, depth, friction);
+    xp += n * max(0.0f, depth - inward);
     return true;
+}
+
+// The last capsule push must not undo the strain limit. Where the contact plane cuts the reach sphere,
+// slide the child to their intersection. A pin buried deeper than one segment cannot reach the surface;
+// advance toward it by at most one segment. Move history too: the reach correction is not an impulse.
+void hairBoundedContact(vec3 parent, HAIR_INOUT(vec3) x, HAIR_INOUT(vec3) xp, HAIR_IN(HairCapsule) c,
+                        float margin, float friction, float reach)
+{
+    vec3 start = x;
+    if (!hairCollideCapsule(x, xp, c, margin, friction)) return;
+    vec3 d = x - parent;
+    float d2 = dot(d, d);
+    if (d2 <= reach * reach) return;
+    vec3 n = hairSafeNormalize(x - start, d / sqrt(d2));
+    float height = dot(d, n);
+    vec3 limited;
+    if (height <= 0.0f) {
+        limited = parent + d * (reach / sqrt(d2));
+    } else {
+        vec3 tangent = d - height * n;
+        float radius2 = max(0.0f, reach * reach - height * height);
+        limited = parent + min(height, reach) * n + tangent * sqrt(radius2 / max(dot(tangent, tangent), 1e-12f));
+    }
+    xp += limited - x;
+    x = limited;
 }
 
 // Last step of a substep: non-finite points re-pose to their skinned bind position at rest; motion faster than
@@ -383,37 +486,86 @@ void hairFinalize(HAIR_INOUT(vec3) x, HAIR_INOUT(vec3) xp, vec3 target, float ma
 
 // Follow strand point: the guide's render point plus the root offset (already in the root frame's world orientation)
 // widened toward the tip, narrowed and clumped by wetness.
-vec3 hairFollowPos(vec3 guide, vec3 offset, float t01, HAIR_IN(HairSimUniforms) u)
+vec3 hairFollowOffset(vec3 tangent, vec3 offset, float phase, float t01, HAIR_IN(HairSimUniforms) u, HAIR_OUT(vec3) slope)
 {
+    // Match Groom::followStrand's three turns. Use the same curl for the
+    // lighting tangent so highlights follow the individual fibre, not its guide.
+    vec3 delta = offset * (1.0f + u.env.y * t01);
+    slope = offset * u.env.y;
+    if (u.limits.z != 0.0f) {
+        vec3 a = hairSafeNormalize(offset, vec3(1.0f, 0.0f, 0.0f));
+        vec3 b = hairSafeNormalize(cross(tangent, a), vec3(0.0f));
+        float angle = 6.2831853f * phase + 18.849556f * t01;
+        float cs = cos(angle), sn = sin(angle);
+        vec3 curl = u.limits.z * (a * cs + b * sn);
+        delta += t01 * curl;
+        slope += curl + (18.849556f * t01 * u.limits.z) * (b * cs - a * sn);
+    }
     float wet = u.wind.w * u.shape3.y;
-    float factor = (1.0f + u.env.y * t01) * (1.0f - kHairWetVolume * wet) * (1.0f - kHairWetClump * wet * t01);
-    return guide + offset * factor;
+    float volume = 1.0f - kHairWetVolume * wet;
+    float clump = kHairWetClump * wet;
+    float scale = volume * (1.0f - clump * t01);
+    slope = slope * scale - delta * (volume * clump);
+    return delta * scale;
 }
 
 // HairBraid hook (docs/hair/BRAID.md): a follow strand of a 3-strand plait around its guide (the braid's centre line).
 // Bundle centres trace the figure-of-eight (W sin th, D sin 2th), th = 2 pi (cycles t + offset.w); the three bundles sit a
-// third of a cycle apart (offset.w = k / 3 + jitter) and never meet. offset.xy = the strand's place in its bundle, both in
+// third of a cycle apart and gather at either end. offset.xy = the strand's place in its bundle, both in
 // the plait frame: a = the root frame's lateral axis `side` made normal to the guide tangent T, b = T x a. braid = (cycles,
 // half-width W at the root, tie fraction, taper per unit t01). Toward the tie the plait gathers into the band, then the
 // strands fan into a tuft. Returns the offset from the guide point; dPdt = its derivative along t01 (strand tangent).
 const float kHairBraidDepth = 0.56f;    // D / W: Doppelgaenger braid thickness 8.0 / width 11.4 at its top (BRAID.md)
 const float kHairBraidGather = 0.06f;   // t01 span over which the plait gathers into the tie
 const float kHairBraidTieRadius = 2.0f;  // the gathered tail in the tie: the three bundles as one, x a bundle's radius
-const float kHairBraidTuftSpread = 3.5f; // the tuft's radius at the tip, x a bundle's radius
+const float kHairBraidTuftSpread = 2.6f; // the tuft's radius at the tip, x a bundle's radius
 vec3 hairBraidOffset(vec3 T, vec3 side, vec4 offset, float t01, vec4 braid, HAIR_OUT(vec3) dPdt)
 {
     vec3 a = side - T * dot(side, T);
     a = dot(a, a) > 1e-6f ? normalize(a) : hairSafeNormalize(cross(T, vec3(0.0f, 0.0f, 1.0f)), vec3(1.0f, 0.0f, 0.0f));
     vec3 b = cross(T, a);
-    float gather = smoothstep(braid.z - kHairBraidGather, braid.z, t01);
     float taper = 1.0f + braid.w * min(t01, braid.z);
-    float th = 6.2831853f * (braid.x * t01 + offset.w);
-    float w = braid.y * taper * (1.0f - gather);
+    vec3 disc = a * offset.x + b * offset.y;
+    if (t01 > braid.z) {
+        // Below the lower tie the bundles are loose. Curve back toward the body,
+        // with staggered ends instead of a uniformly cut cylinder.
+        float u = (t01 - braid.z) / (1.0f - braid.z);
+        vec3 lock = taper * disc;
+        float trim = 0.5f + 0.5f * sin(6.2831853f * offset.w + offset.x + offset.y);
+        vec3 bend = braid.y * ((1.45f * b - 0.55f * a) - T * (0.25f + 1.8f * trim));
+        vec3 spread = lock * (kHairBraidTuftSpread - kHairBraidTieRadius);
+        dPdt = (spread * (6.0f * u * (1.0f - u)) + bend * (2.0f * u)) / (1.0f - braid.z);
+        return lock * kHairBraidTieRadius + spread * smoothstep(0.0f, 1.0f, u) + bend * (u * u);
+    }
+    // Negative z pulls the crossing inward without shrinking the bundle's disc.
+    float w = braid.y * (1.0f + min(offset.z, 0.0f));
     float d = w * kHairBraidDepth;
-    float bundle = taper * mix(mix(1.0f, kHairBraidTieRadius, gather), kHairBraidTuftSpread, smoothstep(braid.z, 1.0f, t01));
-    float k = 6.2831853f * braid.x;
-    dPdt = a * (w * k * cos(th)) + b * (2.0f * d * k * cos(2.0f * th));
-    return a * (w * sin(th) + bundle * offset.x) + b * (d * sin(2.0f * th) + bundle * offset.y);
+    float th = 6.2831853f * (braid.x * t01 + offset.w);
+    vec3 crossing = disc + a * (w * sin(th)) + b * (d * sin(2.0f * th));
+    vec3 slope = (6.2831853f * braid.x) * (a * (w * cos(th)) + b * (2.0f * d * cos(2.0f * th)));
+    if (offset.z > 0.0f) {
+        // Positive z locates one soft loop; both ends rejoin with matching tangents.
+        float x = (t01 / braid.z - offset.z) * 10.0f;
+        float arc = max(0.0f, 1.0f - x * x);
+        crossing += disc * (0.8f * arc * arc);
+        slope -= disc * (32.0f * arc * x / braid.z);
+    }
+    float v = clamp(1.0f + (t01 - braid.z) / kHairBraidGather, 0.0f, 1.0f);
+    float gather = smoothstep(0.0f, 1.0f, v);
+    vec3 tied = disc * kHairBraidTieRadius;
+    vec3 shape = mix(crossing, tied, gather);
+    vec3 plait = taper * shape;
+    dPdt = braid.w * shape + taper * ((1.0f - gather) * slope + (tied - crossing) * (6.0f * v * (1.0f - v) / kHairBraidGather));
+    if (t01 < kHairBraidGather) {
+        // Fill the band all the way to its rear rim before dividing the lock.
+        vec3 neck = a * (3.35f * offset.x) + b * (2.75f * offset.y);
+        const float rim = 0.024f;
+        float u = max(0.0f, t01 - rim) / (kHairBraidGather - rim);
+        float weave = smoothstep(0.0f, 1.0f, u);
+        dPdt = weave * dPdt + (plait - neck) * (6.0f * u * (1.0f - u) / (kHairBraidGather - rim));
+        return mix(neck, plait, weave);
+    }
+    return plait;
 }
 
 // Render point: the strand shape in its root frame, interpolated between the last two substeps, carried by the

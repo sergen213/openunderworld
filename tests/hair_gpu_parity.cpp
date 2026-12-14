@@ -195,6 +195,7 @@ int main()
     std::printf("hair_gpu_parity: %s (%s)\n", g.name, g.driver);
 
     Groom groom = test::makeTestGroom(64, 4);
+    groom.groups[0].followCurl = 0.22f;
     RefSolver cpu;
     if (!cpu.init(groom, 0, {})) return 1;
     const uint32_t guides = cpu.guides(), pps = cpu.pointsPerStrand(), verts = guides * pps;

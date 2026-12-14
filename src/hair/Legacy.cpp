@@ -2,6 +2,7 @@
 
 #include "anim/Anim.hpp"
 #include "formats/Formats.hpp"
+#include "hair/Controller.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,6 +12,35 @@
 namespace ou::hair {
 
 namespace {
+bool hairBone(uint16_t bone) { return bone >= kHairBoneFirst && bone <= kHairBoneLast; }
+
+constexpr uint32_t kCapMaterial = 2404, kTieMaterial = 2405;
+
+// The face ends at the hairline. Keep only the recessed inner skull to close it, without the hair shader or texture.
+// In all ten outfit dumps the inner shell is a contiguous 292 faces in UV tile (0,0). The outer locks (2204 faces)
+// wrap V, with at most 220 consecutive faces in that tile; the fringe wraps U. Some outfits batch these together,
+// in either order. Leave the original section id on groups with no inner shell so stripLegacyHair drops them.
+void isolateScalp(scene::MeshData& m, scene::SubMesh& s) {
+    constexpr uint32_t skullIndices = 292 * 3;
+    if (s.indexCount < skullIndices) return;
+    const auto inTile = [&](uint32_t i) {
+        const auto& uv = m.vertices[m.indices[i]].uv;
+        return uv[0] >= 0 && uv[0] <= 1 && uv[1] >= 0 && uv[1] <= 1;
+    };
+    const uint32_t end = std::min<uint32_t>(s.firstIndex + s.indexCount, uint32_t(m.indices.size()));
+    uint32_t run = 0;
+    for (uint32_t i = s.firstIndex; i + 2 < end; i += 3) {
+        run = inTile(i) && inTile(i + 1) && inTile(i + 2) ? run + 3 : 0;
+        if (run != skullIndices) continue;
+        s.firstIndex = i + 3 - run;
+        s.indexCount = run;
+        s.materialId = s.textureId = 0;
+        // Generic opaque shading, mean root colour (37,24,17); skinning writes wetness to color0, not color.
+        for (uint32_t j = s.firstIndex; j < i + 3; ++j) m.vertices[m.indices[j]].color = 0xff111825u;
+        return;
+    }
+}
+
 bool touchesHairBone(const scene::MeshData& m, const scene::SubMesh& s) {
     if (m.skin.empty()) return false;
     const uint32_t end = std::min<uint32_t>(s.firstIndex + s.indexCount, uint32_t(m.indices.size()));
@@ -19,7 +49,7 @@ bool touchesHairBone(const scene::MeshData& m, const scene::SubMesh& s) {
         if (v >= m.skin.size()) continue;
         const auto& k = m.skin[v];
         for (int j = 0; j < 4; ++j)
-            if (k.weight[j] && k.bone[j] >= kHairBoneFirst && k.bone[j] <= kHairBoneLast) return true;
+            if (k.weight[j] && hairBone(k.bone[j])) return true;
     }
     return false;
 }
@@ -37,14 +67,36 @@ std::vector<uint32_t> legacyHairMaterials(std::span<const scene::MeshData> meshe
 
 bool stripLegacyHair(scene::MeshData& m, LegacyMode mode, std::span<const uint32_t> materials) {
     if (mode == LegacyMode::Visible) return !m.submeshes.empty();
-    auto isHair = [&](const scene::SubMesh& s) {
+    auto isCard = [&](const scene::SubMesh& s) {
         return s.blend == scene::Blend::Alpha &&
                ((s.materialId && std::find(materials.begin(), materials.end(), s.materialId) != materials.end()) || touchesHairBone(m, s));
     };
-    if (mode == LegacyMode::Hidden) std::erase_if(m.submeshes, isHair);
-    else
-        for (auto& s : m.submeshes)
-            if (isHair(s)) s.shadowOnly = true;
+    for (auto& s : m.submeshes) {
+        if (mode == LegacyMode::ShadowOnly && isCard(s)) {
+            s.shadowOnly = true;
+            m.key = 0;
+        }
+        if (s.blend != scene::Blend::Opaque) continue;
+        if (s.materialId == kCapMaterial) {
+            isolateScalp(m, s);
+            m.key = 0;
+            continue;
+        }
+        if (s.materialId != kTieMaterial || m.skin.empty()) continue;
+        m.key = 0;
+        const uint32_t end = std::min<uint32_t>(s.firstIndex + s.indexCount, uint32_t(m.indices.size()));
+        for (uint32_t i = s.firstIndex; i < end; ++i) {
+            const uint32_t v = m.indices[i];
+            if (v >= m.skin.size()) continue;
+            auto& k = m.skin[v];
+            for (int j = 0; j < 4; ++j)
+                if (k.weight[j] && hairBone(k.bone[j])) k.bone[j] = Controller::kHeadBone;
+        }
+    }
+    const auto removed = std::erase_if(m.submeshes, [&](const scene::SubMesh& s) {
+        return (s.blend == scene::Blend::Opaque && s.materialId == kCapMaterial) || (mode == LegacyMode::Hidden && isCard(s));
+    });
+    if (removed) m.key = 0;
     return !m.submeshes.empty();
 }
 

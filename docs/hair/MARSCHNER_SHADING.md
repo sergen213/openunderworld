@@ -10,6 +10,10 @@ Independent implementation from public papers: Marschner et al. 2003 (lobes, alp
 attenuations, residual lobe), Zinke et al. 2008 (forward / backward split of multiple scattering). No AMD or Unreal
 Engine code.
 
+In game, each lock has a stable variation in pigment, roughness and highlight direction. Individual fibres
+within a lock retain their finer colour variation. The highlight follows each fibre's curl rather than the
+direction of the entire lock. The calibration captures below predate these changes.
+
 ## 1. API
 
 ```glsl

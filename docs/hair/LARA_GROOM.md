@@ -321,7 +321,7 @@ coverage alpha, V = 0 at the root) [O "Materials"].
 | scalp, hanging | 768 seeds on visible card area hanging off the cap (fringe over the forehead, hair over the ears), traced up the field to a root on the scalp (ends: no card within `endRadius` 2 or field under `minField` 0.05) and down it until the cards end (tighter: `endRadiusDown` 1, `minFieldDown` 0.1; the looser test carried the fringe past the card tips over the eye) or enter the ear clearance (`earClear`: \|x\| > 15, y −12…14, z < 490, mirrored; the ear spans z 458–478, \|x\| ≤ 22.8, y −3…10: the thin alpha wisps of the cards over and around the ear had made a dense dark sheet hiding it; with the clearance the side strands are the scalp's, swept back above the ear into the tie). Direction smoothing 0.7 (0.5 left hooks where the trace turned at the parting: curled clumps above the brow in the face close-up); 384 seeds at High's 40 % left separate clumps with sky between them | the fringe sweep from the parting across her right temple, side strands to the jaw |
 | ponytail | 1024 roots on a Vogel disc (r 7) inside the tie; centre line = the outfit's chain 116..122; cross-section per 5-unit slab = 85th percentile of the visible ponytail card vertices around it, smoothed, tapering after its thickest point; most strands end at the visible end (y ≈ 150), a thinning few at the card tips (y 168.9); slight twist and wave | 32 points, 99–117 units (31–37 cm) to the visible end, 19 × 16 cross-section |
 | front locks | the two fringe locks on the original chains (123/131/128/129/125, 138/146/143/144/140), rooted on the scalp 4 units up from each chain root; the centre line follows the **cards** weighted to the lock, not the bare chain: per fifth of the chain the cards' mean offset shifts it, and the lock ends after the last fifth with ≥ 8 card vertices (left fringe: cards 26 / 19 / 4 / 1 / 0, so 40 % of its chain, ending at the brow; its chain hangs on over the eye); optional authored `tipShift` sweeps the end (right fringe (−3, 6, 6): out to the temple, back and up, clearing the eye); width / depth from the cards (≤ 2.5 / 1.2), clumping to the tip. The ear (124…, 139…) and temple (133…, 148…) chains make no locks: built the same way they hung as wavy and V-kinked dark bundles over the ear and across the cheek (face close-up; `hair-research/HairLook3/pv_*`, ou-hair-groom previews), where the game shows the ear clear and at most a few thin wisps | 16 points (8 showed polygonal kinks at the temple), 16 guides per lock, 16–46 units |
-| fly-aways | 256 short strands (5–16 units) along the hairline (boundary edges of the outer cap), lifted, curled; Cinematic only (`minQuality` 5) | 8 points |
+| fly-aways | short, lifted wisps along the hairline, from High quality up | 8 points |
 
 Then per group, in bind pose with the colliders below:
 
@@ -358,10 +358,23 @@ each outfit's groom fits its own skeleton.
 | chest capsule | 104 → 102 | 34 | all |
 | shoulder capsule | 53 → 78 | 23 | ponytail, front locks |
 | upper-arm capsules | 78 → 79, 53 → 54 | 12 | ponytail |
-| back / pack spheres | 15 + (0, 25.6, 34.5), 15 + (0, 31.1, 56.8) | 33, 27 | ponytail |
+| back capsule | 15 + (0, 27, 30) → 15 + (0, 26, 57) | 30.5 | ponytail or braid |
 | lower-back capsule | 14 → 15 | 28 | ponytail |
 
-### Strand counts (generated, every outfit)
+A single capsule follows the broad back and pack surface (bind y ≈ 56.7, top z ≈ 443), without a seam between
+two spheres. It does not enclose raised accessories: extending the capsule up behind the neck forced both tails
+to hang well away from the torso. `tests/test_hair_clearance.cpp` checks both tails at the neck, shoulders and pack.
+
+The swept crown includes a layer of strands along the temples and nape underneath the raised locks.
+The outer locks converge at the band. Each fibre's curl affects its shape and the direction of its highlights.
+The hanging hairs in front of the ears move with the forehead locks rather than the combed crown.
+Their roots stay on the head; the loose ends trail starts and turns in both opaque and blended transparency modes.
+
+During strand rendering the outer locks and fringe of the original cap are removed along with the visible cards.
+The band and a recessed scalp surface remain to close the opening in the head. When the camera hides Lara,
+the strands disappear with her while their motion and shadows continue. Original mode keeps the outfit mesh intact.
+
+### Original strand counts (before enabling High and Ultra fly-aways)
 
 | preset | quality | guides kept | follow / guide | guides | rendered strands | vertices |
 |---|---|---|---|---|---|---|

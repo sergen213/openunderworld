@@ -51,7 +51,7 @@ All hair compute shaders share one set layout; each declares only what it uses. 
 | 3 | `HairInfluence[]` | per guide: 16 bone indices + 16 weights (128 B) |
 | 4 / 5 | `vec4 pos[] / prevPos[]` | simulated guides (world) / Verlet history |
 | 17 | `vec4 lastPos[]` | positions at the start of the last substep (true history for drawing) |
-| 6 | `HairStrandState[]` | root frames (previous substep, current substep, render time), vertex-1 velocity, reset flag |
+| 6 | `HairStrandState[]` | root frames (previous substep, current substep, render time), vertex-1 velocity, reset flag, braid inertia |
 | 7 / 8 | `HairCollider[]` / `HairCapsule[]` | colliders in bind space (filtered by `groupMask` on upload) / skinned per substep |
 | 9 | `vec4 followOffsets[]` | `Group::followRootOffsets` (stride `followPerGuide`, uniform `counts2.x`) |
 | 10 / 11 | `vec4 renderPos[] / renderTangent[]` | strand `(g·(F+1)+j)·pps + i`, j = 0 the guide, F = active follow count |
@@ -106,6 +106,11 @@ Paused game: `frameDt = 0` → no substep; the render frame still follows the (u
 2. **VSP**: the root's rigid motion over the substep `D = (q_cur·q_prev⁻¹, t)` applied with coefficient c to the new
    and old positions. c = `vspCoeff` below `vspAccelThreshold`, smoothstep to 1 at 2× the threshold (acceleration of
    vertex 1, units/s²). Not converted per substep: each substep moves the strand by c of that substep's root motion.
+   **Braid and front locks:** the pin's translation is carried independently of rotation. The ends follow less of a
+   head turn and responds to changes in the pin's velocity. Its inertial displacement is bounded, and a reset
+   clears it. Constant speed does not keep pushing the tip backwards.
+   Above the forehead the pull toward the resting shape weakens from root to tip, so the ends can
+   swing over the brow and settle again without changing how the crown follows the head.
 3. (shared memory)
 4. **Local shape** × `localIterations` (one thread walks the strand root→tip), then **4b** capsules (position only).
 5. **Length** × `lengthIterations` (even/odd pairs, inverse-mass weighted), then **5b** strain limit root→tip

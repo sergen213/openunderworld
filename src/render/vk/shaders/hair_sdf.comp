@@ -137,14 +137,13 @@ void main()
             vec3 x0 = vec3(child), x = x0, xp = vec3(prevPos[i]);
             sdfPush(x, xp);
             child = vec4(x, rest[i].w);
-            hairStrainLimit(parent, child, length(vec3(rest[i]) - vec3(rest[i - 1u])), u.limits.x);
-            // The group's capsules last, position only (as after hair_sim.comp's strain limit): the limit pulls toward
-            // the parent, which can be inside (a root the bind pose puts in a collider), and the field is a smoothed,
-            // circumscribed union that misses the group-only colliders. A second push out of the field instead
-            // stretched root segments 13 % (the circumscribed proxy is up to 0.8 units outside the capsules).
+            float restLen = length(vec3(rest[i]) - vec3(rest[i - 1u]));
+            hairStrainLimit(parent, child, restLen, u.limits.x);
+            // Keep the group-specific capsules, which the shared field misses, within reach too.
             x = vec3(child);
             vec3 keep = x;
-            for (int c = 0; c < u.counts1.y; ++c) hairCollideCapsule(x, keep, capsules[c], u.shape3.z, u.shape2.x);
+            for (int c = 0; c < u.counts1.y; ++c)
+                hairBoundedContact(vec3(parent), x, keep, capsules[c], u.shape3.z, 0.0, restLen * (1.0 + u.limits.x));
             child = vec4(x, rest[i].w);
             // A position fix, not a velocity: the history moves with the point (as a velocity, the once-per-frame push
             // kicked the strands by depth / h: loops at 240 Hz).

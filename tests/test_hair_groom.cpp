@@ -250,6 +250,35 @@ TEST(HairGroom, FollowStrandOffsetsAndSpread) {
 }
 
 // ---- Lara (game data) ----------------------------------------------------------------------------------------------
+TEST(HairGroomLara, FringeSwingsRelativeToTheHeadThenSettles) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const ou::cdc::BigfileSet bf(gameDir());
+    const auto groom = generateLaraGroom(loadLaraHairSource(bf, "lara_casual"));
+    RefSolver solver;
+    ASSERT_TRUE(solver.init(groom, 2, {}));
+    const auto& fringe = groom.groups[2];
+    std::vector<glm::mat4> bones(groom.skeletonBones);
+    std::vector<glm::vec3> rest(fringe.guideCount());
+    std::vector<float> excursion(fringe.guideCount());
+    for (int frame = 0; frame <= 120; ++frame) {
+        const float dx = 10.0f * glm::smoothstep(24.0f, 34.0f, float(frame));
+        const glm::vec3 travel(dx, 0, 0);
+        std::fill(bones.begin(), bones.end(), glm::translate(glm::mat4(1), travel));
+        solver.step(1.0f / 60, bones, {});
+        for (unsigned i = 0; i < fringe.guideCount(); ++i) {
+            const auto root = i * fringe.pointsPerStrand;
+            const auto tip = glm::vec3(solver.positions()[root + fringe.pointsPerStrand - 1]) - travel;
+            ASSERT_LT(glm::distance(glm::vec3(solver.positions()[root]) - travel, glm::vec3(fringe.strand(i).front())), 0.01f);
+            if (frame == 24) rest[i] = tip;
+            if (frame > 24) excursion[i] = std::max(excursion[i], rest[i].x - tip.x);
+            if (frame == 120) EXPECT_LT(glm::distance(tip, rest[i]), 1.0f);
+        }
+    }
+    // A static lock attached to the skull has zero excursion even as the head moves.
+    const auto moving = std::count_if(excursion.begin(), excursion.end(), [](float x) { return x > 0.5f; });
+    EXPECT_GT(moving, int(fringe.guideCount() / 2));
+}
+
 TEST(HairGroomLara, GeneratesValidDeterministicGroomForEveryOutfit) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const ou::cdc::BigfileSet bf(gameDir());
@@ -261,7 +290,30 @@ TEST(HairGroomLara, GeneratesValidDeterministicGroomForEveryOutfit) {
         ASSERT_GE(g.groups.size(), 3u);
         EXPECT_EQ(g.groups[0].name, "scalp");
         EXPECT_EQ(g.groups[1].name, "ponytail");
-        EXPECT_EQ(g.groups[2].guideCount(), 2u * 16u); // the two fringe locks
+        const Group& fringe = g.groups[2];
+        EXPECT_EQ(fringe.name, "front_locks");
+        EXPECT_GT(fringe.guideCount(), 2u * 16u); // forehead strands as well as both longer locks
+        // Check the actual High prefix, not just the full groom. Short fringe strands don't
+        // count as coverage: hair from both temples and behind both ears must reach the band.
+        const auto high = std::find_if(g.presets.begin(), g.presets.end(), [](const Preset& p) { return p.name == "high"; });
+        ASSERT_NE(high, g.presets.end());
+        ASSERT_GE(g.groups.size(), 4u);
+        EXPECT_GT(lodGuides(g.groups[3], *high), 0u);
+        EXPECT_LE(g.groups[3].minQuality, high->quality);
+        const Group& scalp = g.groups[0];
+        uint32_t temples[2]{}, nape[2]{};
+        for (uint32_t i = 0; i < lodGuides(scalp, *high); ++i) {
+            const auto st = scalp.strand(i);
+            const glm::vec3 root(st.front()), end(st.back());
+            if (end.y < 32 || end.y > 38 || glm::length(glm::vec2(end.x, end.z - 486)) > 7) continue;
+            const int side = root.x > 0 ? 1 : 0;
+            if (std::abs(root.x) > 14 && root.y < -3 && root.z < 490) ++temples[side];
+            if (std::abs(root.x) > 9 && root.y < 13 && root.z < 471) ++nape[side];
+        }
+        for (int side : {0, 1}) {
+            EXPECT_GE(temples[side], 8u);
+            EXPECT_GE(nape[side], 8u);
+        }
         // Ponytail, pre-settled under gravity: it hangs from the tie down her back as one bundle (cross-section still
         // ~19 units across, nothing splayed over the shoulders); the longest strand (~134 units from the tie, the card
         // tips) ends well below the tie, the median strand (the alpha-tested silhouette, ~113) ends below the shoulders.

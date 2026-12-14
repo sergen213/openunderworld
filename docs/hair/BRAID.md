@@ -51,26 +51,35 @@ index + 1.
 * **Groom.** `generateLaraBraidGroom` builds Lara's normal groom and replaces its `ponytail` group (same index, name
   `ponytail:braid`) with the braid group. Scalp groups are unchanged: they already converge into the tie, which is
   where the braid starts. Collider masks and quality presets keyed by the group name apply as before.
-* **Guides = the braid's centre line.** 192 guides of 64 points, 148.9 units long, rooted at the tie (head bone 17),
-  draped as a rope (follow-the-leader, gravity, pushed out of the back/shoulder colliders by half the braid's
-  thickness) and resampled. The simulation uses high local shape stiffness and low global stiffness, so the braid
-  swings as one rope with weight.
+* **Guides = the braid's centre line.** 96 guides of 64 points trace the same 165-unit rope. They share a
+  centre line so contact cannot send separate parts of the braid down opposite sides of the back. It starts bending
+  at the rear rim of the tie. Only the first 6 units beyond the rim are pinned to head bone 17.
+  The plait leaves the band in the centre, sweeps toward Lara's right shoulder blade, then hangs down
+  the right side of her back. The lower braid and tip are not pinned to the shoulder or torso.
+  Only local contact displaces the rope: an arm or accessory extending farther back no longer sets the bend
+  at the band. The arc and tail are free to swing under gravity.
+  The tie travels with the head, but the lower braid trails turns and swings on after the head stops.
+  Changes in speed drive this swing, not a looping animation or a constant pull during steady travel.
 * **Rendered strands = three plaited bundles.** Each guide has 31 follow strands. A follow strand belongs to bundle
-  `k = f % 3`; its position in the bundle is a small disc offset. The follow pass places it on a 3-strand plait
+  `k = (guide + f) % 3`, so the first follow layer already contains all three bundles. Its position within the
+  bundle is a small disc offset. The follow pass places it on a 3-strand plait
   around the guide in the guide's local frame (`hairBraidOffset`, `src/render/vk/shaders/hair_common.glsl`; CPU
   mirror `braidOffset`, `src/hair/RefSolver.cpp`):
   lateral `W·sin(2πs/P + 2πk/3)`, depth `0.56·W·sin(4πs/P + 4πk/3)`, bundle radius and `W` tapering towards the
-  tie, a slight per-strand phase jitter; past the tie the bundles gather and open into the tuft.
-  Because the plait is computed from the guide every frame, it can never unravel.
+  tie, a slight per-strand phase jitter. Over the first 6% of the length a single filled lock at the head band
+  divides into the three bundles. They gather at the lower tie and open into a curved tuft with staggered ends. Strand colour,
+  roughness and thickness match the ponytail.
 * **Group data.** `hair::Group::followBraid` (x = plait cycles over the length, y = tie fraction; the struct's last
   field) travels in the follow uniforms' `limits.yzw`; the plait half-width reuses `followCurl`, the taper
   `followTipSpread`. The binary groom sets header flag bit 0 and appends the vec2 per group only when a group has a
   braid, so grooms without one keep their v1 bytes and hash. JSON writes `followBraid` only for braid groups.
-* **Fit to the reference.** Half-width 3.87, bundle radius 1.75 and depth 0.56·W give a width of about 11.2 and a
-  thickness of 8 at the top, tapering to about 6 near the tie (tested against section 2).
-* **Deviation: the plait period is 26 units, not 10.4.** With 64 points per strand, a 10.4-unit cycle would get about
-  4 points: the bundles would turn into zigzags. The generator refuses periods below 8 points per cycle; 26 units
-  (about 12 points) is the shortest smooth one. The braid reads as a looser plait than the texture-painted one.
+* **Strand silhouette.** The [Anniversary rear view](https://tombraiders.net/stella/walks/TRAwalk/screenshots/caves4.jpg)
+  and [classic TR2](https://tombraiders.net/stella/walks/TR2-classic/screenshots/greatwall1.jpg) guide the proportions:
+  a broad plait falling close to the nape, a sideways sweep and a loose tip. The strand version is about
+  14 units wide near the head and 8 near the lower tie. Original quality retains the mesh described in section 2.
+* **Deviation: the plait period is 36 units, not 10.4.** With 64 points per strand this gives about 14 samples
+  per cycle. The depth wave runs twice as fast, so a 20-unit period gave only 4.2 samples per depth wave and
+  visible sawteeth from the side. The painted reference would give only 2.2. The strand plait is looser.
 
 ## 4. Original-hair braid (`hair == original`)
 
@@ -127,7 +136,8 @@ the first strand-simulated braid for Underworld, and it is generated, not modell
 
 ## 7. Verification
 
-Private KWin, Vulkan, Debug build (Khronos validation on), `l3_main_bedroom` and `030_med_yacht`:
+Original 0.76.0 captures, before the band and plait changes above: private KWin, Vulkan, Debug build (Khronos
+validation on), `l3_main_bedroom` and `030_med_yacht`:
 
 * Strand braid (`--hair high --hair-style braid`) and original braid from behind, close behind and from the side; a
   300-frame running sequence (run, turn right and left, stop) with the strand braid swinging and staying plaited.
@@ -138,8 +148,10 @@ Private KWin, Vulkan, Debug build (Khronos validation on), `l3_main_bedroom` and
 
 ## 8. Tests
 
-`tests/test_hair_braid.cpp` (in `ou_hair_tests`): config parse/validation/round trip, the plait bundles never meeting
-at rest, the binary/JSON formats keeping `followBraid`, the braid groom for three outfits (valid, deterministic,
-other groups identical to the ponytail groom, length 148.9 ± 3 %, width at the top and near the tie within tolerance
+`tests/test_hair_braid.cpp` (in `ou_hair_tests`): config parse/validation/round trip, clearance at the tie,
+a common rope, no deflection by an out-of-reach arm, first-layer width, bundle separation between the ties,
+the binary/JSON formats keeping `followBraid`,
+the braid groom for three outfits (valid, deterministic,
+other groups identical to the ponytail groom, length 165 ± 3 %, width at the top and near the tie within tolerance
 of section 2, clear of colliders), and the original-hair braid model on Lara (ponytail removed, braid present,
 retargeted to Lara's chain).

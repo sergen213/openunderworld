@@ -314,6 +314,26 @@ TEST(HairSolver, RenderFollowsRootBetweenSubsteps)
         EXPECT_LT(glm::length(glm::vec3(r[g * n]) - glm::vec3(m * glm::vec4(glm::vec3(s.rest()[g * n]), 1))), 1e-3f);
 }
 
+TEST(HairSolver, RenderedFollowersKeepAuthoredCurlAndIndependentTangents)
+{
+    auto groom = test::makeTestGroom(1, 1, true);
+    groom.colliders.clear();
+    auto& group = groom.groups.front();
+    group.sim.gravity = 0;
+    group.followCurl = 0.22f;
+    auto solver = make(groom);
+    frame(solver, 0, glm::mat4(1));
+    std::vector<glm::vec3> authored;
+    followStrand(group, 0, 0, authored);
+    std::vector<glm::vec4> tangents;
+    const auto points = solver.renderPositions(&tangents);
+    const auto n = group.pointsPerStrand;
+    ASSERT_EQ(points.size(), 2 * n);
+    for (unsigned i = 0; i < n; ++i)
+        EXPECT_LT(glm::distance(glm::vec3(points[n + i]), authored[i]), 0.001f);
+    EXPECT_GT(glm::distance(tangents.back(), tangents[n - 1]), 0.04f);
+}
+
 // Wet follow strands hug their guide.
 TEST(HairSolver, WetFollowStrandsClump)
 {

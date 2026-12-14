@@ -55,9 +55,16 @@ void main()
     // ambient 0.45. The sun is shadowed by the cascades; the ambient takes no screen-space AO: the strands' own pre-pass
     // depth dominated it (the volume went black in its gaps) and the original cards, drawn after the pre-pass, never got
     // it either. Display-encoded out like the scene.
+    // Follow layers share a guide. Vary the pigment and cuticle by lock, not by
+    // screen pixel: fine independent strand jitter alone averages to a flat sheet.
+    uint guide = vStrand % uint(hd.counts.w);
+    float lock = 2.0 * fract(float(guide) * 0.754877666) - 1.0;
     float rnd = fract(float(vStrand) * 0.61803398875);
-    HairShadingParams p = ouHairStrandParams(ouHairParamsFromMaterial(hd.colorRoot.rgb, hd.colorRoot.w, hd.colorTip.x, hd.colorTip.y,
-                                                                      hd.colorTip.z, hd.shape.w, hd.shade.x, hd.colorTip.w, vT, hd.shade.y, rnd));
+    vec3 pigment = hd.colorRoot.rgb * (1.0 + 0.16 * lock);
+    float roughness = hd.shape.w * (0.79 - 0.12 * lock);
+    float shift = hd.shade.x + 0.035 * lock + 0.025 * (rnd - 0.5);
+    HairShadingParams p = ouHairStrandParams(ouHairParamsFromMaterial(pigment, hd.colorRoot.w, hd.colorTip.x, hd.colorTip.y,
+                                                                      hd.colorTip.z, roughness, shift, hd.colorTip.w, vT, hd.shade.y, rnd));
     float vis = ouShadow.sun.w > 0.5 ? ouShadowMapVisibility(vWorld) : 1.0;
     // HairRt: the strands in front toward the sun (deep opacity shadow; 1 without it, the strands then in the cascades).
     float self = ouShadow.sun.w > 0.5 ? ouHairDeepT(vWorld, 0.5) : 1.0;

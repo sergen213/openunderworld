@@ -27,6 +27,7 @@
 #include "hair/Binding.hpp"
 #include "hair/Controller.hpp"
 #include "hair/Groom.hpp"
+#include "hair/LaraBraid.hpp"
 #include "hair/LaraGroom.hpp"
 #include "hair/Legacy.hpp"
 #include "hair/RefSolver.hpp"
@@ -339,7 +340,8 @@ public:
             groom_ = hair::loadFile(req_.groom.string());
             bindErrors_ = hair::bindToSkeleton(groom_, boneBind_);
         } else {
-            groom_ = hair::generateLaraGroom(hair::loadLaraHairSource(*bigfile_, outfit_));
+            const auto source = hair::loadLaraHairSource(*bigfile_, outfit_);
+            groom_ = req_.gfx.hairStyle == 1 ? hair::generateLaraBraidGroom(source) : hair::generateLaraGroom(source);
         }
         groomMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         groomVersion_ = groom_.contentHash();
@@ -594,10 +596,13 @@ private:
         shadowOnlyCount_ = 0;
         if (mode != hair::LegacyMode::Visible)
             for (auto& m : sc.meshes) {
-                hair::stripLegacyHair(m, mode, legacyMaterials_); // ShadowOnly keeps every submesh
+                hair::stripLegacyHair(m, mode, legacyMaterials_);
                 for (const auto& sm : m.submeshes) shadowOnlyCount_ += sm.shadowOnly;
             }
         renderer_->upload(sc);
+        // Match the game's skinning source: the filtered bind vertices include the matte scalp colour.
+        bindVertices_.resize(sc.meshes.size());
+        for (size_t i = 0; i < sc.meshes.size(); ++i) bindVertices_[i] = std::move(sc.meshes[i].vertices);
         built_ = mode;
         ++sceneBuilds_; // as StreamedScene::build in main.cpp: the Controller resets on a Lara rebuild
         skinnedWith_.reset();
@@ -607,8 +612,8 @@ private:
         if (skinnedWith_ && *skinnedWith_ == toWorld_) return;
         const glm::mat3 r(toWorld_);
         std::vector<scene::Vertex> v;
-        for (size_t i = 0; i < base_.meshes.size(); ++i) {
-            v = base_.meshes[i].vertices;
+        for (size_t i = 0; i < bindVertices_.size(); ++i) {
+            v = bindVertices_[i];
             for (auto& x : v) {
                 const glm::vec3 p = glm::vec3(toWorld_ * glm::vec4(x.position[0], x.position[1], x.position[2], 1));
                 const glm::vec3 n = r * glm::vec3(x.normal[0], x.normal[1], x.normal[2]);
@@ -639,6 +644,7 @@ private:
     std::unique_ptr<cdc::BigfileSet> bigfile_;
     std::string outfit_, backend_;
     scene::SceneData base_;
+    std::vector<std::vector<scene::Vertex>> bindVertices_;
     std::vector<glm::vec3> boneBind_;
     hair::Groom groom_;
     uint64_t groomVersion_ = 0;
@@ -762,7 +768,7 @@ int selfTest(Harness& h, Report& rep, StderrTap& tap, json& out) {
                      s.readback ? "pass" : "fail", a, s.readback ? "" : "size differs from the reference layout");
     }
 
-    // Legacy hair under strand hair: the cards leave the colour passes (ShadowOnly), cap and tie stay.
+    // The original cards leave the colour passes (ShadowOnly); only the inner skull and tie remain visible.
     {
         const bool avail = h.hairAvailable();
         const int n = h.shadowOnlyHairSubmeshes();
@@ -917,7 +923,10 @@ int selfTest(Harness& h, Report& rep, StderrTap& tap, json& out) {
         uint32_t lastStrands = ~0u, firstStrands = 0;
         bool scaleMonotonic = true, strandsMonotonic = true;
         int resetsAfterFirst = 0, n = 0;
-        h.run(2, 60, walk, [&](const Sample& f) {
+        // Isolate adaptive scaling from screen-space LOD. Turning moves the groom centre
+        // toward and away from the tracking camera even after the scale hits its floor.
+        const auto straightWalk = [&](float t) { return pose(glm::vec3(walk(t)[3]), 0.0f); };
+        h.run(2, 60, straightWalk, [&](const Sample& f) {
             ++n;
             h.check(f, lm, pp);
             if (!f.frame) return;

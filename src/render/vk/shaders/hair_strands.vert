@@ -37,7 +37,10 @@ void main()
     uint k = clamp(uint(gl_VertexIndex) % per, 1u, 2u * pps) - 1u;
     uint corner = k & 1u;
     uint i = k >> 1u;
-    uint v = strand * pps + i;
+    // Keep guide-first simulation storage, but put the braid's centre lines last in the draw order.
+    uint source = strand + uint(hd.counts.z);
+    if (source >= uint(hd.counts.y)) source -= uint(hd.counts.y);
+    uint v = source * pps + i;
     // HairPerf: continuous LOD. VkHair draws a prefix of the strands (follow-major render layout: any prefix is a uniform
     // subset), fraction pc.viewport.w of hd.counts.y, each strand widened by 1 / fraction (same coverage); the last
     // tenth of the prefix narrows to nothing as the fraction falls, so strands fade in and out instead of popping.
@@ -55,7 +58,8 @@ void main()
     vec3 r0 = vec3(pc.viewProj[0][0], pc.viewProj[1][0], pc.viewProj[2][0]);
     vec3 r1 = vec3(pc.viewProj[0][1], pc.viewProj[1][1], pc.viewProj[2][1]);
     vec3 r3 = vec3(pc.viewProj[0][3], pc.viewProj[1][3], pc.viewProj[2][3]);
-    vec3 ray = cross(r0 - ndc.x * r3, r1 - ndc.y * r3);
+    vec3 dx = r0 - ndc.x * r3, dy = r1 - ndc.y * r3;
+    vec3 ray = cross(dx, dy);
     vec3 side = cross(t, ray);
     float sl = length(side);
     side = sl > 1e-12 ? side / sl : normalize(cross(t, abs(t.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
@@ -64,12 +68,15 @@ void main()
     // width and thins toward the tip (s^2: the same mean width as a linear taper from a thinner root, so finer roots at
     // the hairline and parting and more coverage over the crown where the scalp strands' outer halves lie).
     float hw = 0.5 * mix(hd.shape.x, hd.shape.y, s * s) * hd.shape.z * lodWidth; // HairPerf: LOD width (same coverage)
-    vec4 cs = pc.viewProj * vec4(p + side * hw, 1.0);
-    float px = length((cs.xy / cs.w - ndc) * 0.5 * pc.viewport.xy);
-    float grow = c.w > 0.0 && cs.w > 0.0 && px > 1e-6 ? max(1.0, 0.5 * pc.viewport.z / px) : 1.0;
-    float margin = (pc.eye.w == kHairModeSoft || pc.eye.w >= kHairModeCore) && grow * px > 1e-6 ? 0.5 / px : 0.0; // +0.5 px in units of hw; HairOit hook: blended modes
-    vec3 offset = side * (hw * (grow + margin) * kAcross[corner]);
-    vHalfPx = px * (grow + margin);
+    // Project the direction, not the difference of two nearby world positions. At large world
+    // coordinates that subtraction can lose the entire width and inflate a ribbon across the view.
+    float pixelsPerUnit = length(vec2(dot(dx, side), dot(dy, side)) * (0.5 * pc.viewport.xy));
+    float unitsPerPixel = pixelsPerUnit > 0.0 ? max(c.w, 0.0) / pixelsPerUnit : 0.0;
+    bool soft = pc.eye.w == kHairModeSoft || pc.eye.w >= kHairModeCore;
+    float core = hw > 0.0 ? max(hw, 0.5 * pc.viewport.z * unitsPerPixel) : 0.0;
+    float halfWidth = core + (soft && hw > 0.0 ? 0.5 * unitsPerPixel : 0.0);
+    vec3 offset = side * (halfWidth * kAcross[corner]);
+    vHalfPx = unitsPerPixel > 0.0 ? halfWidth / unitsPerPixel : 0.0;
     vec3 world = p + offset;
 
     vWorld = world;
@@ -77,7 +84,7 @@ void main()
     vSide = side;
     vAcross = kAcross[corner];
     vT = s;
-    vCoverage = 1.0 / grow;
+    vCoverage = core > 0.0 ? hw / core : 0.0;
     vStrand = strand;
     vCurrent = hd.current * vec4(world, 1.0);
     vPrevious = hd.previous * vec4(prevRenderPos[v].xyz + offset, 1.0);

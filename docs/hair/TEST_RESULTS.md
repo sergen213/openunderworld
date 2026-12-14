@@ -95,7 +95,7 @@ centroid 0.0004 vs floors 0.05).
 | `controller.teleport_reset` | 3000-unit root jump | `Instance::reset` set |
 | `sim.stability.teleport` | the jump frame (re-pose + settle) | free < 5 %, contact within the CPU's, envelope vs the reference's settled shape |
 | `sim.frame_rate_independence` | same 1 s of motion at 240/144/60/30 fps, fixed sim rate | per group: centroid shift <= 0.25 vs 240 fps; point drift <= 0.05 + 4 x the CPU reference's drift |
-| `lod.continuous` | adaptive at a 0.1 ms budget: `lodScale`, `Status.strands`, resets, finiteness | never grow, no reset (skip when the GPU is already under budget) |
+| `lod.continuous` | adaptive at a 0.1 ms budget during a straight walk at constant projected size: `lodScale`, `Status.strands`, resets, finiteness | never grow, no reset (skip when the GPU is already under budget) |
 | `env.wetness` | wetness 0 -> 1 -> 0 over 3 s of walking: `Instance::wetness`, resets, lengths, envelope, effect | follows, none, as above, a group centroid >= 0.25 units from the same walk dry |
 | `env.underwater` | water surface over the head and back while walking: `Instance::submersion` (from that frame's head), resets, lengths, envelope, effect | follows `Controller`'s ramp, none, as above, centroid >= 0.25 from the dry walk and mean z above it while submerged |
 | `reset.respawn` / `.checkpoint` / `.level_transition` | respawn count; level load + scene rebuild; level load + 5000-unit move and turn | reset on that frame only; free < 5 %, contact within the CPU's, envelope vs the settled shape |

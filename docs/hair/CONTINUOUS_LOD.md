@@ -48,13 +48,17 @@ pixels per world unit at its centre, from the view-projection rows (perspective 
 orthographic sun cascades alike):
 
     pixels per unit = max over x, y of |row_xy − ndc_xy · row_w| / w × viewport_xy / 2
-    fraction        = clamp(thickestRoot × thicknessSetting × pixelsPerUnit / kLodPixels, 1/64, 1) × adaptiveScale
+    group coverage  = min(1, groupRootWidth × thicknessSetting × pixelsPerUnit / kLodPixels)
+    fraction        = clamp(group coverage × adaptiveScale, 1/64, 1)
+
+Each group uses its own root width. A thicker braid no longer increases the number of fine scalp strands drawn.
 
 `kLodPixels` = 1: strands are removed only once a strand, widened to keep the coverage, would still be at most one pixel
 wide — below that a pixel already covers several strands and the ribbons were drawn one pixel wide with dithered
-coverage anyway. A camera inside the sphere draws every strand.
+coverage anyway. This also applies inside the bounding sphere: its radius includes the full swinging tail.
+A centre at or behind the camera falls back to full density before adaptive scaling.
 
-[O] (1080p / 4K, high, 44 568 strands): bedroom close-up 44 568 / 44 568 (every strand); yacht deck third person
+[O] Before per-group density (1080p / 4K, high, 44 568 strands): bedroom close-up 44 568 / 44 568 (every strand); yacht deck third person
 5 588 / 11 030. All shadow tiles of a frame together: 6 100 (bedroom) / 4 400 (yacht) strands.
 
 ## 4. Same coverage, no popping

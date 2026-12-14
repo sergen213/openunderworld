@@ -1058,7 +1058,7 @@ struct StreamedScene {
     uint64_t version = ~0ull, enemyVersion = ~0ull, lightsVersion = ~0ull, visibilityVersion = ~0ull, terrainVersion = ~0ull;
     uint64_t bornVersion = ~0ull; // World::bornVersion(): treasures out of their broken urns
     uint32_t hiddenGroups = 0; // World::laraHiddenGroups() the scene was built with
-    // Lara's original hair cards under strand hair (hair::stripLegacyHair): the mode the next build applies / the last one did.
+    // Original cards and outer locks: requested mode and the mode baked into the current scene.
     ou::hair::LegacyMode hairLegacy = ou::hair::LegacyMode::Visible, builtHairLegacy = ou::hair::LegacyMode::Visible;
     // HairBraid hook: graphics.hair_style braid with the original hair: `lara` with the Doppelgaenger's braid in place of the
     // ponytail cards (hair::addLegacyBraid), made once per outfit (braidedFor); the style the next build applies / the last did.
@@ -2945,6 +2945,8 @@ int main(int argc, char** argv) {
         if (opt.gfx.hair == int(ou::hair::Quality::Original)) return false;
         const auto hs = renderer->hairStatus();
         if (!hs.supported || !hs.reason.empty()) return false;
+        // The selected style is part of the groom cache key. Resolve it before deciding whether to keep the cards.
+        hairCtl.configure(opt.gfx, ou::render::RayTracing(opt.gfx.rt) != ou::render::RayTracing::Off && renderer->rtStatus().supported);
         if (hairCtl.useOutfit(*bigfile, streamed.laraOutfit.empty() ? world->outfit : streamed.laraOutfit)) return true;
         if (hairCtl.reason() != hairReported)
             std::fprintf(stderr, "ou-game: strand hair off, original hair: %s\n", (hairReported = hairCtl.reason()).c_str());
@@ -2956,8 +2958,8 @@ int main(int argc, char** argv) {
         if (!hairAvailable()) return ou::hair::LegacyMode::Visible;
         return opt.gfx.hairShadows != 0 ? ou::hair::LegacyMode::Hidden : ou::hair::LegacyMode::ShadowOnly;
     };
-    if (hairLegacyMode() != streamed.builtHairLegacy || (opt.gfx.hairStyle == 1) != streamed.builtHairBraid) { // HairBraid hook: style
-        streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1;
+    streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1;
+    if (streamed.hairLegacy != streamed.builtHairLegacy || streamed.hairBraid != streamed.builtHairBraid) { // HairBraid hook: style
         scene = streamed.build(*bigfile, *world, lara, enemyMeshes, warnings, std::move(scene), effects.textures());
     }
     for (auto& w : renderer->upload(scene)) warnings.push_back(std::move(w));
@@ -3868,12 +3870,17 @@ int main(int argc, char** argv) {
     // This frame's hair::Frame from Lara's pose (`in`: palette, world matrix, head; cutscene cut state) and the frame's
     // world state in `fo` (water volumes, clock); nullptr = original hair.
     auto hairFrame = [&](ou::hair::Inputs& in, const ou::render::FrameOptions& fo) -> const ou::hair::Frame* {
-        hairCtl.configure(opt.gfx, fo.rt != ou::render::RayTracing::Off && renderer->rtStatus().supported);
-        if (!hairAvailable()) {
+        // A cinematic or a failed scene rebuild can still be using the previous upload. Never overlay strands
+        // on a scene that retained the original ponytail or mesh braid.
+        if (streamed.builtHairLegacy == ou::hair::LegacyMode::Visible || !hairCtl.groom()) {
             hairCtl.requestReset();
             return nullptr;
         }
         const auto hs = renderer->hairStatus();
+        if (!hs.supported || !hs.reason.empty()) {
+            hairCtl.requestReset();
+            return nullptr;
+        }
         hairCtl.feedback(hs);
         if (const std::string line = hs.reason.empty() ? fmt("%s, %u guides, %u strands, %.1f MB", hs.active ? "active" : "inactive", hs.guides,
                                                               hs.strands, double(hs.bytes) / 1048576.0)
@@ -4494,14 +4501,14 @@ int main(int argc, char** argv) {
         }
         streamed.syncParts(*renderer); // decoded units go to the GPU ahead of their join
         if (streamed.updateSky(*bigfile, *world, warnings)) streamed.version = ~0ull; // a new dome: rebuild
+        streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1; // HairBraid hook: style
         if (world->unitsVersion() != streamed.version || world->enemies().version() != streamed.enemyVersion ||
             world->lightsVersion() != streamed.lightsVersion || world->script().visibilityVersion() != streamed.visibilityVersion ||
             world->terrainVersion() != streamed.terrainVersion ||
             world->bornVersion() != streamed.bornVersion ||
             world->laraHiddenGroups() != streamed.hiddenGroups || effects.fixtureKey() != streamed.fixtureKey ||
-            hairLegacyMode() != streamed.builtHairLegacy || (opt.gfx.hairStyle == 1) != streamed.builtHairBraid) {
+            streamed.hairLegacy != streamed.builtHairLegacy || streamed.hairBraid != streamed.builtHairBraid) {
             // streamed in/out, loaded, respawned or enemies spawned: new render scene
-            streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1; // HairBraid hook: style
             try {
                 const uint64_t t0 = SDL_GetTicksNS();
                 effects.sync(*bigfile, *world, warnings);
@@ -4787,11 +4794,12 @@ int main(int argc, char** argv) {
         fo.frameGeneration = opt.gfx.frameGeneration, fo.antiLag = opt.gfx.antiLag;
         const double waveSeconds = (double(world->ticks()) + clock.alpha()) * ou::game::kTickSeconds; // the sim's sea clock
         fillWorldRenderState(fo, cam, waveSeconds, mainMenu);
+        const bool hideLara = !mainMenu && world->cameraHidesLara();
         if (!mainMenu) {
-            ou::hair::Inputs in{.palette = lara.palette, .toWorld = lara.toWorld, .head = lara.head};
+            ou::hair::Inputs in{.palette = lara.palette, .toWorld = lara.toWorld, .head = lara.head, .cameraHidden = hideLara};
             fo.hair = hairFrame(in, fo);
         }
-        if (!mainMenu && world->cameraHidesLara()) { // the camera is inside her (World::cameraHidesLara): not drawn, her shadow stays
+        if (hideLara) { // The camera is inside her: not drawn, her shadow stays.
             for (const size_t i : lara.meshIndices) meshOpacity.push_back({uint32_t(i), 0.0f});
             for (const size_t i : streamed.gunIndices) meshOpacity.push_back({uint32_t(i), 0.0f});
             fo.meshOpacity = meshOpacity;

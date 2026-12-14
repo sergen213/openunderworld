@@ -33,6 +33,7 @@ struct Frame {
     float thickness = 1, budgetMs = 0, lodScale = 1;
     uint8_t collision = 0, transparency = 0, shadows = 1; // 0 capsules/1 sdf; 0 opaque/1 blended; 0 off/1 map/2 deep
     bool wind = true, wetness = true, rt = false;
+    bool cameraHidden = false;
     float gameTime = 0;                 // FrameOptions::time (pause holds it): the sim clock
     std::span<const Instance> instances;
     uint8_t debug = 0;                  // 0 off, 1 guides, 2 roots, 3 colliders, 4 LOD, 5 tangents, 6 SDF slice (editor / OU_HAIR_DEBUG)

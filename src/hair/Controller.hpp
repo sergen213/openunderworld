@@ -34,6 +34,7 @@ struct Inputs {
     glm::vec3 head{0};                  // world position of the head bone
     float waterSurfaceZ = -1e30f;       // the water surface over the head (FrameOptions::waterVolumes), else -1e30
     glm::vec3 wind{0};                  // world units/s (unit wind; 0 without)
+    bool cameraHidden = false;          // Camera inside Lara: hide colour/depth, keep simulation and shadows.
 };
 
 class Controller {

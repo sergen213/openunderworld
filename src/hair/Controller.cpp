@@ -31,6 +31,7 @@ void Controller::configure(const config::GraphicsSettings& s, bool rt) {
     const auto q = Quality(std::clamp(s.hair, 0, int(Quality::Adaptive)));
     if (q != frame_.quality) resetPending_ = true, frame_.lodScale = 1, smoothedMs_ = 0;
     frame_.quality = q;
+    if (frame_.simRate != s.hairSimRate) resetPending_ = true; // Verlet history encodes displacement per substep.
     frame_.simRate = s.hairSimRate;
     frame_.iterations = s.hairIterations;
     frame_.strandsPerGuide = kStrandsPerGuide[size_t(q)];
@@ -103,6 +104,7 @@ const Frame* Controller::frame(const Inputs& in, float gameTime) {
     instance_.waterSurfaceZ = in.waterSurfaceZ;
     instance_.wind = frame_.wind ? in.wind : glm::vec3(0);
     frame_.gameTime = gameTime;
+    frame_.cameraHidden = in.cameraHidden;
     frame_.instances = std::span<const Instance>(&instance_, 1);
     // The groom's preset for this quality sets the follow strands per guide (its strand counts, LARA_GROOM.md).
     if (instance_.groom) {

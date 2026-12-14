@@ -40,7 +40,7 @@ hair (`TRESSFX_5_INTEGRATION.md` "Technical decisions").
 |---|---|---|---|
 | S1 | **The SDF collision body is a smooth union of capsules, not Lara's real body.** Her body submeshes are open at the neck, arm and waist seams and are CPU-skinned. Closing and decimating them per outfit has not been done. | [O] `SDF_COLLISIONS.md` §3 | `SDF_COLLISIONS.md` |
 | S2 | **No water currents.** `Instance::waterFlow` stays 0 because no current source exists yet. | [O] `UNDERWATER_SIMULATION.md` "Inputs" | `UNDERWATER_SIMULATION.md` |
-| S3 | **The braid is a looser plait than the original.** Its plait period is 26 units against the Doppelgänger's ~10.4, because a shorter cycle would turn into zigzags at 64 points per strand. | [O] `BRAID.md` §3 | `BRAID.md` |
+| S3 | **The strand braid is looser than the painted reference.** Its 32-unit period gives 6.8 samples per depth wave at 64 points per strand. Matching the Doppelgänger's ~10.4 units would give only 2.2, producing angular turns from the side. | [O] `BRAID.md` §3 | `BRAID.md` |
 
 ## Platform, tools, packaging
 
