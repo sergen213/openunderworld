@@ -15,6 +15,14 @@ namespace {
 const char* gameDir() { return std::getenv("OU_GAME_DIR"); }
 
 struct JumpContext : ChartContext {
+    Grapple rope;
+    std::optional<Grapple> grapple() const override { return rope; }
+    bool ropeGround = false;
+    std::optional<bool> grappleGround() const override { return ropeGround; }
+    bool support = false;
+    std::optional<bool> grappleSupport() const override { return support; }
+    bool ropeWall = false;
+    std::optional<bool> grappleSideWall() const override { return ropeWall; }
     std::optional<bool> floorless = false, carried = false;
     std::optional<Water> wet = Water{};
     std::optional<glm::vec3> vel = glm::vec3(0);
@@ -46,6 +54,52 @@ Charts idleCharts() {
 }
 
 } // namespace
+
+TEST(ChartJump, RopeSamplesAndPullPermission) {
+    Charts c = idleCharts();
+    ChartRuntime rt(c, c.player, Registry::player());
+    JumpContext ctx;
+    rt.start(ctx);
+    for (int16_t id : {0x2C7, 0x2D0, 0x2D3, 0x2D4, 0x2D6, 0x2E4, 0x2FE}) {
+        EXPECT_FALSE(cond(ctx, id, 1));
+        EXPECT_TRUE(cond(ctx, id, 0));
+        EXPECT_FALSE(cond(ctx, id, 2));
+    }
+    auto& g = ctx.rope;
+    ctx.ropeGround = true;
+    EXPECT_TRUE(cond(ctx, 0x2D0, 1));
+    ctx.support = true;
+    EXPECT_TRUE(cond(ctx, 0x2D3, 1));
+    EXPECT_FALSE(cond(ctx, 0x2D6, 1));
+    ctx.ropeWall = true;
+    EXPECT_TRUE(cond(ctx, 0x2D6, 1));
+    g.component = g.attached = true;
+    ctx.target.normal = {0, 2, 9};
+    ctx.target.point = {42, 800, 0};
+    g.anchor = {1000, 316, -800};
+    EXPECT_FALSE(cond(ctx, 0x2D4, 1)); // no target markup
+    ctx.target.markup = 3;
+    EXPECT_TRUE(cond(ctx, 0x2D4, 1));
+    g.anchor.y = 316.05002f;
+    EXPECT_FALSE(cond(ctx, 0x2D4, 1)); // strict, measured from the player
+    ctx.target.normal = {0, 0, 1};
+    EXPECT_FALSE(cond(ctx, 0x2D4, 1));
+    ctx.target = {};
+    g.anchor = {};
+    g.previous = g.rope = g.minimum = 50;
+    EXPECT_FALSE(cond(ctx, 0x2C7, 1));
+    EXPECT_TRUE(cond(ctx, 0x2FE, 1));
+    g.rope++;
+    EXPECT_TRUE(cond(ctx, 0x2C7, 1));
+    EXPECT_FALSE(cond(ctx, 0x2FE, 1));
+    g.previous = 60;
+    EXPECT_FALSE(cond(ctx, 0x2C7, 1));
+    EXPECT_FALSE(cond(ctx, 0x2E4, 1));
+    g.canPull = true;
+    EXPECT_TRUE(cond(ctx, 0x2E4, 1));
+    g.attached = false;
+    EXPECT_FALSE(cond(ctx, 0x2E4, 1));
+}
 
 TEST(ChartJump, MarkupClassOfTheJumpTarget) {
     Charts c = idleCharts();

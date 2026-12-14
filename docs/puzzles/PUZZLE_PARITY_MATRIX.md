@@ -14,7 +14,7 @@ Treasure Hunt is tracked separately below. **No entire chapter has original pari
 | PC section | Not investigated | Reverse-engineered | Partially implemented | Implemented but unverified | Functionally verified | Regression tested |
 |---|---|---|---|---|---|---|
 | [01 · No Illusions](../matrix/01_prologue.md) | — | — | 01, 15–16 | 13 | 03, 06, 08–12, 14 | 02, 04–05, 07 |
-| [02 · The Path to Avalon](../matrix/02_path_to_avalon.md) | — | — | 05 | 01–04, 06, 08, 18, 20, 27, 31 | 07, 10, 14–17, 19, 21–26, 28–30, 32 | 09, 11–13 |
+| [02 · The Path to Avalon](../matrix/02_path_to_avalon.md) | — | — | 05 | 01–04, 06, 08, 18, 20, 27, 31 | 07, 10, 14–17, 19, 21–26, 28, 30, 32 | 09, 11–13, 29 |
 | [03 · Niflheim](../matrix/03_niflheim.md) | — | — | 07, 31, 35 | 02–06, 08–30, 32–34 | 01 | — |
 | [04 · The Norse Connection](../matrix/04_norse_connection.md) | — | — | — | 01–24 | — | — |
 | [05 · God of Thunder](../matrix/05_god_of_thunder.md) | — | — | — | 01–20 | — | — |
@@ -24,7 +24,7 @@ Treasure Hunt is tracked separately below. **No entire chapter has original pari
 | [09 · The Ancient World](../matrix/09_ancient_world.md) | — | — | 04 | 01–03, 05–18 | — | — |
 | [10 · A Puppet No Longer](../matrix/10_puppet_no_longer.md) | — | 06 | — | 01–05, 07–12 | — | — |
 | [11 · Protected by the Dead](../matrix/11_protected_by_the_dead.md) | — | — | 01, 05, 09, 11, 24, 27–29 | 04, 06–08, 10, 12–23, 26, 30–36 | 02–03, 25 | — |
-| [12 · The Unnamed Days](../matrix/12_unnamed_days.md) | — | — | 01–02, 07–08, 15–16 | 03–06, 09–14, 17–19 | — | — |
+| [12 · The Unnamed Days](../matrix/12_unnamed_days.md) | — | — | 01–02, 08, 15–16 | 03–06, 10–14, 17–19 | 09 | 07 |
 | [13 · Xibalba](../matrix/13_xibalba.md) | — | — | 01, 05, 11, 22, 33, 38–39 | 02–04, 06–10, 12–21, 23–32, 34–37, 40–44 | — | — |
 | [14 · The Midgard Serpent](../matrix/14_midgard_serpent.md) | — | — | 02, 04–05, 07–10, 12, 21, 35–36, 40, 42–43, 48, 52 | 01, 03, 06, 11, 13–20, 22–34, 37–39, 41, 44–47, 49–51, 53–57 | — | — |
 | [15 · Land of the Dead](../matrix/15_land_of_the_dead.md) | — | 02 | 04, 06, 09, 15 | 01, 03, 05, 07–08, 10–14, 16–21 | — | — |

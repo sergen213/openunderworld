@@ -227,12 +227,27 @@ struct Joint1 {
     vec3 pivot{0};              // world origin of the joint frame (where the body is posed from)
     float lo = 0, hi = 0;       // limit (x units), when `limited`
     bool limited = false;
-    float speed = 0, force = 0; // motor: target velocity per frame, impulse bound per 1/60 s step (<= 0: unbounded)
+    float speed = 0, force = 0; // velocity per frame, impulse per solver step (per frame on linked motors, <= 0 unbounded)
     bool motor = false;
     float push = 0;             // next step only: velocity per frame imposed from outside (Lara pushing), over gravity and motors
     float pushBound = 0;        // the push's impulse bound per 1/60 s step, as `force` (<= 0: unbounded)
     bool grip = false;          // Lara holds it this step: `push` is its target speed even at 0 (cleared by step)
     bool allowSleep = false;    // an idle gear train may settle between pushes
+    bool counterweighted = false; // free slider pair, including travel after the link parts
+    bool linkedMotor = false;     // both sliders of a motor-driven pair
+    bool pairedSlider() const { return counterweighted || linkedMotor; }
+    bool grappleLoaded = false;   // the hook is loading this counterweight assembly this step
+    float payload = 0;         // carried sections and the attached hook
+    float velocityDelta = 0;   // external impulse / mass for this step, applied after a pending restore
+    uint64_t rail = 0;         // hanging ring and its sliding carrier share the carrier's key
+    vec3 hookArm{0};           // pivot to the hook centre in the hinge's zero pose
+    vec3 hookImpulse{0};       // point impulse pending the physics step
+    static constexpr float sleepDelay = 30; // multibody +0x108, frames below the anchor's velocity limits
+    float awakeFrames = sleepDelay;
+    bool onRail() const { return rail && hinge; }
+    vec3 loadedArm() const {
+        return onRail() && payload > 0 ? arm + (hookArm - arm) * (payload / (mass + payload)) : arm;
+    }
 };
 // A pan suspended from a beam. Joint type 5 maps to engine type 8 (0x4D1040, 0x4E08A0).
 // The moving parent is a Joint1. The two angular axes and the pivot are in object space.
@@ -388,7 +403,15 @@ public:
     // `model` (where its angle is 0), limited to [lo, hi] rad when `limited`: an uber section whose hinge stays on a
     // freed section (World::uberFreeSection). Made with the later of the two bodies; gone with either.
     struct Hang { int32_t on = 0; vec3 pivot{0}, axis{0, 0, 1}; float lo = 0, hi = 0; bool limited = false; };
-    struct Loose { int32_t id = 0; const ObjectPhysics* physics = nullptr; mat4 model{1}; uint64_t rail = 0; vec3 vel{0}, angVel{0}; Hang hang; };
+    struct Loose {
+        int32_t id = 0;
+        const ObjectPhysics* physics = nullptr;
+        mat4 model{1};
+        uint64_t rail = 0;
+        vec3 vel{0}, angVel{0};
+        Hang hang;
+        bool offRail = false; // preserve the slider's gravity when it falls free
+    };
     void setLoose(std::span<const Loose> loose);
     std::optional<mat4> loose(int32_t id) const; // model -> world as of the last step
     // A drive on loose body `id` for the next step only (World's driven yacht, Boat.cpp): the acceleration `accel`
@@ -533,6 +556,7 @@ public:
     // Resolve a pending restore before a checkpoint script changes who is riding. The saved scene decides
     // whether Lara has a proxy. The caller can then replace that proxy or motorcycle before step().
     void finishRestore(const Character& lara);
+    bool restorePending() const;
     bool lastRestoreApplied() const; // true only after Jolt accepted the most recent recording
 
 private:

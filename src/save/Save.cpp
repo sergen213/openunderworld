@@ -57,7 +57,7 @@ json toJson(const SaveGame& s) {
         {"ticks", s.ticks},
         // An older build must reject a checkpoint-only save instead of placing Lara at a fictitious live position.
         {"player", {{"state", s.resumeAtCheckpoint ? "checkpoint" : std::string(game::stateName(p.state))}, {"pos", vec(p.pos)}, {"yaw", p.yaw}, {"vel", vec(p.vel)},
-                    {"clip", p.clip}, {"clipTime", p.clipTime}, {"clipRate", p.clipRate}, {"loop", p.loop},
+                    {"clip", p.clip}, {"clipTime", p.clipTime}, {"clipStart", p.clipStart}, {"clipRate", p.clipRate}, {"loop", p.loop},
                     {"ledge", ledge}, {"runJump", p.runJump}, {"regrabCooldown", p.regrabCooldown},
                     {"water", water}, {"pitch", p.pitch}, {"fallStartZ", p.fallStartZ}, {"controller", s.controller}}},
         {"camera", [&] {
@@ -145,6 +145,7 @@ SaveGame fromJson(const json& j) {
     if (p.contains("vel")) ps.vel = vec(p["vel"]);
     ps.clip = p.value("clip", std::string("ng_idle"));
     ps.clipTime = p.value("clipTime", 0.0);
+    ps.clipStart = p.value("clipStart", 0.0);
     ps.clipRate = p.value("clipRate", 1.0f);
     ps.loop = p.value("loop", true);
     ps.runJump = p.value("runJump", false);
@@ -290,7 +291,9 @@ json controllerJson(const game::World& w, const game::PlayerState& p) {
             {"beamStopped", p.beamStopped}, {"fastAgain", p.fastAgain}, {"takeOffWait", p.takeOffWait},
             {"climb", {markupRef(w, p.climbHold), p.climbStance, p.climbWarp, vec(p.climbNormal), vec(p.climbFrom),
                        vec(p.climbTo), p.climbYawFrom, p.climbYawTo}},
-            {"grapple", {p.grappleUid, vec(p.grappleAnchor), p.ropeLength, int(p.grappleKind), bends, p.ropeMax}},
+            {"grapple", {p.grappleUid, vec(p.grappleAnchor), p.ropeLength, int(p.grappleKind), bends, p.ropeMax,
+                         {p.stroke.ticks, p.stroke.slow, p.stroke.pitch, p.stroke.effort, p.stroke.carrierSpeed}, p.previousRope,
+                         vec(p.grappleHitOffset), p.wallDriveTicks}},
             {"sprintUsed", p.sprintUsed}, {"polePara", p.polePara}, {"swimSpeed", p.swimSpeed},
             {"wallJump", {vec(p.jumpStart), p.jumpTime, p.jumpAimed, p.wallJumps, p.wallTime,
                           vec(p.jumpFromLedge ? p.jumpLedge : game::vec3(0)), p.jumpFromLedge}},
@@ -354,6 +357,13 @@ void applyController(const json& c, const game::World& w, game::PlayerState& p) 
     const int kind = g.at(3).get<int>();
     if (kind < 0 || kind > int(game::GrappleKind::Mounted)) throw SaveError("bad grapple kind " + g.dump());
     p.grappleUid = g.at(0), p.grappleAnchor = vec(g.at(1)), p.ropeLength = g.at(2), p.grappleKind = game::GrappleKind(kind);
+    p.previousRope = g.size() > 7 ? g.at(7).get<float>() : p.ropeLength;
+    p.grappleHitOffset = g.size() > 8 ? vec(g.at(8)) : game::vec3(0);
+    if (!std::isfinite(glm::length(p.grappleHitOffset))) throw SaveError("bad grapple contact offset");
+    const int64_t drive = g.size() > 9 ? g.at(9).get<int64_t>() : 0;
+    if (drive < 0 || drive > 0x10001) throw SaveError("bad wall drive timer");
+    p.wallDriveTicks = uint32_t(drive);
+    if (!std::isfinite(p.previousRope) || p.previousRope < 0) throw SaveError("bad previous rope length");
     p.ropeBends = 0; // older saves: a straight rope
     if (g.size() > 4)
         for (const auto& b : g.at(4)) {
@@ -364,6 +374,16 @@ void applyController(const json& c, const game::World& w, game::PlayerState& p) 
             ++p.ropeBends;
         }
     p.ropeMax = g.size() > 5 ? g.at(5).get<float>() : 0.0f; // older saves: g_grapple's rope
+    if (g.size() > 6) {
+        const auto& a = g.at(6);
+        p.stroke = {a.at(0).get<int>(), a.at(1).get<int>(), a.at(2).get<float>(), a.at(3).get<float>()};
+        if (a.size() > 4) p.stroke.carrierSpeed = a.at(4).get<float>();
+        if (p.stroke.ticks < 0 || p.stroke.ticks > 65536 || p.stroke.slow < 0 || p.stroke.slow > 65536 ||
+            !std::isfinite(p.stroke.carrierSpeed) || p.stroke.carrierSpeed < 0 ||
+            !(std::abs(p.stroke.pitch) <= 1) || !(p.stroke.effort >= 0 && p.stroke.effort <= 1))
+            throw SaveError("bad grapple stroke");
+        if (p.stroke.ticks && p.state == game::State::GrapplePull) p.blendGrapplePull();
+    }
     p.sprintUsed = c.at("sprintUsed");
     p.polePara = c.value("polePara", false); // older saves: the perpendicular hang
     p.swimSpeed = c.value("swimSpeed", -1.0f); // older saves: from the velocity, as on entering the swim

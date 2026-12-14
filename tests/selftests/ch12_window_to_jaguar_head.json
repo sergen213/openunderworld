@@ -1,0 +1,112 @@
+{
+ "version": 1,
+ "name": "ch12_window_to_jaguar_head",
+ "chapter": "12 The Unnamed Days, Jaguar Head Temple (C12-07 through C12-09)",
+ "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/details/unnamed2.html",
+ "note": "Local replay from the window at checkpoint 5486. GOG keyboard input until inside, then walk to the jaguar head. No repositioning, level changes or inventory edits.",
+ "level": "l4_trailstart",
+ "spawn": [63640, -42767, 6530, 180],
+ "steps": [
+  {
+   "step": "line_up_on_sill",
+   "duration": 1.466667,
+   "expect": [
+    {"probe": "grapple.offered", "eq": 6695},
+    {"probe": "step.events", "has": ["enter:6696>6696"]},
+    {"probe": "object.6695.uber.1", "eq": 0},
+    {"probe": "object.6604.name", "eq": "ca_pt_key_mask"},
+    {"probe": "object.6604.stowed", "eq": false}
+   ]
+  },
+  {
+   "step": "hook_post_and_back_out",
+   "input": ["0 grapple 1", "0.116667 grapple 0", "1.533333 forward -1", "2.466667 forward 0"],
+   "duration": 10.283333,
+   "expect": [
+    {"calls": ["6695:59", "6695:55"]},
+    {"probe": "step.events", "has": ["out:6696>6696"]},
+    {"clips": ["grapple_rappel_ledge_runoff_back", "grapple_rappel_idle"]},
+    {"probe": "grapple.target", "eq": 6695},
+    {"probe": "grapple.on_wall", "eq": true},
+    {"probe": "grapple.bends", "eq": 1},
+    {"probe": "object.6695.uberjoint.1", "near": 938.58, "tol": 1}
+   ]
+  },
+  {
+   "step": "climb_rope_to_sill_height",
+   "input": ["0 interact 1", "0.016667 forward 1", "0.35 forward 0", "0.416667 interact 0"],
+   "duration": 1,
+   "expect": [
+    {"clips": ["grapple_rappel_up"]},
+    {"probe": "grapple.on_wall", "eq": true},
+    {"probe": "object.6695.uberjoint.1", "near": 948.92, "tol": 1},
+    {"probe": "object.6695.uber.1", "eq": 1}
+   ]
+  },
+  {
+   "step": "wall_run_and_jump_right",
+   "input": ["0 right 1", "0.816667 jump 1", "0.966667 jump 0"],
+   "duration": 1.033333,
+   "expect": [
+    {"clips": ["grapple_rappel_right", "grapple_rappel_jumpoff_right"]},
+    {"probe": "player.jump_query", "eq": 53},
+    {"probe": "player.jump_target", "eq": 1456},
+    {"probe": "player.pos.y", "near": -42062, "tol": 20},
+    {"probe": "player.pos.z", "near": 5137, "tol": 10},
+    {"probe": "grapple.attached", "eq": false},
+    {"calls": ["6695:60"]}
+   ]
+  },
+  {
+   "step": "jump_for_lip",
+   "input": ["0 right 1", "0.1 right 0", "0.1 forward 1"],
+   "duration": 0.55,
+   "expect": [
+    {"probe": "player.clip", "eq": "NG_InAir_Feet_Forward_stage1"},
+    {"probe": "player.jump_target", "eq": 1456},
+    {"probe": "player.airborne", "eq": true}
+   ]
+  },
+  {
+   "step": "regain_balance_on_lip",
+   "input": ["0 forward 1"],
+   "duration": 1.5,
+   "expect": [
+    {"probe": "player.clip", "eq": "ledge_attach_bad"},
+    {"probe": "player.pos.x", "near": 63816, "tol": 5},
+    {"probe": "player.pos.z", "near": 4946, "tol": 3},
+    {"probe": "object.6695.uberjoint.1", "min": 800}
+   ]
+  },
+  {
+   "step": "run_inside_before_gate_drops",
+   "input": ["0 forward 1", "1.433333 forward 0"],
+   "duration": 3.016667,
+   "expect": [
+    {"calls": ["6695:56"]},
+    {"clips": ["ng_run_start", "ng_run"]},
+    {"probe": "step.events", "has": ["enter:6669>6669", "enter:6627>6627"]},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "player.pos.x", "max": 63000},
+    {"probe": "player.pos.z", "near": 4948, "tol": 3},
+    {"probe": "object.6695.uber.1", "eq": 0},
+    {"probe": "object.6695.uberjoint.1", "near": 0, "tol": 3},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "collect_jaguar_head",
+   "plan": ["engage 6604 walk", "press", "wait 4"],
+   "duration": 40,
+   "expect": [
+    {"clips": ["hosted:3081"]},
+    {"probe": "step.events", "has": ["checkpoint:6621>6621"]},
+    {"probe": "world.checkpoint", "eq": 6621},
+    {"probe": "object.6604.stowed", "eq": true},
+    {"probe": "object.6604.hidden", "eq": true},
+    {"probe": "portable.held", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  }
+ ]
+}

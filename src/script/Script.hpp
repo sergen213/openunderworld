@@ -166,6 +166,7 @@ bool crosses(const Shape& s, vec3 pos, vec3 rot, vec3 a, vec3 b);
 
 // ---- runtime ------------------------------------------------------------------------------------------
 enum class Kind : uint8_t { Volume, Plane, Switch, Door, Scripted };
+enum class CameraRequest { StartSpline, Cut, Blend, IsCurrent, SetPushData };
 enum class EventKind : uint8_t { Enter, FirstIn, In, Out, Cross, Use, Activate, Start, Main, Checkpoint, CinematicEnd,
                                  PlayerMessage, // target = INSTANCE_Post message id sent to Lara
                                  Autosave,      // uisavemenu 5: the scripts request an autosave
@@ -332,6 +333,7 @@ struct TickInput {
     // Lara's heading (game::PlayerState::yaw, forward = (cos, sin, 0)). Her model faces -Y, so tru.exe's instance rotation
     // z is yaw + pi/2 (Player::modelMatrix); `anchor` 3..5 on her read the rows of that rotation.
     float yaw = 0;
+    std::optional<vec3> volumeOrigin = std::nullopt; // instance position before the player chart moves
 };
 
 class Runtime {
@@ -455,12 +457,10 @@ public:
     // position: `uid`'s origin, or its HInfo marker `marker` (>= 0; a uberobjectbase 2 ModelMarkerAnchor).
     using AnchorAt = std::function<std::optional<vec3>(int32_t uid, int32_t marker)>;
     void setAnchorAt(AnchorAt f) { anchorAt_ = std::move(f); }
-    // Spline camera requests. op 0: autosplinecamera 0 (thunk 0x7B37D0 -> 0x7759F0 ScriptNative_autosplinecamera -> AutoSplineCamera 0x5E26F0 AutoSplineCamera_Start)
-    // plays camera spline `index` of `unit` (the cameraspline value: {initial data, stream unit of the owner, data
-    // word 0}, 0x775760 ScriptCameraSpline_SetUnit); `value` identifies it to cameraSplineDone. op 1: gamebase 52 (0x7767A0 Script_gamebase_SetCameraTypeCut -> CameraManager
-    // +0x50 stateBeforeScope 0x5EDFC0 CameraManager_SwitchType) switches to camera type `index`: 8 = the AutoSplineCamera, 1 = gameplay. op 2: gamebase 43
-    // (0x776700 Camera_IsCurrentType) is camera type `index` the current one.
-    using CameraNative = std::function<bool(int op, const std::string& unit, uint32_t index, uint32_t value)>;
+    // 0x7759F0 ScriptNative_autosplinecamera starts spline index in unit. The script value
+    // (0x775760 ScriptCameraSpline_SetUnit) identifies it to cameraSplineDone.
+    // gamebase 43 (0x776700 Camera_IsCurrentType) queries the active camera, including a transition.
+    using CameraNative = std::function<bool(CameraRequest, const std::string& unit, uint32_t index, uint32_t value)>;
     void setCameraNative(CameraNative native) { camera_ = std::move(native); }
     // Time scale requests (gamebase 1 / 2 / 23 / 24; docs/formats/SCRIPTS.md "Time scale"): `world` = the scale Lara's
     // update divides back out (0xE7F1A0 g_WorldTimeScale: 1 sets it, 0x4A3DC0 Script_SetWorldTimeScale; 23 ramps it, 0x776030 Script_RampWorldTimeScale), else every update's (0xE7F1D4 g_GlobalTimeScale: 2
@@ -575,9 +575,9 @@ public:
     // the naga statue 56/57, the snake head 57) [O]; which slot the exe calls on a pull is [I]: the first overridden
     // void one that does more than return runs, as its own thread. False if none ran to completion.
     bool grapplePulled(int32_t uid);
-    // `uid`'s script asks `larabase` 26 (tru.exe 0x79A1A0 -> 0x777C30 LaraBase_IsRopeAttachedTo: Lara's rope is attached to this instance), as the
-    // grapple lever posts' state 1 does from vt 46 ("attached") until she lets go (l4_trailstart 6695): World keeps such a
-    // target roped after the heave instead of letting go.
+    // State 1 of the lever post polls larabase 26 after vt 46. The room
+    // sends vt 59 on exit with field +12 set and vt 60 on entry (16029).
+    // Calling the first non-empty handler directly bypasses both checks.
     bool pollsRope(int32_t uid) const;
     // Class 50 posts stimulus messages to its own graph on changes of holder (0x6B5890).
     void portableEvent(int32_t uid, uint32_t mask);

@@ -10,7 +10,8 @@
 namespace ou::game {
 
 namespace {
-constexpr float kCameraBlendSeconds = 0.5f; // [I] blend from the last spline pose back to the orbit camera
+// GlobalInfo +0x124, generalbank DTP 12 +0x10. The six overrides contain no type 8 pairs.
+constexpr float kSplineBlendSeconds = 0.25f;
 constexpr float kCameraHoldSeconds = 10.0f; // [I] safety: a finished spline nobody switches away from ends anyway
 constexpr uint32_t kAutoSplineCamera = 8;    // camera type of the AutoSplineCamera (0x7759F0 ScriptNative_autosplinecamera: CameraManager +0xE4(8))
 }
@@ -35,7 +36,7 @@ struct SplineCamera {
     const formats::CameraSpline* spline = nullptr;
     uint32_t value = 0; // the cameraspline script value reported when it finishes
     Track camera, target;
-    bool hasTarget = false, ended = false, notified = false;
+    bool hasTarget = false, selected = false, ended = false, notified = false;
     float held = 0; // seconds since it finished
     int fovMode = 0; // 0 spline FOV, 1 towards fovTo, 2 back from fovFrom (0x5E2950 AutoSplineCamera_UpdateFov)
     float fov = 50, fovTo = 0, fovFrom = 0, fovTime = 0, fovDuration = 0;
@@ -102,12 +103,18 @@ void setup(SplineCamera::Track& t, const formats::CameraSplineTrack& data, vec3 
 
 } // namespace
 
+vec3 World::cameraSubjectPosition() const {
+    // 0x60A100 reads the translation at 0x1B30 (segment 108) when the skeleton has it.
+    return boneWorld(108).value_or(player_.state().pos);
+}
+
 bool World::startSplineCamera(const std::string& unit, uint32_t index, uint32_t value) {
     const LoadedUnit* u = findUnit(unit);
     if (!u || index >= u->data.cameraSplines.size() || u->data.cameraSplines[index].camera.keys.empty()) return false;
-    const bool fresh = !splineCam_;
     if (!splineCam_ || splineCam_->unit != unit) {
+        const bool selected = splineCameraActive();
         splineCam_ = std::make_shared<SplineCamera>();
+        splineCam_->selected = selected;
         splineCam_->unit = unit;
         splineCam_->splines = u->data.cameraSplines;
         splineCam_->unitOffset = u->offset;
@@ -117,33 +124,54 @@ bool World::startSplineCamera(const std::string& unit, uint32_t index, uint32_t 
     c.spline = &c.splines[index];
     c.value = value;
     c.ended = c.notified = false, c.held = 0;
-    const vec3 offset = c.unitOffset + v3(c.spline->offset), lara = player_.state().pos;
+    const vec3 offset = c.unitOffset + v3(c.spline->offset), lara = cameraSubjectPosition();
     setup(c.camera, c.spline->camera, offset, 0, lara);
     c.hasTarget = bool(c.spline->target);
     if (c.hasTarget)
         setup(c.target, *c.spline->target, offset, c.spline->targetFitsCamera ? trackLength(c.spline->camera) : 0, lara);
     c.fov = c.spline->fovDeg, c.fovMode = 0, c.fovTime = 0;
-    if (fresh) cameraCut_ = true, blendOut_ = 0;
     return true;
 }
 
-const std::string& World::cameraUnit() const { return splineCam_ ? splineCam_->unit : currentUnit().data.name; }
+bool World::splineCameraActive() const { return splineCam_ && splineCam_->selected && !splineCam_->ended; }
 
-bool World::cameraNative(int op, const std::string& unit, uint32_t index, uint32_t value) {
-    if (op == 0) return startSplineCamera(unit, index, value);
-    if (op == 2) return (splineCam_ ? kAutoSplineCamera : 1u) == index;
-    if (op == 3) return pushCameraData_ = index, true; // gamebase 50: the type-4 camera's data (not modelled: Script.cpp)
-    // op 1, CameraManager +0x50 (0x5EDFC0 CameraManager_SwitchType): switching to the AutoSplineCamera keeps the spline autosplinecamera 0
-    // started (ours plays from there [I]: the exe updates it only while current); any other type leaves it.
-    if (index != kAutoSplineCamera && splineCam_) splineCam_->ended = true;
+const std::string& World::cameraUnit() const { return splineCameraActive() ? splineCam_->unit : currentUnit().data.name; }
+
+uint32_t World::activeCameraType() const {
+    if (blendOut_ > 0) return 3; // 0x60B6B0 TransitionCamera::GetType
+    if (splineCameraActive()) return kAutoSplineCamera;
+    if (fieldCamera_) return 14;
+    if (ridden() || helm()) return 13;
+    return 11; // 0x5EDFC0 and 0x5EE190 remap gameplay request 1 to LaraCameraRewrite
+}
+
+void World::switchScriptCamera(bool blend) {
+    cameraCut_ = !blend;
+    blendDuration_ = blendOut_ = blend ? kSplineBlendSeconds : 0;
+    if (blend) blendFrom_ = cam_;
+}
+
+bool World::cameraNative(script::CameraRequest op, const std::string& unit, uint32_t index, uint32_t value) {
+    using script::CameraRequest;
+    if (op == CameraRequest::StartSpline) return startSplineCamera(unit, index, value);
+    if (op == CameraRequest::IsCurrent) return activeCameraType() == index;
+    if (op == CameraRequest::SetPushData) return pushCameraData_ = index, true;
+    if (!splineCam_ || splineCam_->ended) return true;
+    // 0x7759F0 prepares the track. Only gamebase selects it, and 0x5EDE20
+    // ignores repeat selection of the active spline.
+    const bool selectSpline = index == kAutoSplineCamera;
+    if (selectSpline == splineCam_->selected) return true;
+    switchScriptCamera(op == CameraRequest::Blend);
+    if (selectSpline) splineCam_->selected = true;
+    else splineCam_->ended = true;
     return true;
 }
 
 bool World::tickSplineCamera(float dt) {
-    if (!splineCam_) return false;
+    if (!splineCam_ || !splineCam_->selected) return false;
     const auto self = splineCam_;
     SplineCamera& c = *self;
-    const vec3 lara = player_.state().pos;
+    const vec3 lara = cameraSubjectPosition();
     // Key event lists (camera 0x5E3100 AutoSplineCamera_RunCameraKeyEvents, target 0x5E25E0 SplineCamera_RunTargetEvents) run until one pauses the track. False: the camera spline
     // switched (event 1, 0x5E26F0 AutoSplineCamera_Start with the event's spline) or ended.
     auto runEvents = [&](SplineCamera::Track& t, bool camera) {
@@ -153,7 +181,11 @@ bool World::tickSplineCamera(float dt) {
                 if (!startSplineCamera(c.unit, e.arg, (c.value & 0xFFFF0000u) | (e.arg & 0xFFFF))) c.ended = true;
                 return false;
             }
-            if (camera && e.type == 2) { c.ended = true; return false; } // camera manager +0x50(1, 0) [I: back to gameplay]
+            if (camera && e.type == 2) { // 0x5E3100 calls camera manager +0x50(1, 0)
+                switchScriptCamera(false);
+                c.ended = true;
+                return false;
+            }
             if (!camera && e.type == 1) c.fovMode = 1, c.fovTo = e.value, c.fovDuration = e.value2, c.fovTime = 0;
             if (!camera && e.type == 2) c.fovMode = 2, c.fovFrom = c.fov, c.fovDuration = e.value, c.fovTime = 0;
             if (e.type == 3 && (t.state == 1 || t.state == 3)) t.resume = t.state, t.pause = e.value, t.state = 2; // 0x609FD0 SplineTrack_Pause
@@ -207,27 +239,26 @@ bool World::tickSplineCamera(float dt) {
     };
 
     auto end = [&] {
-        blendFrom_ = cam_;
-        blendOut_ = kCameraBlendSeconds;
+        if (!c.ended) switchScriptCamera(true);
         splineCam_.reset();
         return false;
     };
-    if (c.ended) return end(); // a script switched cameras (gamebase 52)
+    if (c.ended) return end(); // a script switched cameras
     // Key 0's events (Play reports key 0) or a resumed list; a switch restarts this camera on another spline.
     for (int i = 0; i < 8 && !runEvents(c.camera, true); ++i)
         if (c.ended) return end();
-    if (c.camera.state == 3) {
+    const bool holding = c.camera.state == 3;
+    if (holding) {
         // 0x5E2CA0 AutoSplineCamera_NotifyDone: dispatchers are told once; the camera holds its last pose until a script switches cameras
-        // (gamebase 52, the reveal scripts' done callbacks).
+        // with gamebase 52 or 53 in its done callback.
         if (!c.notified) {
             c.notified = true;
             script_.cameraSplineDone(c.value);
-            if (splineCam_ != self || !c.notified) return bool(splineCam_); // a callback started another spline
+            if (splineCam_ != self || !c.notified) return splineCameraActive(); // a callback started another spline
         }
         if (c.ended || (c.held += dt) > kCameraHoldSeconds) return end();
-        return true;
     }
-    if (!advance(c.camera, true)) return c.ended ? end() : true;
+    if (!holding && !advance(c.camera, true)) return c.ended ? end() : true;
     // Orientation: slerp of the keys' quaternions over the segment (0x5E2510 SplineTrack_GetSegmentRotation -> 0x49D860 Quat_Slerp); local x right, y down,
     // z forward. A target track replaces the view direction (look-at, 0x5E2AB0 SplineCamera_LookAtTarget) keeping the roll reference.
     const auto& keys = c.camera.data->keys;
@@ -237,16 +268,18 @@ bool World::tickSplineCamera(float dt) {
     vec3 forward = q * vec3(0, 0, 1);
     const vec3 up = -(q * vec3(0, 1, 0));
     if (c.hasTarget) {
-        advance(c.target, false);
+        if (!holding) advance(c.target, false);
         if (const vec3 d = c.target.pos - c.camera.pos; glm::length(d) > 1e-3f) forward = glm::normalize(d);
     }
     // FOV (0x5E2950 AutoSplineCamera_UpdateFov): the spline's, or blending towards / back from a target-key FOV event.
-    const float base = c.spline->fovDeg;
-    const float f = c.fovDuration < 1e-6f ? 1.0f : std::min(1.0f, c.fovTime / c.fovDuration);
-    if (c.fovMode == 1) c.fov = base + f * (c.fovTo - base);
-    else if (c.fovMode == 2) c.fov = (base - c.fovFrom) * f + c.fovFrom, c.fovMode = c.fovDuration < c.fovTime ? 0 : 2;
-    else c.fov = base;
-    c.fovTime += dt;
+    if (!holding) {
+        const float base = c.spline->fovDeg;
+        const float f = c.fovDuration < 1e-6f ? 1.0f : std::min(1.0f, c.fovTime / c.fovDuration);
+        if (c.fovMode == 1) c.fov = base + f * (c.fovTo - base);
+        else if (c.fovMode == 2) c.fov = (base - c.fovFrom) * f + c.fovFrom, c.fovMode = c.fovDuration < c.fovTime ? 0 : 2;
+        else c.fov = base;
+        c.fovTime += dt;
+    }
     cam_.position = c.camera.pos;
     cam_.target = c.camera.pos + forward * 1000.0f;
     cam_.up = glm::length(glm::cross(forward, up)) > 1e-3f ? up : vec3(0, 0, 1);
@@ -257,7 +290,7 @@ bool World::tickSplineCamera(float dt) {
 void World::updateCamera(const Actions& a, float dt) {
     cameraSwing_ = 0;
     const vec3 carrierMove = std::exchange(carrierMove_, vec3(0)); // this tick's carrier (tickObjects)
-    if (tickSplineCamera(dt)) return;
+    if (tickSplineCamera(dt)) return blendCamera(dt);
     if (fieldCamera_) { // from her eyes along the look angles; zoom narrows the view and slows the look (World::tick)
         const float fov = glm::mix(fovDeg * 0.75f, 6.0f, fieldZoom_), slow = fov / (fovDeg * 0.75f);
         cam_.yaw += a.look.x * dt * slow;
@@ -267,18 +300,47 @@ void World::updateCamera(const Actions& a, float dt) {
         cam_.target = cam_.position + dir * 1000.0f;
         cam_.up = vec3(0, 0, 1), cam_.fovDeg = fov;
         orbit_.valid = false; // the orbit reseeds behind her when it ends
-        return;
+        return blendCamera(dt);
     }
-    if (updateBoatCamera(a, dt)) return; // at a yacht's wheel (Boat.cpp)
+    if (updateBoatCamera(a, dt)) return blendCamera(dt); // at a yacht's wheel (Boat.cpp)
     updateOrbitCamera(a, dt, carrierMove);
     cam_.up = vec3(0, 0, 1), cam_.fovDeg = 0;
-    if (blendOut_ <= 0) return;
+    blendCamera(dt);
+}
+
+// 0x60B3C0 updates the target first. Position and FOV are linear. Interpolating the
+// two look-at points instead of the rotations would collapse a 180 degree turn.
+void World::blendCamera(float dt) {
+    if (blendOut_ == 0) return;
+    const auto valid = [](const CameraState& c) {
+        const float area = glm::length(glm::cross(c.target - c.position, c.up));
+        return std::isfinite(area) && area > 1e-5f && std::isfinite(c.fovDeg);
+    };
+    if (blendOut_ <= 0.01f || !valid(blendFrom_) || !valid(cam_)) {
+        blendOut_ = 0;
+        return;
+    }
+    const float t = 1 - blendOut_ / blendDuration_;
     blendOut_ = std::max(0.0f, blendOut_ - dt);
-    const float s = glm::smoothstep(0.0f, 1.0f, 1 - blendOut_ / kCameraBlendSeconds);
-    cam_.position = glm::mix(blendFrom_.position, cam_.position, s);
-    cam_.target = glm::mix(blendFrom_.target, cam_.target, s);
-    cam_.up = glm::normalize(glm::mix(blendFrom_.up, cam_.up, s));
-    cam_.fovDeg = blendOut_ > 0 ? glm::mix(blendFrom_.fovDeg, fovDeg, s) : 0;
+    if (t == 0) {
+        cam_.position = blendFrom_.position;
+        cam_.target = blendFrom_.target;
+        cam_.up = blendFrom_.up;
+        cam_.fovDeg = blendFrom_.fovDeg;
+        return;
+    }
+    const auto rotation = [](const CameraState& c) {
+        const vec3 forward = glm::normalize(c.target - c.position);
+        const vec3 right = glm::normalize(glm::cross(forward, c.up));
+        return glm::quat_cast(glm::mat3(right, glm::cross(right, forward), -forward));
+    };
+    const float distance = glm::mix(glm::distance(blendFrom_.position, blendFrom_.target),
+                                    glm::distance(cam_.position, cam_.target), t);
+    const auto q = glm::slerp(rotation(blendFrom_), rotation(cam_), t);
+    cam_.position = glm::mix(blendFrom_.position, cam_.position, t);
+    cam_.target = cam_.position + q * vec3(0, 0, -distance);
+    cam_.up = q * vec3(0, 1, 0);
+    cam_.fovDeg = glm::mix(blendFrom_.fovDeg > 0 ? blendFrom_.fovDeg : fovDeg, cam_.fovDeg > 0 ? cam_.fovDeg : fovDeg, t);
 }
 
 // A playing spline camera is saved as its spline (unit, index) and both tracks' clocks; the rest is rebuilt from the
@@ -311,8 +373,15 @@ nlohmann::json World::serializeRuntime() const {
         return nullptr;
     };
     nlohmann::json layers = nlohmann::json::array(), bones = nlohmann::json::array();
-    for (const auto& l : anim_.layerStates())
+    for (const auto& l : anim_.layerStates()) {
         layers.push_back({clipName(l.clip), l.time, l.rate, l.fade, l.elapsed, l.loop, l.additive, clipName(l.mixClip), l.mix, l.mirror});
+        if (l.partners.empty()) continue;
+        // Even the outgoing layer can still move the grapple origin during a fade.
+        auto partners = nlohmann::json::array();
+        for (const auto* clip : l.partners) partners.push_back(clipName(clip));
+        layers.back().push_back(std::move(partners));
+        layers.back().push_back(l.weights);
+    }
     for (const glm::mat4& m : bones_)
         for (int k = 0; k < 16; ++k) bones.push_back(m[k / 4][k % 4]);
     nlohmann::json spline = nullptr;
@@ -323,6 +392,7 @@ nlohmann::json World::serializeRuntime() const {
         spline = {{"unit", c->unit}, {"index", c->spline - c->splines.data()}, {"value", c->value}, {"camera", track(c->camera)},
                   {"target", c->hasTarget ? track(c->target) : nlohmann::json(nullptr)}, {"ended", c->ended}, {"notified", c->notified},
                   {"held", c->held}, {"fov", {c->fovMode, c->fov, c->fovTo, c->fovFrom, c->fovTime, c->fovDuration}}};
+        if (!c->selected) spline["selected"] = false;
     }
     const auto pose = [&](const CameraState& c) { return nlohmann::json{v(c.position), v(c.target), v(c.up), c.fovDeg}; };
     const auto focus = [](const OrbitState& s) { // focus points: {in, out, flagged, blend}
@@ -350,6 +420,7 @@ nlohmann::json World::serializeRuntime() const {
                      w.push_back({uid, s.surface, s.target, s.rate, s.source, s.sink, s.strength, v(s.sourceAt), v(s.sinkAt)});
                  return w;
              }()}};
+    if (blendOut_ > 0) out["camera"]["blendDuration"] = blendDuration_;
     if (lookPoint_) out["camera"]["look"] = v(*lookPoint_); // the swim camera's look point (only then: other saves keep their bytes)
     if (!terrainStates_.empty()) out["terrain"] = terrainStates_;
     if (!lightStates_.empty()) out["lights"] = lightStates_;
@@ -417,6 +488,9 @@ void World::restoreWorldRuntime(const nlohmann::json& j) {
 }
 
 void World::restoreRuntime(const nlohmann::json& j) {
+    cameraCut_ = false;
+    blendOut_ = blendDuration_ = 0;
+    splineCam_.reset();
     if (!j.is_object()) return restoreWorldRuntime(nlohmann::json::object());
     try {
         const auto v = [](const nlohmann::json& a) { return vec3(a.at(0).get<float>(), a.at(1).get<float>(), a.at(2).get<float>()); };
@@ -492,6 +566,14 @@ void World::restoreRuntime(const nlohmann::json& j) {
             layers.push_back({clip(l.at(0)), l.at(1).get<double>(), l.at(2).get<float>(), l.at(3).get<float>(), l.at(4).get<float>(),
                               l.at(5).get<bool>(), l.at(6).get<bool>(), clip(l.at(7)), l.at(8).get<float>(),
                               l.size() > 9 && l.at(9).get<bool>()}); // older saves: no mirror
+            if (l.size() > 11 && l.at(10).is_array() && l.at(11).is_array() &&
+                l.at(10).size() < 256 && l.at(11).size() == l.at(10).size() + 1) {
+                auto weights = l.at(11).get<std::vector<float>>();
+                if (std::ranges::all_of(weights, [](float w) { return w >= 0 && w <= 1; })) {
+                    for (const auto& name : l.at(10)) layers.back().partners.push_back(clip(name));
+                    layers.back().weights = std::move(weights);
+                }
+            }
         }
         const double aimTime = j.at("aimTime");
         const auto bones = j.at("bones").get<std::vector<float>>();
@@ -510,9 +592,11 @@ void World::restoreRuntime(const nlohmann::json& j) {
         if (cam.contains("up")) cam_.up = prevCam_.up = v(cam.at("up")), cam_.fovDeg = prevCam_.fovDeg = cam.at("fov").get<float>();
         if (const auto& b = cam.value("blendFrom", nlohmann::json(nullptr)); b.is_array()) {
             blendFrom_.position = v(b.at(0)), blendFrom_.target = v(b.at(1)), blendFrom_.up = v(b.at(2)), blendFrom_.fovDeg = b.at(3).get<float>();
-            blendOut_ = cam.at("blendOut").get<float>();
+            const float remaining = cam.at("blendOut").get<float>();
+            const float duration = cam.value("blendDuration", 0.5f); // before 0.79 all returns took 0.5 s
+            if (remaining > 0 && remaining <= duration && std::isfinite(duration))
+                blendOut_ = remaining, blendDuration_ = duration;
         }
-        splineCam_.reset();
         const auto& sp = cam.value("spline", nlohmann::json(nullptr));
         const LoadedUnit* u = sp.is_object() ? findUnit(sp.at("unit").get<std::string>()) : nullptr;
         const size_t index = u ? sp.at("index").get<size_t>() : 0;
@@ -521,7 +605,7 @@ void World::restoreRuntime(const nlohmann::json& j) {
             s->unit = u->data.name, s->splines = u->data.cameraSplines, s->unitOffset = u->offset;
             s->spline = &s->splines[index];
             s->value = sp.at("value").get<uint32_t>();
-            const vec3 offset = s->unitOffset + v3(s->spline->offset), lara = player_.state().pos;
+            const vec3 offset = s->unitOffset + v3(s->spline->offset), lara = cameraSubjectPosition();
             const auto track = [&](SplineCamera::Track& t, const formats::CameraSplineTrack& data, float duration, const nlohmann::json& a) {
                 setup(t, data, offset, duration, lara);
                 t.state = a.at(0), t.resume = a.at(1), t.pause = a.at(2), t.time = a.at(3), t.u = a.at(4);
@@ -533,6 +617,7 @@ void World::restoreRuntime(const nlohmann::json& j) {
             s->hasTarget = s->spline->target && sp.at("target").is_array();
             if (s->hasTarget)
                 track(s->target, *s->spline->target, s->spline->targetFitsCamera ? trackLength(s->spline->camera) : 0, sp.at("target"));
+            s->selected = sp.value("selected", true);
             s->ended = sp.at("ended"), s->notified = sp.at("notified"), s->held = sp.at("held");
             const auto& f = sp.at("fov");
             s->fovMode = f.at(0), s->fov = f.at(1), s->fovTo = f.at(2), s->fovFrom = f.at(3), s->fovTime = f.at(4), s->fovDuration = f.at(5);

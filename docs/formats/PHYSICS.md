@@ -136,7 +136,7 @@ type 2, is [I].
   `Physics.DeterministicAcrossRenderRates`, ctest `game_render_rate_smoke`.
 - Uber joints (class 79 objects, `formats::UberJoint` / `UberParam`, `physics::Joint1`, `World::stepPhysics`,
   `World::uberWatches`):
-  - [O] State entry actions (0x10 bytes {type, 3 words}, run on entering the state, 0x4D7440 UberSection_EnterState -> 0x4D5C60 UberSection_RunStateActions -> 0x4D86A0 switchD_006d5ed4::default):
+  - [O] State entry actions (0x10 bytes {type, 3 words}, run on entering the state, 0x4D7440 UberSection_EnterState -> 0x4D5C60 UberSection_RunStateActions -> 0x4D86A0 UberSection_ExecuteStateAction):
     9 creates the joint of the record its first word points at (0x4D8000 Uber_CreateJoint; nothing if it exists), 10 removes it
     (0x4D6220 Physics_RemoveJointById), 12 sets its limit (0x4D6310 UberObject_SetJointLimit -> 0x4D4510 UberJoint_ApplyLimit), 13 its motor (0x4D6350 UberObject_SetJointMotor -> 0x4D2B00 UberJoint_ApplyPrismaticMotor prismatic / 0x4D29F0 UberJoint_ApplyHingeMotor
     hinge), 0x14 / 0x15 add / remove a range watch (0x4D7380 UberObject_SetRangeWatch -> 0x49A5C0 PhysJoint_AddRangeWatch / 0x493A80 RangeWatch_Remove; word 1 = mode, 2 = joint, 3 = range),
@@ -175,7 +175,7 @@ type 2, is [I].
     `StreamReal.ThreeAxisJointSaveLoad` (saved moving: the whole state continues bit for bit; a save without
     `joints3`), `StreamReal.ThreeAxisJointAtRestSaveLoad` (saved settling: the whole state with the recorded scene
     continues bit for bit; the object solids are posed when made, `World::poseColliders`).
-  - [O] State entry action 11 (0x4D86A0 switchD_006d5ed4::default case 0xB): the composite's vt 1 with the action's word; [I] its command
+  - [O] State entry action 11 (0x4D86A0 UberSection_ExecuteStateAction case 0xB): the composite's vt 1 with the action's word; [I] its command
     dispatch (0x4D77A0 UberObjectComposite::SendCommand) with a command index (ar_ei_thor_valgrind_door: section 2's state 1 sends command 0, which
     gives the leaves their records). Action 8 sets the section instance's hidden draw groups (+0x23C hiddenDrawGroups = the word's
     target) [O]; not applied in ours.

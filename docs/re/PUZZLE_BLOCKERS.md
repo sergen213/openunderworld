@@ -375,7 +375,7 @@ until the rope bends on 5236 (first at y −13365) and on to y −12940; one hel
 
 ### tru.exe evidence [O]
 
-- Action dispatch 0x4D86A0 switchD_006d5ed4::default (types 1..0x1A via table 0x4D8A78 kUberActionTypeJumpTable): 9 → 0x4D87F9 (in UberSection_ExecuteStateAction) (create, 0x4D8000 Uber_CreateJoint; type 8 maps to an
+- Action dispatch 0x4D86A0 UberSection_ExecuteStateAction (types 1..0x1A via table 0x4D8A78 kUberActionTypeJumpTable): 9 → 0x4D87F9 (in UberSection_ExecuteStateAction) (create, 0x4D8000 Uber_CreateJoint; type 8 maps to an
   engine fixed constraint, 0x4D1040 UberJoint_TypeToEngineType, docs/formats/PHYSICS.md); 10 → 0x4D881D (remove, 0x4D6220 Physics_RemoveJointById).
 - Removing the fixed constraint leaves the slab body free under gravity, with no other joint.
 

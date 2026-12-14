@@ -361,6 +361,90 @@ TEST(Physics, IdleLinkageSleepsAndWakesFromEitherEnd) {
     EXPECT_NEAR(wheel.x, slider.x * ratio, 0.1f * kDeg);
 }
 
+TEST(Physics, CounterweightCarriesTheAnchorAndPreservesSpeedOnRelease) {
+    physics::Scene scene;
+    physics::Joint1 head;
+    head.mass = 400, head.payload = 25 + 5, head.counterweighted = true;
+    head.axis = {0, 0.34202014f, -0.93969262f};
+    head.x = 10, head.v = 1;
+    auto weight = head;
+    weight.axis = -head.axis, weight.mass = 450, weight.payload = 0;
+    const auto both = std::vector<std::pair<uint64_t, physics::Joint1*>>{{1, &head}, {2, &weight}};
+    for (int i = 0; i < 12; ++i) {
+        const float v = head.v;
+        scene.setJoints(both, {{1, 2, 1}});
+        scene.step(kDt);
+        // PC stroke 82 after release. Gravity acts on the 20 kg difference.
+        EXPECT_NEAR(head.v, 0.995f * v + 1.5f * head.axis.z * 20 / 880, 0.002f);
+        EXPECT_NEAR(weight.x, head.x, 0.005f);
+    }
+    const float v = head.v;
+    head.payload -= 5;
+    scene.setJoints(both, {});
+    scene.step(kDt);
+    EXPECT_NEAR(head.v, 0.995f * v - 1.5f * head.axis.z, 0.002f);
+    EXPECT_LT(weight.v, 0);
+}
+
+TEST(Physics, PairedSliderMotorCarriesGateAndBrakesOnReturn) {
+    // ca_ei_lever_grapple_post. The fixed ring rides on the post. Lifting the
+    // gate by r*x reflects its weight by r and its inertia by r*r.
+    physics::Scene scene;
+    physics::Joint1 post, gate;
+    post.mass = 70, post.payload = 30 + 5, post.axis = {1, 0, 0};
+    gate.mass = 100, gate.axis = {0, 0, 1};
+    post.linkedMotor = gate.linkedMotor = true;
+    post.motor = true, post.speed = 158.028f / 30, post.force = 474.083f;
+    constexpr float ratio = 0.75f;
+    const auto step = [&] {
+        scene.setJoints({{1, &post}, {2, &gate}}, {{1, 2, ratio}});
+        scene.step(kDt);
+        EXPECT_NEAR(gate.x, ratio * post.x, 0.005f);
+    };
+    step();
+    EXPECT_NEAR(post.v, (post.force - gate.mass * 3 * ratio) * 0.5f / (105 + gate.mass * ratio * ratio), 0.003f);
+    for (int i = 0; i < 32; ++i) step();
+    EXPECT_NEAR(post.v, post.speed, 0.003f);
+    post.payload -= 5;
+    post.speed = post.v = gate.v = 0;
+    post.force = 158.028f;
+    step();
+    EXPECT_NEAR(post.v, (post.force - gate.mass * 3 * ratio) * 0.5f / (100 + gate.mass * ratio * ratio), 0.003f);
+}
+
+TEST(Physics, LinkedSliderEasesInAndRecoversFromOvertravel) {
+    physics::Scene scene;
+    physics::Joint1 post, gate;
+    post.mass = 70, post.payload = 35, post.axis = {1, 0, 0};
+    gate.mass = 100, gate.axis = {0, 0, 1};
+    post.linkedMotor = gate.linkedMotor = post.limited = gate.limited = true;
+    post.hi = 1264.2225f, gate.hi = 948.1669f;
+    post.motor = true, post.speed = 158.028f / 30, post.force = 474.083f;
+    const auto step = [&] {
+        scene.setJoints({{1, &post}, {2, &gate}}, {{1, 2, 0.75f}});
+        scene.step(kDt);
+        EXPECT_NEAR(gate.x, 0.75f * post.x, 0.01f);
+    };
+    for (int i = 0; i < 470; ++i) step();
+    ASSERT_GT(post.x, post.hi - 45);
+    for (int i = 0; i < 16; ++i) {
+        const float before = post.x;
+        step();
+        EXPECT_NEAR(post.v, (post.hi + 1 - before) * 0.1f, 0.01f);
+        EXPECT_LT(post.x, post.hi);
+    }
+    for (int i = 0; i < 180; ++i) step();
+    EXPECT_NEAR(post.x, post.hi + 1, 0.03f);
+    post.payload -= 5, post.speed = 0, post.force = 158.028f;
+    for (int i = 0; i < 200 && post.x >= 0; ++i) step();
+    ASSERT_LT(post.x, 0);
+    step();
+    EXPECT_LT(std::abs(post.v), 1.5f);
+    for (int i = 0; i < 120; ++i) step();
+    EXPECT_NEAR(post.x, -1, 0.1f);
+    EXPECT_NEAR(post.v, 0, 0.01f);
+}
+
 TEST(Physics, UberJointFallsLiftsAndLinks) {
     physics::Scene s;
     physics::Joint1 ramp;
@@ -506,6 +590,157 @@ TEST(Physics, SegmentQueriesStopUnderCover) {
     ASSERT_TRUE(live[3]);
     EXPECT_NEAR(live[3]->point.z, 1000, 0.5f); // the live scene: only the moved block (top at 1000)
     EXPECT_FALSE(live[1]);
+}
+
+TEST(Physics, LoadedSliderStopAllowsReleaseInward) {
+    physics::Joint1 rail;
+    rail.mass = 400, rail.counterweighted = rail.limited = rail.grappleLoaded = true;
+    rail.hi = 100;
+    physics::Scene scene;
+    for (int tick = 0; tick < 100; ++tick) {
+        scene.setJoints({{4, &rail}}, {});
+        scene.step(1.0f / 60);
+        if (!tick) { EXPECT_NEAR(rail.x, -0.05f, 0.001f); }
+    }
+    EXPECT_NEAR(rail.x, -1.0f, 0.01f);
+    rail.velocityDelta = 5;
+    scene.setJoints({{4, &rail}}, {});
+    scene.step(1.0f / 60);
+    EXPECT_GT(rail.x, 0.0f);
+}
+
+TEST(Physics, FirstJointImpulseSurvivesRestore) {
+    physics::Joint1 rail;
+    rail.mass = 400, rail.payload = 30, rail.counterweighted = true;
+    rail.axis = {1, 0, 0};
+    physics::Scene live, loaded;
+    const auto tick = [](physics::Scene& world, physics::Joint1& j) {
+        world.setJoints({{751, &j}}, {});
+        world.step(1.0f / 60);
+    };
+    tick(live, rail);
+    ASSERT_TRUE(loaded.restore(live.save()));
+    auto copy = rail;
+    rail.velocityDelta = copy.velocityDelta = 0.27f;
+    tick(live, rail);
+    tick(loaded, copy);
+    ASSERT_TRUE(loaded.lastRestoreApplied());
+    EXPECT_NEAR(copy.v, 0.27f, 1e-5f); // the engine damps the prior velocity only
+    EXPECT_EQ(copy.x, rail.x);
+    EXPECT_EQ(copy.v, rail.v);
+    EXPECT_EQ(copy.velocityDelta, 0);
+    tick(loaded, copy);
+    EXPECT_NEAR(copy.v, 0.995f * rail.v, 1e-5f);
+}
+
+TEST(Physics, KnockClearanceSurvivesRestoreAndExpires) {
+    physics::ObjectPhysics block;
+    block.segments = {glm::mat4(1)};
+    physics::Prim box;
+    box.size = {100, 100, 100}, box.mass = 50, box.head[1] = 0x11;
+    block.prims = {box};
+    physics::Scene::Loose body;
+    body.id = -20, body.physics = &block;
+    physics::Scene live, loaded;
+    live.setLoose({&body, 1});
+    const auto version = [](const std::string& data) {
+        uint32_t value = 0;
+        if (data.size() >= sizeof(value)) std::memcpy(&value, data.data(), sizeof(value));
+        return value;
+    };
+    EXPECT_EQ(version(live.save()), 1u);
+    ASSERT_TRUE(live.knock(body.id, {900, 0, 0}, vec3(0)));
+    for (int i = 0; i < 3; ++i) live.step(kDt);
+    const auto knocked = live.save();
+    EXPECT_EQ(version(knocked), 2u);
+    ASSERT_TRUE(loaded.restore(knocked));
+    EXPECT_EQ(loaded.save(), knocked);
+    loaded.setLoose({&body, 1});
+    for (int i = 0; i < 12; ++i) {
+        live.step(kDt);
+        loaded.step(kDt);
+        ASSERT_TRUE(loaded.lastRestoreApplied());
+        ASSERT_EQ(live.save(), loaded.save()) << i;
+    }
+    EXPECT_EQ(version(live.save()), 1u);
+    auto invalid = knocked;
+    uint32_t missing = 0xffffffffu;
+    // Single body "l-20", no constraint zeros or constraints. Corrupt the active knock count.
+    constexpr size_t countAt = 7 * sizeof(uint32_t);
+    ASSERT_GE(invalid.size(), countAt + sizeof(missing));
+    std::memcpy(invalid.data() + countAt, &missing, sizeof(missing));
+    EXPECT_FALSE(loaded.restore(invalid));
+}
+
+TEST(Physics, HookOnSlidingHingeTransmitsThePullAcrossRestore) {
+    physics::Joint1 leaf, ring;
+    leaf.rail = ring.rail = 2;
+    leaf.mass = 240;
+    leaf.axis = {-1, 0, 0};
+    ring.mass = 25, ring.hinge = true, ring.axis = {0, 1, 0};
+    ring.arm = {0, 0, -45}, ring.inertia = 72834;
+    ring.hookArm = {-21, 0, -84}, ring.payload = 5;
+    ring.grappleLoaded = leaf.grappleLoaded = true;
+    auto step = [](physics::Scene& sc, physics::Joint1& panel, physics::Joint1& handle) {
+        sc.setJoints({{1, &handle}, {2, &panel}}, {}); // the asset lists the child first
+        sc.step(1.0f / 60);
+    };
+    physics::Scene source, restored;
+    for (int t = 0; t < 9; ++t) {
+        ring.hookImpulse = {-180, 0, -36};
+        step(source, leaf, ring);
+    }
+    EXPECT_GT(ring.x, 1);
+    EXPECT_GT(leaf.x, 0);
+    EXPECT_EQ(ring.hookImpulse, glm::vec3(0));
+    ASSERT_TRUE(restored.restore(source.save()));
+    auto savedLeaf = leaf, savedRing = ring;
+    for (int t = 0; t < 24; ++t) {
+        if (t == 6) { // unhook and rebuild the unloaded hinge while the panel is moving
+            savedRing.payload = ring.payload = 0;
+            savedRing.hookArm = ring.hookArm = glm::vec3(0);
+            savedRing.grappleLoaded = ring.grappleLoaded = savedLeaf.grappleLoaded = leaf.grappleLoaded = false;
+        }
+        if (t < 6) savedRing.hookImpulse = ring.hookImpulse = {-70, 0, -25};
+        step(source, leaf, ring);
+        step(restored, savedLeaf, savedRing);
+        ASSERT_TRUE(restored.lastRestoreApplied());
+        ASSERT_EQ(leaf.x, savedLeaf.x) << t;
+        ASSERT_EQ(ring.x, savedRing.x) << t;
+        ASSERT_EQ(ring.v, savedRing.v) << t;
+    }
+    source.setJoints({}, {});
+    EXPECT_EQ(source.bodyCount(), 0u);
+}
+
+// The rope can slide across the same moving surface without changing bodies.
+// On reload Jolt recreates its pin at the latest contact in model space.
+TEST(Physics, RopeBendTracksContactAcrossRestore) {
+    physics::ObjectPhysics head;
+    head.segments = {glm::mat4(1)};
+    physics::Prim box;
+    box.kind = physics::PrimKind::Box, box.size = {100, 100, 100}, box.pos = {0, 0, 50}, box.mass = 50;
+    head.prims = {box};
+    const physics::Scene::Loose loose{7, &head, glm::mat4(1)};
+    physics::Scene running, loaded;
+    const auto step = [&](physics::Scene& scene, vec3 contact) {
+        const vec3 at = vec3(*running.loose(7) * glm::vec4(contact, 1));
+        const physics::Scene::RopeBend bend{7, at, contact, {5000, 0, 0}};
+        scene.setRopeBends({&bend, 1});
+        scene.step(kDt);
+    };
+    running.setLoose({&loose, 1});
+    ASSERT_TRUE(running.loose(7));
+    step(running, {0, 0, 100});
+    step(running, {0, 8, 100});
+    ASSERT_TRUE(loaded.restore(running.save()));
+    loaded.setLoose({&loose, 1});
+    for (int i = 0; i < 8; ++i) {
+        step(loaded, {0, 8, 100});
+        step(running, {0, 8, 100});
+        ASSERT_TRUE(loaded.lastRestoreApplied());
+        ASSERT_EQ(*loaded.loose(7), *running.loose(7)) << "tick " << i;
+    }
 }
 
 // Scene::save / restore: a scene saved mid-tumble (bodies in contact, a body removed earlier so IDs are not in creation

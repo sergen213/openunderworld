@@ -66,6 +66,22 @@ TEST(ScriptShapes, BoxSphereRotationAndPlane) {
     EXPECT_TRUE(crosses(plane, {}, {}, {0, -10, 0}, {0, 10, 0}));
 }
 
+TEST(ScriptRuntime, VolumeTestsUseTheOpeningPose) {
+    Runtime r;
+    r.addObject(volume(1, {0, 0, 0}, {100, 100, 100}, {}));
+    auto in = at({0, 0, 0});
+    const auto out = at({500, 0, 0});
+    in.volumeOrigin = out.pos;
+    r.tick(in);
+    EXPECT_FALSE(r.find(1)->inside);
+    in.volumeOrigin = in.pos;
+    in.pos = out.pos;
+    r.tick(in);
+    EXPECT_TRUE(r.find(1)->inside);
+    r.tick(out);
+    EXPECT_FALSE(r.find(1)->inside);
+}
+
 TEST(ScriptRuntime, VolumeEnterExitAndDispatchOrder) {
     Runtime r;
     r.addObject(volume(1, {0, 0, 0}, {100, 100, 100}, {{kVtOnFirstIn, {10}}, {kVtOnIn, {11, 12}}, {kVtOnOut, {13}}}));

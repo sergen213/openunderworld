@@ -324,6 +324,10 @@ TEST(Ai, GeneratorRemovalHasItsOwnDistanceAndPreservesTotal) {
     ASSERT_TRUE(es.generatorNative(9, 1, result, {0, 0, 890}));
     ASSERT_EQ(targets.size(), 1u);
     ASSERT_TRUE(es.generatorNative(9, 4, result, {}));
+    ASSERT_TRUE(es.generatorNative(9, 7, result, {}, 0));
+    EXPECT_EQ(result, 9u);
+    ASSERT_TRUE(es.generatorNative(9, 7, result, {}, UINT32_MAX));
+    EXPECT_EQ(result, 0u);
     es.tick(col, {{0, 0, 950}}, {}, kDt);
     ASSERT_EQ(targets.size(), 1u);
     int removed = 0;
@@ -336,9 +340,13 @@ TEST(Ai, GeneratorRemovalHasItsOwnDistanceAndPreservesTotal) {
     });
     EXPECT_EQ(removed, 1);
     EXPECT_TRUE(es.all().empty());
+    ASSERT_TRUE(es.generatorNative(9, 7, result, {}, 0));
+    EXPECT_EQ(result, 0u);
     ASSERT_TRUE(es.generatorNative(9, 1, result, {0, 0, 890}));
     ASSERT_EQ(es.all().size(), 1u);
     EXPECT_NE(es.all().front()->uid(), 9);
+    ASSERT_TRUE(es.generatorNative(9, 7, result, {}, 0));
+    EXPECT_EQ(result, uint32_t(es.all().front()->uid()));
     EXPECT_EQ(es.generators().front().state.births(), 2u);
 }
 

@@ -415,7 +415,7 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
                             // object's transform (0x4D3DA0 UberObject_CreateSectionInstances -> 0x4D1110 UberObject_CreateSectionInstance -> 0x4D0E50 UberObject_BirthSectionInstance). The first section on model 0
                             // stays the object's own mesh (posed by its script, its model-0 joint); the others are
                             // tagged " @section <index>" (ou-game poses them by World::uberSectionBody). Without a
-                            // section on model 0 (sa_uo_naga_statue) model 0 is not drawn. State action 1 (0x4D86A0 switchD_006d5ed4::default)
+                            // section on model 0 (sa_uo_naga_statue) model 0 is not drawn. State action 1 (0x4D86A0 UberSection_ExecuteStateAction)
                             // sets a section instance's model (+0x234) at runtime (ms_uo_break_pipe: the broken pipe,
                             // model 1): every model a section can switch to is placed as well, tagged
                             // " @section <index> @model <model>"; ou-game draws the one the section shows

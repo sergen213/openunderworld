@@ -5561,7 +5561,7 @@ address	section	kind	name	nearest_named	gap_to_next	access_widths	indexed	reader
 00890428	.data	data	g_LanguageTable		4	4	1	1	0	0	1	1	1	1	1	re:1		00479c80	docs/re/ENGINE_ARCHITECTURE.md:65;docs/re/STARTUP.md:23	
 0089042c	.data	data		g_LanguageTable+0x4	148			1	0	0	1	0	0	1	0	re:1		00479c80		
 008904c0	.data	data	g_RumbleNextHandle		4	4		1	1	0	1	2	1	1	1	game:1	00481340	00481340	src/game/Feedback.hpp:48	
-008904c4	.data	data	g_VibrationEnabled		4	1		2	2	0	4	4	4	4	4	script:2;game:1;re:1	00481c40;00481c60	004817b0;00481c50	docs/GAMEPLAY.md:4874;src/app/game/main.cpp:4648	
+008904c4	.data	data	g_VibrationEnabled		4	1		2	2	0	4	4	4	4	4	script:2;game:1;re:1	00481c40;00481c60	004817b0;00481c50	docs/GAMEPLAY.md:4874;src/app/game/main.cpp:4664	
 008904c8	.data	data		g_VibrationEnabled+0x4	4	4		1	1	0	2	2	2	2	2	formats:1	00477ca0	00485c30		
 008904cc	.data	data		g_VibrationEnabled+0x8	4	4		4	2	0	4	12	4	4	4	re:3	00482670;004827d0	00482670;004827a0;004827d0		
 008904d0	.data	data		g_VibrationEnabled+0xc	264	4		4	2	0	4	12	4	4	4	re:3	00482670;004827d0	00482670;004827a0;004827d0		
@@ -5860,7 +5860,7 @@ address	section	kind	name	nearest_named	gap_to_next	access_widths	indexed	reader
 008a96f0	.data	data		kImaStepTable+0x168	8	8		1	0	0	1	1	1	1	1	audio:1		005957a0		
 008a96f8	.data	data		kImaStepTable+0x170	140	8		1	0	0	1	1	1	1	1	audio:1		005957a0		
 008a9784	.data	data		kImaStepTable+0x1fc	4	4		1	0	0	1	1	1	1	1			00598210		
-008a9788	.data	data	g_UberTransitionRandSeed		1036	4		4	4	0	4	8	4	4	4	formats:2;game:2	004d0e10;004d4b60;004d5560	004d0e10;004d4b60;004d5560	src/game/Objects.cpp:1719	
+008a9788	.data	data	g_UberTransitionRandSeed		1036	4		4	4	0	4	8	4	4	4	formats:2;game:2	004d0e10;004d4b60;004d5560	004d0e10;004d4b60;004d5560	src/game/Objects.cpp:1758	
 008a9b94	.data	data			4			3	0	0	3	3	3	3	3			00775fa0;00776830;007769f0		
 008a9b98	.data	data			4	4		3	0	0	3	3	3	3	3			00775fa0;00776830;007769f0		
 008a9b9c	.data	data			4	4		3	0	0	3	3	3	3	3			00775fa0;00776830;007769f0		
@@ -9450,7 +9450,7 @@ address	section	kind	name	nearest_named	gap_to_next	access_widths	indexed	reader
 00e7bab0	.data(bss)	data			4			1	1	0	1	0	0	1	0	game:1	005d5f80	005d5f80		
 00e7bab4	.data(bss)	data			12836			1	1	0	1	0	0	1	0	game:1	005d5f80	005d5f80		
 00e7ecd8	.data(bss)	data			8	4		1	0	0	1	1	1	1	1	game:1		007137c0		
-00e7ece0	.data(bss)	data	g_ExtrasMovieName		1			5	2	5	5	10	5	5	5	re:3;formats:1;game:1	005d6b10;005daab0	005d6a80;005d6b10;005d6b60	docs/re/UI.md:58;src/script/Script.cpp:2710	
+00e7ece0	.data(bss)	data	g_ExtrasMovieName		1			5	2	5	5	10	5	5	5	re:3;formats:1;game:1	005d6b10;005daab0	005d6a80;005d6b10;005d6b60	docs/re/UI.md:58;src/script/Script.cpp:2725	
 00e7ece1	.data(bss)	data		g_ExtrasMovieName+0x1	127			5	0	5	5	0	0	5	0	re:3;formats:1;game:1		005d6a80;005d6b10;005d6b60		
 00e7ed60	.data(bss)	data	mainTracker		4	4		5	7	2	13	17	13	13	13	re:8;script:2;game:1	005d5700;005d5740;005de9c0	005d56e0;005d5750;005da230	docs/RESEARCH.md:194;docs/RESEARCH.md:290	
 00e7ed64	.data(bss)	data		mainTracker+0x4	4	4		0	1	0	1	1	1	1	1	re:1	005df390			
@@ -10414,28 +10414,28 @@ address	section	kind	name	nearest_named	gap_to_next	access_widths	indexed	reader
 00fae387	.data(bss)	data		g_LedgeHangTargetFlag+0x6	5	1		0	1	0	1	1	1	1	1	game:1	007311a0			
 00fae38c	.data(bss)	data		g_LedgeHangTargetFlag+0xb	16	4		1	1	0	1	4	1	1	1		00730d40	00730d40		
 00fae39c	.data(bss)	data		g_LedgeHangTargetFlag+0x1b	36			0	0	1	1	1	1	1	1					
-00fae3c0	.data(bss)	data		g_LedgeHangTargetFlag+0x3f	4	1;4		5	7	1	9	61	9	9	9	game:8;docs/puzzles:1	0072ea00;0072eee0;0073ca10	0072dba0;0073ca10;0073cb40	docs/puzzles/REVERSE_ENGINEERING.md:274	
-00fae3c4	.data(bss)	data		g_LedgeHangTargetFlag+0x43	4	4		1	3	0	3	8	3	3	3	game:3	0072ea00;0073cd70;00745fa0	00745fa0		
-00fae3c8	.data(bss)	data		g_LedgeHangTargetFlag+0x47	4	4		1	2	0	2	3	2	2	2	docs/puzzles:1;game:1	0072ea00;0073cb40	0073cb40	docs/puzzles/REVERSE_ENGINEERING.md:275	
-00fae3cc	.data(bss)	data		g_LedgeHangTargetFlag+0x4b	4	4		1	2	0	2	4	2	2	2	docs/puzzles:1;game:1	0072ea00;0073cb40	0073cb40	docs/puzzles/REVERSE_ENGINEERING.md:275	
-00fae3d0	.data(bss)	data		g_LedgeHangTargetFlag+0x4f	4	4		1	2	0	2	4	2	2	2	game:2	0072ea00;00745fa0	00745fa0		
-00fae3d4	.data(bss)	data		g_LedgeHangTargetFlag+0x53	4	4		0	2	0	2	2	2	2	2	game:2	0072ea00;0072ec70			
-00fae3d8	.data(bss)	data	g_GrappleSwingWallTime		4	4		1	3	0	3	6	3	3	3	game:3	0072ea00;0072eee0;00746f60	00746f60	src/game/Game.hpp:541	
+00fae3c0	.data(bss)	data	g_GrappleFlags		4	1;4		5	7	1	9	61	9	9	9	game:8;docs/puzzles:1	0072ea00;0072eee0;0073ca10	0072dba0;0073ca10;0073cb40	docs/puzzles/REVERSE_ENGINEERING.md:320	
+00fae3c4	.data(bss)	data	g_GrappleReversalTicks		4	4		1	3	0	3	8	3	3	3	game:3	0072ea00;0073cd70;00745fa0	00745fa0		
+00fae3c8	.data(bss)	data	g_GrapplePullTicks		4	4		1	2	0	2	3	2	2	2	docs/puzzles:1;game:1	0072ea00;0073cb40	0073cb40	docs/puzzles/REVERSE_ENGINEERING.md:321	
+00fae3cc	.data(bss)	data	g_GrapplePullRestTicks		4	4		1	2	0	2	4	2	2	2	docs/puzzles:1;game:1	0072ea00;0073cb40	0073cb40	docs/puzzles/REVERSE_ENGINEERING.md:321	
+00fae3d0	.data(bss)	data	g_GrappleWallIdleTicks		4	4		1	2	0	2	4	2	2	2	game:2	0072ea00;00745fa0	00745fa0		
+00fae3d4	.data(bss)	data		g_GrappleWallIdleTicks+0x4	4	4		0	2	0	2	2	2	2	2	game:2	0072ea00;0072ec70			
+00fae3d8	.data(bss)	data	g_GrappleSwingWallTime		4	4		1	3	0	3	6	3	3	3	game:3	0072ea00;0072eee0;00746f60	00746f60	src/game/Game.hpp:542	
 00fae3dc	.data(bss)	data		g_GrappleSwingWallTime+0x4	4	4		0	3	0	3	3	3	3	3	game:3	0072ea00;0072eee0;0073d3d0			
-00fae3e0	.data(bss)	data	g_GrappleSwingSavingGrab		4	4		1	3	0	4	4	4	4	4	game:4	0072ea00;0072eee0;0073d3d0	00746f60	src/game/Game.hpp:540	
-00fae3e4	.data(bss)	data	g_GrappleSwingFlightA		4	4		1	4	0	4	7	4	4	4	game:4	0072ea00;0072eee0;0073d3d0	00746f60	src/game/Game.hpp:539	
-00fae3e8	.data(bss)	data	g_GrappleSwingFlightB		4	4		1	4	0	4	7	4	4	4	game:4	0072ea00;0072eee0;0073d3d0	00746f60	src/game/Game.hpp:540	
+00fae3e0	.data(bss)	data	g_GrappleSwingSavingGrab		4	4		1	3	0	4	4	4	4	4	game:4	0072ea00;0072eee0;0073d3d0	00746f60	src/game/Game.hpp:541	
+00fae3e4	.data(bss)	data	g_GrappleSwingFlightA		4	4		1	4	0	4	7	4	4	4	game:4	0072ea00;0072eee0;0073d3d0	00746f60	src/game/Game.hpp:540	
+00fae3e8	.data(bss)	data	g_GrappleSwingFlightB		4	4		1	4	0	4	7	4	4	4	game:4	0072ea00;0072eee0;0073d3d0	00746f60	src/game/Game.hpp:541	
 00fae3ec	.data(bss)	data		g_GrappleSwingFlightB+0x4	4	4		1	3	0	3	4	3	3	3	game:3	0072ea00;0072eee0;00746f60	00746f60		
 00fae3f0	.data(bss)	data		g_GrappleSwingFlightB+0x8	4	4		1	2	0	2	3	2	2	2	game:1;re:1	0072ea00;00746c30	00746c30		
 00fae3f4	.data(bss)	data		g_GrappleSwingFlightB+0xc	12	1		2	4	0	4	11	4	4	4	game:4	0072ea00;0072eee0;0073d3d0	0073d3d0;00746f60		
 00fae400	.data(bss)	data	g_unk_FAE400_Grapple		4	4		27	1	1	28	29	28	28	28	game:27;formats:1	0073ca10	0072ddb0;0072dee0;0072dfc0	docs/re/PLAYER_CHART.md:846	
-00fae404	.data(bss)	data		g_unk_FAE400_Grapple+0x4	4	4		27	1	0	27	28	27	27	27	game:26;formats:1	0073ca10	0072ddb0;0072dee0;0072dfc0		
+00fae404	.data(bss)	data	g_GrappleVelocityY		4	4		27	1	0	27	28	27	27	27	game:26;formats:1	0073ca10	0072ddb0;0072dee0;0072dfc0		
 00fae408	.data(bss)	data	g_unk_FAE408_Grapple		4	4		28	1	0	28	29	28	28	28	game:27;formats:1	0073ca10	0072ddb0;0072dee0;0072dfc0	docs/re/PLAYER_CHART.md:995	
 00fae40c	.data(bss)	data		g_unk_FAE408_Grapple+0x4	4	4		27	1	0	27	28	27	27	27	game:26;formats:1	0073ca10	0072ddb0;0072dee0;0072dfc0		
-00fae410	.data(bss)	data		g_unk_FAE408_Grapple+0x8	4			0	1	2	3	3	3	3	3	game:3	0073ca10			
-00fae414	.data(bss)	data		g_unk_FAE408_Grapple+0xc	4	4		0	1	0	1	1	1	1	1	game:1	0073ca10			
-00fae418	.data(bss)	data		g_unk_FAE408_Grapple+0x10	4	4		0	1	0	1	1	1	1	1	game:1	0073ca10			
-00fae41c	.data(bss)	data		g_unk_FAE408_Grapple+0x14	4			0	1	0	1	1	1	1	1	game:1	0073ca10			
+00fae410	.data(bss)	data	g_GrapplePreviousVelocityX		4			0	1	2	3	3	3	3	3	game:3	0073ca10			
+00fae414	.data(bss)	data	g_GrapplePreviousVelocityY		4	4		0	1	0	1	1	1	1	1	game:1	0073ca10			
+00fae418	.data(bss)	data	g_GrapplePreviousVelocityZ		4	4		0	1	0	1	1	1	1	1	game:1	0073ca10			
+00fae41c	.data(bss)	data		g_GrapplePreviousVelocityZ+0x4	4			0	1	0	1	1	1	1	1	game:1	0073ca10			
 00fae420	.data(bss)	data	g_unk_FAE420_GrappleLine		4			0	1	2	2	2	2	2	2	game:2	00745d70		docs/re/PLAYER_CHART.md:847;docs/re/PLAYER_CHART.md:978	
 00fae424	.data(bss)	data		g_unk_FAE420_GrappleLine+0x4	12			0	1	0	1	0	0	1	0	game:1	00745d70			
 00fae430	.data(bss)	data		g_unk_FAE420_GrappleLine+0x10	4	4;16		10	0	0	10	10	10	10	10	game:10		0073b870;0073ba00;0073bd30		
@@ -10448,10 +10448,10 @@ address	section	kind	name	nearest_named	gap_to_next	access_widths	indexed	reader
 00fae454	.data(bss)	data		g_GrappleSupportLineState2+0x4	4	4		1	7	0	8	6	6	8	6	game:5;re:2;docs/puzzles:1	0072d4f0;0073a030;0073a170	00745100		
 00fae458	.data(bss)	data		g_GrappleSupportLineState2+0x8	4	4		1	5	0	6	6	6	6	6	game:4;docs/puzzles:1;re:1	0072d4f0;0073a170;0073a490	00745100		
 00fae45c	.data(bss)	data		g_GrappleSupportLineState2+0xc	4	4		1	5	0	6	6	6	6	6	game:4;docs/puzzles:1;re:1	0072d4f0;0073a170;0073a490	00745100		
-00fae460	.data(bss)	data		g_GrappleSupportLineState2+0x10	4	4;16		6	5	2	13	16	13	13	13	game:10;re:2;docs/puzzles:1	0072d4f0;0073a170;0073a490	0072ddb0;0073b870;0073bd30		
-00fae464	.data(bss)	data		g_GrappleSupportLineState2+0x14	4	4		5	5	0	10	10	10	10	10	game:7;re:2;docs/puzzles:1	0072d4f0;0073a170;0073a490	0073b870;0073bd30;0073cd70		
-00fae468	.data(bss)	data		g_GrappleSupportLineState2+0x18	4	4		5	5	0	10	10	10	10	10	game:7;re:2;docs/puzzles:1	0072d4f0;0073a170;0073a490	0073b870;0073bd30;0073cd70		
-00fae46c	.data(bss)	data		g_GrappleSupportLineState2+0x1c	4	4		4	5	0	9	9	9	9	9	game:7;docs/puzzles:1;re:1	0072d4f0;0073a170;0073a490	0073b870;0073bd30;0073cd70		
+00fae460	.data(bss)	data	g_GrappleSupportLineNormal		4	4;16		6	5	2	13	16	13	13	13	game:10;re:2;docs/puzzles:1	0072d4f0;0073a170;0073a490	0072ddb0;0073b870;0073bd30		
+00fae464	.data(bss)	data		g_GrappleSupportLineNormal+0x4	4	4		5	5	0	10	10	10	10	10	game:7;re:2;docs/puzzles:1	0072d4f0;0073a170;0073a490	0073b870;0073bd30;0073cd70		
+00fae468	.data(bss)	data		g_GrappleSupportLineNormal+0x8	4	4		5	5	0	10	10	10	10	10	game:7;re:2;docs/puzzles:1	0072d4f0;0073a170;0073a490	0073b870;0073bd30;0073cd70		
+00fae46c	.data(bss)	data		g_GrappleSupportLineNormal+0xc	4	4		4	5	0	9	9	9	9	9	game:7;docs/puzzles:1;re:1	0072d4f0;0073a170;0073a490	0073b870;0073bd30;0073cd70		
 00fae470	.data(bss)	data	g_GrappleSupportLineValid		4	1		7	6	0	13	14	13	13	13	game:11;docs/puzzles:1;re:1	0072d4f0;0072eee0;0073a170	0072cc50;0073b870;0073bd30	docs/re/PLAYER_CHART.md:978	
 00fae474	.data(bss)	data		g_GrappleSupportLineValid+0x4	12	4		0	1	0	1	1	1	1	1	game:1	0072eee0			
 00fae480	.data(bss)	data	g_GrappleSupportLineState3		16	16		2	0	2	4	4	4	4	4	game:4		0072d380;0073bb10	docs/re/PLAYER_CHART.md:847;docs/re/PLAYER_CHART.md:978	
@@ -10473,7 +10473,7 @@ address	section	kind	name	nearest_named	gap_to_next	access_widths	indexed	reader
 00fae4e0	.data(bss)	data		g_GrappleOverhangTarget+0x30	16			0	0	1	1	1	1	1	1					
 00fae4f0	.data(bss)	data		g_GrappleOverhangTarget+0x40	16			1	0	0	1	1	1	1	1			0083d6f0		
 00fae500	.data(bss)	data		g_GrappleOverhangTarget+0x50	4	4		1	1	0	1	8	1	1	1	game:1	0073f4d0	0073f4d0		
-00fae504	.data(bss)	data	g_PushPullProxyBody		4	4		4	1	0	4	16	4	4	4	game:4	0073f4d0	007306d0;0073f4d0;0073f900	docs/audit/BUGS.md:1359;src/game/Game.hpp:231	
+00fae504	.data(bss)	data	g_PushPullProxyBody		4	4		4	1	0	4	16	4	4	4	game:4	0073f4d0	007306d0;0073f4d0;0073f900	docs/audit/BUGS.md:1359;src/game/Game.hpp:232	
 00fae508	.data(bss)	data		g_PushPullProxyBody+0x4	4	4		2	1	0	2	4	2	2	2	game:2	0073f4d0	0073f4d0;0074ac00		
 00fae50c	.data(bss)	data		g_PushPullProxyBody+0x8	4	4		0	1	1	1	2	1	1	1	game:1	0073f4d0			
 00fae510	.data(bss)	data		g_PushPullProxyBody+0xc	4	4		0	1	0	1	1	1	1	1	game:1	0073f4d0			
@@ -10577,7 +10577,7 @@ address	section	kind	name	nearest_named	gap_to_next	access_widths	indexed	reader
 00fae8d8	.data(bss)	data	g_WeaponHeadShotFlag		1	1		1	6	0	7	7	7	7	7	game:6	005dfbe0;006e6630;006e6670	0077a880	docs/re/PLAYER_CHART.md:889;src/game/chart/Jump.cpp:512	
 00fae8d9	.data(bss)	data		g_WeaponHeadShotFlag+0x1	1	1		2	4	0	6	8	6	6	6	game:2;re:1;script:1	0077c250;0077e170;0077e450	005de7e0;0077c240		
 00fae8da	.data(bss)	data	g_FrontEndScreenState		1	1		2	4	0	6	9	6	6	6	re:5;script:1	0077bbc0;0077c280;0077d940	005dae20;0077bbe0	docs/RESEARCH.md:194;docs/RESEARCH.md:295	
-00fae8db	.data(bss)	data	g_FadeToWhiteFlag		1			1	1	0	2	2	2	2	2	script:2	0077bb70	0077bb90	CHANGELOG.md:1686;docs/GAMEPLAY.md:5110	
+00fae8db	.data(bss)	data	g_FadeToWhiteFlag		1			1	1	0	2	2	2	2	2	script:2	0077bb70	0077bb90	CHANGELOG.md:1694;docs/GAMEPLAY.md:5110	
 00fae8dc	.data(bss)	data		g_FadeToWhiteFlag+0x1	1	1		1	2	0	3	4	3	3	3	re:1	0077bba0;0077e790	0077bbb0		
 00fae8dd	.data(bss)	data		g_FadeToWhiteFlag+0x2	1			1	1	0	2	2	2	2	2	script:1	0077bbf0	0077bc20		
 00fae8de	.data(bss)	data		g_FadeToWhiteFlag+0x3	1			1	1	0	2	2	2	2	2	formats:1;script:1	0077bc00	0077bc10	docs/formats/CINEMATICS.md:504;docs/formats/CINEMATICS.md:527	

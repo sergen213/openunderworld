@@ -676,7 +676,7 @@ public:
     const std::vector<Generator>& generators() const { return generators_; }
     // Script natives on an enemy or generator intro (tru.exe NsEnemyBase / NsGeneratorBase bind tables 0x7B4060 NsEnemyBase_ScriptType::BindNatives,
     // 0x7B4B60 NsGeneratorBase_ScriptType::BindNatives; docs/formats/SCRIPTS.md). False: no such object, or a function not modelled.
-    bool generatorNative(int32_t uid, uint32_t function, uint32_t& result, vec3 player);
+    bool generatorNative(int32_t uid, uint32_t function, uint32_t& result, vec3 player, uint32_t slot = 0);
     bool damage(int32_t uid, float amount); // health 1/2 on an enemy's own script
     Enemy* find(int32_t uid);
     uint64_t version() const { return version_; } // bumped whenever all() gains or loses an enemy

@@ -729,7 +729,32 @@ std::optional<GrappleTuning> loadGrappleTuning(const cdc::BigfileSet& bf) {
     if (!range || !maxRope || !minRope || !bends || !markers || !(*range > 0) || !(*minRope > 0) || *maxRope < *minRope ||
         *bends <= 0)
         return std::nullopt;
-    return GrappleTuning{*range, *maxRope, *minRope, std::min(int(*bends), kRopeBends), (*markers)[1], (*markers)[0]};
+    GrappleTuning t{*range, *maxRope, *minRope, std::min(int(*bends), kRopeBends), (*markers)[1], (*markers)[0]};
+    if (const auto l = objectData(bf, "lara")) {
+        if (const auto pitch = l->at<float>(0x290); pitch && *pitch > 0 && *pitch <= 180) t.pullPitch = *pitch;
+        const auto forces = l->at<std::array<float, 4>>(0x8A0), rates = l->at<std::array<float, 4>>(0x8BC);
+        const auto ticks = l->at<int32_t>(0x8B0);
+        const auto valid = [](float value) { return std::isfinite(value) && value > 0; };
+        if (const auto probe = l->at<float>(0x8CC); probe && valid(*probe)) t.groundProbeLength = *probe;
+        if (const auto wall = l->at<float>(0x8D0); wall && valid(*wall)) t.wallRayLength = *wall;
+        if (const auto brake = l->at<float>(0x92C); brake && std::isfinite(*brake) && *brake >= 0) t.wallIdleBrake = *brake;
+        if (const auto idle = l->at<uint32_t>(0x930)) t.wallIdleTicks = *idle;
+        const auto reversal = l->at<float>(0x94C), reset = l->at<float>(0x950);
+        const auto delay = l->at<uint32_t>(0x954);
+        if (reversal && reset && delay && 0 < *reset && *reset < *reversal && *reversal < 90 && *delay <= 0xffff) {
+            t.wallReversalDeg = *reversal;
+            t.wallResetDeg = *reset;
+            t.wallReversalDelay = *delay;
+        }
+        if (forces && rates && ticks && *ticks > 0 && *ticks <= 0xffff &&
+            std::ranges::all_of(*forces, valid) && std::ranges::all_of(*rates, valid)) {
+            t.pullDistance = (*forces)[0], t.pullStart = (*forces)[1], t.pullEnd = (*forces)[2], t.restSpeed = (*forces)[3];
+            t.pullTicks = *ticks;
+            t.blendStep = (*rates)[0], t.rateSlow = (*rates)[1], t.rateFast = (*rates)[2], t.speedFast = (*rates)[3];
+        }
+    }
+    if (const auto pitch = g->at<float>(0xC0); pitch && *pitch > 0 && *pitch <= 180) t.pullPitch = *pitch;
+    return t;
 }
 
 std::optional<DifficultyTable> loadDifficulty(const cdc::BigfileSet& bf) {
@@ -1165,15 +1190,24 @@ std::vector<Damageable*> World::candidates(bool hard) const {
 GrappleTarget World::liveGrapple(const GrappleTarget& g, vec3 offset) const {
     GrappleTarget t = g;
     t.pos += offset, t.sight += offset;
-    if (g.sight == g.pos)
-        if (const glm::mat4 m = grappleTargetMotion(g.uid, g.model); m != glm::mat4(1)) t.pos = t.sight = offset + vec3(m * glm::vec4(g.pos, 1));
+    if (g.sight == g.pos || g.kind == GrappleKind::Mounted)
+        if (const glm::mat4 m = grappleTargetMotion(g.uid, g.model); m != glm::mat4(1)) {
+            t.sight = offset + vec3(m * glm::vec4(g.sight, 1));
+            if (g.sight == g.pos) t.pos = t.sight;
+        }
     return t;
 }
 
-std::optional<GrappleTarget> World::grappleTargetNow(int32_t uid) const {
+std::optional<GrappleTarget> World::grappleTargetNow(int32_t uid, bool bindPose) const {
     for (const auto& u : units_)
-        for (const auto& g : u.data.grapples)
-            if (g.uid == uid) return liveGrapple(g, u.offset);
+        for (const auto& g : u.data.grapples) {
+            if (g.uid != uid) continue;
+            if (!bindPose) return liveGrapple(g, u.offset);
+            auto target = g;
+            target.sight += u.offset;
+            target.pos += u.offset;
+            return target;
+        }
     return std::nullopt;
 }
 

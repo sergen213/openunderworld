@@ -439,6 +439,18 @@ struct GrappleTuning {
     // her root; marker 9 in ours 22 / 37 / 303].
     int stowMarker = 9;
     int handMarker = 30; // +0xB4: in hand (World::grappleMount)
+    // Player object data, 0x72D720 / 0x73CB40 / 0x7483D0. Speeds in units per 30 Hz frame.
+    float pullDistance = 395.0695f, pullStart = 379.2668f, pullEnd = 126.4223f, restSpeed = 3.16056f;
+    int pullTicks = 12;
+    float groundProbeLength = 347.66f; // lara +0x8CC
+    float wallRayLength = 379.27f;     // lara +0x8D0
+    float wallIdleBrake = 6;          // lara +0x92C
+    uint32_t wallIdleTicks = 15;      // lara +0x930, pre-increment counter
+    float wallReversalDeg = 12.5f, wallResetDeg = 10; // lara +0x94C, +0x950
+    uint32_t wallReversalDelay = 4;   // lara +0x954
+    float blendStep = 0.175f, rateSlow = 0.8f, rateFast = 1.5f, speedFast = 94.8167f;
+    float pullPitch = 65; // 0x74854B reads g_grapple +0x08+0xB8, falling back to Lara +0x290.
+    float pullForce(int tick) const;
 };
 std::optional<GrappleTuning> loadGrappleTuning(const cdc::BigfileSet& bigfile);
 // A thrown grenade: flying, then stuck to the world or to a target (moving with it) until the fuse runs out.

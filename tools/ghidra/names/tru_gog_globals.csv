@@ -139,7 +139,7 @@ address,name,confidence,evidence
 0xa02b79,g_InputDisabled,high,docs/RESEARCH.md:278 bool inputDisabled
 0xa02bd0,g_RumbleManager,high,src/game/Feedback.hpp:36 rumble manager 0xA02BD0
 0xa03594,g_NavPowerWorld,low,docs/re/SHUTDOWN.md:57 NavPower shutdown deletes 0xA03594; read by bfx_UpdateWorld
-0xa037f4,g_unk_A037F4_physics,low,docs/re/STRUCTURES.md:283 object passed as this to 0x4E9A80 [U]
+0xa037f4,g_PhysicsWorld,high,0x4963BA stores MultibodySystem_Create result and passes it as this to PhysicsWorld_SetGravity at 0x49640E.
 0xa0381c,g_PhysicsOverrunAccum,high,docs/re/VERIFICATION.md:130 overrun accumulator [0xA0381C]
 0xa03854,g_LocaleStrings,high,docs/re/SHUTDOWN.md:68 free the localisation strings 0xA03854
 0xa038e0,g_AnimGraphRandomSeed,high,src/formats/AnimGraph.hpp:59: LCG seed DAT_00A038E0 = seed*0x41C64E6D+0x3039 in 0x48CA30
@@ -294,16 +294,26 @@ address,name,confidence,evidence
 0xfadff0,g_unk_FADFF0_InstanceGravity,low,access: written by Instance_SetGravityAndVelocity / Instance_SetGravityResetVelocity
 0xfae030,g_SwimVelocityController,medium,src/game/Player.cpp:29 passed to 0x6E6FE0 for the controller DAT_00FAE030
 0xfae381,g_LedgeHangTargetFlag,low,access: byte written by Chart_LedgeHangTarget_Set/MarkupAttach, read by LimbLock_TargetLedgeHand
+0xfae3c0,g_GrappleFlags,high,Bit 0x400 inhibits another pull after a slow stroke. Tested at 0x72D790. Cleared on release.
+0xfae3c4,g_GrappleReversalTicks,high,0x745FA0 counts ticks from 0x40000 to the directional drive block
+0xfae3c8,g_GrapplePullTicks,high,0x72E990 resets stroke age and 0x73CCB2 advances it once per action tick.
+0xfae3cc,g_GrapplePullRestTicks,high,0x73CC71 counts consecutive low-speed ticks. 0x73CC89 clears on movement.
+0xfae3d0,g_GrappleWallIdleTicks,high,0x745FA0 counts ticks with neutral input and nonzero velocity on the wall
 0xfae3d8,g_GrappleSwingWallTime,high,src/game/Game.hpp:495 wallTime = seconds turning on the rope (0xFAE3D8, +0x9FC)
 0xfae3e0,g_GrappleSwingSavingGrab,high,src/game/Game.hpp:494 savingGrab = seconds stick held back (0xFAE3E0, +0x9DC)
 0xfae3e4,g_GrappleSwingFlightA,medium,src/game/Game.hpp:493 flight timer 0xFAE3E4 / 0xFAE3E8 against +0x9D8
 0xfae3e8,g_GrappleSwingFlightB,medium,src/game/Game.hpp:494 flight timer 0xFAE3E4 / 0xFAE3E8 against +0x9D8
-0xfae400,g_unk_FAE400_Grapple,low,access: written by 0x73ca10, read by grapple fns 0x72ddb0..
-0xfae408,g_unk_FAE408_Grapple,low,access: written by 0x73ca10, read by grapple fns 0x72ddb0..
+0xfae400,g_GrappleVelocityX,high,Result of 0x7391D0 copied by 0x73CA10 and used by 0x72EDE0.
+0xfae404,g_GrappleVelocityY,high,0x73CA10 stores the second component of attached velocity.
+0xfae408,g_GrappleVelocityZ,high,0x73CA10 stores the third component of attached velocity.
+0xfae410,g_GrapplePreviousVelocityX,high,0x73CA10 copies the prior sample from 0xFAE400.
+0xfae414,g_GrapplePreviousVelocityY,high,0x73CA10 copies the prior sample from 0xFAE404.
+0xfae418,g_GrapplePreviousVelocityZ,high,0x73CA10 copies the prior sample from 0xFAE408.
 0xfae420,g_unk_FAE420_GrappleLine,low,access: addr-taken, written by 0x745d70 near grapple line structs 0xFAE450
 0xfae440,g_GrappleGlobalFlag,medium,docs/re/PLAYER_CHART.md:829 0x2C4 PSCCF_GrappleGlobalFlag reads 0xfae440 byte
-0xfae450,g_GrappleSupportLineState2,medium,docs/re/PLAYER_CHART.md:964: prop 711 = 2 -> 0xFAE450 grapple line struct
-0xfae470,g_GrappleSupportLineValid,low,access: byte flag written by PSCCF_Grapple_BeyondEdge, read by Grapple_GetSupportRecord
+0xfae450,g_GrappleSupportLineState2,high,0x72D4F0 copies jump target point here on a valid edge. Property 711 value 2 at 0x72CC50.
+0xfae460,g_GrappleSupportLineNormal,high,0x72D4F0 normalized edge direction. 0x73A030 passes its inverse to 0x739240.
+0xfae470,g_GrappleSupportLineValid,high,0x72D4F0 sets the byte at +20. 0x72CC50 checks support line 2 and 0x745100 uses it to align.
 0xfae480,g_GrappleSupportLineState3,medium,docs/re/PLAYER_CHART.md:833: prop 711 = 3 selects 0xfae480
 0xfae4b0,g_GrappleOverhangTarget,low,access: vec16 written by PlayerSC_Grapple_OverhangDetected, read by AlignRootMotionToTarget_Enter
 0xfae504,g_PushPullProxyBody,high,src/game/Game.hpp:189 PushPull proxy ([0xFAE504])

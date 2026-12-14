@@ -24,19 +24,19 @@
  },
  "status": {
   "Library": 2499,
-  "Named-only": 1104,
-  "Reimplemented-cited": 2154,
-  "Unknown": 13011
+  "Named-only": 1100,
+  "Reimplemented-cited": 2191,
+  "Unknown": 12978
  },
  "status_bytes": {
   "Library": 536519,
-  "Named-only": 293503,
-  "Reimplemented-cited": 950674,
-  "Unknown": 2224887
+  "Named-only": 291783,
+  "Reimplemented-cited": 969756,
+  "Unknown": 2207525
  },
  "nonlib_bytes": 3469064,
- "cited_bytes": 950674,
- "cited_pct_of_nonlib_bytes": 27.4,
+ "cited_bytes": 969756,
+ "cited_pct_of_nonlib_bytes": 27.95,
  "library_families": {
   "bfx": 513,
   "crt": 579,
@@ -62,19 +62,19 @@
  },
  "by_subsystem": {
   "game": {
-   "functions": 1278,
-   "bytes": 588800
+   "functions": 1307,
+   "bytes": 600153
   },
   "fx": {
    "functions": 120,
    "bytes": 88479
   },
   "formats": {
-   "functions": 141,
-   "bytes": 64759
+   "functions": 139,
+   "bytes": 64515
   },
   "script": {
-   "functions": 317,
+   "functions": 316,
    "bytes": 59771
   },
   "render": {
@@ -86,8 +86,8 @@
    "bytes": 31695
   },
   "physics": {
-   "functions": 23,
-   "bytes": 17466
+   "functions": 32,
+   "bytes": 24635
   },
   "audio": {
    "functions": 55,
@@ -98,8 +98,8 @@
    "bytes": 12812
   },
   "re": {
-   "functions": 28,
-   "bytes": 9814
+   "functions": 30,
+   "bytes": 10618
   },
   "anim": {
    "functions": 15,
@@ -142,46 +142,46 @@
    "bytes": 6
   }
  },
- "citations": 14758,
- "citing_files": 335,
+ "citations": 14856,
+ "citing_files": 334,
  "citation_kinds": {
   "data": 78,
-  "data_symbol": 925,
-  "func_entry": 12983,
-  "func_interior": 697,
+  "data_symbol": 923,
+  "func_entry": 13076,
+  "func_interior": 704,
   "string": 2,
   "vftable": 73
  },
  "distinct_addresses_by_kind": {
   "data": 56,
   "data_symbol": 332,
-  "func_entry": 3221,
-  "func_interior": 437,
+  "func_entry": 3252,
+  "func_interior": 452,
   "string": 1,
   "vftable": 63
  },
  "citations_by_subsystem": {
-  "docs/re": 3434,
-  "game": 3278,
-  "docs/formats": 2021,
+  "docs/re": 3443,
+  "game": 3336,
+  "docs/formats": 2016,
   "docs/gameplay": 1337,
   "docs/audit": 690,
-  "script": 602,
-  "tests": 451,
+  "script": 599,
+  "tests": 449,
   "fx": 389,
-  "formats": 255,
+  "formats": 252,
+  "docs/puzzles": 245,
   "tools/wine-ref": 219,
   "docs/roadmap": 214,
-  "docs/puzzles": 209,
   "app/game": 188,
   "render": 170,
+  "physics": 142,
   "cine": 141,
-  "physics": 131,
   "audio": 128,
   "docs/research": 125,
   "docs/rendering": 110,
   "docs/reference_comparison": 110,
-  "tests/selftests": 87,
+  "tests/selftests": 84,
   "collision": 79,
   "docs/matrix": 52,
   "scene": 47,
@@ -207,22 +207,22 @@
   "docs/checkpoints": 1,
   "docs/cutscene-matrix": 1
  },
- "roots": 2114,
- "reachable_uncited": 8130,
- "reachable_uncited_bytes": 1517607,
- "reachable_uncited_direct_only": 8053,
- "reachable_uncited_direct_only_bytes": 1507046,
+ "roots": 2149,
+ "reachable_uncited": 8131,
+ "reachable_uncited_bytes": 1515463,
+ "reachable_uncited_direct_only": 8055,
+ "reachable_uncited_direct_only_bytes": 1504908,
  "rtti_families": {
   "(global)": {
    "classes": 594,
    "slots": 2388,
-   "cited": 120,
+   "cited": 126,
    "named": 2376
   },
   "cdc": {
    "classes": 290,
    "slots": 1319,
-   "cited": 45,
+   "cited": 46,
    "named": 1310
   },
   "FMOD": {
@@ -286,12 +286,12 @@
    "named": 1
   }
  },
- "applied_names": 357,
- "generated_names": 16536,
+ "applied_names": 362,
+ "generated_names": 16557,
  "generated_names_by_file": {
   "tru_gog_b20": 418,
-  "tru_gog_cited": 2763,
-  "tru_gog_globals": 346,
+  "tru_gog_cited": 2773,
+  "tru_gog_globals": 356,
   "tru_gog_library": 1137,
   "tru_gog_pass2_1": 1790,
   "tru_gog_pass2_2": 1574,
@@ -299,7 +299,7 @@
   "tru_gog_pass2_4": 1908,
   "tru_gog_pass2_5": 1233,
   "tru_gog_rtti": 1979,
-  "tru_gog_uncited": 2688
+  "tru_gog_uncited": 2689
  },
  "fid": {
   "vsOlder_x86": {
@@ -443,9 +443,9 @@
   "float": 549
  },
  "confidence": {
-  "low": 7219,
-  "none": 7146,
-  "medium": 4381,
+  "low": 7202,
+  "none": 7131,
+  "medium": 4413,
   "high": 22
  },
  "with_switch": 464,

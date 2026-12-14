@@ -349,11 +349,26 @@ GateResult runGateIn(game::World& w, const Gate& g, int chapter) {
         }
         case Action::Pull: { // standing on the floor below (l1 snake head 751 hangs ~2000 up: she fell to her death and,
                              // in a chapter-started World, respawned at l1_seatop, unloading the gate's unit)
-            vec3 p = at - vec3(600, 0, 0);
-            if (const auto floor = w.collision().groundProbe(p + vec3(0, 0, 100), 4000, 0x0F)) p.z = floor->point.z;
-            place(w, p, 0);
+            const auto* rail = w.uberJoint(uid, 0);
+            const bool paired = rail && rail->counterweighted;
+            if (uid == 2982) { // In front of the bracket, as in GameReal.GrapplePullsUberTargets.
+                place(w, {-23353, 42001, 1149}, glm::radians(-67.0f));
+            } else {
+                vec3 p = paired ? at + vec3(750, 1300, 0) : at - vec3(600, 0, 0);
+                if (const auto floor = w.collision().groundProbe(p + vec3(0, 0, 100), 4000, 0x0F)) p.z = floor->point.z;
+                place(w, p, std::atan2(at.y - p.y, at.x - p.x));
+            }
             tick({});
-            w.script().grapplePulled(uid);
+            const auto target = w.grappleTargetNow(uid);
+            if (!target || w.script().grappleOff(uid) || w.uberGrappleOff(uid)) break;
+            w.attachGrapple(target->sight, uid, target->kind, target->rope);
+            for (int i = 0; i < 45; ++i) tick({});
+            if (w.player().state().grappleContact() != uid) break;
+            for (int i = 0; i < (paired ? 48 : 120); ++i) {
+                game::Actions a;
+                a.interact = !paired || i % 12 < 6;
+                tick(a);
+            }
             break;
         }
         case Action::Step:
@@ -575,7 +590,7 @@ const std::vector<Case>& criticalGates() {
         {1, {"l1_ship_upper_hallway_a", 1531, Action::Enter, {1529}}},   // volume -> ship hall door
         {1, {"l1_ship_sinking_hall", 1074, Action::Enter, {}, 2}},       // teleport into l1_cine_ship_sinking -> 070
         {2, {"l2_puzzleroom", 2961, Action::Use, {2973}}},               // elevator switch -> elevator
-        {2, {"l2_puzzleroom", 2982, Action::Pull, {}}},                  // shiva grapple pull
+        {2, {"l2_puzzleroom", 2982, Action::Pull, {}, -1, {{3023, Action::Enter}}}}, // Offer both brackets first.
         {2, {"l2_flushtunnel", 2543, Action::Use, {2541}}},              // flush gate switch
         {2, {"l2_flushtunnel", 2564, Action::Enter, {}, 3, {{2542, Action::Enter}}}}, // BeatLevel plane, then the boat
         {3, {"l3_chapel", 4832, Action::Step, {4830}}},                  // press plate -> gate
@@ -1139,9 +1154,24 @@ TEST(ProgressionReal, GrappleHandlesSwivel) {
     const glm::mat3 r(glm::rotate(glm::mat4(1), h->rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), h->rot.y, {0, 1, 0}) *
                       glm::rotate(glm::mat4(1), h->rot.z, {0, 0, 1}));
     place(w, h->pos + r * vec3(0, 0, 800) - vec3(0, 0, 400), 0);
+    const auto unhooked = save::capture(w);
+    std::vector<float> inFlight;
     w.attachGrapple(h->pos, 2043, game::GrappleKind::Wall);
+    ASSERT_EQ(w.player().state().state, game::State::GrappleThrow);
+    for (int i = 0; i < 60 && !w.player().state().grappleContact(); ++i) {
+        inFlight.push_back(w.uberJoint(2043, 0)->x);
+        w.tick({});
+    }
+    ASSERT_EQ(w.player().state().grappleContact(), 2043);
     for (int i = 0; i < 15; ++i) w.tick({});
     EXPECT_GT(std::abs(w.uberJoint(2043, 0)->x - rest), glm::radians(10.0f)) << "rest " << glm::degrees(rest);
+    // The unloaded handle still oscillates under gravity. Compare the same ticks without a throw.
+    save::apply(unhooked, w);
+    ASSERT_GT(inFlight.size(), 1u);
+    for (size_t i = 0; i < inFlight.size(); ++i) {
+        EXPECT_FLOAT_EQ(w.uberJoint(2043, 0)->x, inFlight[i]) << "hook in flight on tick " << i;
+        w.tick({});
+    }
 }
 
 // l3_chapel shadow pillars (uber 4837, docs/PROGRESSION.md): wall switches turn pillar sections 0-3 through positions
@@ -4334,16 +4364,18 @@ TEST(ProgressionReal, PrologueRingDoorPulledOffByTheGrapple) {
     }
     float farthest = 0;
     bool exploded = false;
-    int off = -1;
+    int crossed = -1, off = -1;
     for (int i = 0; i < 300 && w.player().state().grappleUid; ++i) {
         w.tick(pull);
         if (const auto* j = w.uberJoint(4526, 1)) farthest = std::max(farthest, j->x);
+        if (crossed < 0 && farthest > 31.605f) crossed = i;
         exploded |= !w.explosions().empty();
         if (off < 0 && (*w.uberState(4526))[1] == 1u) off = i;
     }
-    EXPECT_GT(farthest, 25.0f) << "drawn along its slide";
-    EXPECT_GE(off, 5) << "31.6 out at 240 units/s (4 a 30 Hz frame)";
-    EXPECT_LE(off, 20);
+    EXPECT_GT(farthest, 31.605f) << "drawn through the release watch";
+    EXPECT_GE(crossed, 18);
+    EXPECT_LE(crossed, 20);
+    EXPECT_EQ(off, crossed + 5) << "action 10 follows the slide watch";
     EXPECT_EQ(w.player().state().grappleUid, 0) << "the door is off its slide: no target any more, she lets go";
     for (int i = 0; i < 300; ++i) w.tick({}), exploded |= !w.explosions().empty();
     // The squib's knock on the leaf that gave birth to it (tru.exe under Wine, gameplaygoal/prologue/wine/s4.txt: 1000

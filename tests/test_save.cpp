@@ -128,6 +128,7 @@ save::SaveGame sample() {
     s.player.vel = {1, -2, 3.5f};
     s.player.clip = "ledgeb_right";
     s.player.clipTime = 12.3456789012345;
+    s.player.clipStart = -1.0 / 6.0;
     s.player.clipRate = -1;
     s.player.loop = true;
     s.player.ledgeSeg = 3, s.player.ledgeT = 17.25f, s.player.ledgeSide = -1;
@@ -149,6 +150,7 @@ void expectSame(const game::PlayerState& a, const game::PlayerState& b) {
     EXPECT_EQ(a.vel, b.vel);
     EXPECT_EQ(a.clip, b.clip);
     EXPECT_EQ(a.clipTime, b.clipTime);
+    EXPECT_EQ(a.clipStart, b.clipStart);
     EXPECT_EQ(a.clipRate, b.clipRate);
     EXPECT_EQ(a.loop, b.loop);
     EXPECT_EQ(a.ledge, b.ledge);
@@ -213,6 +215,24 @@ TEST(Save, RoundTripIsExact) {
     EXPECT_EQ(save::serialize(r), save::serialize(s));
 }
 
+TEST(Save, GrappleCarrierSpeedRoundTrips) {
+    game::World live(syntheticUnit, "a", syntheticAnims()), loaded(syntheticUnit, "a", syntheticAnims());
+    auto p = live.player().state();
+    p.state = game::State::GrapplePull;
+    p.grappleUid = 6695;
+    p.grappleKind = game::GrappleKind::Mounted;
+    p.ropeLength = 1200;
+    const auto reload = [&](float speed) {
+        p.stroke.carrierSpeed = speed;
+        live.restore(p, p.yaw, 0);
+        save::apply(save::parse(save::serialize(save::capture(live))), loaded);
+    };
+    reload(3.25f);
+    EXPECT_FLOAT_EQ(loaded.player().state().stroke.carrierSpeed, 3.25f);
+    EXPECT_THROW(reload(-1), save::SaveError);
+    EXPECT_THROW(loaded.restoreObjects({{"releasingHook", 6695}}), std::runtime_error);
+}
+
 TEST(Save, RejectsCorruptAndTruncated) {
     const std::string good = save::serialize(sample());
     EXPECT_NO_THROW(save::parse(good));
@@ -237,6 +257,7 @@ TEST(Save, MigratesVersion1) {
     EXPECT_EQ(s.unit, "l4_pool");
     EXPECT_EQ(s.player.state, game::State::Run);
     EXPECT_EQ(s.player.pos, vec3(1.5f, -2, 3));
+    EXPECT_EQ(s.player.clipStart, 0.0);
     EXPECT_EQ(s.cameraYaw, 0.75f); // v1 had no camera: behind Lara
     ASSERT_TRUE(s.checkpoint);
     EXPECT_EQ(*s.checkpoint, (game::CheckpointRef{"l4_pool", 5502}));
@@ -980,6 +1001,7 @@ TEST(StreamReal, PoolCheckpointsFollowSerpentsAndHammer) {
         step(15);
         const float continued = depth();
         save::apply(moving, w);
+        EXPECT_TRUE(w.physics().lastRestoreApplied());
         EXPECT_EQ(depth(), intermediate);
         step(15);
         EXPECT_EQ(depth(), continued);
@@ -1018,6 +1040,7 @@ TEST(StreamReal, PoolCheckpointsFollowSerpentsAndHammer) {
         if (c.id == 5497 || c.id == 5502 || c.id == 5505 || c.id == 5508) continue;
         SCOPED_TRACE(c.id);
         save::apply(dry, w);
+        EXPECT_TRUE(w.physics().lastRestoreApplied());
         const auto previous = w.checkpoint();
         game::PlayerState at;
         at.pos = c.pos, at.yaw = c.yaw;
@@ -1090,12 +1113,14 @@ TEST(StreamReal, PoolFallAnimationSurvivesCheckpoint) {
     const auto next = time();
     EXPECT_GT(next, progress);
     save::apply(saved, w);
+    EXPECT_TRUE(w.physics().lastRestoreApplied());
     tick();
     EXPECT_EQ(time(), next);
     for (int i = 0; i < 600 && busy(); ++i) tick();
     EXPECT_FALSE(busy());
     EXPECT_GE(time(), r.find(uid)->graph->set->clips.at(0).durationSeconds());
     w.respawn();
+    EXPECT_TRUE(w.physics().lastRestoreApplied());
     tick();
     EXPECT_EQ(time(), next);
     r.call(uid, 55);
@@ -1144,6 +1169,7 @@ TEST(StreamReal, TerrainAndLightsFollowTheSavedScript) {
     game::World fresh(loader, "l2_hubhall", game::loadLaraAnims(bf));
     fresh.script().setBigfile(&bf);
     save::apply(after, fresh);
+    EXPECT_TRUE(fresh.physics().lastRestoreApplied());
     changed(fresh);
     fresh.enterUnit("l3_main_bedroom", std::nullopt);
     fresh.enterUnit("l2_hubhall", std::nullopt);
@@ -1159,6 +1185,7 @@ TEST(StreamReal, TerrainAndLightsFollowTheSavedScript) {
     EXPECT_EQ(w.collision().terrainGroupEnabled(5), true);
     EXPECT_EQ(w.collision().terrainGroupEnabled(1), false);
     save::apply(legacy, w);
+    EXPECT_TRUE(w.physics().lastRestoreApplied());
     EXPECT_TRUE(w.lightEnabled("l2_hubhall", 4));
     EXPECT_TRUE(w.lightEnabled("l2_hubhall", 3));
     EXPECT_EQ(w.collision().terrainGroupEnabled(5), true);
@@ -1615,6 +1642,7 @@ TEST(StreamReal, ChapterStartEnemiesStayInTheirMedium) {
     for (int c = 0; c < int(game::kChapters.size()); ++c) {
         w.startChapter(c);
         for (int i = 0; i < 300; ++i) w.tick({});
+        EXPECT_TRUE(w.script().failures().empty()) << c << testing::PrintToString(w.script().failures());
         const auto& lara = w.player().state();
         for (const auto& e : w.enemies().all()) {
             if (!e->type().aquatic()) continue;
@@ -2629,6 +2657,7 @@ TEST(StreamReal, ChapterStartIntros) {
         played.clear();
         w.startChapter(c);
         for (int i = 0; i < ticks; ++i) w.tick({});
+        EXPECT_TRUE(w.script().failures().empty()) << c << testing::PrintToString(w.script().failures());
         for (const auto& p : played) std::fprintf(stderr, "ch%d played %s\n", c, p.c_str());
         const auto& s = w.player().state();
         std::fprintf(stderr, "ch%d: unit %s pos %.1f %.1f %.1f state %s clip %s water %d played %zu\n", c, w.currentUnit().data.name.c_str(),
@@ -2817,6 +2846,306 @@ TEST(StreamReal, UberStateSaveLoad) {
     EXPECT_EQ(fresh.serializeObjects(), expect); // timers, once-events and travel ran on alike
 }
 
+// Lever post 6695 runs slot 57 inside its "attached" handler (46). Count the
+// actual VM dispatch across saves on either side of the hook's arrival.
+TEST(StreamReal, GrappleContactPostsOnceAcrossLoad) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    const game::UnitLoader load([&](const std::string& n) { return game::loadUnitData(bf, n); });
+    const game::Spawn start{{61161, -42611, 4948}, glm::radians(-11.0f)};
+    const auto input = game::InputScript::parse("0.1 looky 0.9\n1.1 looky 0\n1.2 grapple 1\n1.3 grapple 0\n");
+    int contacts = 0;
+    const auto observe = [&](int32_t, int32_t to, int16_t vt) {
+        if (to == 6695 && vt == 57) ++contacts;
+    };
+    std::string flying, attached;
+    {
+        game::World w(load, "l4_trailstart", anims, start);
+        w.script().setBigfile(&bf);
+        w.script().onCall = observe;
+        for (int t = 0; t <= 80; ++t) w.tick(input.at(t));
+        ASSERT_EQ(w.player().state().state, game::State::GrappleThrow);
+        ASSERT_EQ(w.player().state().grappleUid, 6695);
+        EXPECT_EQ(w.player().state().grappleContact(), 0);
+        EXPECT_FALSE(w.player().canPullGrapple());
+        EXPECT_EQ(contacts, 0);
+        flying = save::serialize(save::capture(w));
+        game::Actions cancel;
+        cancel.grapple = true;
+        w.tick(cancel);
+        for (int i = 0; i < 45; ++i) w.tick({});
+        EXPECT_EQ(w.player().state().grappleUid, 0);
+        EXPECT_EQ(contacts, 0);
+    }
+    {
+        game::World w(load, "l4_trailstart", anims, start);
+        w.script().setBigfile(&bf);
+        save::apply(save::parse(flying), w);
+        w.script().onCall = observe;
+        for (int i = 0; i < 50 && !w.player().state().grappleContact(); ++i) {
+            EXPECT_EQ(contacts, 0);
+            w.tick({});
+        }
+        ASSERT_EQ(w.player().state().grappleContact(), 6695);
+        EXPECT_EQ(contacts, 1);
+        attached = save::serialize(save::capture(w));
+    }
+    game::World w(load, "l4_trailstart", anims, start);
+    w.script().setBigfile(&bf);
+    save::apply(save::parse(attached), w);
+    w.script().onCall = observe;
+    for (int i = 0; i < 60; ++i) w.tick({});
+    EXPECT_EQ(w.player().state().grappleContact(), 6695);
+    EXPECT_EQ(contacts, 1);
+}
+
+static void windowLeverAcrossLoad(bool jump) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    const game::UnitLoader load([&](const std::string& n) { return game::loadUnitData(bf, n); });
+    const game::Spawn start{{63640, -42767, 6530}, glm::radians(180.0f)};
+    const auto input = game::InputScript::load(jump ? OU_SOURCE_DIR "/tests/replays/grapple_window_jump.txt"
+                                                   : OU_SOURCE_DIR "/tests/replays/grapple_window.txt");
+    game::StickRateFilter filter(game::moveStickRate(bf).value());
+    game::World live(load, "l4_trailstart", anims, start);
+    live.script().setBigfile(&bf);
+    std::map<int, std::string> snapshots;
+    const int release = jump ? 736 : 712, end = jump ? 1050 : 990;
+    const std::set<int> extra = jump ? std::set<int>{747, 771, 785, 791, 862, 884} : std::set<int>{};
+    struct Frame {
+        game::Actions input;
+        uint64_t hash;
+        float gate, velocity;
+    };
+    std::vector<Frame> frames;
+    for (int t = -80; t <= end; ++t) {
+        auto a = input.at(uint64_t(t + 80));
+        a.move = filter.step(a.move, 0.5f);
+        live.tick(a);
+        if (t < release - 3) continue;
+        const auto* gate = live.uberJoint(6695, 1);
+        ASSERT_TRUE(gate);
+        frames.push_back({a, live.stateHash(), gate->x, gate->v});
+        if (t < release || t == release + 91 || extra.contains(t)) snapshots.emplace(t, save::serialize(save::capture(live)));
+        if (jump && t == 785) ASSERT_EQ(live.player().state().clip, "ledge_attach_bad");
+    }
+    if (jump) EXPECT_LT(live.player().state().pos.x, 63000);
+    ASSERT_TRUE(live.uberJoint(6695, 0));
+    ASSERT_TRUE(live.uberState(6695));
+    ASSERT_EQ((*live.uberState(6695))[1], 0u);
+    for (const auto& [tick, bytes] : snapshots) {
+        SCOPED_TRACE(tick);
+        game::World fresh(load, "l4_trailstart", anims, start);
+        fresh.script().setBigfile(&bf);
+        const auto slot = save::parse(bytes);
+        save::apply(slot, fresh);
+        ASSERT_TRUE(fresh.physics().lastRestoreApplied());
+        // F5 keeps the moving gate. An airborne F5 resumes at the unit intro
+        // until Lara reaches the first checkpoint. Check that separately.
+        const bool airborne = (tick >= release - 2 && tick <= release - 1) || tick == 747 || tick == 771;
+        if (airborne) {
+            ASSERT_EQ(slot.player.state, game::State::Jump);
+            EXPECT_FALSE(slot.checkpoint);
+            EXPECT_EQ(fresh.player().state().state, game::State::Idle);
+            EXPECT_LT(glm::distance(fresh.player().state().pos, vec3(37892.5f, -52059.1f, 1471.84f)), 1);
+            EXPECT_EQ(fresh.player().state().grappleUid, 0);
+        }
+        std::vector<int> returns;
+        int t = tick;
+        fresh.script().onCall = [&](int32_t, int32_t to, int16_t vt) {
+            if (to == 6695 && vt == 60) returns.push_back(t);
+        };
+        for (++t; t <= end; ++t) {
+            const auto& frame = frames[size_t(t - (release - 3))];
+            fresh.tick(frame.input);
+            if (!airborne) ASSERT_EQ(fresh.stateHash(), frame.hash) << "after tick " << t;
+            const auto* gate = fresh.uberJoint(6695, 1);
+            ASSERT_TRUE(gate);
+            ASSERT_EQ(gate->x, frame.gate) << t;
+            ASSERT_EQ(gate->v, frame.velocity) << t;
+            if (t == release + 92) EXPECT_LT(gate->v, 0);
+        }
+        EXPECT_FALSE(fresh.health().dead());
+        EXPECT_EQ(returns, tick < release ? std::vector<int>{release} : std::vector<int>{});
+        EXPECT_EQ(fresh.serializeObjects(), live.serializeObjects());
+    }
+}
+
+TEST(StreamReal, WindowLeverDropAcrossLoad) { windowLeverAcrossLoad(false); }
+TEST(StreamReal, WindowLeverJumpAcrossLoad) { windowLeverAcrossLoad(true); }
+
+// GOG recordings from the bedroom floor and from the top of the debris. This
+// starts at the two measured positions, so it only tests the door interaction.
+TEST(StreamReal, BedroomGrappleHingeSaveLoad) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    const game::UnitLoader load([&](const std::string& n) { return game::loadUnitData(bf, n); });
+    const auto input = [](int t) {
+        game::Actions a;
+        a.grapple = t >= 8 && t < 15;
+        a.interact = t >= 120 && t < 245;
+        return a;
+    };
+    struct Pull {
+        bool pile;
+        int wait, crossing;
+        float angle, distance; // 12 ticks after pressing Interact
+    };
+    for (const Pull p : {Pull{false, 0, 139, 1.350f, 11.918f}, Pull{true, 0, 138, 2.099f, 15.807f}, Pull{true, 648, 140, 2.191f, 11.973f}}) {
+        SCOPED_TRACE(p.crossing);
+        const game::Spawn start = p.pile ? game::Spawn{{-10395.49f, -11668.50f, 2396.42f}, glm::radians(13.677f)}
+                                       : game::Spawn{{-8621.92f, -10956.28f, 1591.49f}, glm::radians(7.799f)};
+        game::World w(load, "l3_main_bedroom", anims, start);
+        w.script().setBigfile(&bf);
+        w.onCinematic = [](const std::string&, bool) {};
+        std::map<int, std::string> snapshots;
+        int crossed = -1, detached = -1;
+        for (int t = -80; t <= 260; ++t) {
+            if (t == 119)
+                for (int i = 0; i < p.wait; ++i) w.tick({});
+            w.tick(input(t));
+            const auto& s = w.player().state();
+            const auto* hinge = w.uberJoint(4526, 0);
+            const auto* rail = w.uberJoint(4526, 1);
+            if (t == 119) {
+                ASSERT_EQ(s.grappleContact(), 4526);
+                ASSERT_TRUE(hinge && hinge->onRail() && rail);
+                EXPECT_EQ(hinge->payload, 5);
+                EXPECT_EQ(hinge->awakeFrames == 0, p.wait > 0);
+                EXPECT_NEAR(hinge->hookArm.x, -21.4f, 0.5f);
+                EXPECT_NEAR(hinge->x, -0.035f, 0.004f);
+                EXPECT_LT(std::abs(rail->x), 2);
+            }
+            if (t == 121 && p.pile) {
+                ASSERT_TRUE(hinge);
+                EXPECT_NEAR(hinge->x, p.wait ? -0.035f : 0.0353f, 0.004f);
+            }
+            if (t == 132) {
+                ASSERT_TRUE(hinge && rail);
+                EXPECT_NEAR(hinge->x, p.angle, 0.05f);
+                EXPECT_NEAR(rail->x, p.distance, 0.4f);
+            }
+            if (rail && rail->x > 31.605f && crossed < 0) crossed = t;
+            if (t >= 120 && !s.grappleUid && detached < 0) detached = t;
+            if (t == 119 || t == 128 || t == 140 || t == 148) snapshots.emplace(t, save::serialize(save::capture(w)));
+        }
+        EXPECT_EQ(crossed, p.crossing);
+        EXPECT_EQ(detached, crossed + 5);
+        ASSERT_TRUE(w.uberState(4526));
+        EXPECT_EQ(w.uberState(4526)->at(1), 2u);
+        EXPECT_FALSE(w.uberJoint(4526, 1));
+        const auto result = w.serializeObjects();
+        for (const auto& [tick, bytes] : snapshots) {
+            SCOPED_TRACE(tick);
+            game::World fresh(load, "l3_main_bedroom", anims, start);
+            fresh.script().setBigfile(&bf);
+            fresh.onCinematic = [](const std::string&, bool) {};
+            save::apply(save::parse(bytes), fresh);
+            ASSERT_TRUE(fresh.physics().lastRestoreApplied());
+            for (int t = tick + 1; t <= 260; ++t) fresh.tick(input(t));
+            EXPECT_EQ(fresh.serializeObjects(), result);
+        }
+    }
+}
+
+// Isolated GOG room, matched to the CP673 two-stroke capture. Use Q and E for
+// all interactions. Saves exercise the controller and Jolt continuation.
+TEST(StreamReal, SerpentPullSaveLoad) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    const game::UnitLoader load([&](const std::string& n) { return game::loadUnitData(bf, n); });
+    const auto start = game::Spawn{{-954.54f, -1866.51f, 24}, glm::radians(-121.219f)};
+    game::World w(load, "l1_kraken_entrance", anims, start);
+    w.script().setBigfile(&bf);
+    w.onCinematic = [](const std::string&, bool) {};
+    const auto input = [](int t) {
+        game::Actions a;
+        a.grapple = t >= 8 && t < 15;
+        a.interact = (t >= 120 && t < 133) || (t >= 141 && t < 154);
+        return a;
+    };
+    std::map<int, std::pair<std::string, float>> snapshots;
+    float nextPosition = 0, nextVelocity = 0;
+    int detached = -1, pressed = -1;
+    for (int t = 0; t <= 300; ++t) {
+        w.tick(input(t));
+        const auto& s = w.player().state();
+        if (t == 119) {
+            ASSERT_EQ(s.grappleUid, 751);
+            EXPECT_EQ(s.clip, "grapple_idle");
+            ASSERT_TRUE(w.uberJoint(751, 0));
+            EXPECT_EQ(w.uberJoint(751, 0)->payload, 30);
+            EXPECT_NEAR(w.uberJoint(751, 0)->x, -0.992f, 0.01f);
+            ASSERT_TRUE(w.uberJoint(751, 2));
+            EXPECT_NEAR(w.uberJoint(751, 2)->x, -0.0348f, 0.001f);
+        }
+        if (t == 126 || t == 155 || t == 167 || t == 169 || t == 191 || t == 223 || t == 232)
+            snapshots[t] = {save::serialize(save::capture(w)), s.previousRope};
+        if (t == 126) {
+            ASSERT_EQ(s.blendWeights.size(), 6u);
+            EXPECT_GT(s.blendWeights[3], 0.5f);
+            EXPECT_EQ(s.stroke.ticks, 7);
+        }
+        if (t == 127) {
+            const auto* rail = w.uberJoint(751, 0);
+            ASSERT_TRUE(rail);
+            nextPosition = rail->x;
+            nextVelocity = rail->v;
+        }
+        if (t == 155) {
+            ASSERT_TRUE(w.uberJoint(751, 0));
+            EXPECT_NEAR(w.uberJoint(751, 0)->x, 21.58f, 0.05f);
+            EXPECT_GT(w.uberJoint(751, 0)->v, 1.5f);
+            EXPECT_EQ(s.stroke.ticks, 0);
+        }
+        if (t == 166 || t == 167) {
+            ASSERT_TRUE(w.uberJoint(751, 0));
+            EXPECT_NEAR(w.uberJoint(751, 0)->x, t == 166 ? 31.753f : 32.555f, 0.05f);
+            ASSERT_EQ(s.grappleUid, 751);
+        }
+        if (t == 169 || t == 170) { EXPECT_EQ(w.uberJoint(751, 2) != nullptr, t == 169); }
+        if (t == 223 || t == 224) { EXPECT_EQ(w.uberJoint(751, 0) != nullptr, t == 223); }
+        if (t >= 120 && !s.grappleUid && detached < 0) detached = t;
+        const auto* plate = w.script().find(752);
+        if (plate && plate->joint && plate->joint->position < -45 && pressed < 0) pressed = t;
+    }
+    EXPECT_EQ(detached, 168);
+    EXPECT_EQ(pressed, 242);
+    ASSERT_EQ(w.lastPulled(), 751);
+    ASSERT_TRUE(w.script().find(751)->loose);
+    const auto end = w.serializeObjects();
+    for (const auto& [tick, snapshot] : snapshots) {
+        SCOPED_TRACE(tick);
+        const auto& [bytes, previousRope] = snapshot;
+        game::World fresh(load, "l1_kraken_entrance", anims, start);
+        fresh.script().setBigfile(&bf);
+        fresh.onCinematic = [](const std::string&, bool) {};
+        save::apply(save::parse(bytes), fresh);
+        EXPECT_EQ(fresh.player().state().previousRope, previousRope);
+        if (tick == 126) {
+            EXPECT_EQ(fresh.player().state().stroke.ticks, 7);
+            ASSERT_EQ(fresh.player().state().blendWeights.size(), 6u);
+            ASSERT_TRUE(fresh.uberJoint(751, 0));
+            EXPECT_EQ(fresh.uberJoint(751, 0)->payload, 30);
+        }
+        for (int t = tick + 1; t <= 300; ++t) {
+            fresh.tick(input(t));
+            if (t == 127) {
+                const auto* rail = fresh.uberJoint(751, 0);
+                ASSERT_TRUE(rail);
+                EXPECT_FLOAT_EQ(rail->x, nextPosition);
+                EXPECT_FLOAT_EQ(rail->v, nextVelocity);
+            }
+        }
+        EXPECT_EQ(fresh.lastPulled(), 751);
+        EXPECT_EQ(fresh.serializeObjects(), end);
+    }
+}
+
 // Uber joints save and load mid-motion: l4_staircase_upper ramp 6045's section 0 falls on its prismatic joint (command
 // 1 switches the motor off); a save during the fall restores the joint's position, velocity, motor and range watches, so
 // trigger 14 at the bottom fires alike after the load.
@@ -2993,6 +3322,7 @@ TEST(StreamReal, DeathRestoresTheCheckpointSave) {
     w.startChapter(3);
     w.enterUnit("l3_chapel", std::nullopt);
     for (int i = 0; i < 300; ++i) w.tick({});
+    EXPECT_TRUE(w.script().failures().empty()) << testing::PrintToString(w.script().failures());
     const auto place = [&](vec3 pos) {
         game::PlayerState s;
         s.pos = pos;
@@ -3434,7 +3764,50 @@ void breakThrall(game::World& w, int flying) {
     for (int i = 0; i < 120 && !(brokenThrall(w) && !brokenThrall(w)->state().pieces.empty()); ++i) w.tick({});
     for (int i = 0; i < flying + 1; ++i) w.tick({});
 }
+// Plane 37, as in GameReal.RevealCameraPlaysUnitSpline.
+void krakenReveal(game::World& w) {
+    w.tick({});
+    const auto* t = w.script().find(37);
+    if (!t) return;
+    const glm::mat4 rot = glm::rotate(glm::mat4(1), t->rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), t->rot.y, {0, 1, 0}) *
+                          glm::rotate(glm::mat4(1), t->rot.z, {0, 0, 1});
+    const game::vec3 n = glm::normalize(game::vec3(rot * glm::vec4(0, 1, 0, 0)));
+    const game::vec3 base = t->pos - game::vec3(0, 0, script::kTestPointHeight);
+    const game::PlayerState start = w.player().state();
+    game::PlayerState s = start;
+    for (const game::vec3 p : {base - n * 300.0f, base - n * 300.0f, base + n * 300.0f}) s.pos = p, w.restore(s, 0, 0), w.tick({});
+    w.restore(start, 0, 0); // back on the floor: an airborne save resumes at the checkpoint
+}
 } // namespace
+
+// Legacy saves kept the current spline's packed value, but its high word was a
+// run-local unit ordinal. Simulate a save made after a reveal in another unit.
+TEST(StreamReal, RevealFromSecondCameraUnit) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    const game::UnitLoader load([&](const std::string& n) { return game::loadUnitData(bf, n); });
+    game::World w(load, "l1_kraken_room", anims);
+    w.script().setBigfile(&bf);
+    krakenReveal(w);
+    for (int i = 0; i < 5; ++i) w.tick({});
+    ASSERT_TRUE(w.splineCameraActive());
+    auto snapshot = save::capture(w);
+    auto& value = snapshot.runtime.at("camera").at("spline").at("value");
+    ASSERT_EQ(value.get<uint32_t>() & 0xffff, 9u);
+    value = (1u << 16) | 9u;
+    game::World fresh(load, "l1_kraken_room", anims);
+    fresh.script().setBigfile(&bf);
+    save::apply(save::parse(save::serialize(snapshot)), fresh);
+    ASSERT_TRUE(fresh.splineCameraActive());
+    for (int i = 0; i < 360 && w.splineCameraActive(); ++i) {
+        w.tick({});
+        fresh.tick({});
+        ASSERT_EQ(w.activeCameraType(), fresh.activeCameraType()) << "tick " << i;
+    }
+    EXPECT_FALSE(fresh.splineCameraActive());
+    EXPECT_EQ(fresh.activeCameraType(), 3u);
+}
 
 // A save continues the game exactly (docs/SAVES.md): on real units with enemies, uber objects, scripts and physics,
 // ticking N, saving, loading into a fresh World and ticking M more comes out bit for bit like the uninterrupted run:
@@ -3708,20 +4081,11 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
                      w.restore(s, 3.1415927f, -0.25f);
                  }
          }, [](const game::World& w) { return w.player().state().state == State::WallJump; }},
-        // A reveal camera playing: l1_kraken_room plane 37 starts camera spline 9 (GameReal.RevealCameraPlaysUnitSpline).
-        {"l1_kraken_room", std::nullopt, 60, 300, idle, [](game::World& w) {
-             w.tick({});
-             const auto* t = w.script().find(37);
-             if (!t) return;
-             const glm::mat4 rot = glm::rotate(glm::mat4(1), t->rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), t->rot.y, {0, 1, 0}) *
-                                   glm::rotate(glm::mat4(1), t->rot.z, {0, 0, 1});
-             const game::vec3 n = glm::normalize(game::vec3(rot * glm::vec4(0, 1, 0, 0)));
-             const game::vec3 base = t->pos - game::vec3(0, 0, script::kTestPointHeight);
-             const game::PlayerState start = w.player().state();
-             game::PlayerState s = start;
-             for (const game::vec3 p : {base - n * 300.0f, base - n * 300.0f, base + n * 300.0f}) s.pos = p, w.restore(s, 0, 0), w.tick({});
-             w.restore(start, 0, 0); // back on the floor: an airborne save resumes at the checkpoint
-         }, [](const game::World& w) { return w.splineCameraActive(); }},
+        // Save during the transition, then repeat from the running camera track.
+        {"l1_kraken_room", std::nullopt, 5, 355, idle, krakenReveal,
+         [](const game::World& w) { return w.splineCameraActive() && w.activeCameraType() == 3; }},
+        {"l1_kraken_room", std::nullopt, 60, 300, idle, krakenReveal,
+         [](const game::World& w) { return w.splineCameraActive() && w.activeCameraType() == 8; }},
         // Roped to l4_temple post 4951 with the rope bent round statue head 5236 (loose, its bend body pulled by a tug):
         // saved mid-tug; the taps (one every 0.5 s) go on after the load until the head falls (OU-PZL-008 b).
         {"l4_temple", game::Spawn{{-2790, -14380, 3700}, 3.1415927f}, 1, 600, [](uint64_t t) {
@@ -3798,6 +4162,8 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
             }
         }
         compare("at the end");
+        for (auto* world : {w.get(), l.get()})
+            EXPECT_TRUE(world->script().failures().empty()) << label << testing::PrintToString(world->script().failures());
         if (c.spawn && c.spawn->pos.x == -4190) EXPECT_TRUE(died) << label << ": the goo case dies in both runs after the load";
         if (std::string_view(c.unit) == "l1_ship_exterior") // the run did fight: a merc is down
             EXPECT_TRUE(std::ranges::any_of(w->enemies().all(), [](const auto& e) { return e->state().mode == game::ai::Mode::Dead; }));
@@ -3999,6 +4365,13 @@ TEST(StreamReal, TrapRoomsThroneTurnSurvivesALoad) {
     ASSERT_NEAR(turn(*w), -88.0f, 2.5f);
     auto l = make();
     save::apply(save::parse(save::serialize(save::capture(*w))), *l);
+    ASSERT_TRUE(l->physics().lastRestoreApplied());
+    for (int uid : {5709, 5710, 5711, 5712}) {
+        const auto shapes = [uid](const auto& d) { return d.id == uid && d.shape; };
+        const auto count = std::ranges::count_if(w->collision().dynamics, shapes);
+        ASSERT_GT(count, 0);
+        EXPECT_EQ(std::ranges::count_if(l->collision().dynamics, shapes), count) << uid;
+    }
     l->tick({}); // (one tick: far shorter than the constructor's 0.5 s wait, which does not run again)
     EXPECT_NEAR(turn(*l), turn(*w), 1e-4f);
 }

@@ -159,7 +159,7 @@ address inside them. The scan lengths are where the dense run of references ends
 | By best tag: observed / inference / reference / stated / unknown | 400 / 52 / 1 / 674 / 32 |
 | Rows citing a tru.exe function on the same line | 410 |
 | … where at least one cited function has a `[reg+offset]` operand | 263 (a weak, automatic check; base registers are not resolved) |
-| Curated instruction checks | 20: 18 match, 1 partial, 1 semantic mismatch |
+| Curated instruction checks | 20 matches, including the mode field, virtual calls and level-state branches |
 
 ### Key structures (layouts stay in the format docs; `structures.tsv` indexes them)
 
@@ -209,26 +209,24 @@ the new instance.
 | Render settings +0x38 far plane (float) | 0x513BE0 cdc::PCScene::PCScene | 513E0A `fld DWORD PTR [ebx+0x38]` | match |
 | Texture header +0x15 u8 mips | 0x515B40 PCTexture_ReceiveData | 515BE2 `cmp BYTE PTR [eax+0x15],0` | match |
 | CameraManager +0xE4 | 0x7759F0 ScriptNative_autosplinecamera | 7759FE `mov eax,[edx+0xe4]`, edx = vftable | match as a **vfunc** (see below) |
-| GameTracker +0xB8 | 0x5E0050 MAIN_PlayGame | 5E0055 `mov al,BYTE PTR [esi+0xb8]` | **partial** |
-| CameraManager +0x54 | 0x7767C0 Script_CameraManagerSetModeBlended | 7767CD `mov edx,[edx+0x54]`; 7767D8 `call edx` | vftable +0x54 confirmed; the field +0x54 also exists (see below) |
+| GameTracker +0xB8 | 0x5E0050 MAIN_PlayGame | 5E0055 `mov al,BYTE PTR [esi+0xb8]`, branches at 5E005D and 5E0061 | match for both 0 and 8 |
+| CameraManager +0x54 | 0x5E7FE0 CameraManager_CommitMode | 5E8112 and 5E813F `mov [esi+0x54],ecx`, getter 5EB190 | match, with a separate check of virtual slot 21 |
 
 ## Mismatches and corrections found
 
 - **CameraManager "+0x54" names two different things, and both are real** [O; corrected 2026-11-16 by
   [CAMERA.md](CAMERA.md)]:
-  - vftable +0x54 = slot 21 (0x5EE190 CameraManager_SwitchTypeBlended), the camera-type switch blended through the TransitionCamera. 0x7767C0 Script_CameraManagerSetModeBlended
+  - vftable +0x54 = slot 21 (0x5EE190 CameraManager_SwitchTypeBlended), the camera-type switch blended through the TransitionCamera. 0x7767C0 Script_gamebase_SetCameraTypeBlended
     calls `[edx+0x54]` with `(arg, 1)`.
   - The field +0x54 = the committed camera mode. 0x5E7FE0 CameraManager_CommitMode writes it and slot 2 (0x5EB190 CameraManager_GetMode) reads it. Mode requests
     go through slot 17 (0x5E8210 CameraManager_RequestMode).
-  - So `src/game/Game.hpp:1178` (the orbit camera's mode 1 / 4 / 11 / 19 / 20) correctly describes the field, and
-    0x7767C0 Script_CameraManagerSetModeBlended / `Script.cpp:1989` describe the vfunc. The earlier "not a field" verdict here was wrong.
+  - `struct_db.py` checks the field store and getter, the vtable load at 0x7767CB and the indirect call at 0x7767D8.
   - vftable +0xE4 = slot 57 (0x5EB300 CameraManager_GetCamera) returns the camera of a type (a table at +4+4*type); 0x7759F0 ScriptNative_autosplinecamera calls it with 8.
 - **gameTracker +0xB8 is a u8 state, not a flag** [O]:
   - `MAIN_PlayGame` 0x5E0050 calls 0x5DAB40 GAMELOOP_ProcessModeChange only when the byte is neither 0 nor 8 (5E0055..5E0061).
     0x5DAB40 GAMELOOP_ProcessModeChange then tests `== 0xC` (5DAB48).
   - The global copy 0xE7F140 g_GameTrackerLevelState is written as a byte: 0 (0x5DE9E9 (in GAMELOOP_StartLevelFromMenu)), 8 (0x5DEA49), 0xA (0x77C29C (in Game_SetModeIndex_unk)); 0x5DFC07 (in GAMELOOP_Process) compares it with 3.
-  - FUNCTIONS.md:36 ("taken when != 0") and `tru_gog.csv` (0x5E0050 MAIN_PlayGame, "unless gameTracker+0xB8 is set")
-    both miss the value-8 exclusion.
+  - The branch checks cover both paths to 0x5E0073, its frame call at 0x5E007E and the mode-change call at 0x5E0069.
   - That `esi` in 0x5E0050 MAIN_PlayGame is the gameTracker comes from those docs and the 0xE7F140 g_GameTrackerLevelState writes [I].
 - **Intro +0x70..+0x73** is one table row in LEVELS.md, so the harvest indexes +0x70 and +0x73 only.
   +0x71 (scale bit 0x10) and +0x72 (bits 0x80/0x01/0x10, all in 0x5BCC30 INSTANCE_IntroduceInstance) are separate bytes [O].

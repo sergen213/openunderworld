@@ -213,7 +213,7 @@ TEST(SelfTest, ScenarioChecks) {
     for (const char* p : {"player.state", "player.pos.z", "bike.wheels", "object.6505.joint", "object.6505.uber.2", "object.6505.uberjoint.0",
                           "object.6505.body.z", "enemy.6531.health", "target.0.hits", "portable.7190.in", "step.peak_height", "step.states",
                           "engine.sdl.video", "engine.renderer", "engine.ao_as_requested", "engine.water_surfaces", "hud.health_alpha", "hud.bar_kind",
-                          "audio.music_state", "camera.mode_name", "inventory.weapons", "inventory.health_packs", "physics.bodies", "save.restored",
+                          "audio.music_state", "camera.type", "camera.mode_name", "inventory.weapons", "inventory.health_packs", "physics.bodies", "save.restored",
                           "save.differs", "pose.bone.71.held_distance", "object.971.loose_body", "object.971.velocity.z"})
         EXPECT_TRUE(SelfTest::probeKnown(p)) << p;
     for (const char* p : {"", "player", "player.pos", "player.pos.w", "object.x.joint", "object.6505", "object.6505.uber", "enemy.1.mood", "step.nothing",

@@ -1674,7 +1674,7 @@ void Enemies::spawn(Generator& g, vec3 player) {
 
 // 1/2 Spawn (0x777550 / 0x777590 call 0x780EB0 directly), 3 Enable, 4 Disable (flag 0x84 bit 0, read by the update
 // 0x781510 Generator_Update), 5 kill every spawn (0x779350 EnemyGenerator_KillAllSpawns flags them 0x20), 6 spawn count (+0x70 spawnCount).
-bool Enemies::generatorNative(int32_t uid, uint32_t function, uint32_t& result, vec3 player) {
+bool Enemies::generatorNative(int32_t uid, uint32_t function, uint32_t& result, vec3 player, uint32_t slot) {
     const auto g = std::find_if(generators_.begin(), generators_.end(), [&](const Generator& x) { return x.uid == uid; });
     if (g == generators_.end()) return false;
     const auto spawned = [&](const auto& e) { return e->generator == uid && e->alive(); };
@@ -1684,6 +1684,12 @@ bool Enemies::generatorNative(int32_t uid, uint32_t function, uint32_t& result, 
     case 4: g->state.enabled = false; return true;
     case 5: g->state.pendingRemoval = uint32_t(g->state.children.size()); return true;
     case 6: result = uint32_t(std::count_if(enemies_.begin(), enemies_.end(), spawned)); return true;
+    case 7: { // 0x780A70 indexes the handle table, not the count of living enemies.
+        const auto& children = g->state.children;
+        const auto* child = slot < children.size() ? find(children[slot]) : nullptr;
+        result = child && child->generator == uid ? uint32_t(child->uid()) : 0;
+        return true;
+    }
     default: return false;
     }
 }

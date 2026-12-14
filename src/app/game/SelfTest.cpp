@@ -102,7 +102,7 @@ const std::set<std::string_view>& fixedProbes() {
         "player.unit_pos.y", "player.unit_pos.z", "player.yaw", "player.pitch", "player.vel.x", "player.vel.y", "player.vel.z",
         "player.speed", "player.vspeed", "player.grounded", "player.airborne", "player.swimming", "player.hanging", "player.dead",
         "player.health", "player.health_max", "player.air", "player.adrenaline", "player.sprint_used", "player.sprint_left",
-        "player.saving_grab", "player.ledge", "player.fall_height",
+        "player.saving_grab", "player.ledge", "player.jump_query", "player.jump_target", "player.fall_height",
         "weapon.current", "weapon.secondary", "weapon.drawn", "weapon.clip", "weapon.reserve", "weapon.grenades", "weapon.shots_fired",
         "weapon.health_packs_used",
         "ik.feet", "ik.hands", "ik.look", "ik.pelvis", "ik.foot_planted.l", "ik.foot_planted.r", "ik.foot_error.l", "ik.foot_error.r",
@@ -111,6 +111,7 @@ const std::set<std::string_view>& fixedProbes() {
         "combat.time_scale", "combat.world_scale", "combat.manual_aim", "combat.headshot", "combat.headshot_ready", "combat.second_target",
         "grapple.attached", "grapple.state", "grapple.target", "grapple.offered", "grapple.rope", "grapple.rope_max", "grapple.kind",
         "grapple.bends", "grapple.on_wall", "grapple.rappel", "grapple.wall_run", "grapple.swinging", "grapple.pulling",
+        "grapple.stroke", "grapple.rest_ticks", "grapple.pitch", "grapple.effort",
         "water.in", "water.under", "water.air", "water.depth", "water.volume", "water.flow_speed",
         "bike.count", "bike.mounted", "bike.uid", "bike.phase", "bike.speed", "bike.airborne", "bike.wheels", "bike.steer", "bike.stunt",
         "bike.throttle", "bike.rpm", "bike.yaw", "bike.pitch", "bike.roll", "bike.brake_time", "bike.mounts", "bike.pos.x", "bike.pos.y",
@@ -118,7 +119,7 @@ const std::set<std::string_view>& fixedProbes() {
         "boat.count", "boat.helm", "boat.navigable", "boat.uid", "boat.phase", "boat.wheel", "boat.speed", "boat.throttle", "boat.rudder",
         "boat.yaw", "boat.roll", "boat.pos.x", "boat.pos.y", "boat.pos.z",
         "camera.yaw", "camera.pitch", "camera.distance", "camera.mode", "camera.spline", "camera.field", "camera.pos.x", "camera.pos.y",
-        "camera.pos.z",
+        "camera.pos.z", "camera.type",
         "world.unit", "world.units", "world.chapter", "world.checkpoint", "world.checkpoint_unit", "world.checkpoint_pos.x", "world.checkpoint_pos.y",
         "world.checkpoint_pos.z", "world.checkpoint_distance", "world.ticks", "world.treasures",
         "world.relics", "world.health_packs", "world.streaming", "world.autosaves", "world.flashlight", "world.screen_fade",
@@ -647,6 +648,11 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "sprint_used") return num(s.sprintUsed);
         if (f == "sprint_left") return num(w.player().tuning().sprintSeconds - s.sprintUsed);
         if (f == "saving_grab") return num(s.savingGrab);
+        if (f == "jump_query") return num(s.jumpQuery);
+        if (f == "jump_target") {
+            if (s.state != State::Jump || !s.jumpAimed || size_t(s.aimMarkup) >= w.collision().markup.size()) return num(-1);
+            return num(w.collision().markup[size_t(s.aimMarkup)].id);
+        }
         if (f == "ledge") return num(s.ledge >= 0 && size_t(s.ledge) < w.collision().markup.size() ? int(w.collision().markup[size_t(s.ledge)].id) : -1);
         if (f == "fall_height") return num(s.fallHeight);
         return {};
@@ -727,7 +733,7 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
     if (p[0] == "grapple") {
         const std::string_view f = p[1];
         const bool on = roped(s.state);
-        if (f == "attached") return on;
+        if (f == "attached") return s.grappleContact() != 0;
         if (f == "state") return str(on ? game::stateName(s.state) : "none");
         if (f == "target") return num(on ? s.grappleUid : 0);
         if (f == "offered") { // the target a press would throw at now
@@ -747,6 +753,10 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
                                                        s.clip.starts_with("grapple_rappel_right"));
         if (f == "swinging") return s.state == State::GrappleSwing;
         if (f == "pulling") return s.state == State::GrapplePull;
+        if (f == "stroke") return num(on ? s.stroke.ticks : 0);
+        if (f == "rest_ticks") return num(on ? s.stroke.slow : 0);
+        if (f == "pitch") return num(on ? s.stroke.pitch : 0);
+        if (f == "effort") return num(on ? s.stroke.effort : 0);
         return {};
     }
     if (p[0] == "water") {
@@ -820,6 +830,7 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "pitch") return degrees(c.pitch);
         if (f == "distance") return num(w.cameraDistance());
         if (f == "mode") return num(w.cameraMode());
+        if (f == "type") return num(w.activeCameraType());
         if (f == "mode_name") return selftest::cameraModeName(w.cameraMode());
         if (f == "spline") return w.splineCameraActive();
         if (f == "field") return w.fieldCamera();

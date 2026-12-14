@@ -48,7 +48,7 @@ Screenshot base: https://tombraiders.net/stella/walks/TR8walk/screenshots/
 | C01-16 | System notes on the page: autosave checkpoints with a chime, manual saves, subtitles toggle, helper buttons + training text, Treasure Hunt replay | checkpoints, saves, options, popups | checkpoint intros | IMPLEMENTED (saves, checkpoints, subtitles, training text, Treasure Hunt); helper buttons PARTIALLY IMPLEMENTED; checkpoint chime unknown | `Stream.CheckpointAndRespawn`, `ScriptRuntime.CheckpointNativeEmitsCheckpoint`, `Save.*`, `Menus.MainCentreTreasureHuntAndRevisit`, `ScriptRealData.CliffclimbVolumeShowsTutorialPopup` | — |
 
 ### Gaps
-- C01-07 ring door: no evidence that the manor's grapple door can be pulled (not in the gates table, not in `GateSweep` notes). If it does not open, the prologue cannot be walked.
+- C01-07 ring door. [Three pulls](../puzzles/REVERSE_ENGINEERING.md#repeating-the-pull-measurements) match the Windows release ticks. The panel clears the sill in the gate test. Check its final trajectory against the PC before grading the tumble.
 - C01-11 collapsing floor: unknown object class; class-30 breakables are documented as not implemented.
 - C01-10 molding chain / chest climb in l3_bedroom_hall has no test (C01-09: `ch01_hall_molding_back_jump`).
 - C01-12 no test lands the main-hall swing on the far balcony; swing physics are [I].

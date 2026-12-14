@@ -821,16 +821,29 @@ CHECKS: list[tuple[str, int, int, str, str]] = [
     ("CollisionFace", 0x0E, 0x5D3BA0, r"^movzx ecx,BYTE PTR \[esi\+0xe\]$", "u8 client flags"),
     ("RenderSettings", 0x38, 0x513BE0, r"^fld DWORD PTR \[ebx\+0x38\]$", "float far plane"),
     ("Header", 0x15, 0x515B40, r"BYTE PTR \[e[a-d]x\+0x15\]", "u8 mip levels - 1 (texture header)"),
-    ("CameraManager", 0x54, 0x7767C0, r"^mov edx,DWORD PTR \[edx\+0x54\]$",
-     "MISMATCH: edx = [eax] = the manager's vftable (0x7767CB); +0x54 is vfunc slot 21 called at 0x7767D8 with "
-     "(arg, 1) - Script.cpp:1989 says so, Game.hpp:1178 calls it the orbit camera's mode field"),
+    ("CameraManager", 0x54, 0x5E7FE0, r"^mov DWORD PTR \[esi\+0x54\],ecx$",
+     "committed mode read by 0x5EB190. The same offset on the vftable is slot 21 called by 0x7767C0"),
     ("CameraManager", 0xE4, 0x7759F0, r"^mov eax,DWORD PTR \[edx\+0xe4\]$",
-     "vfunc slot 57 (edx = vftable at 0x7759F7) called with 8 at 0x775A06: a call, not a 'type' field as "
-     "ENGINE_ARCHITECTURE.md:261 words it; Camera.cpp:15 writes it as a call"),
+     "vfunc slot 57 (edx = vftable at 0x7759F7) called with type 8 at 0x775A06"),
     ("GameTracker", 0xB8, 0x5E0050, r"^mov al,BYTE PTR \[esi\+0xb8\]$",
-     "PARTIAL: u8 state; the caller skips 0x5DAB40 when it is 0 or 8 and 0x5DAB40 tests == 0xC at 0x5DAB48 "
-     "(FUNCTIONS.md:36 says 'taken when != 0'); the global copy 0xE7F140 is written 0/8/0xA, compared with 3"),
+     "u8 state. Values 0 and 8 run GAMELOOP_Frame. Other values enter 0x5DAB40 which checks for 0xc"),
 ]
+
+# Where the displacement alone is ambiguous, check its use in this GOG build too.
+CHECK_CONTEXT = {
+    ("CameraManager", 0x54): {
+        0x5EB190: "mov eax,DWORD PTR [ecx+0x54]",
+        0x7767CB: "mov edx,DWORD PTR [eax]", 0x7767CD: "mov edx,DWORD PTR [edx+0x54]",
+        0x7767D3: "push 0x1", 0x7767D8: "call edx",
+    },
+    ("CameraManager", 0xE4): {
+        0x7759F7: "mov edx,DWORD PTR [eax]", 0x775A04: "push 0x8", 0x775A06: "call eax",
+    },
+    ("GameTracker", 0xB8): {
+        0x5E005B: "test al,al", 0x5E005D: "je 0x5e0073", 0x5E005F: "cmp al,0x8", 0x5E0061: "je 0x5e0073",
+        0x5E0069: "call 0x5dab40", 0x5E007E: "call 0x5dffe0", 0x5DAB48: "cmp BYTE PTR [esi+0xb8],0xc",
+    },
+}
 
 
 def run_checks(dis: Disasm):
@@ -839,9 +852,13 @@ def run_checks(dis: Disasm):
         users = disp_users(dis, func, off)
         hits = [i for i in users if re.search(rx, f"{dis.mn[i]} {dis.ops[i]}")]
         if hits:
-            verdict = "mismatch(semantic)" if note.startswith("MISMATCH") else (
-                "partial" if note.startswith("PARTIAL") else "match")
-            res = verdict + " " + "; ".join(dis.text(i) for i in hits[:2])
+            res = "match " + "; ".join(dis.text(i) for i in hits[:2])
+            for addr, expected in CHECK_CONTEXT.get((struct, off), {}).items():
+                i = dis.idx.get(addr)
+                actual = f"{dis.mn[i]} {dis.ops[i]}" if i is not None else "missing"
+                if actual != expected:
+                    res = f"mismatch at {addr:x} (expected {expected}, got {actual})"
+                    break
         elif users:
             res = "mismatch (disp used, pattern not: " + dis.text(users[0]) + ")"
         else:

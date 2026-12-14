@@ -640,8 +640,12 @@ struct Shadow::Impl : ChartContext, PlayerDriver {
         const bool on = st == game::State::GrappleThrow || st == game::State::GrappleSwing || st == game::State::GrapplePull ||
                         st == game::State::GrappleRappel || s.grappleUid != 0;
         if (!on) return ChartContext::Grapple{};
-        return ChartContext::Grapple{true, true, s.grappleAnchor, s.ropeLength, w->player().maxRope()};
+        return ChartContext::Grapple{true, s.grappleContact() != 0, ropePivot(s), s.ropeLength, s.previousRope,
+                                     w->anims().grapple.minRope, w->player().canPullGrapple()};
     }
+    std::optional<bool> grappleGround() const override { return w->player().grappleGround(rootBone()); }
+    std::optional<bool> grappleSupport() const override { return w->player().grappleSupport(rootBone()).has_value(); }
+    std::optional<bool> grappleSideWall() const override { return w->player().grappleSideWall(rootBone()).has_value(); }
     std::optional<Water> water() const override {
         const PlayerState& s = w->player().state();
         const int m = w->player().waterAt(s.pos);

@@ -849,7 +849,7 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   lists them per chapter in table order (the PDA's AREA INFO and TREASURES rows, the EXTRAS "every treasure" / "every
   relic" unlocks); a treasure in an urn is listed by its born id.
 - **Treasure urns** [O]: `*_pt_weightbreak_reward` (ar_ in l1 / l5 / l7, sa_, ma_, ca_) is the plain urn's uber machine
-  (health 30, 0 -> 2 on any hit / impulse, "Breakables") with one more state-2 action: 0x13 (0x4D86A0 switchD_006d5ed4::default -> 0x4D3B50 UberAction_BirthObject) gives
+  (health 30, 0 -> 2 on any hit / impulse, "Breakables") with one more state-2 action: 0x13 (0x4D86A0 UberSection_ExecuteStateAction -> 0x4D3B50 UberAction_BirthObject) gives
   birth to the record's object {u16 object 103 `tp_rw_artifact_spawned`, s8 model 0, i32 marker 0, no messages} with
   INSTANCE_BirthObjectNoParent at the section's HInfo marker (0x4705B0 Model_FindHInfoMarkerById_4705B0; the urn models' only one: id 0 at (0, 0,
   79.01)), then posts it message 0x1E8 with the urn. The born artifact's script (type 3664 over the artifact's 3671)
@@ -1067,7 +1067,7 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
     the groove runs +Y and the hollow is 1434.89 from the start. By input (the pool drained as chapter 14 leaves it):
     gripped from behind and pushed forward it slides 94.8 units/s (4 x 23.704), drops into the hollow after 14.6 s
     (Z -79) and stays (`ProgressionReal.ThorPillarsSlideOnTheirPlane`). [U] actions 8 of its states 1 / 2 set the
-    instance's hidden draw groups (+0x23C hiddenDrawGroups, 0x4D86A0 switchD_006d5ed4::default case 8: the rune glow); +0x28 flags bit 0 of its joint record.
+    instance's hidden draw groups (+0x23C hiddenDrawGroups, 0x4D86A0 UberSection_ExecuteStateAction case 8: the rune glow); +0x28 flags bit 0 of its joint record.
   - `ma_pu_thor_pillar` 4674 (l3_secretchamber, C11-28 / -29; right gauntlet, strength 3): the joint holds section 1 (a
     60 kg sphere without a solid primitive); the pillar proper (section 0, 150 kg, the collision and the record) turns
     on hinge joint 0 on it. Section 1 watches the hinge's speed: while it turns faster than 1 deg/s (state 1) the
@@ -1081,7 +1081,7 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
 - **Valgrind gate 7334** [O data + scripts] (C17-04): three sections: the leaves 0 / 1 on linked prismatic joints
   (limit 0..663.7) and the lock, section 2. Dispatcher 7318's vt 62 ("Valgrind column in solved position", reported by
   the four cog wheels 7312-7315) calls the gate's vt 55: uber command 1 = section 2's transition (trigger 2) with its
-  opening clip; its state 1 has action 11 (0x4D86A0 switchD_006d5ed4::default case 0xB: the composite's vt 1 with the action's word, [I] its
+  opening clip; its state 1 has action 11 (0x4D86A0 UberSection_ExecuteStateAction case 0xB: the composite's vt 1 with the action's word, [I] its
   command dispatch) = command 0: sections 0 / 1 -> state 1 (action 0x1D: their record sets 464 / 476) -> state 3
   (motor 0, bound 31605: braked). Gripping (vt 49: strength 8, command 2) frees the leaf (state 2), letting go (vt 50:
   command 3) brakes it. Volume 7511 in front of it does not open anything: it starts cinematic 7464 (240_val_gate)
@@ -2195,7 +2195,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   Up (valve wall, S578), Up + Left = Left (S576), Down + Left = Down (S575), Down + Right = Right (S577); ours takes the same classes (`DiagonalKeysTakeTheClassTheControllerGives`).
   On l2_cliffclimb the harness' camera sat 4° off her heading and Up + Right came out as Right: the class follows the stick against the camera in tru.exe, ours has no camera
   term [I]. Pad sticks tilted off the axes cannot be driven under the harness (keyboard only); ours finds hold 5 from 898 for every stick between 70° left
-  and 10° right of up and hold 3 from 20° to 90° right of up (no gap). The candidates that pass are scored (0x726690 FreeClimb_ScoreCandidate_guess terms at profile +0x80: kind 0 |t − a| / frames, kind 1
+  and 10° right of up and hold 3 from 20° to 90° right of up (no gap). The candidates that pass are scored (0x726690 MarkupQuery_ScoreCandidate terms at profile +0x80: kind 0 |t − a| / frames, kind 1
   the angle between the way to the hit and the arc's velocity, less a, wrapped, / 2π; each times its weight) and the lowest wins (0x728C30
   MarkupSearch_PickClassCandidate) [O: decomp; Wine: profile 27's one candidate scored 0.3094 = kind 0 0.2151 + kind 1 0.0796 + kind 2 ≈ 0.015; profile 45's
   spawn pick t/40]; kind 2 is ported (|root − her position − the arc's offset at the hit time|² against |the arc's offset at its end|², | · − a² | over the second, times w; the hold's root is point 0 less 158.025 (FreeClimb_RootFromHold): the hold nearer the arc scores lower), kinds 3 / 4 count 0 [I]. Holds that share a strip point (24's neighbours 4 and 11, 3's 13 and 16) meet the arc at the same time, so only this term tells them apart: tru.exe under Wine with the analogue stick (chart.c PAD, every 15 degrees, chart/valves21) goes from 24 to the level hold 4 for 15..90 degrees and to 11 only straight up, from 3 to 13 for 15..105 and to 16 for 120..195. Both the old +-0.2 rad fan and the thin sweep found the hold down-right of 898
@@ -3888,7 +3888,7 @@ Ours:
   `portable_key_preinsert` holders have a graph (0x40 out, 0x20 back) but no record: they only give.
   Uber receptacles [O tru.exe]: every one of them is an uber object (class 79), each section its own instance. A
   section answers query 0x53 (0x6D59C0 UberObjectSection_Query) with its engagement set +0xD4 engagementSet: the section record's +0x40 engagementSet at birth (0x6D60B0 UberObjectSection_TR8::UberObjectSection_TR8),
-  then whatever its states' entry actions 0x1D set (UberObjectSection_TR8 0x6D5EC0 UberObjectSection_TR8_vf2; 0x1E sets +0xD8 unkD8) — the arms, gem
+  then whatever its states' entry actions 0x1D set (UberObjectSection_TR8 0x6D5EC0 UberSection_ExecuteTR8Action; 0x1E sets +0xD8 unkD8) — the arms, gem
   holes, statue arms and throne offer their kind-5 record only in their waiting state and swap in a kind-0 (dead) set
   once filled; calendar_b's mask section offers it only in state 3. The portable posts 0x165 to the section Lara
   engages; the section's handler (0x6D5AC0 UberObjectSection_TR8_HandleMessage, its jump table 0x11C-0x186) ties the portable to it from the constraint
@@ -4845,17 +4845,25 @@ dummy from the hip hold, and a health pack picked up after an 1800-unit drop (51
   the camera stood still).
 - [O] `autosplinecamera` 0 (thunk 0x7B37D0 ScriptNative_autosplinecamera_fn0 -> 0x7759F0 ScriptNative_autosplinecamera) starts camera spline `n` of the owner's unit on the
   AutoSplineCamera (camera type 8, 0x5E26F0 AutoSplineCamera_Start); the cameraspline value is {initial data, owner's stream unit, data
-  word 0} (0x775760 ScriptCameraSpline_SetUnit). `gamebase` 52 = CameraManager::Switch(type) (0x5EDFC0 CameraManager_SwitchType: 8 the spline camera, 1 gameplay),
-  43 = current type == n. Reveal objects: `larabase` 56(false), autosplinecamera 0, gamebase 52(8); in the
+  word 0} (0x775760 ScriptCameraSpline_SetUnit). `gamebase` 52 switches immediately (0x5EDFC0 CameraManager_SwitchType).
+  53 blends (0x5EE190 CameraManager_SwitchTypeBlended). 43 asks which camera is active, including type 3 during the blend.
+  Reveal scripts can disable control with `larabase` 56(false), prepare a track and select type 8 with 52 or 53. In the
   dispatchers' done slot (NsDispatcherBase prototype 7, 0x7B3E60 NsDispatcherBase_ScriptType::Bind, called by 0x5E2CA0 AutoSplineCamera_NotifyDone when the spline ends):
-  gamebase 52(1), gamebase 30(true), larabase 56(true).
+  they select gameplay and restore control. In `l1_kraken_room` reveal 53 (script 3531), member +44 controls both
+  transitions. Zero selects gamebase 52 for the cut. Its actual value of 1 selects 53(8) on entry and 53(1) on return.
+  The Arctic tower reveals instead use 52(8) and 52(1).
 - [O] Tracks (LEVELS.md "Camera splines"): Hermite between keys (0x5F7340 Spline_HermiteEval), by key times (0x60A950 SplineTrack_AdvanceByKeyTimes), through the
   keys' 64-entry ease curves (mode 3, 0x60A880 SplineTrack_EvalEaseCurve) or at constant speed (0x60A540 SplineTrack_AdvanceConstantSpeed); orientation = slerp of the keys'
   quaternions (local x right, y down, z forward), or look-at the target track (0x5E2AB0 SplineCamera_LookAtTarget). Key events: 1 switch
   spline, 2 switch to gameplay, 3 pause n s; target events 1/2 FOV blend (0x5E25E0 SplineCamera_RunTargetEvents, 0x5E2950 AutoSplineCamera_UpdateFov).
-- [I] ours: a spline camera cuts in, holds its last pose after finishing until a script switches (10 s safety), and
-  blends back to the orbit camera over 0.5 s. Lara's stick is zeroed only while a spline camera plays and control
-  is disabled (a reveal that never re-enables control cannot lock her). All per 60 Hz tick.
+- [O] In 15 tracks, at least one look-at key follows the player. 0x60ADA0 copies the flag from +0xA4 on disk to
+  +0xA8 in the runtime key. 0x60A100 reads segment 108 at matrix offset 0x1B30 when available, falling back to the
+  player origin for shorter skeletons. This affects spline 9 in the Kraken room from its first target key.
+- [O] The [transition table](re/CAMERA.md#5-transition-camera) gives type 8 a 0.25 s default. 0x60B3C0 evaluates the
+  moving destination first, blends position and field of view linearly, and uses quaternion interpolation for orientation.
+- [I] The native simulation advances that duration at 60 ticks per second. It holds a finished track for the script's
+  return command (10 s safety limit) and saves the outgoing pose and remaining time across reloads. A key event of
+  type 2 cuts back to gameplay. Control suppression is limited to the reveal.
 - [I] The renderer's portal walk starts from the spline's unit while one plays (`World::cameraUnit`), else Lara's:
   l2_hubhall's shiva-scales reveal (l2_puzzleroom spline 4) looks at the puzzleroom statue from inside that unit, and
   starting from hubhall clipped everything away (empty frame).
@@ -4891,7 +4899,7 @@ and the render rate change nothing the game decides.
   only, interpolated between the last two ticks [I: euler order z, y, x; u from our own generator, tru.exe's global
   one at 0x8A9C78 g_LaggedFibRng].
 - [U] Not done: camera shakes by key from animation events (Lara 0x716F30 Player_HandleAnimEvent case 0xB, enemies 0x6258D0 Enemy_HandleAnimEvent; camerashakes'
-  key table: 20 entries {DTP id, duration, key}) and the cinematic camera's (0x5E21A0 CinematicCamera_BuildCommandContext command 7) — no record carrying
+  key table of 20 entries {DTP id, duration, key}) and camera key command 7. No record carrying
   them was found in the event lists; the positional falloff (0x5EB460 CameraShake_PositionalFalloff) only applies to those. Rumble and shakes are not
   saved (a loop running at a save stops at load).
 

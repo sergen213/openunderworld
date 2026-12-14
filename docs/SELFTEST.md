@@ -87,6 +87,11 @@ during a drop, pickup, the other turn order and passage into the flooded hall.
 The [continuous campaign recording](puzzles/TEST_RESULTS.md#continuous-input-from-the-manor)
 also covers the shelf, treasure 10, the exit pole, the serpent gate and the Niflheim jar alcove.
 
+Two Mexico fixtures start on the window sill. [Drop and return](../tests/selftests/ch12_trailstart_lever_gate.json)
+checks how the post and gate move after detachment. [Jump and pickup](../tests/selftests/ch12_window_to_jaguar_head.json)
+keeps the hook on the post through the wall run, checks a jump to ledge 1456 and follows the
+hosted pickup through checkpoint 6621. The pillar approach is outside both recordings.
+
 The simulation advances in fixed 60 Hz ticks. `--render-hz` accepts numeric presentation rates, a repeating
 `variable` frame schedule or wall-clock `uncapped` execution with VSync disabled. OpenGL runs can skip intermediate
 draws. Inspect the draw count and RT status before treating a rate test as rendering evidence.
@@ -346,6 +351,8 @@ speeds units/s; 3.1605 units = 1 cm. "Unavailable" probes report `null` and fail
 | `player.sprint_used`, `player.sprint_left` | sprint stamina spent / left, seconds (9.7 full) |
 | `player.saving_grab` | seconds left of a one-handed saving grab; 0 = a firm hang or not hanging |
 | `player.ledge` | markup id of the ledge / pole / beam / ladder she is attached to (a hang jump: its target), -1 none |
+| `player.jump_query` | most recent traversal jump query id, retained after landing |
+| `player.jump_target` | target markup id during an aimed jump, -1 without a live target |
 | `player.fall_height` | the fall's height on the tick she lands, else 0 |
 
 ### Pose: limb locks, head look-at, bones
@@ -389,9 +396,9 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 
 | probe | value |
 |---|---|
-| `grapple.attached` | the rope is out (state grapplethrow / grappleswing / grapplepull / grapplerappel) |
-| `grapple.state` | that state's name, `none` otherwise |
-| `grapple.target` | the anchor's intro uid, 0 when not attached |
+| `grapple.attached` | true from hook contact through release, false during the throw |
+| `grapple.state` | grapplethrow, grappleswing, grapplepull, grapplerappel, or `none` |
+| `grapple.target` | selected intro uid, including during flight, or 0 with no target |
 | `grapple.offered` | the target a press would throw at now (`World::grappleTarget`), 0 none |
 | `grapple.rope`, `grapple.rope_max` | rope length anchor -> hand; the longest this target allows (unavailable when not attached) |
 | `grapple.kind` | `ceiling wall post mounted` |

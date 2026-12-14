@@ -362,7 +362,11 @@ address,name,confidence,evidence
 0x4a4410,TriggerVolume_RemoveInstance,high,src/script/Script.cpp:1887 Remove (0x4A4410) an instance; null does nothing
 0x4a4800,ScriptAnimation_GetPattern,medium,src/script/Script.cpp:1504 reads record word +2 behind value +4: the pattern
 0x4a4a80,NtCell_SetEnabled,medium,string: NtCell::SetEnabled(%s) => Cell could not be found
-0x4a4c70,Cinematic_NewCineSequenceWait,medium,src/script/Script.cpp:1540 cinematic 9 creates latent NtCineSequence; decompile allocs NtCineSequence
+0x4a4c20,Cinematic_WaitForSequenceStart,high,src/script/Script.cpp cinematic 8 allocates NtCineSequence and stores zero as the target time
+0x4a4c70,Cinematic_NewCineSequenceWait,high,src/script/Script.cpp cinematic 9 allocates NtCineSequence and stores the requested target time
+0x797010,NtCinematic_WaitForSequenceStart,high,src/script/Script.cpp cinematic 8 binds 0x4A4C20 at 0x7AC050
+0x797020,NtCinematic_WaitForSequenceTime,high,src/script/Script.cpp cinematic 9 forwards the time argument to 0x4A4C70
+0x7b2bf0,NsGeneratorBase_GetChildScript,high,src/script/Script.cpp generatorbase 7 forwards the child index to 0x7793B0
 0x4a4d10,Cinematic_CreateUnitStream,medium,docs/formats/CINEMATICS.md:20 0x4A4D10 opens table[index] via 0x5B2460
 0x4a4d60,CinematicRef_ReadIndexU16,medium,docs/formats/CINEMATICS.md:24 0x4A4D60 reads the index as u16; decompile copies ushort
 0x4a4d90,DamageType_Set,medium,src/script/Script.hpp:336 damagetype = hit's damage class via 0x4A4D90; decompile stores one dword
@@ -523,14 +527,14 @@ address,name,confidence,evidence
 0x4d54b0,NavLinkList_Append,medium,docs/formats/LEVELS.md:452 record/link/unit triple goes on a list, 0x4D54B0
 0x4d5560,UberSection_OnImpulseMessage,medium,src/game/Melee.cpp:436 0x4D5560 tests impulse triggers 6/7/8 vector lengths
 0x4d5a50,UberSection_OnJointRangeWatch,high,src/game/Objects.cpp:1298 range watch sends trigger 14/15 to section state (0x4D5A50)
-0x4d5c60,UberSection_RunStateActions,medium,docs/formats/PHYSICS.md:126 state entry actions 0x4D7440 -> 0x4D5C60; decompile loops 0x10 records
+0x4d5c60,UberSection_RunStateActions,high,0x4D7440 passes the list and count. Calls virtual slot 2 once per 16-byte action and batches section toggles.
 0x4d5e60,JointFx_Update,medium,docs/formats/AUDIO.md:903 Joint FX thresholds/event list processed by 0x4D5E60
 0x4d6220,Physics_RemoveJointById,high,src/game/Objects.cpp:560 action 10 remove joint (0x4D6220); decompile finds joint by id in list and frees
 0x4d6310,UberObject_SetJointLimit,high,src/game/Objects.cpp:575 case 12 limit 0x4D6310 -> 0x4D4510; decompile finds joint by id, stores limit
 0x4d6350,UberObject_SetJointMotor,high,src/game/Objects.cpp:583 case 13 motor 0x4D6350; decompile stores motor record and applies
 0x4d6480,UberObject_RemoveSectionInstance,medium,src/game/Objects.cpp:615 instance goes (0x6D5E20 -> 0x4D6480); decompile clears matching handle
 0x4d7380,UberObject_SetRangeWatch,high,src/game/Objects.cpp:591 watch 0x4D7380 -> 0x49A5C0 / unwatch 0x493A80 by flag
-0x4d7440,UberSection_EnterState,high,src/game/Objects.cpp:486 Enter state (0x4D7440) runs entry actions, finishes transition
+0x4d7440,UberSection_EnterState,high,Sets the section state at +0x84 then runs 0x4D5C60 and queues completion and state events. World::uberEnter.
 0x4d7550,UberSection_Update,medium,docs/formats/SCRIPTS.md:126 section state machine component update 0x4D7550
 0x4d7680,UberSection_ExecuteCommandTarget,high,src/formats/Uber.hpp:14 1 set state 2/3/4 trigger transition
 0x4d77a0,UberObjectComposite::SendCommand,medium,docs/formats/SCRIPTS.md:138 Commands (0x4D77A0) word indexes command table; vt slot 1; RTTI UberObjectComposite vftable slot 1 (+0x4)
@@ -1302,6 +1306,7 @@ address,name,confidence,evidence
 0x5d3df0,GAMELOOP_ResetLevelTime,medium,docs/re/FUNCTIONS.md:38 GAMELOOP_ResetLevelTime; decompile sets time from level +0x19C, player id
 0x5d3ff0,Unit_OnPlayerEnter,medium,docs/formats/LEVELS.md:226 on player entering a unit: sky dome, flashlight, grapple settings
 0x5d4090,FX_LoadParticleObjects,medium,docs/formats/EFFECTS.md:13 particle.drm always loaded (0x5D4090); string: particle
+0x5d4080,GlobalInfo_Get,high,0x5D4080 loads g_GlobalInfo from 0xE7EE50. 0x60B63A uses the result for the camera transition table
 0x5d40c0,LEVEL_SpawnPlayerAtCheckpoint,medium,src/game/Stream.cpp:480 puts Lara on checkpoint intro; strings checkpoint, SAVE_SaveGame
 0x5d4340,PLAYER_ReloadDefaultObject,low,docs/GAMEPLAY.md:286 read again in 0x5D4340 (player reload); string defaultplayer
 0x5d4480,Camera_GetCurrentUnit,medium,docs/re/RENDER_PIPELINE.md:67 camera unit; decompile returns unit via 0x5C1B50
@@ -1360,14 +1365,18 @@ address,name,confidence,evidence
 0x5e0900,Matrix_BuildLookAt,high,src/game/ChartShadow.cpp:202 right = down x look then orthonormal rows
 0x5e0970,Matrix_BuildLookAtDefault,medium,src/game/Chart.hpp:340 0x5E0970 -> 0x5E0900 builds camera matrix; passes default down vector
 0x5e0c20,Vector_FromSpherical,medium,decompile: sin/cos of angles times distance into xyz; docs/re/CAMERA.md:337 builds camera offset
+0x5e0cf0,AnchoredCamera_GetSubjectPosition,high,0x5E0D0D reads player segment 108. Other actors use their model's focus segment
+0x5e0d40,AnchoredCamera_AllowsBlend,high,0x5EDE20 calls for an anchored-to-anchored switch. Returns bit 4 of record +0x5C
 0x5e0da0,AnchoredCamera_IsFinished,medium,docs/re/CAMERA.md:136 anchored camera finished check -> back to gameplay
-0x5e1180,CameraManager_SetType4CameraData,medium,src/script/Script.cpp:1515 sets type-4 camera data at +0xD0; decompile sets dirty flag +0x12e
+0x5e1180,AnchoredCamera_SetAnchor,high,0x779C60 passes the type 4 camera as this and the packed unit and record as argument. Marks +0x12E on change
+0x5e11b0,AnchoredCamera_TrackSubject,high,0x5E23A0 calls on bit 1 of record +0x5C. Eases subject-relative yaw and pitch through two curves
+0x5e14d0,AnchoredCamera_ApplyLookInput,high,0x5E23A0 calls on bit 3 of record +0x5C. Applies the look axes at +0x124 and +0x128
 0x5e1b60,BaseCamera::BaseCamera,medium,docs/re/ENGINE_ARCHITECTURE.md:264 BaseCamera ctor; decompile sets BaseCamera vftable, fov pi/2
 0x5e1c70,BaseCamera::GetMatrix,medium,docs/re/CAMERA.md:85 vf 0x38 GetMatrix (+0x10); decompile returns this+0x10; RTTI BaseCamera vftable slot 14 (+0x38)
 0x5e1c90,BaseCamera::GetFov,medium,docs/re/CAMERA.md:85 vf 0x40 GetFov (+0xB0); decompile returns float +0xB0; RTTI BaseCamera vftable slot 16 (+0x40)
 0x5e1e50,AnchoredCamera::GetPositionCopy,medium,docs/re/CAMERA.md:85 +0xC0 position copy; decompile returns this+0xC0; shared vftable slot of AnchoredCamera, AutoSplineCamera, CinematicCamera, CombatCamera
 0x5e2150,AnchoredCamera::GetFov,high,src/game/Feedback.hpp:93 FOV clamped 0.1..3.0416; decompile adds +0xB0 and clamps; shared vftable slot of AnchoredCamera, CombatCamera, ExplorationCamera
-0x5e21a0,CinematicCamera_BuildCommandContext,low,docs/GAMEPLAY.md:4489 cinematic camera's 0x5E21A0 command 7; decompile fills ptrs and matrix
+0x5e21a0,AnchoredCamera_BuildUpdateContext,high,0x5E23A0 prepares the settings from +0xD4 and the record from +0xD0 and subject transform for the next update
 0x5e2510,SplineTrack_GetSegmentRotation,medium,src/game/Camera.cpp:231 slerp of keys' quaternions 0x5E2510 -> 0x49D860
 0x5e25e0,SplineCamera_RunTargetEvents,high,src/game/Camera.cpp:147 target key event list 0x5E25E0; decompile handles events 1/2 FOV, 3 pause
 0x5e26b0,Math_IsNearZero,medium,decompile: returns 1 if |x| < 1e-6
@@ -1442,6 +1451,7 @@ address,name,confidence,evidence
 0x5f1480,FocusPoint_ClearTriggerFlags,medium,src/game/World.cpp:1196 0x5FEE10 -> 0x5F1480 clears every 0x20 focus flag first; decompile walks loaded units' +0x204 records
 0x5f1540,CameraFocusPoints_Update,high,src/game/Game.hpp:2015 focus points World::updateFocusPoints = tru.exe 0x5F1540; decompile gathers 0x5F0B30
 0x5f1ef0,CameraPath_GetPosition,low,src/game/World.cpp:1072 spline path 0x5F1EF0; decompile returns position by mode
+0x5f20a0,Camera_EvaluateAngularSpeed,high,0x5E11B0 and 0x5E5BC0 call this with a signed error angle. Scales Curve64_Evaluate by the angular speed at +0x48
 0x5f2180,CameraForce_EvalStrength,high,src/game/World.cpp:38 strength per force type (0x607B90 -> 0x5F2180); decompile switch on type
 0x5f2680,CameraManager_EnterGameplayUnlessScripted,medium,docs/re/CAMERA.md:56 enter gameplay type n unless scripted; decompile checks state 3/5
 0x5f2760,CameraManager_UpdateVehicleCamera,medium,docs/re/CAMERA.md:135 enter or leave vehicle camera type 13 while player +0xF00 set
@@ -1794,7 +1804,7 @@ address,name,confidence,evidence
 0x698b40,Grapple_GetMaxRope,high,src/game/Game.hpp:706 maxRope 0x698B40; decompile target block/global/+0x104 fallback
 0x698bc0,Grapple_SetUnitOverrides,medium,docs/audit/BUGS.md:1242 stores unit range/rope to globals 0x8AFD80/84
 0x699300,Grapple_GetAttachTarget,low,docs/re/PLAYER_CHART.md:830 attach point object; decompile returns +0xA0->+8 or +0x58
-0x6996f0,GrappleRope_CreateRappelBody,medium,docs/GAMEPLAY.md:2343 Rappel Body 0x6996F0 radius 3.95 55 kg; decompile 0x425c0000=55
+0x6996f0,GrappleRope_CreateRappelBody,high,Creates body +38 and joint +3C. Fixed point is the initial pivot. Window trace confirms the bias after a bend moves.
 0x699900,RopeBend_DestroyPhysics,low,decompile: frees bodies/joint at +0x24/+0x34/+0x38/+0x3C and zeroes them; docs/re/PUZZLE_BLOCKERS.md:326 bend body
 0x699960,RopeBend_CreateJoint,medium,docs/re/PUZZLE_BLOCKERS.md:327 0x699960 a joint 0x4E03F0 between rope body and bend
 0x699a50,RopeBend_CreateBody,medium,string: Bend Body; docs/GAMEPLAY.md:2337 sphere 4.74 body per bend
@@ -1830,13 +1840,13 @@ address,name,confidence,evidence
 0x6a4570,Rope_CreateBody,medium,src/game/Grapple.cpp:44 rope body mass set via 0x6A4570; decompile sets physics params
 0x6a47e0,GrappleRope_FollowOnGround,medium,docs/GAMEPLAY.md:2370 rope length is her distance on ground (0x6A47E0)
 0x6a48b0,Rope_CreateBodyAtTarget,low,src/game/Grapple.cpp:44 chain 0x72E5xx -> 0x6A48B0 -> 0x6A4570 builds rope body
-0x6a4a40,GrappleRope_UpdateLength,medium,docs/audit/BUGS.md:1246 each frame attached keeps constraint length; clamps rope
+0x6a4a40,GrappleRope_UpdateLength,high,Sums wrapped lengths and final span to segment 1. 0x6A4BF5..0x6A4C0A shifts +C8 to +CC and writes new length.
 0x6a4d40,GrappleRope_AddBend,medium,docs/GAMEPLAY.md:2336 new bend from free list +0xA4 into list +0xA0; decompile matches
 0x6a50b0,GrappleRope_IsBendPointFree,high,src/game/Grapple.cpp:66 none within 15.8 (sqrt 249.719); decompile loops bends returning 0 if close
 0x6a5240,PuzzleState_Enter,low,docs/re/PUZZLE_BLOCKERS.md:147 enters the matched state record
 0x6a52e0,AnimGraph_PickHitTransition,high,src/formats/AnimGraph.hpp:52 0x6A52E0 hit msg 0x11C mask 0x800 transitions listing damage class
-0x6a5660,AnimGraph_EnterState,high,src/script/Script.hpp:709 0x6A5660 enter a state
-0x6a5c50,AnimGraph_StartTransition,high,src/script/Script.hpp:709 0x6A5C50 start a transition; hands explosion record to area hit
+0x6a5660,AnimGraph_EnterState,high,src/script/Script.cpp Runtime::graphEnter. State flag 1 sets bit 1 in instance +0x18. Portable_MessageHandler skips attachment for this state.
+0x6a5c50,AnimGraph_StartTransition,high,0x6A5C6A and 0x6A5C6D copy the target state at transition +0x14 to graph +8. Also sends a blast record to area hit.
 0x6a5dd0,Instance_unk_6A5DD0,low,no citation role; instance field operations
 0x6a60c0,Instance_GroundCheckUpdate_guess,low,tools/wine-ref/sessions/chart_groundray.sh:3 caller of ground check 0x5DCE20 (0x6A6297)
 0x6a6530,Instance_SetMaterialShaderConstants,medium,docs/formats/SCRIPTS.md:325 material constant setter 0x6A6530
@@ -1858,10 +1868,10 @@ address,name,confidence,evidence
 0x6b0040,Checkpoint_Birth,medium,docs/SAVES.md:172 checkpoint object's birth compares intro id with stored checkpoint id
 0x6b0c00,BurnComponent_HandleMessage,medium,src/script/Script.cpp:2709 message 0x138 to the burn component (0x6B0C00)
 0x6b17c0,Flashlight_UpdateMode,medium,docs/GAMEPLAY.md:4404 reads 0xED00AA spot flag; decompile picks off/omni/both by flag 0x4000
-0x6b1cc0,Rope_CastAgainstBodies,medium,src/game/Game.hpp:2244 tru.exe's rope casts 0x6B1CC0 meet every instance body
-0x6b25f0,Game_unk_6B25F0,low,docs/re/FUNCTION_DATABASE.md:435 lists area game only
-0x6b2cc0,GrappleRope_TestSegmentTrimmed,medium,src/game/Grapple.cpp:65 segments tested shortened at both ends by min(9.48, 0.45 x length)
-0x6b3570,RopeBend_UpdateAndRepin,medium,src/game/Grapple.cpp:125 re-pins bend body to touched instance each frame; slides/removes clear bends
+0x6b1cc0,Rope_CastAgainstBodies,high,src/game/Grapple.cpp bendContact. 0x6B22D4 and 0x6B2313 collect body and mesh hits from both ends of the triangle
+0x6b25f0,GrappleRope_SweepSegment,high,0x6B2E25 supplies radius 4.74075. Interpolates two previous and two current endpoints until a body or mesh yields contacts.
+0x6b2cc0,GrappleRope_TestSegmentTrimmed,high,Shortens each end by the smaller of 9.4815 and 45 percent of length. 0x6B2E25 sweeps the segment and output pins sit 7.90125 along contact normals.
+0x6b3570,RopeBend_UpdateAndRepin,high,src/game/Grapple.cpp wrapRope. 0x6B3684 and up to two retries at 0x6B375F place the bend 7.90125 along the combined normal
 0x6b3bd0,AnimGraph_PickAnyTransition,high,src/formats/AnimGraph.hpp:50 0x6B3BD0 any transition on mask uniform
 0x6b3dd0,AnimGraph_StartTransition_6B3DD0,high,src/formats/AnimGraph.hpp:47 picks reached transition by weighted draw; Script.cpp:2721
 0x6b4090,AnimGraph_PickUseTransition,high,src/formats/AnimGraph.hpp:54 0x6B4090 Lara's use, nearest transition on mask; AnimGraph::pickUse
@@ -1871,7 +1881,7 @@ address,name,confidence,evidence
 0x6b4ec0,Instance_QueryHandler,low,docs/formats/PHYSICS.md:596 calls it the query 0x6B4EC0; decompile switches on query id
 0x6b53a0,Portable_Throw,high,src/game/Melee.cpp:844 throw from 0.7 height, aim point, launch solve via 0x6A7510
 0x6b55d0,Portable_AttachToReceptacleMarker,high,src/game/Objects.cpp:2702 portable takes receptacle frame x attach marker
-0x6b5890,Portable_MessageHandler,high,src/game/Objects.cpp:2303 portable handles messages 0x1A9/0x188/0x156/0x1AF; decompile switches on message
+0x6b5890,Portable_MessageHandler,high,0x165 dispatches insert stimulus 0x20. 0x6B5F3D reads state flags from pending target or current and 0x6B5F48 branches past attachment on removal.
 0x6b6440,RigidObject_CreatePhysics,low,src/game/Objects.cpp:2908 rigid body joint record, marker hinge, receptacle tie by 0x6B6440
 0x6b6d10,Projectile_QueryData,medium,src/game/Combat.hpp:225 0x6B6D10 query 0x3A = record +4; decompile switch 0x39/0x3a/0x3b
 0x6b7030,Weapon_SpawnHitObject,medium,docs/formats/EFFECTS.md:138 hitscan impact births ammo's hit object (0x6C64D0 -> 0x6B7030)
@@ -2217,15 +2227,15 @@ address,name,confidence,evidence
 0x725f40,MarkupTest_HorizDistStill,medium,src/game/Player.cpp:1660 kind 36 horizontal distance applied while still <=3.1605 (0x725F40)
 0x7260b0,Ledge_ClassKindTest,medium,src/game/Player.cpp:1720 kind test 0x7260B0 of class table entries; decompile switch on kind
 0x726420,LedgeClass_ComputeValueA4,low,src/game/Player.cpp:2246 0x726420's value vs v for ledge classes 5/6; docs/GAMEPLAY.md:2608 class table +0xA4
-0x726690,FreeClimb_unk_726690,low,decompile: calls FreeClimb_RootFromHold and returns a float; docs/re/FUNCTION_DATABASE.md:417
+0x726690,MarkupQuery_ScoreCandidate,high,GOG window profile 53 on markup 1456 and profile 27 handholds. Ranks contact time and angle before 0x728320 tests the flight.
 0x727070,Jump_SolveVelocityFlag400,low,src/game/Player.cpp:2274 root for 0x400 holds; decompile: time = |d|/|v|, vel = d/t
 0x727100,Markup_SweepFlight,medium,src/game/Player.cpp:2270 0x727100 sweeps flight with player line queries
 0x7277e0,Chart_LedgeClassRayTest,medium,src/game/Player.cpp:1747 casts of 0x7277E0 in ledge frame, one-sided player ray via 0x4935F0
 0x727880,LedgeClass_TestCastUp,high,src/game/Player.cpp:1754 test 3 = first cast up to 31.605 over ledge
 0x727960,LedgeClass_TestThreeCasts,high,src/game/Player.cpp:1753 test 2 = test 0's first three casts
 0x727bf0,Ledge_ClearanceTest,medium,docs/re/ENGINE_ARCHITECTURE.md:177 clearance test; Player.cpp:1316 ledge class test 0
-0x727f50,MarkupQuery_BuildFlightToHold,medium,src/game/Player.cpp:2264 0x727F50 builds flight from arc start to hold root
-0x728320,FreeClimb_CandidateFlightCheck,high,src/game/Player.cpp:2262 0x728C30 keeps candidate only when 0x728320 clears it; decompile 0x727F50 then sweep
+0x727f50,MarkupQuery_BuildCandidateFlight,high,0x728320 calls for ledges and grips. Solves from the query origin then writes times +8 and +C and trajectory +80.
+0x728320,MarkupQuery_CheckCandidateFlight,high,GOG window at tick 734 rejects two endpoint hits before accepting the class 2 sill contact. Sweeps trajectory +80.
 0x728500,LedgeClassTable_RunTest,high,src/game/Player.cpp:1720 class table entry test (0x728500); decompile switch on test with cache
 0x728650,Ledge_ClassifyMarkup,medium,docs/re/ENGINE_ARCHITECTURE.md:177 ledge markup classification; Player.cpp:1720 class table
 0x728a80,MarkupTest_GetLedgeClass,high,src/game/Player.cpp:1939 the ledge class worked out on first use (0x728A80)
@@ -2558,14 +2568,14 @@ address,name,confidence,evidence
 0x775960,FocusPoint_Disable,medium,docs/re/CAMERA.md:355 Disable clears +0xFC 0x04; decompile ANDs 0xFB
 0x775a30,Variant_SetValue_guess,low,decompile: zeroes dword 0 and stores 32-bit arg as two shorts; called by AutoSplineCamera_NotifyDone
 0x775c20,FocusPoint_unk_775C20,low,docs/re/CAMERA.md:273 cites it as end of focuspoint script type range 0x7758B0..0x775C20; decompile resolves focus point records
-0x775f60,Script_gamebase_SetCameraTypeBlended,medium,docs/re/CAMERA.md:127 gamebase native calls slot 21 (blended)
+0x775f60,Script_patchbase_SetCameraTypeBlended,high,patchbase 4 thunk 0x7965F0 calls CameraManager slot 21 with restorePrevious false
 0x776030,Script_RampWorldTimeScale,medium,src/script/Script.hpp:449 gamebase 23 ramps 0xE7F1A0 via 0x78C160
 0x776090,Script_RampGlobalTimeScale,high,src/script/Script.hpp:450 gamebase 24 ramps 0xE7F1D4 via 0x776090
 0x776130,GameBase_SetColourRamp,high,src/script/Script.cpp:1593 gamebase 27 SetColourRamp 0x797D90 -> 0x776130 -> 0x773290
 0x7761b0,GameBase_SetGameFlag4000Native,medium,src/script/Script.cpp:2218 gamebase 30 wraps 0x60F5B0
 0x776700,Camera_IsCurrentType,high,src/script/Script.hpp:445 gamebase 43 (0x776700) is camera type index current
 0x7767a0,Script_gamebase_SetCameraTypeCut,medium,src/script/Script.hpp:443 gamebase 52 switches to camera type; docs/re/CAMERA.md:127 slot 20
-0x7767c0,Script_CameraManagerSetModeBlended,medium,docs/re/CAMERA.md:127 gamebase native calls CameraManager slot 21 (blended); decompile vcall +0x54 with (arg,1)
+0x7767c0,Script_gamebase_SetCameraTypeBlended,high,gamebase 53 thunk 0x798080 calls CameraManager slot 21 with restorePrevious true
 0x7769a0,ScriptNative_Instance_Fn63,medium,docs/re/SCRIPT_NATIVES.md:106 instance 63 -> 0x7769A0 looks up stream record via 0x5C1B50 then 0x66A640
 0x776ba0,Unit_AddMarkersToLara,high,src/script/Script.cpp:2568 unit 12: flag-4 model markers join Lara's marker list
 0x776c30,Unit_RemoveMarkersFromLara,high,src/script/Script.cpp:2569 unit 13 drops instance markers from Lara's list

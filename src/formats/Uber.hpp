@@ -39,11 +39,11 @@ struct UberTransition {
                                            // 0 animation-list index, 1 anim-graph state, 2 anim graph
     uint32_t probability = 100, flags = 0; // +0x2C, +0x34 (1 play anim, 2 wait for its end, 0x10 random)
 };
-// State entry action (0x10 bytes {type, 3 words}; 0x4D86A0 switchD_006d5ed4::default): 2 / 3 play an animation (value), 9 create / 10 remove
+// State entry action (0x10 bytes {type, 3 words}; 0x4D86A0 UberSection_ExecuteStateAction): 2 / 3 play an animation (value), 9 create / 10 remove
 // a physics joint, 12 set its limit, 13 its motor (param), 0x14 / 0x15 add / remove a range watch on it (value = mode:
 // 0 position, 1 velocity; param = range, 0x4D7380 UberObject_SetRangeWatch), 0x16 / 0x17 engage / disengage a link joint.
 // Pointer operands are indices into UberObjectData::joints / params. Action 8: value is the dereferenced hidden draw group mask.
-// 0x1D (UberObjectSection_TR8 0x6D5EC0 UberObjectSection_TR8_vf2) sets the section's engagement set (+0xD4 engagementSet, answered to query 0x53) to word +4:
+// 0x1D (UberObjectSection_TR8 0x6D5EC0 UberSection_ExecuteTR8Action) sets the section's engagement set (+0xD4 engagementSet, answered to query 0x53) to word +4:
 // `engagement` = that set's offset in the object section, -1 none (an empty pointer clears it).
 struct UberAction {
     uint32_t type = 0, value = 0;

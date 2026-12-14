@@ -1784,16 +1784,14 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 playerAnimPosts_.push_back({nc.function == 21 ? 0x1DAu : 0x1DBu, m->initWords[0]});
                 return true;
             }
-            // gamebase 50 (0x7B2BB0 -> 0x779C60 GameBase_SetPushCameraData): the camera data named by its first argument (a DTP id whose record is
-            // of type 4, 0x54DF80 DTP_GetLoadedData) becomes the data of CameraManager's type-4 camera (vt 0x3C, +0xD0 type4Camera; 0x5E1180 CameraManager_SetType4CameraData), which
-            // the towers' vt 49 then switches to (gamebase 53 (4)) while Lara pushes them. Ours hands the id to the
-            // camera (op 3); the type-4 camera itself is not modelled, so the view stays the gameplay camera's.
+            // gamebase 50 (0x7B2BB0 -> 0x779C60) passes a DTP id and cameraanchor. 0x5E1180 sets
+            // the unit and record on camera 4 before the tower's gamebase 53 selects it.
             if (!std::strcmp(name, "gamebase") && nc.function == 50 && !nc.args.empty()) {
                 const vm::Value& a = nc.args[0];
                 uint32_t id = a.bits;
                 if (a.kind == vm::Value::Kind::Member)
                     if (const auto holder = resolve(a.uid)) id = holder->fields[a.offset];
-                if (camera_ && id != 0xFFFFFFFFu) camera_(3, {}, id, 0);
+                if (camera_ && id != 0xFFFFFFFFu) camera_(CameraRequest::SetPushData, {}, id, 0);
                 return true;
             }
             // Thor's gear objects (g_gauntletleft / g_gauntletright / g_belt) Lara carries in her object slots, set by
@@ -1810,9 +1808,9 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(nc.function == 38 && text != nc.args.end() && playerObjects_.contains(*text->text));
                 return true;
             }
-            // cinematic 9 / 10 (thunks 0x797020 / 0x797040 -> 0x4A4C70 Cinematic_NewCineSequenceWait / 0x4A4CC0): a latent NtCineSequence on the
+            // cinematic 8..10 (0x797010 / 0x797020 / 0x797040 -> 0x4A4C20 / 0x4A4C70 / 0x4A4CC0): a latent NtCineSequence on the
             // receiver's stream; its update 0x4ADAA0 first waits until that stream is the one playing, then until the
-            // player's time passes the float given (9) or FLT_MAX (10, constant 0x845884 kFltMax): until it has finished [O].
+            // player's time passes zero (8), the float given (9) or FLT_MAX (10, constant 0x845884 kFltMax) [O].
             // Ours plays (or skips) a cutscene at the end of the tick that activated it (World::checkLevelEnd), so
             // the call blocks through the tick of an activation and returns from the next on [I: a time inside the
             // stream (9) is not told apart from its end]; a receiver not activated this tick does not block (ours
@@ -1823,7 +1821,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // the cinematic intro by its uid [I].
             if (!std::strcmp(name, "cinematic") && ((nc.function == 9 && nc.args.size() == 1 &&
                                                      (nc.receiver.kind == vm::Value::Kind::Member || nc.receiver.kind == vm::Value::Kind::Object)) ||
-                                                    (nc.function == 10 && nc.args.empty()))) {
+                                                    ((nc.function == 8 || nc.function == 10) && nc.args.empty()))) {
                 const int32_t uid = nc.receiver.kind == vm::Value::Kind::Member || nc.receiver.kind == vm::Value::Kind::Object
                     ? nc.receiver.uid : int32_t(nc.receiver.bits);
                 nc.wait = std::any_of(events_.begin(), events_.end(), [&](const Event& e) {
@@ -2487,8 +2485,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // speed), 2 SetLevelToMarker(instance, speed), 3 SetFlowStrength(strength), 4 GetDepth. The volume is the
             // receiver (its own script) or the calling object. larabase 3 (0x777780 LaraBaseNative_IsInWaterVolume): Lara's water volume (+0x8DC waterVolume) is the
             // argument and its surface is over her floor (+0x914 waterSurfaceDepth < 0); World answers both as type "larabase". larabase 26
-            // (0x79A1A0 -> 0x777C30 LaraBase_IsRopeAttachedTo): her grapple controller (query 0x175, then 0x17C) has its rope's target (+0x4C -> +0x44 target_44)
-            // on the argument instance; World answers it from her rope.
+            // 0x777C30 compares the parent serial of the attached section (query 0x17C, +0x4C -> +0x44)
+            // with the argument's serial. World tracks the owning intro directly.
             const auto uidOf = [&](const vm::Value& a) -> int32_t {
                 if (a.kind == vm::Value::Kind::Object) return a.uid;
                 if (a.kind != vm::Value::Kind::Member) return int32_t(a.bits);
@@ -2600,13 +2598,14 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             }
             if (!std::strcmp(name, "autosplinecamera") && nc.function == 0 && nc.args.size() == 1 && camera_) {
                 const uint32_t value = cameraSplineValue(nc.args[0]);
-                return value != 0xFFFFFFFFu && camera_(0, cameraUnits_[value >> 16], value & 0xFFFF, value);
+                return value != 0xFFFFFFFFu && camera_(CameraRequest::StartSpline, cameraUnits_[value >> 16], value & 0xFFFF, value);
             }
-            // gamebase 53 (0x7767C0 Script_CameraManagerSetModeBlended) is 52 through CameraManager +0x54 mode instead of +0x50 stateBeforeScope; reveals whose flag +44 is set
-            // (l1_kraken_room 53) use it [I: the same switch, +0x54's difference unknown].
+            // 0x7767A0 calls camera manager slot 20 (cut), 0x7767C0 calls slot 21 (blended).
             if (!std::strcmp(name, "gamebase") && (nc.function == 52 || nc.function == 53 || nc.function == 43) &&
                 nc.args.size() == 1 && camera_) {
-                const bool r = camera_(nc.function == 43 ? 2 : 1, {}, nc.args[0].bits, 0);
+                const auto request = nc.function == 43 ? CameraRequest::IsCurrent
+                                     : nc.function == 52 ? CameraRequest::Cut : CameraRequest::Blend;
+                const bool r = camera_(request, {}, nc.args[0].bits, 0);
                 nc.result = vm::Value::scalar(r);
                 return nc.function == 43 || r;
             }
@@ -3097,7 +3096,11 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 if (!std::strcmp(name, "enemybase") && nc.function == 20 && args.size() == 2)
                     args[0] = vm::Value::scalar(nativeValue(args[0]));
                 if (!enemy_(self->uid, name, nc.function, args, result)) return false;
-                nc.result = vm::Value::scalar(result);
+                if (!std::strcmp(name, "generatorbase") && nc.function == 7) {
+                    // 0x7B2BF0 -> 0x7793B0 returns the instance's script at +0x60.
+                    const auto* child = result ? find(int32_t(result)) : nullptr;
+                    nc.result = child && child->script ? vm::Value::object(child->uid) : vm::Value::scalar(0);
+                } else nc.result = vm::Value::scalar(result);
                 return true;
             }
             return false;
@@ -3601,6 +3604,7 @@ void Runtime::tick(const TickInput& in) {
     }
     used_ = 0;
     const vec3 up(0, 0, kTestPointHeight), p = in.pos + up, prev = (hasLast_ ? lastPos_ : in.pos) + up;
+    const vec3 probe = in.volumeOrigin.value_or(in.pos) + up;
     // a use World names comes on her press or when her walk-up to the switch ends (Player::approach; the press itself
     // started the walk-up, S1390 -> S1411)
     const bool pressed = (in.interact && !interactHeld_) || in.engagedUse > 0;
@@ -3614,10 +3618,10 @@ void Runtime::tick(const TickInput& in) {
             // tru.exe tests the instance's transform now (0x5CD1B0 TriggerVolume_TestPlayer): a volume anchored to a moving host rides it (World::
             // poseAnchored gives it the body; Wine: l2_cliffclimb's deck volume 3852 at its intro + the yacht's motion).
             const bool moved = o.body != glm::mat4(1) || o.offset != vec3(0);
-            const bool now = !moved ? inside(o.shape, o.pos, o.rot, p)
+            const bool now = !moved ? inside(o.shape, o.pos, o.rot, probe)
                                     : inside(o.shape, vec3(0), vec3(0),
                                              vec3(glm::inverse(glm::translate(glm::mat4(1), o.pos + o.offset) * glm::mat4(rotation(o.rot)) * o.body) *
-                                                  glm::vec4(p, 1)));
+                                                  glm::vec4(probe, 1)));
             if (now && !o.inside) { // Enter (vt 54): OnFirstIn once, then OnIn
                 fire(EventKind::Enter, o);
                 if (!o.firstIn) o.firstIn = true, fire(EventKind::FirstIn, o);

@@ -1,5 +1,27 @@
 # Puzzle test results
 
+## 0.79.0 release testing · 2026-12-14 UTC
+
+The Release build passed **205 focused tests**. The first 203 covered gameplay
+(58), saves (31), physics (30), progression (11), scripts (43), animation
+(24), jumps (5) and AI (1). The two additional checks were
+`ProgressionReal.CriticalGates` and
+`Ai.GeneratorRemovalHasItsOwnDistanceAndPreservesTotal`. The source and test
+trees were unchanged across the reboot. The database generator passed all
+20 structure checks.
+
+- The bedroom test checks the grapple pull and the serpent gate test distinguishes
+  a held button from repeated tugs. The save tests include 14 positions in the
+  [temple drop and jump sequences](CHECKPOINT_VALIDATION.md#jaguar-head-temple-gate).
+- During development, the [Jaguar Head input replay](../../tests/selftests/ch12_window_to_jaguar_head.json)
+  passed all eight steps in 1,656 ticks from the window. It checks the pickup
+  and checkpoint. The approach, return trip and full campaign remain unverified.
+  The low jump caught the sill six ticks earlier than on Windows.
+- The host froze during compilation of the separate sanitizer build. The full
+  bundled replay suite, sanitizer runs and Vulkan and ray tracing checks were
+  not completed on this candidate. The documentation counter also rejected the
+  existing M94 run-stop status. The same parser error reproduced on 0.78.1.
+
 ## 0.78.1 release testing · 2026-12-14 UTC
 
 The pre-tag AppImage passed **119 of 119** cases with `--self-test-puzzles`

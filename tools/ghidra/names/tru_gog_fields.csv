@@ -20,6 +20,18 @@ AmmoData,0xA8,hitObjectUnderwater,?,high,hit effect object under water (src/app/
 AmmoObjectData,0x18,fireMode,ptr,high,ammo fire-mode record (src/game/Combat.hpp:200)
 AmmoRecord,0x20,hitClass,?,high,hit class of Lara's ammo (docs/GAMEPLAY.md:3747)
 AmmoRecord,0x24,hitType,?,high,hit type of Lara's ammo (docs/GAMEPLAY.md:3747)
+AnchoredCamera,0xD0,streamUnitId,s16,high,0x5E1180 low word and 0x5E1EA0 StreamTracker_FindLoadedUnit
+AnchoredCamera,0xD2,anchorIndex,s16,high,0x5E1180 high word indexes the array at unit data +0x134
+AnchoredCamera,0xD4,settingsId,s32,high,0x5E21A0 DTP resource or -1 for GlobalInfo +0x128
+AnchoredCamera,0xD8,subject,ptr,high,0x5E0CF0 reads the subject matrix
+AnchoredCamera,0xE0,lookDirection,vec3,high,0x5E23A0 forms a look-at matrix from +0x90 and this direction
+AnchoredCamera,0xF0,initialSubjectPosition,vec3,high,0x5E1EA0 caches subject position for the 0x5E0DA0 distance test
+AnchoredCamera,0x100,initialDirection,vec3,high,0x5E0DA0 compares this direction with the current view
+AnchoredCamera,0x110,trackingDirection,vec3,high,0x5E11B0 adjusts the base direction before the look offset
+AnchoredCamera,0x120,elapsed,f32,high,0x5E23A0 adds the update interval
+AnchoredCamera,0x124,lookX,f32,high,0x5E14D0 interpolates towards the horizontal input
+AnchoredCamera,0x128,lookY,f32,high,0x5E14D0 interpolates towards the vertical input
+AnchoredCamera,0x12E,anchorChanged,u8,high,0x5E1180 raises it. 0x5E23A0 resets the camera on this flag
 AnimAgent,0xF4,flags,?,medium,bit 0x20 clip mirror (src/game/ChartShadow.cpp:1671)
 AnimChannel,0x10,windowStartDisp,vec3,high,root displacement at window start (docs/re/PLAYER_CHART.md:428)
 AnimChannel,0x20,windowEndDisp,vec3,high,root displacement at window end / align target (docs/re/PLAYER_CHART.md:428)
@@ -427,6 +439,7 @@ CameraKey,0xA8,events_A8,ptr,medium,event list (12-byte entries) (src/formats/Le
 CameraKey,0xAC,numEvents,?,low,event list count/end (src/formats/Level.cpp:408)
 CameraKey,0xB4,eventCount,u32,medium,Event count (src/formats/Level.cpp:346)
 CameraKey,0xB8,events_B8,ptr,medium,Pointer to 8-byte {type,arg} events (src/formats/Level.cpp:347)
+CameraFocus,0x30,focusSubject,ptr,high,0x609AFD reads this from the focus tracker before checking the player instance at 0xE7F094
 CameraManager,0x4,cameraTable,ptr,high,camera table, types 0..15 (type 0 unused), through +0x40 (docs/re/CAMERA.md:91)
 CameraManager,0x8,explorationCamera,ptr,medium,camera 1 pointer (docs/re/CAMERA.md:65)
 CameraManager,0xC,combatCamera,ptr,medium,camera 2 pointer (docs/re/CAMERA.md:66)
@@ -438,7 +451,7 @@ CameraManager,0x20,cinematicCamera,ptr,medium,camera 7 pointer (docs/re/CAMERA.m
 CameraManager,0x24,autoSplineCamera,ptr,medium,camera 8 pointer (docs/re/CAMERA.md:72)
 CameraManager,0x28,objectDebugCamera,ptr,medium,camera 9 pointer (docs/re/CAMERA.md:73)
 CameraManager,0x2C,cheatCamera,ptr,medium,camera 10 pointer (docs/re/CAMERA.md:74)
-CameraManager,0x30,focusSubject,ptr,high,focus subject instance (docs/re/CAMERA.md:185; docs/re/CAMERA.md:75)
+CameraManager,0x30,laraCameraSlot,ptr,high,Camera type 11. Manager constructor 0x5F3B8D and 0x5F3BFE store the Lara camera pointer also kept at +0xB80
 CameraManager,0x34,laraCombatCamera,ptr,medium,camera 12 pointer (docs/re/CAMERA.md:76)
 CameraManager,0x38,vehicleCamera,ptr,medium,camera table type 13: VehicleCamera (object at +0x9F30) (docs/re/CAMERA.md:77)
 CameraManager,0x3C,scopeCamera,ptr,medium,camera table type 14: ScopeCamera (object at +0xDFD0) (docs/re/CAMERA.md:78)
@@ -447,7 +460,7 @@ CameraManager,0x44,activeCamera,ptr,high,active camera (docs/re/CAMERA.md:30; do
 CameraManager,0x48,slot58Arg,?,high,slot 58 arg, masked by +0x7C (docs/re/CAMERA.md:93)
 CameraManager,0x4C,state,s32,high,camera state (4 = transition) (docs/re/CAMERA.md:113; docs/re/CAMERA.md:31; docs/re/CAMERA.md:94; docs/re/ENGINE_ARCHITECTURE.md:252)
 CameraManager,0x50,stateBeforeScope,s32,high,state before entering scope (src/script/Script.cpp:2210; src/script/Script.hpp:444; docs/re/CAMERA.md:120; docs/re/CAMERA.md:95)
-CameraManager,0x54,mode,s32,high,current Lara camera mode (src/app/game/SelfTest.cpp:421; src/script/Script.cpp:2210; docs/LIMITATIONS.md:42; docs/audit/BUGS.md:1789)
+CameraManager,0x54,mode,s32,high,Committed mode written by 0x5E8112 and 0x5E813F. Getter 0x5EB190
 CameraManager,0x58,requestedMode,s32,high,requested camera mode (docs/re/CAMERA.md:143; docs/re/CAMERA.md:24; docs/re/CAMERA.md:97)
 CameraManager,0x5C,timeInMode,f32,high,time in current mode (docs/re/CAMERA.md:24; docs/re/CAMERA.md:98)
 CameraManager,0x60,gameplayType,s32,high,gameplay type to (re)enter (default 11) (docs/re/CAMERA.md:99)
@@ -461,8 +474,8 @@ CameraManager,0x7C,scriptedHold,u8,high,scripted camera holds (gameplay requests
 CameraManager,0x7D,markupMode,u8,high,mode comes from markup (docs/re/CAMERA.md:105; docs/re/CAMERA.md:36; docs/re/CAMERA.md:37)
 CameraManager,0x7E,frozen,u8,high,frozen: no platform carry, no self-motion (mode request 0x37) (docs/re/CAMERA.md:106; docs/re/CAMERA.md:36; docs/re/CAMERA.md:37)
 CameraManager,0x80,flags,u32,high,flags (bits 0..2, slots 35..43) (docs/re/CAMERA.md:107)
-CameraManager,0x84,pendingTypeAnchored,?,high,type pending while anchored (docs/re/CAMERA.md:108)
-CameraManager,0x88,pendingTypeCombat,?,high,type pending while in combat (docs/re/CAMERA.md:108)
+CameraManager,0x84,pendingTypeAnchored,s32,high,type pending while anchored (docs/re/CAMERA.md:108)
+CameraManager,0x88,pendingTypeCombat,s32,high,type pending while in combat (docs/re/CAMERA.md:108)
 CameraManager,0x8C,activeTriggers,ptr,high,active camera triggers list in entry order (src/game/Game.hpp:1629; src/game/World.cpp:1059; src/game/World.cpp:1089; src/script/Script.hpp:189)
 CameraManager,0x90,position,vec3,high,camera position (src/game/World.cpp:1246; docs/audit/BUGS.md:847; docs/re/CAMERA.md:460)
 CameraManager,0xD0,type4Camera,mat4,high,type-4 camera (src/game/World.cpp:1244; src/script/Script.cpp:1515)
@@ -1407,6 +1420,7 @@ GlobalInfo,0x4,outfitList,ptr,high,outfit list {i16 n, i16* object ids} (src/aud
 GlobalInfo,0x1C,actionMap,ptr,high,action map (DTP 47) binding actions to controls (src/game/Melee.cpp:22; docs/GAMEPLAY.md:5014; docs/GAMEPLAY.md:575)
 GlobalInfo,0x24,difficultyTable,bytes,high,difficulty table, three 0x18-byte entries (src/game/Combat.hpp:33; docs/GAMEPLAY.md:4231; docs/ROADMAP.md:62)
 GlobalInfo,0xC8,generalBank,ptr,high,general sound bank data (tests/test_audio.cpp:1177)
+GlobalInfo,0x124,cameraTransitionTableId,u32,high,0x60B63F passes this id to DTP_GetLoadedData. GOG generalbank DTP 12
 GlobalInfo,0x144,cameraSettingsId,?,medium,DTP id of camera settings (src/game/World.cpp:921)
 GlobalInfo,0x148,cameraModeList,ptr,medium,per camera mode list (src/game/World.cpp:923)
 GlobalInfo,0x164,camYawForceSets,ptr,medium,DTP 0x1C yaw camera force sets (src/game/World.cpp:35)
@@ -1475,13 +1489,12 @@ GlowRecord,0x50,fadeFar,?,high,camera-distance fade band end (docs/formats/EFFEC
 Glyph,0x5,unknown05,u8,low,unknown glyph byte (docs/formats/UI.md:156)
 Glyph,0xA,unknown0A,u8,low,unknown glyph byte (docs/formats/UI.md:156)
 Glyph,0xB,unknown0B,u8,low,unknown glyph byte (docs/formats/UI.md:156)
-Grapple,0x80,attachPoint,vec3,medium,grapple attach point (src/game/Chart.hpp:389)
-Grapple,0xC8,ropeLimit,f32,medium,rope length limit (src/game/Chart.hpp:389)
-Grapple,0xCC,ropeLength,f32,medium,rope length (src/game/Chart.hpp:389)
+Grapple,0xC8,ropeLength,f32,high,Current length compared to minimum by 0x72E070.
+Grapple,0xCC,previousRopeLength,f32,high,0x6A4BF5 copies the preceding sample here.
 Grapple,0xFC,hookSpeed,f32,medium,hook flight speed 1580.28 a frame (docs/REFERENCE_COMPARISON.md:217)
 Grapple,0x108,minRopeLength,f32,high,lower clamp of rope length (docs/audit/BUGS.md:1248)
-GrappleComponent,0xC8,ropeLengthLimit,f32,high,rope length limit (src/game/chart/Jump.cpp:384; docs/re/PLAYER_CHART.md:831)
-GrappleComponent,0xCC,ropeLength,f32,high,rope length (src/game/chart/Jump.cpp:384; docs/re/PLAYER_CHART.md:831)
+GrappleComponent,0xC8,ropeLength,f32,high,Query 0x176 result. 0x6A4C0A stores new length.
+GrappleComponent,0xCC,previousRopeLength,f32,high,0x6A4BFC stores former +C8. 0x72D2E0 checks growth.
 GrappleController,0x34,grappleInstance,ptr,high,g_grapple instance (src/game/Combat.cpp:1182; src/game/Combat.hpp:429; docs/GAMEPLAY.md:2301)
 GrappleController,0x4C,target,ptr,high,grapple controller target (src/game/Objects.cpp:1688; src/script/Script.cpp:2095)
 GrappleData,0xB4,attachMarker,?,high,HInfo marker for grapple: in hand 30, stowed 9 (docs/GAMEPLAY.md:2302)
@@ -1492,10 +1505,26 @@ GrappleData,0x100,range,f32,high,grapple throw range (0x698AC0) (src/game/Combat
 GrappleData,0x104,maxRope,f32,high,longest rope length (src/game/Combat.hpp:419)
 GrappleData,0x108,minRope,f32,high,shortest rope length (src/game/Combat.hpp:419)
 GrappleData,0x10C,bends,s32,high,rope bend pool capacity (0x6A3430) (src/game/Combat.hpp:419)
-GrappleRope,0x44,target_44,ptr,high,rope target instance (src/script/Script.cpp:2095)
-GrappleRope,0x4C,target_4C,ptr,low,grapple rope target (then +0x44 instance) (docs/re/SCRIPT_NATIVES.md:143)
+GrappleRope,0x8,grappleInstance,ptr,high,Handle resolved at 0x6A4A4D for data and owner.
+GrappleRope,0x1C,attachedBody,ptr,high,0x7391EF reads velocity from this body when present.
+GrappleRope,0x24,lengthConstraint,ptr,high,0x6A4AC6 passes this to RopeJoint_GetLength.
+GrappleRope,0x38,endBody,ptr,high,0x6A4C20 moves this body to the bend and resets velocity.
+GrappleRope,0x3C,endJoint,ptr,high,0x6996F0 fixes the end body at the initial bend.
+GrappleRope,0x44,reelAfterMs,u32,high,Game clock must exceed this time to reel the constrained span at 0x6A4AE0.
+GrappleRope,0x58,anchorBody,ptr,high,5 kg sphere created at 0x699560. Its velocity drives action 750.
+GrappleRope,0x5C,anchorJoint,ptr,high,0x699670 stores the joint initialized by Joint_InitFixedPoint at 0x699673.
+GrappleRope,0x60,anchorShape,ptr,high,0x6994BF stores the sphere attached to anchorBody at 0x699578.
+GrappleRope,0x64,targetInstance,ptr,high,First word of the target handle at 0x6A4A99. Returned by query 0x17C.
+GrappleRope,0x68,targetSerial,u32,high,0x5B39D0 validates handle +4 against the instance serial.
+GrappleRope,0x70,anchorCenter,vec3,high,0x699604 stores contact plus sphere radius along normal. Used in 0x6A3F20 and 0x6A4A40.
+GrappleRope,0x80,localSurfaceNormal,vec3,high,0x6996BA stores target body inverse rotation of surface normal.
 GrappleRope,0xA0,bendList,ptr,high,active bend list (docs/GAMEPLAY.md:2336)
 GrappleRope,0xA4,bendFreeList,ptr,high,free list of bends (docs/GAMEPLAY.md:2336)
+GrappleRope,0xC0,reelSpeed,f32,high,0x6A4A40 scales by timeMult and subtracts from the free span after reelAfterMs.
+GrappleRope,0xC8,ropeLength,f32,high,Current rope length at 0x6A4C0A.
+GrappleRope,0xCC,previousRopeLength,f32,high,Copied from +C8 at 0x6A4BF5.
+GrappleRope,0xD0,wrappedLength,f32,high,Sum of wrapped segments before the final span at 0x6A4A40.
+GrappleTuning,0xC0,pullPitchLimitDeg,f32,high,0x74854B checks +8 +B8. Non-positive selects tuning global +290.
 GrappleTuning,0xF8,hookObject,?,high,hook object id 77 pr_grapplinghook (docs/GAMEPLAY.md:2283)
 GrappleTuning,0xFC,hookSpeed,f32,high,hook launch speed 1580.28 (docs/GAMEPLAY.md:2284)
 GrappleTuning,0x100,throwRange,f32,high,throw range 4424.78 (docs/GAMEPLAY.md:2284)
@@ -1654,7 +1683,7 @@ Instance,0x2C,reactionParam1,f32,medium,joint linear speed along axis, units/s (
 Instance,0x30,rotation,vec3,high,instance Euler rotation (src/game/JointSound.hpp:25; docs/GAMEPLAY.md:3595; docs/REFERENCE_COMPARISON.md:264; docs/REFERENCE_COMPARISON.md:57)
 Instance,0x38,heading,f32,high,heading yaw set by beam balance turn-around (src/game/Chart.hpp:235; src/game/Chart.hpp:266; src/game/ChartShadow.cpp:523; src/game/Player.cpp:2064)
 Instance,0x40,modelIndex,u16,high,current model index (docs/formats/COLLISION.md:173; docs/formats/LEVELS.md:54; docs/re/STRUCTURES.md:193)
-Instance,0x44,material_44,?,high,instance material for MaterialList selection (docs/formats/AUDIO.md:480; docs/re/PUZZLE_BLOCKERS.md:257)
+Instance,0x44,serial,u32,high,0x5B39D0 compares this serial to handle +4. 0x777C30 compares the parent and argument serials.
 Instance,0x4C,parent_4C,ptr,high,owner instance (section -> uber intro) (docs/formats/LEVELS.md:103; docs/re/PUZZLE_BLOCKERS.md:257; docs/re/PUZZLE_BLOCKERS.md:300)
 Instance,0x50,data,ptr,high,object data pointer read by 0x63C190 (src/game/ai/EnemyData.cpp:121; src/game/chart/Jump.cpp:430; docs/GAMEPLAY.md:272; docs/GAMEPLAY.md:3314)
 Instance,0x52,sectionFlags,?,high,bit 0: section takes damage (src/game/Objects.cpp:1451)
@@ -2826,6 +2855,18 @@ PhysicsMarkup,0x4C,boxMax,vec3,medium,box max corner from centre (src/physics/Ph
 PhysicsRecord,0x8,linearDamping,f32,high,linear damping source (0.01) (docs/GAMEPLAY.md:1718)
 PhysicsRecord,0xC,angularDamping,f32,high,angular damping source (0.01) (docs/GAMEPLAY.md:1718)
 PhysicsWorld,0x201C,jointImpactCallback,ptr,high,joint-impact callback (0x48E1C0) (docs/formats/AUDIO.md:900)
+PhysicsWorld,0x2074,constraintJacobians,ptr,high,0x4EEE50 writes sixteen floats per solver row.
+PhysicsWorld,0x2084,constraintErrors,ptr,high,0x4E2590 writes one signed error per row. 0x4EC530 reads it before scaling by the bias.
+PhysicsWorld,0x2088,targetVelocities,ptr,high,0x4EC530 subtracts the biased error from this target.
+PhysicsWorld,0x208C,minImpulses,ptr,high,0x4E2590 and 0x4EF460 enforce the lower impulse bound.
+PhysicsWorld,0x2090,maxImpulses,ptr,high,0x4E2590 and 0x4EF460 enforce the upper impulse bound.
+PhysicsWorld,0x2094,velocityErrors,ptr,high,0x4EC530 prepares the velocity correction used by 0x4EF460.
+PhysicsWorld,0x209C,effectiveMasses,ptr,high,0x4EF460 multiplies each row correction by its effective mass.
+PhysicsWorld,0x20C0,gravity,vec4,high,0x4E9BC0 sets (0 0 -3 0) at world creation. 0x4EFB20 applies it to bodies.
+PhysicsWorld,0x20D0,gravityMagnitude,f32,high,0x4E9C18 stores the length of gravity.
+PhysicsWorld,0x20DC,constraintBias,f32,high,0x496434 sets 0.1. 0x4EC530 multiplies it by the position error before the solve.
+PhysicsWorld,0x20E0,linearLimitSlop,f32,high,0x496467 sets 1.0. 0x4EFB20 supplies it to 0x4EEE50 case 3.
+PhysicsWorld,0x20EC,inverseTimeStep,f32,high,0x4EFB20 stores the reciprocal of the frame step or zero.
 PlaneShapeData,0x44,oneSided,?,medium,plane is one-sided when nonzero (src/script/Script.hpp:154)
 PlannerNode,0x0,matrix,mat4,high,node matrix (src/formats/Level.cpp:240; docs/formats/LEVELS.md:428)
 PlannerNode,0x40,pointMode,u8,high,node mode (src/formats/Formats.hpp:220; src/formats/Level.cpp:240; src/formats/Level.cpp:260; src/game/ai/Enemy.hpp:443)
@@ -3097,10 +3138,7 @@ PlayerData,0x85C,ammoStartCap1,u16,high,level start ammo count (+2*slot), second
 PlayerData,0x868,ammoMaxCap0,u16,high,max reserve ammo base (+2*slot) via Tailoring::ammo (src/game/Combat.hpp:205; docs/GAMEPLAY.md:4180; docs/GAMEPLAY.md:4312; docs/REFERENCE_COMPARISON.md:286)
 PlayerData,0x872,ammoMaxCap2,u16,high,max reserve ammo base (+2*slot), third (src/game/Combat.hpp:205; docs/GAMEPLAY.md:4180; docs/GAMEPLAY.md:4312; docs/REFERENCE_COMPARISON.md:286)
 PlayerData,0x87C,ammoMaxCap1,u16,high,max reserve ammo base (+2*slot), second difficulty (src/game/Combat.hpp:205; docs/GAMEPLAY.md:4180; docs/GAMEPLAY.md:4312; docs/REFERENCE_COMPARISON.md:286)
-PlayerData,0x8A0,grapplePullMinLength,?,high,rope length above which grapple pull is allowed (395.07) (docs/REFERENCE_COMPARISON.md:337)
 PlayerData,0x8C0,turnTargetDir,vec4,high,copy of +0x800 direction for turn (docs/re/PLAYER_CHART.md:953)
-PlayerData,0x8CC,grappleGroundProbeLength,f32,high,ground probe length 347.66 (110 cm) (docs/re/PLAYER_CHART.md:832)
-PlayerData,0x8D0,grappleWallRayLength,f32,low,wall ray length base (x1.5 = 568.9) (docs/re/PLAYER_CHART.md:835)
 PlayerData,0x8D8,waterMarkup,ptr,high,Winning markup in the query result array at 0x710A20. Rope mass lives in PlayerTuning.
 PlayerData,0x8DC,waterVolume,ptr,high,Class 33 instance at waterMarkup +0x0C selected at 0x710A20.
 PlayerData,0x8E0,waterTop,f32,high,WaterData +0x58 from the same selection at 0x710A20.
@@ -3111,50 +3149,13 @@ PlayerData,0x914,waterSurfaceDepth,f32,high,surface relative to floor; <0 means 
 PlayerData,0x918,waterFlags,u32,high,flags; &0x400 gives swim class 800 (src/game/chart/Climb.cpp:388; src/game/chart/Jump.cpp:416; docs/re/PLAYER_CHART.md:843)
 PlayerData,0x91C,waterSurface,?,medium,water surface (src/game/chart/Climb.cpp:496)
 PlayerData,0x920,air,f32,high,air meter value (docs/GAMEPLAY.md:2368; docs/re/PLAYER_CHART.md:966)
-PlayerData,0x924,rappelAscendSpeed,f32,high,on wall climb up speed x stick (src/game/Grapple.cpp:48; docs/GAMEPLAY.md:2384; docs/REFERENCE_COMPARISON.md:226; docs/re/PLAYER_CHART.md:955)
-PlayerData,0x928,rappelDescendSpeed,f32,high,on wall descend speed x stick (src/game/Grapple.cpp:48; docs/GAMEPLAY.md:2384; docs/REFERENCE_COMPARISON.md:226; tests/selftests/rappel.json:24)
-PlayerData,0x92C,rappelIdleBrake0,?,low,idle brake param (not decoded) (docs/GAMEPLAY.md:2472; docs/re/PLAYER_CHART.md:955)
-PlayerData,0x930,rappelIdleBrake1,?,low,idle brake param (not decoded) (docs/GAMEPLAY.md:2472)
-PlayerData,0x940,rappelWalkSpeedCap,f32,high,wall run max speed per frame (src/game/ChartShadow.cpp:1780; src/game/Grapple.cpp:34; docs/GAMEPLAY.md:2470; docs/REFERENCE_COMPARISON.md:227)
-PlayerData,0x944,rappelWalkMaxAngle,f32,high,wall run max angle, 55 deg (src/game/Grapple.cpp:34; docs/GAMEPLAY.md:2469)
-PlayerData,0x948,rappelWalkOuterBrake,f32,high,brake 2.5 going outward past limit (docs/GAMEPLAY.md:2469)
-PlayerData,0x94C,rappelReversal0,?,low,reversal rule param (not decoded) (docs/GAMEPLAY.md:2471)
-PlayerData,0x950,rappelReversal1,?,low,reversal rule param (not decoded) (docs/GAMEPLAY.md:2471)
-PlayerData,0x954,rappelReversal2,?,low,reversal rule param (not decoded) (docs/GAMEPLAY.md:2471)
-PlayerData,0x95C,rappelWalkDriveTable,f32,high,wall run accel table x stick sideways (src/game/Grapple.cpp:33; docs/GAMEPLAY.md:2468)
-PlayerData,0x980,grappleOverhangParams,bytes,high,overhang check height below feet (-110.6) (src/game/Grapple.cpp:69; src/game/chart/Ground.cpp:785; src/game/chart/Ledge.cpp:1566; docs/GAMEPLAY.md:2451)
-PlayerData,0x984,overhangWallDepth,f32,high,overhang check distance into wall (553.1) (src/game/Grapple.cpp:69)
-PlayerData,0x994,wallJumpParams,f32,high,wall side jump-off speed along wall (src/game/Grapple.cpp:52; docs/GAMEPLAY.md:2386; docs/REFERENCE_COMPARISON.md:228; tests/test_game.cpp:3904)
-PlayerData,0x998,wallJumpSideUp,f32,high,wall side jump-off up speed (src/game/Grapple.cpp:52; docs/GAMEPLAY.md:2386; tests/test_game.cpp:3904; tests/test_game.cpp:3905)
-PlayerData,0x9A4,wallJumpBackOut,f32,high,wall back jump-off outward speed (src/game/Grapple.cpp:52; docs/GAMEPLAY.md:2387; tests/selftests/rappel.json:36; tests/test_game.cpp:3904)
-PlayerData,0x9A8,wallJumpBackUp,f32,high,wall back jump-off up speed (src/game/Grapple.cpp:52; docs/GAMEPLAY.md:2387; tests/test_game.cpp:3904; tests/test_game.cpp:3905)
-PlayerData,0x9B4,wallJumpBackDynamic,f32,medium,dynamic back jump-off 53.73 sideways/up (docs/GAMEPLAY.md:2389)
 PlayerData,0x9C0,jumpQueryState,vec3,high,jump query state; its +0x40 taken as jump start (src/game/Game.hpp:524; docs/GAMEPLAY.md:3010)
-PlayerData,0x9C8,ropeStickDeadZone,f32,high,rope stick dead zone (0.35) (src/game/Grapple.cpp:23; docs/GAMEPLAY.md:2368; docs/re/ENGINE_ARCHITECTURE.md:188; docs/re/FUNCTION_DATABASE.md:510)
-PlayerData,0x9CC,unk9CC,f32,high,rope pump axis angle from facing, 12.5 deg (src/game/Grapple.cpp:24; docs/re/FUNCTION_DATABASE.md:510; docs/re/VERIFICATION.md:42)
-PlayerData,0x9D8,swingDriveHoldFrames,f32,high,rope drive time after stick leaves axis (src/game/Game.hpp:494; src/game/Grapple.cpp:26; docs/GAMEPLAY.md:2410)
-PlayerData,0x9DC,swingStopFrames,f32,high,seconds stick held back on rope (src/game/Game.hpp:494; src/game/Grapple.cpp:27; docs/GAMEPLAY.md:2411; tests/test_game.cpp:3820)
-PlayerData,0x9E0,swingOutBrake,f32,high,rest brake force per velocity (src/game/Grapple.cpp:43; docs/GAMEPLAY.md:2418; docs/REFERENCE_COMPARISON.md:220; tests/selftests/grapple_swing.json:36)
-PlayerData,0x9E4,ropeClimbParam0,f32,high,hanging free climb up speed x stick (src/game/Grapple.cpp:47; docs/GAMEPLAY.md:2378; docs/REFERENCE_COMPARISON.md:224; docs/audit/BUGS.md:1249)
-PlayerData,0x9E8,ropeClimbParam1,f32,high,hanging free descend speed x stick (src/game/Grapple.cpp:47; docs/GAMEPLAY.md:2378; docs/REFERENCE_COMPARISON.md:224; docs/audit/BUGS.md:1249)
-PlayerData,0x9EC,ropeClimbParam2,f32,high,no rope climbing beyond this swing angle, 40 deg (src/game/Grapple.cpp:42; docs/GAMEPLAY.md:2378; docs/REFERENCE_COMPARISON.md:224)
 PlayerData,0x9F0,jumpTargetPoint,vec3,high,jump target's point, kept after target cleared (src/game/Chart.hpp:214; src/game/Chart.hpp:352; src/game/Chart.hpp:550; src/game/ChartShadow.cpp:467)
-PlayerData,0x9F4,ropeTurnRate,f32,high,rope turn rate, deg per frame (src/game/Grapple.cpp:49; docs/GAMEPLAY.md:2380; tests/test_game.cpp:3872)
-PlayerData,0x9F8,badAttachSub,f32,high,subtracted in bad-attach sum (docs/re/VERIFICATION.md:140)
-PlayerData,0x9FC,ropeTurnTime,f32,high,seconds turning on the rope (src/game/Game.hpp:495; src/game/Grapple.cpp:49; docs/GAMEPLAY.md:2380)
-PlayerData,0xA00,ropeFreeMaxSpeed,f32,high,hanging free max speed per frame (src/game/Grapple.cpp:46; docs/GAMEPLAY.md:2419)
-PlayerData,0xA04,swingMaxAngle,f32,high,max driven swing angle from down, 45 deg (src/game/Grapple.cpp:41; docs/GAMEPLAY.md:2417; docs/REFERENCE_COMPARISON.md:221; tests/test_game.cpp:3796)
-PlayerData,0xA08,swingOverBrake,f32,high,brake force per velocity beyond max swing angle (src/game/Grapple.cpp:43; docs/GAMEPLAY.md:2417; docs/REFERENCE_COMPARISON.md:221; tests/test_game.cpp:3818)
-PlayerData,0xA0C,ropeSideBrake,f32,high,side brake force per velocity (src/game/Grapple.cpp:43; docs/GAMEPLAY.md:2418)
-PlayerData,0xA10,ropePumpForward,f32,high,swing drive accel moving forward, by rope length (src/game/Grapple.cpp:30; docs/GAMEPLAY.md:2415)
-PlayerData,0xA18,ropePumpBackward,f32,high,swing drive accel moving backward, by rope length (src/game/Grapple.cpp:30)
+PlayerData,0xA00,jumpTargetVelocity,vec3,high,0x73EDC0 copies the velocity from Markup_GetOwnerPointVelocity after reaiming.
+PlayerData,0xA10,jumpCarrierVelocity,vec3,high,0x73EDC0 takes the carrier velocity out of the relative flight.
 PlayerData,0xA20,jumpTargetFrame,vec3,high,target frame +0xA20..+0xA3C (src/game/WallJump.cpp:38; docs/GAMEPLAY.md:3091; docs/REFERENCE_COMPARISON.md:454; docs/re/PLAYER_CHART.md:551)
-PlayerData,0xA40,carrierVelocity,vec3,high,velocity a mode-1 search profile flies (query obj +0xC0) (src/game/Chart.hpp:349; src/game/Game.hpp:974; src/game/Grapple.cpp:70; src/game/Player.cpp:2961)
-PlayerData,0xA44,overhangHangWallDist,f32,high,hanging free: wall distance (63.2) (src/game/Grapple.cpp:70)
-PlayerData,0xA48,rappelJumpoffParams,f32,high,hanging free jump-off min forward speed (src/game/Grapple.cpp:50; docs/GAMEPLAY.md:2382; docs/REFERENCE_COMPARISON.md:222; tests/selftests/grapple_swing.json:54)
-PlayerData,0xA4C,ropeFreeJumpUp,f32,high,hanging free jump-off min up speed (src/game/Grapple.cpp:51; tests/test_game.cpp:3726)
-PlayerData,0xA50,ropeFreeJumpKeep,f32,high,jump-off factor of horizontal speed kept (src/game/Grapple.cpp:50; src/game/Player.cpp:3188)
-PlayerData,0xA54,ropeFreeJumpKeepUp,f32,high,jump-off factor of vertical speed kept (src/game/Grapple.cpp:51)
+PlayerData,0xA40,jumpLaunchVelocity,vec3,high,0x73C640 sets the initial velocity for the window jump. See query profile 53 at 0x7296C0.
+PlayerData,0xA50,jumpLandingOffset,vec3,high,0x73EDC0 subtracts this vector from the predicted markup position on all three axes.
 PlayerData,0xA60,jumpHeading,f32,medium,jump heading (src/game/chart/Ledge.cpp:1622; docs/re/PLAYER_CHART.md:954)
 PlayerData,0xA64,jumpTargetMarkup,ptr,high,jump target (src/game/Chart.cpp:317; src/game/Chart.hpp:214; src/game/Chart.hpp:346; src/game/Chart.hpp:544)
 PlayerData,0xA68,jumpTargetParam,f32,high,jump target segment inclination degrees (src/game/Chart.hpp:214; src/game/Game.hpp:541; src/game/Player.cpp:3187; src/game/chart/Climb.cpp:284)
@@ -3291,12 +3292,77 @@ PlayerData,0x12500,laraChart,bytes,high,chart header for Lara (agent 0) (src/gam
 PlayerData,0x12508,stateChart,bytes,high,player state chart (src/game/Combat.hpp:498; src/game/Melee.cpp:153; src/game/Melee.cpp:3; docs/GAMEPLAY.md:2162)
 PlayerData,0x12528,upperChart,bytes,high,chart header for upper body/weapons (agent 1) (src/game/Chart.hpp:133; docs/re/PLAYER_CHART.md:15)
 PlayerData,0x12530,upperBodyChart_12530,bytes,high,lara.drm player data upper-body chart (src/game/Game.hpp:129; src/game/World.cpp:1970; docs/GAMEPLAY.md:5488; docs/audit/BUGS.md:1442)
+PlayerTuning,0x290,grappleDefaultPitchDeg,f32,high,0x748566 reads the default pitch range for action 750. GOG player data holds 60.
+PlayerTuning,0x8A0,grapplePullMinLength,f32,high,0x72D7AD compares rope length with 395.0695.
+PlayerTuning,0x8A4,grapplePullInitialForce,f32,high,Cosine stroke starts at 379.2668. Loaded at 0x73CD05.
+PlayerTuning,0x8A8,grapplePullSustainedForce,f32,high,Cosine stroke ends at 126.4223. Loaded at 0x73CD0D.
+PlayerTuning,0x8AC,grapplePullRestSpeed,f32,high,0x73CC40 speed cutoff 3.16056 per frame.
+PlayerTuning,0x8B0,grapplePullRampTicks,s32,high,0x73CC76 and 0x73CCAC use 12 for the rest limit and ramp duration.
+PlayerTuning,0x8BC,grapplePullBlendStep,f32,high,0x7486B4 slews pitch and effort by 0.175 per tick.
+PlayerTuning,0x8C0,grapplePullRateSlow,f32,high,0x748683 base playback rate 0.8.
+PlayerTuning,0x8C4,grapplePullRateFast,f32,high,0x748677 fast playback rate 1.5.
+PlayerTuning,0x8C8,grapplePullFastSpeed,f32,high,0x748628 normalizes hook speed by 94.8167.
+PlayerTuning,0x8CC,grappleGroundProbeLength,f32,high,0x739DE0 uses player instance +0x50 for the downward ray from segment 1.
+PlayerTuning,0x8D0,grappleWallRayLength,f32,high,0x73A503 reads player instance +0x50 for the diagonal wall rays at 1.5 times this length.
 PlayerTuning,0x8D4,ropeGravity,f32,high,Gravity in the grapple swing controller. See src/game/Grapple.cpp.
 PlayerTuning,0x8D8,ropeBodyMass,f32,high,Loaded at 0x72EA56 from player instance +0x50. Passed to Rope_CreateBodyAtTarget.
 PlayerTuning,0x8DC,ropeBodyDamping,f32,high,Linear damping loaded at 0x72EA67. Passed to Rope_CreateBodyAtTarget.
 PlayerTuning,0x8E0,ropeBodyAngularDamping,f32,high,0x72EA73 loads the third float. Rope_CreateBody passes it to RigidBody_SetAngularDamping.
 PlayerTuning,0x8E4,ropeShortLength,f32,high,First rope length threshold for 0x746F60.
 PlayerTuning,0x8E8,ropeLongLength,f32,high,Second rope length threshold for 0x746F60.
+PlayerTuning,0x8EC,rappelAscendConeDeg,f32,high,0x73B570 upward motion cone.
+PlayerTuning,0x8F0,rappelDescendConeDeg,f32,high,0x73B570 downward motion cone.
+PlayerTuning,0x8F4,rappelBlendStep,f32,high,0x748EA0 limits movement on the signed climb blend.
+PlayerTuning,0x8F8,rappelWalkRateMin,f32,high,0x748BE0 walk rate lower bound.
+PlayerTuning,0x8FC,rappelWalkRateMax,f32,high,0x748BE0 walk rate upper bound.
+PlayerTuning,0x900,rappelRunRateMin,f32,high,0x748D40 run rate lower bound.
+PlayerTuning,0x904,rappelRunRateMax,f32,high,0x748D40 run rate upper bound.
+PlayerTuning,0x908,rappelClimbRateMin,f32,high,0x748EA0 climb rate lower bound.
+PlayerTuning,0x90C,rappelClimbRateMax,f32,high,0x748EA0 climb rate upper bound.
+PlayerTuning,0x920,rappelStickDeadZone,f32,high,0x745FA0 minimum stick magnitude.
+PlayerTuning,0x924,rappelAscendSpeed,f32,high,on wall climb up speed x stick (src/game/Grapple.cpp:48; docs/GAMEPLAY.md:2384; docs/REFERENCE_COMPARISON.md:226; docs/re/PLAYER_CHART.md:955)
+PlayerTuning,0x928,rappelDescendSpeed,f32,high,on wall descend speed x stick (src/game/Grapple.cpp:48; docs/GAMEPLAY.md:2384; docs/REFERENCE_COMPARISON.md:226; tests/selftests/rappel.json:24)
+PlayerTuning,0x92C,rappelIdleBrake,f32,high,0x745FA0 outward velocity multiplier after the idle delay
+PlayerTuning,0x930,rappelIdleDelayTicks,u32,high,0x745FA0 compares idle count before incrementing
+PlayerTuning,0x934,rappelMinSpeed,f32,high,0x73BD30 minimum speed in units per frame.
+PlayerTuning,0x938,rappelWalkSpeed,f32,high,0x748BE0 lower walk speed boundary.
+PlayerTuning,0x93C,rappelRunSpeed,f32,high,0x748D40 lower run speed boundary.
+PlayerTuning,0x940,rappelWalkSpeedCap,f32,high,wall run max speed per frame (src/game/ChartShadow.cpp:1780; src/game/Grapple.cpp:34; docs/GAMEPLAY.md:2470; docs/REFERENCE_COMPARISON.md:227)
+PlayerTuning,0x944,rappelWalkMaxAngle,f32,high,wall run max angle, 55 deg (src/game/Grapple.cpp:34; docs/GAMEPLAY.md:2469)
+PlayerTuning,0x948,rappelWalkOuterBrake,f32,high,brake 2.5 going outward past limit (docs/GAMEPLAY.md:2469)
+PlayerTuning,0x94C,rappelReversalAngleDeg,f32,high,0x745FA0 arms bit 0x40000 on an outward push past 12.5 degrees
+PlayerTuning,0x950,rappelReversalResetDeg,f32,high,0x745FA0 clears the directional drive block below 10 degrees
+PlayerTuning,0x954,rappelReversalDelayTicks,u32,high,0x745FA0 inhibits outward drive when the counter exceeds 4
+PlayerTuning,0x958,rappelStopForce,f32,high,0x72EDE0 multiplies the speed by this value to oppose the swing.
+PlayerTuning,0x95C,rappelWalkDriveTable,f32,high,wall run accel table x stick sideways (src/game/Grapple.cpp:33; docs/GAMEPLAY.md:2468)
+PlayerTuning,0x980,grappleOverhangParams,bytes,high,overhang check height below feet (-110.6) (src/game/Grapple.cpp:69; src/game/chart/Ground.cpp:785; src/game/chart/Ledge.cpp:1566; docs/GAMEPLAY.md:2451)
+PlayerTuning,0x984,overhangWallDepth,f32,high,overhang check distance into wall (553.1) (src/game/Grapple.cpp:69)
+PlayerTuning,0x994,wallJumpParams,f32,high,wall side jump-off speed along wall (src/game/Grapple.cpp:52; docs/GAMEPLAY.md:2386; docs/REFERENCE_COMPARISON.md:228; tests/test_game.cpp:3904)
+PlayerTuning,0x998,wallJumpSideUp,f32,high,wall side jump-off up speed (src/game/Grapple.cpp:52; docs/GAMEPLAY.md:2386; tests/test_game.cpp:3904; tests/test_game.cpp:3905)
+PlayerTuning,0x9A4,wallJumpBackOut,f32,high,wall back jump-off outward speed (src/game/Grapple.cpp:52; docs/GAMEPLAY.md:2387; tests/selftests/rappel.json:36; tests/test_game.cpp:3904)
+PlayerTuning,0x9A8,wallJumpBackUp,f32,high,wall back jump-off up speed (src/game/Grapple.cpp:52; docs/GAMEPLAY.md:2387; tests/test_game.cpp:3904; tests/test_game.cpp:3905)
+PlayerTuning,0x9B4,wallJumpBackDynamic,f32,medium,dynamic back jump-off 53.73 sideways/up (docs/GAMEPLAY.md:2389)
+PlayerTuning,0x9C8,ropeStickDeadZone,f32,high,rope stick dead zone (0.35) (src/game/Grapple.cpp:23; docs/GAMEPLAY.md:2368; docs/re/ENGINE_ARCHITECTURE.md:188; docs/re/FUNCTION_DATABASE.md:510)
+PlayerTuning,0x9CC,ropePumpAxisAngleDeg,f32,high,rope pump axis angle from facing, 12.5 deg (src/game/Grapple.cpp:24; docs/re/FUNCTION_DATABASE.md:510; docs/re/VERIFICATION.md:42)
+PlayerTuning,0x9D8,swingDriveHoldFrames,f32,high,rope drive time after stick leaves axis (src/game/Game.hpp:494; src/game/Grapple.cpp:26; docs/GAMEPLAY.md:2410)
+PlayerTuning,0x9DC,swingStopFrames,f32,high,seconds stick held back on rope (src/game/Game.hpp:494; src/game/Grapple.cpp:27; docs/GAMEPLAY.md:2411; tests/test_game.cpp:3820)
+PlayerTuning,0x9E0,swingOutBrake,f32,high,rest brake force per velocity (src/game/Grapple.cpp:43; docs/GAMEPLAY.md:2418; docs/REFERENCE_COMPARISON.md:220; tests/selftests/grapple_swing.json:36)
+PlayerTuning,0x9E4,ropeClimbParam0,f32,high,hanging free climb up speed x stick (src/game/Grapple.cpp:47; docs/GAMEPLAY.md:2378; docs/REFERENCE_COMPARISON.md:224; docs/audit/BUGS.md:1249)
+PlayerTuning,0x9E8,ropeClimbParam1,f32,high,hanging free descend speed x stick (src/game/Grapple.cpp:47; docs/GAMEPLAY.md:2378; docs/REFERENCE_COMPARISON.md:224; docs/audit/BUGS.md:1249)
+PlayerTuning,0x9EC,ropeClimbParam2,f32,high,no rope climbing beyond this swing angle, 40 deg (src/game/Grapple.cpp:42; docs/GAMEPLAY.md:2378; docs/REFERENCE_COMPARISON.md:224)
+PlayerTuning,0x9F4,ropeTurnRate,f32,high,rope turn rate, deg per frame (src/game/Grapple.cpp:49; docs/GAMEPLAY.md:2380; tests/test_game.cpp:3872)
+PlayerTuning,0x9FC,ropeTurnTime,f32,high,seconds turning on the rope (src/game/Game.hpp:495; src/game/Grapple.cpp:49; docs/GAMEPLAY.md:2380)
+PlayerTuning,0xA00,ropeFreeMaxSpeed,f32,high,hanging free max speed per frame (src/game/Grapple.cpp:46; docs/GAMEPLAY.md:2419)
+PlayerTuning,0xA04,swingMaxAngle,f32,high,max driven swing angle from down, 45 deg (src/game/Grapple.cpp:41; docs/GAMEPLAY.md:2417; docs/REFERENCE_COMPARISON.md:221; tests/test_game.cpp:3796)
+PlayerTuning,0xA08,swingOverBrake,f32,high,brake force per velocity beyond max swing angle (src/game/Grapple.cpp:43; docs/GAMEPLAY.md:2417; docs/REFERENCE_COMPARISON.md:221; tests/test_game.cpp:3818)
+PlayerTuning,0xA0C,ropeSideBrake,f32,high,side brake force per velocity (src/game/Grapple.cpp:43; docs/GAMEPLAY.md:2418)
+PlayerTuning,0xA10,ropePumpForward,f32,high,swing drive accel moving forward, by rope length (src/game/Grapple.cpp:30; docs/GAMEPLAY.md:2415)
+PlayerTuning,0xA18,ropePumpBackward,f32,high,swing drive accel moving backward, by rope length (src/game/Grapple.cpp:30)
+PlayerTuning,0xA44,overhangHangWallDist,f32,high,hanging free: wall distance (63.2) (src/game/Grapple.cpp:70)
+PlayerTuning,0xA48,rappelJumpoffParams,f32,high,hanging free jump-off min forward speed (src/game/Grapple.cpp:50; docs/GAMEPLAY.md:2382; docs/REFERENCE_COMPARISON.md:222; tests/selftests/grapple_swing.json:54)
+PlayerTuning,0xA4C,ropeFreeJumpUp,f32,high,hanging free jump-off min up speed (src/game/Grapple.cpp:51; tests/test_game.cpp:3726)
+PlayerTuning,0xA50,ropeFreeJumpKeep,f32,high,jump-off factor of horizontal speed kept (src/game/Grapple.cpp:50; src/game/Player.cpp:3188)
+PlayerTuning,0xA54,ropeFreeJumpKeepUp,f32,high,jump-off factor of vertical speed kept (src/game/Grapple.cpp:51)
 PlayerGear,0x134,gearSlot,s32,high,inventory slot in hands: -1 none, 0 pistols, 1 secondary, 2 Thor's hammer (src/game/Chart.hpp:440)
 PlayerGlobals,0xF14,upperBodyChart,ptr,medium,Lara's upper-body chart object (src/game/Game.hpp:2273)
 PlayerInstance,0x20,position,vec3,high,root body position (src/game/Traverse.cpp:254; src/game/World.cpp:1699; src/game/chart/Ground.cpp:326; docs/re/CAMERA.md:52)
@@ -4083,11 +4149,11 @@ TerrainNode,0x10,halfExtents,vec3,medium,node box half extents xyz (src/formats/
 TextureHeader,0x15,mipCount,u8,high,mip count (docs/re/STRUCTURES.md:205)
 TransitionCamera,0x100,startPosition,vec3,medium,snapshot of previous camera position (docs/re/CAMERA.md:162)
 TransitionCamera,0x110,startFov,f32,medium,snapshot of previous camera fov (docs/re/CAMERA.md:162)
-TransitionCamera,0x114,fromType,?,medium,previous camera type (docs/re/CAMERA.md:162)
+TransitionCamera,0x114,fromType,s32,high,previous camera type read from vf 0x2C on activation at 0x60B4F0
 TransitionCamera,0x140,target,ptr,high,target camera of transition (docs/re/CAMERA.md:161)
 TransitionCamera,0x144,elapsed,f32,medium,elapsed time, reset to 0 on start (docs/re/CAMERA.md:162)
 TransitionCamera,0x148,duration,f32,high,transition duration from 0x60B210 (docs/re/CAMERA.md:162)
-TransitionCamera,0x14C,transitionResourceId,?,medium,transition resource id (docs/re/CAMERA.md:163)
+TransitionCamera,0x14C,transitionResourceId,s32,high,DTP id override. 0x60B4F0 and 0x60B320 use GlobalInfo +0x124 for -1
 TransitionTable,0x0,defaultSeconds,f32,medium,default transition duration (docs/re/CAMERA.md:164)
 TransitionTable,0x4,count,u32,medium,entry count (docs/re/CAMERA.md:164)
 TransitionTable,0x8,entries,bytes,medium,{from,to,seconds} 12-byte entries (docs/re/CAMERA.md:164)

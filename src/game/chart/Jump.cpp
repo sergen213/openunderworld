@@ -7,8 +7,8 @@
 // lara.drm, catalog usage). A condition whose game state the context cannot give returns unported().
 //
 // Not registered (they stay counted unported in ChartRuntime::stats), with the reason:
-//   0x2C4 (global 0xFAE440 g_GrappleGlobalFlag), 0x2D0 (needs the ray hit's normal), 0x2D4 / 0x2D6 /
-//   0x2D7 / 0x2FE (grapple rope geometry ours does not keep), 0x2AF (markup move vector +0x6F0 markupMoveVector), 0x32F (anim root
+//   0x2C4 (global 0xFAE440 g_GrappleGlobalFlag),
+//   0x2D7 (grapple rope geometry ours does not keep), 0x2AF (markup move vector +0x6F0 markupMoveVector), 0x32F (anim root
 //   offset), 0x591 / 0x60F (engagement context +0x854), 0x5DE / 0x5DF (portable data +0x18), 0x7D3 / 0x7D7 / 0x7D8 /
 //   0x7DA / 0x7DB (targeting slots 5 / 6), 0x8A0 (tru.exe inventory slot index). Registered but answered by the
 //   context, nullopt in shadow mode: 0x217 (the wall probe), 0x385 / 0x386 (combat object +0x50), 0x403 (combat flag
@@ -381,13 +381,42 @@ bool belowAttach(ChartContext& ctx, const Cond& c) {
     if (!g) return ctx.chart().unported(c);
     return flag01(c, g->attached && g->anchor.z > ctx.rootBone().z);
 }
-// 0x2C7 (0x72D2E0 PSCCF_GrappleRopeLength): rope length (component +0xCC ropeLength) under its limit (+0xC8 ropeLengthLimit).
-bool ropeShort(ChartContext& ctx, const Cond& c) {
+// 0x72D2E0 compares consecutive lengths. 0x6A4BF5 saves +0xC8 to +0xCC before replacing it.
+bool ropeExtending(ChartContext& ctx, const Cond& c) {
     const auto g = ctx.grapple();
     if (!g) return ctx.chart().unported(c);
-    if (!g->component) return flag01(c, false);
-    if (!g->attached) return ctx.chart().unported(c);
-    return flag01(c, g->rope < g->ropeMax);
+    return flag01(c, g->component && g->previous < g->rope);
+}
+bool grappleGround(ChartContext& ctx, const Cond& c) {
+    const auto ground = ctx.grappleGround();
+    if (!ground) return ctx.chart().unported(c);
+    return flag01(c, *ground);
+}
+bool grappleSupport(ChartContext& ctx, const Cond& c) {
+    const auto hit = ctx.grappleSupport();
+    if (!hit) return ctx.chart().unported(c);
+    return flag01(c, *hit);
+}
+bool grappleEdge(ChartContext& ctx, const Cond& c) {
+    const auto g = ctx.grapple();
+    if (!g) return ctx.chart().unported(c);
+    const auto target = ctx.jumpTarget();
+    return flag01(c, g->component && target && grappleBeyondEdge(ctx.position(), g->anchor, target.normal));
+}
+bool grappleWall(ChartContext& ctx, const Cond& c) {
+    const auto wall = ctx.grappleSideWall();
+    if (!wall) return ctx.chart().unported(c);
+    return flag01(c, *wall);
+}
+bool grappleCanPull(ChartContext& ctx, const Cond& c) {
+    const auto g = ctx.grapple();
+    if (!g) return ctx.chart().unported(c);
+    return flag01(c, g->component && g->attached && g->canPull);
+}
+bool ropeAtMinimum(ChartContext& ctx, const Cond& c) {
+    const auto g = ctx.grapple();
+    if (!g) return ctx.chart().unported(c);
+    return flag01(c, g->component && g->rope <= g->minimum);
 }
 
 // 0x322 / 0x323 (0x764340 PSCCF_WaterDepthClass): water depth class: no water block 800; depth >= data +0xB2 diveDepth (948) 805, >= +0xB0 depthClass2 (391) 804,
@@ -869,7 +898,13 @@ void registerJump(Registry& player, Registry&) {
     player.condition(0x2BA, queryFlag, "MarkupQueryFlag", fam);
     player.condition(0x2BE, grappleAttached, "GrappleAttached", fam);
     player.condition(0x2C6, belowAttach, "Grapple_IsBelowAttachPoint", fam);
-    player.condition(0x2C7, ropeShort, "GrappleRopeLength", fam);
+    player.condition(0x2D0, grappleGround, "Grapple_GroundDetected", fam);
+    player.condition(0x2D3, grappleSupport, "Grapple_SupportDetected", fam);
+    player.condition(0x2D4, grappleEdge, "Grapple_BeyondEdge", fam);
+    player.condition(0x2D6, grappleWall, "Grapple_SideWallDetected", fam);
+    player.condition(0x2C7, ropeExtending, "GrappleRopeExtending", fam);
+    player.condition(0x2E4, grappleCanPull, "GrappleCanPull", fam);
+    player.condition(0x2FE, ropeAtMinimum, "GrappleAtMinimumLength", fam);
     player.condition(0x322, waterDepth, "WaterDepthClass_AtMost", fam);
     player.condition(0x323, waterDepth, "WaterDepthClass_AtLeast", fam);
     player.condition(0x325, swimDepth, "SwimDepthClass_AtMost", fam);

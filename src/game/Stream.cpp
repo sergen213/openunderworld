@@ -428,8 +428,15 @@ UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name) {
             if (in.data && in.data->section < drm->sections.size()) {
                 const auto& d = drm->sections[in.data->section].data;
                 uint32_t tag = 0;
-                if (const size_t o = in.data->offset; o + 16 <= d.size() && (std::memcpy(&tag, &d[o], 4), tag == 0x404) && d[o + 4])
-                    std::memcpy(&t.range, &d[o + 8], 4), std::memcpy(&t.rope, &d[o + 12], 4);
+                if (const size_t o = in.data->offset; o + 16 <= d.size() && (std::memcpy(&tag, &d[o], 4), tag == 0x404)) {
+                    if (d[o + 4]) std::memcpy(&t.range, &d[o + 8], 4), std::memcpy(&t.rope, &d[o + 12], 4);
+                    t.pullable = d[o + 5] != 0; // 0x72D720 checks this independently of the range override
+                    if (o + 20 <= d.size()) {
+                        float scale;
+                        std::memcpy(&scale, &d[o + 16], 4);
+                        if (std::isfinite(scale) && scale >= 0) t.forceScale = scale;
+                    }
+                }
             }
             u.grapples.push_back(t);
         }
@@ -548,7 +555,7 @@ void World::enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32
     // These records refer to the old level. In particular a postponed insertion would otherwise fire on this spawn.
     player_.clearUse();
     pendingUse_ = {}, inserting_ = {}, removing_ = {}, uberHandle_ = {};
-    inUse_ = engagedUid_ = lastPulled_ = 0, pullT_ = 0;
+    inUse_ = engagedUid_ = lastPulled_ = releasingHook_ = 0, pullT_ = 0;
     interactHeld_ = grappleHeld_ = true;
     respawnDue_ = false;
     pickedUp_.clear();

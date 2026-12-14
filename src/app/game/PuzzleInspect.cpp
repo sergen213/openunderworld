@@ -72,10 +72,12 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
                 {"overlay_units", rt.overlayUnits()}, {"rain_soak", rt.weather().rainSoak()},
                 {"use", a.interact}, {"grapple", a.grapple}, {"prompt", w.prompt().uid}, {"in_use", w.inUse()}, {"scanning", w.senseScans()},
                 {"player", xyz(s.pos)}, {"clip", s.clip}, {"camera", xyz(w.camera().position)}, {"look_at", xyz(w.camera().target)},
+                {"camera_type", w.activeCameraType()},
                 {"gear", rt.playerObjects()}, {"held", w.heldPortable()}, {"stowed", w.stowedPortables()}, {"sounds", sounds},
                 {"treasures", w.found[size_t(game::PickupKind::Treasure)]}, {"health_packs", w.found[size_t(game::PickupKind::HealthPack)]},
                 {"relics", w.found[size_t(game::PickupKind::Relic)]},
-                {"attached", s.grappleUid}, {"rope", s.ropeLength}, {"pulled", w.lastPulled()}, {"active_bodies", w.physics().activeBodyCount()}};
+                {"grapple_target", s.grappleUid}, {"attached", s.grappleContact()}, {"rope", s.ropeLength},
+                {"pulled", w.lastPulled()}, {"active_bodies", w.physics().activeBodyCount()}};
     row["input_mask"] = game::chart::inputMask(a);
     if (!w.units().empty()) row["unit_origin"] = xyz(w.currentUnit().offset);
     row["move"] = {a.move.x, a.move.y};
@@ -92,6 +94,28 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
             if (const auto point = w.boneWorld(segment)) row["contact_bones"][std::to_string(segment)] = xyz(*point);
     }
     if (s.grappleUid) row["rope_anchor"] = xyz(s.grappleAnchor);
+    if (s.state == game::State::Jump) {
+        row["jump_query"] = s.jumpQuery;
+        if (s.jumpAimed && size_t(s.aimMarkup) < w.collision().markup.size())
+            row["jump_target"] = {{"markup", w.collision().markup[size_t(s.aimMarkup)].id}, {"segment", s.aimSeg},
+                                  {"distance", s.aimT}, {"class", s.aimClass}, {"flags", s.aimFlags}, {"seconds_left", s.aimLeft}};
+    }
+    if (s.state == game::State::GrapplePull ||
+        (s.state == game::State::GrappleThrow && s.grappleKind == game::GrappleKind::Mounted)) {
+        const auto& tuning = w.anims().grapple;
+        const auto target = w.grappleTargetNow(s.grappleUid);
+        const bool enabled = !target || target->pullable;
+        const float scale = target ? target->forceScale : 1.0f;
+        row["pull"] = {{"origin", xyz(w.player().mountedOrigin())},
+                       {"ticks", s.stroke.ticks}, {"rest_ticks", s.stroke.slow}, {"pitch", s.stroke.pitch},
+                       {"carrier_speed", s.stroke.carrierSpeed},
+                       {"effort", s.stroke.effort}, {"weights", s.blendWeights}, {"scale", scale},
+                       {"next_force", s.stroke.ticks ? tuning.pullForce(s.stroke.ticks - 1) * scale : 0.0f},
+                       {"condition", !s.grappleContact() ? "in flight" : !enabled ? "disabled" :
+                                     !w.player().mountedPullable() ? "standing on target" :
+                                     s.stroke.slow > tuning.pullTicks ? "release interact" :
+                                     s.ropeLength <= tuning.pullDistance ? "too close" : s.stroke.ticks ? "pulling" : "ready"}};
+    }
     std::vector<game::World::GrappleCheck> checks;
     const auto offered = w.grappleTarget(&checks);
     row["offered"] = offered ? offered->uid : 0;
@@ -181,7 +205,9 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
             if (const auto* j = w.uberJoint(id, int(k))) {
                 obj["joints"].push_back({{"index", k}, {"hinge", j->hinge}, {"axis", xyz(j->axis)}, {"pivot", xyz(j->pivot)},
                                         {"x", j->x}, {"v", j->v}, {"limited", j->limited}, {"lo", j->lo}, {"hi", j->hi},
-                                        {"mass", j->mass}, {"motor", j->motor}, {"speed", j->speed}, {"force", j->force}});
+                                        {"mass", j->mass}, {"payload", j->payload}, {"counterweighted", j->counterweighted},
+                                        {"linkedMotor", j->linkedMotor},
+                                        {"motor", j->motor}, {"speed", j->speed}, {"force", j->force}});
                 line(j->pivot - 160.f * j->axis, j->pivot + 160.f * j->axis, green);
                 if (j->limited && !j->hinge) line(j->pivot + j->lo * j->axis, j->pivot + j->hi * j->axis, yellow);
             }

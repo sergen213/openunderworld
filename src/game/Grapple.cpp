@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <span>
 
 namespace ou::game {
@@ -46,7 +47,7 @@ constexpr float kOverBrake = 2.5f, kRestBrake = 1.0f, kSideBrake = 3.5f; // +0xA
 constexpr float kBodyMass = 55.0f;  // +0x8D8 ropeBodyMass: the rope body's mass (0x72EA00 PlayerSC_EnterGrappleSwing -> 0x6A48B0 Rope_CreateBodyAtTarget -> 0x6A4570 Rope_CreateBody); the brakes divide by it
 constexpr float kBodyDamp = 0.022f; // +0x8DC ropeBodyDamping: the body's own damping (0x4D8D00 RigidBody_SetLinearDamping), per frame [I time base]
 // Hanging on the rope the body falls at +0x8D4 ropeGravity = 8.5 units / frame^2: world gravity 3 (0x496360 Physics_InitWorld) plus the
-// force -(8.5 - 3) x mass that 0x745D70 Grapple_UpdateSupportForces_guess (chart action 712) adds each frame (states whose bool property 0x2DA
+// force -(8.5 - 3) x mass that 0x745D70 Grapple_UpdateSupportForces (chart action 712) adds each frame (states whose bool property 0x2DA
 // is set instead get +3 x mass, no gravity: not taken [I]). Under Wine (l3_chapel ring 4744, free decay) the swing fits 7813 units/s^2.
 constexpr float kRopeGravity = 8.5f * 900.0f;
 constexpr float kFreeMaxSpeed = 379.26675f * 30.0f;                         // +0xA00
@@ -114,17 +115,41 @@ constexpr float kRopeTrim = 9.481501f, kBendLift = 7.90125f, kBendApart2 = 249.7
 // lip is more than 158.025 under the pivot.
 constexpr float kOverhangDrop = -110.6195f, kOverhangReach = 553.0974f, kOverhangUp = 316.0556f, kOverhangNear = 63.2111f;
 
+// 0x6991C0 filters the terrain groups. 0x78C600 uses the closest pair on the
+// rope and the triangle edge, with the normal facing out of the triangle.
+std::optional<collision::Hit> ropeEdgeContact(const collision::CollisionMesh& mesh, vec3 a, vec3 b, float radius, int32_t uid) {
+    std::optional<collision::Hit> best;
+    for (auto h : mesh.overlapCapsule(a, b, radius)) {
+        const auto* moving = h.dynamic >= 0 ? &mesh.dynamics[size_t(h.dynamic)] : nullptr;
+        if (moving && moving->id == uid) continue;
+        const auto& body = moving ? *moving->shape : mesh;
+        if (body.faces[h.face].rays & collision::kSkipPlayerRays) continue;
+        // shortcut: the native BVH visits faces in a different order. Prefer the nearer contact until
+        // the original face order for simultaneous hits is known.
+        const float distance = glm::distance(a, h.point);
+        if (best && best->t <= distance) continue;
+        vec3 normal = body.faceNormal(h.face);
+        if (moving) normal = glm::mat3(moving->transform) * normal;
+        if (h.t * h.t < std::numeric_limits<float>::epsilon()) h.normal = normal;
+        else if (glm::dot(h.normal, normal) < 0) h.normal = -h.normal;
+        h.t = distance;
+        best = h;
+    }
+    return best;
+}
+
 // The rope segment a -> b (shortened as above) runs into geometry; the grapple target's own body never counts. `solids`:
 // object collision met by the rope only (Player::setRopeSolids). `on` = the object hit (0: the terrain).
 struct RopeContact { collision::Hit hit; int32_t on = 0; };
-std::optional<RopeContact> ropeHit(const collision::CollisionMesh& col, const std::vector<collision::Dynamic>* solids, vec3 a, vec3 b, int32_t uid) {
+std::optional<RopeContact> ropeHit(const collision::CollisionMesh& col, const std::vector<collision::Dynamic>* solids,
+                                   vec3 a, vec3 b, int32_t uid, float radius = 0) {
     vec3 d = b - a;
     const float len = glm::length(d);
     if (len < 1e-3f) return std::nullopt;
     d /= len;
-    const float trim = std::min(kRopeTrim, 0.45f * len);
+    const float trim = radius > 0 ? 0 : std::min(kRopeTrim, 0.45f * len);
     const vec3 from = a + d * trim;
-    const auto h = col.raycast(from, d, len - 2 * trim);
+    const auto h = radius > 0 ? ropeEdgeContact(col, a, b, radius, uid) : col.raycast(from, d, len - 2 * trim);
     if (h && h->dynamic >= 0 && col.dynamics[size_t(h->dynamic)].id == uid) return std::nullopt;
     std::optional<RopeContact> best;
     if (h) best = RopeContact{*h, h->dynamic >= 0 ? col.dynamics[size_t(h->dynamic)].id : 0};
@@ -132,12 +157,45 @@ std::optional<RopeContact> ropeHit(const collision::CollisionMesh& col, const st
         for (const auto& s : *solids) {
             if (!s.shape || s.id == uid) continue;
             const glm::mat4 inv = glm::inverse(s.transform);
-            auto sh = s.shape->raycast(vec3(inv * glm::vec4(from, 1)), glm::mat3(inv) * d, best ? best->hit.t : len - 2 * trim);
-            if (!sh) continue;
+            const vec3 local = vec3(inv * glm::vec4(from, 1));
+            auto sh = radius > 0 ? ropeEdgeContact(*s.shape, local, local + glm::mat3(inv) * (b - a), radius, uid)
+                                 : s.shape->raycast(local, glm::mat3(inv) * d, best ? best->hit.t : len - 2 * trim);
+            if (!sh || (best && sh->t >= best->hit.t)) continue;
             sh->point = vec3(s.transform * glm::vec4(sh->point, 1)), sh->normal = glm::mat3(s.transform) * sh->normal, sh->dynamic = -1;
             best = RopeContact{*sh, s.id};
         }
     return best;
+}
+
+// 0x6B1B10, 0x6B1CC0: shorten both arms around the bend, then sweep from
+// each end toward the opposite arm. At a corner both faces guide the rope.
+std::optional<RopeContact> bendContact(const collision::CollisionMesh& col, const std::vector<collision::Dynamic>* solids,
+                                      vec3 a, vec3 bend, vec3 b, int32_t uid) {
+    const vec3 line = b - a;
+    const float l2 = glm::dot(line, line);
+    if (!(l2 > 1e-6f)) return std::nullopt;
+    const vec3 off = a + line * (glm::dot(bend - a, line) / l2) - bend;
+    const float scale = std::min(1.0f, 15.8025f / std::max(1e-5f, glm::length(off)));
+    a = glm::mix(bend, a, scale);
+    b = glm::mix(bend, b, scale);
+    const auto fan = [&](vec3 from, vec3 end) -> std::optional<RopeContact> {
+        constexpr float radius = 4.74075f;
+        const float span = glm::distance(bend, end);
+        if (!std::isfinite(span)) return std::nullopt;
+        const int steps = 1 + int(std::min(span / (2 * radius), 512.0f));
+        for (int i = 0; i <= steps; ++i)
+            if (auto h = ropeHit(col, solids, from, glm::mix(bend, end, float(i) / float(steps)), uid, radius)) return h;
+        return std::nullopt;
+    };
+    auto first = fan(a, b);
+    const auto last = fan(b, a);
+    if (!first) return last;
+    if (last && first->on == last->on) {
+        auto& h = first->hit;
+        h.point = last->hit.point - h.normal * glm::dot(last->hit.point - h.point, h.normal);
+        h.normal = (h.normal + last->hit.normal) * 0.5f;
+    }
+    return first;
 }
 } // namespace
 
@@ -153,7 +211,7 @@ static float throwTime(const AnimLibrary& anims, const PlayerState& s, float* eq
 }
 
 vec3 Player::hookAt() const {
-    if (s_.state != State::GrappleThrow || s_.grappleKind == GrappleKind::Mounted) return s_.grappleAnchor;
+    if (s_.state != State::GrappleThrow) return s_.grappleAnchor;
     float fly = 0;
     const float t0 = throwTime(anims_, s_, nullptr, &fly) - fly;
     return glm::mix(s_.pos + vec3(0, 0, kHandZ), s_.grappleAnchor, std::clamp((s_.flight - t0) / std::max(fly, 1e-4f), 0.0f, 1.0f));
@@ -182,7 +240,7 @@ Player::UpperClip Player::grappleUpper() const {
     };
     if (auto u = oneShot(s_.grappleRecoil, kRecoil); u.clip) return u.additive = true, u; // 181 of 226 channels keyed: as a full pose she stood in the T-pose
     if (const auto u = oneShot(s_.grappleUnequip, kUpperUnequip); u.clip) return u;
-    if (!s_.grappleUid || s_.grappleKind == GrappleKind::Mounted) return {};
+    if (!s_.grappleUid) return {};
     if (s_.state == State::GrappleThrow) {
         float equip = 0;
         throwTime(anims_, s_, &equip);
@@ -190,7 +248,8 @@ Player::UpperClip Player::grappleUpper() const {
         if (s_.flight < equip) return {anims_.find(kUpperEquip), double(s_.flight) * kEquipRate, w};
         return aimGrid("g_grapple:lara_target", kUpperAim, std::fmod(double(s_.flight - equip), 1e9), w);
     }
-    if (s_.state == State::GrappleSwing && (s_.clip.starts_with("grapple_idle") || s_.clip == "ng_walk" || s_.clip == "ng_run")) { // roped on the ground (S78)
+    if ((s_.state == State::GrappleSwing || s_.state == State::GrapplePull) &&
+        (s_.clip.starts_with("grapple_idle") || s_.clip == "ng_walk" || s_.clip == "ng_run" || s_.clip == "combat_runback")) { // roped on the ground (S78)
         return aimGrid("g_grapple:lara_idle", kUpperHold, s_.clipTime, 1.0f);
     }
     return {};
@@ -207,7 +266,6 @@ bool Player::grappleInHand() const {
     constexpr float kStowAfterHold = 9.0f / 60.0f;
     if (!s_.grappleUid) return false;
     if (s_.state == State::GrappleThrow) {
-        if (s_.grappleKind == GrappleKind::Mounted) return true; // the pull target's throw clip (no equip on the upper body)
         float equip = 0;
         throwTime(anims_, s_, &equip);
         return s_.flight >= equip;
@@ -235,6 +293,15 @@ const glm::mat4* Player::ropeBody(int32_t uid) const {
 bool Player::ropeTugging() const { return s_.state == State::GrappleSwing && s_.grappleUid && s_.clip.starts_with("grapple_pull_") && s_.flight > 0; }
 
 vec3 ropePivot(const PlayerState& s) { return s.ropeBends ? s.ropeBend[s.ropeBends - 1u] : s.grappleAnchor; }
+
+// 0x72D4F0 PSCCF_Grapple_BeyondEdge. 0x72D5A0 reads the player's instance
+// position, 0x72D5CC the last bend body (or the hook if there is no bend).
+bool grappleBeyondEdge(vec3 feet, vec3 pivot, vec3 edgeNormal) {
+    const vec2 normal = xy(edgeNormal);
+    if (glm::length(normal) < 1e-5f) return false;
+    const vec2 dir = glm::normalize(normal);
+    return glm::dot(xy(pivot) - (xy(feet) + 316.05002f * dir), dir) < 0;
+}
 
 float ropeBentLength(const PlayerState& s) {
     float l = 0;
@@ -302,6 +369,18 @@ void Player::wrapRope(vec3 oldHand, vec3 hand) {
         const auto k = size_t(i);
         const vec3 prev = i ? s.ropeBend[k - 1] : s.grappleAnchor;
         if (ropeHit(col_, ropeSolids_, prev, next, s.grappleUid)) {
+            // 0x6B3570 repeats the cast up to twice after the first hit.
+            for (int pass = 0; pass < 3; ++pass) {
+                // 0x6C5560 passes the anchor body as the second neighbour.
+                const auto h = bendContact(col_, ropeSolids_, next, s.ropeBend[k], prev, s.grappleUid);
+                if (!h) break;
+                const vec3 pin = h->hit.point + h->hit.normal * kBendLift;
+                if (pin == s.ropeBend[k]) break;
+                s.ropeBend[k] = pin;
+                s.ropeBendOn[k] = 0;
+                if (const auto* f = h->on ? ropeBody(h->on) : nullptr)
+                    s.ropeBendOn[k] = h->on, s.ropeBendLocal[k] = vec3(glm::inverse(*f) * glm::vec4(pin, 1));
+            }
             s.ropeBendClear[k] = 0, next = s.ropeBend[k];
             continue;
         }
@@ -378,9 +457,14 @@ void Player::attachGrapple(vec3 anchor, int32_t uid, GrappleKind kind, float rop
     const bool inAir = (s_.state == State::Jump || s_.state == State::Fall) && kind != GrappleKind::Mounted;
     s_.grappleUid = uid;
     s_.grappleAnchor = anchor;
+    s_.grappleHitOffset = vec3(0);
     s_.grappleKind = kind;
+    s_.stroke = {};
+    mountedOrigin_ = s_.pos + vec3(0, 0, kHandZ);
+    mountedSpeed_ = 0;
+    mountedPullable_ = true;
     s_.ropeMax = ropeMax;
-    s_.ropeLength = glm::distance(anchor, s_.pos + vec3(0, 0, kHandZ));
+    s_.previousRope = s_.ropeLength = glm::distance(anchor, mountedOrigin_);
     s_.ledge = -1, s_.ropeBends = 0;
     s_.flight = 0, s_.savingGrab = 0, s_.wallTime = 0; // the swing drive's timers (PlayerState)
     if (inAir) {
@@ -391,19 +475,13 @@ void Player::attachGrapple(vec3 anchor, int32_t uid, GrappleKind kind, float rop
     }
     s_.vel = vec3(0);
     s_.state = State::GrappleThrow;
-    if (kind == GrappleKind::Mounted) {
-        const float dz = anchor.z - s_.pos.z;
-        play(dz > 400 ? "grapple_pull_up_light_begin" : dz < -400 ? "grapple_pull_down_light_begin"
-                                                                  : "grapple_pull_mid_light_begin",
-             false);
-    } else {
-        play("grapple_idle", true); // S723 while the upper body throws (grappleUpper)
-    }
+    play("grapple_idle", true); // S723 while the upper body throws (grappleUpper)
 }
 
 // Let go of the rope standing (on the ground: after a pull, or rappelled down onto a floor) [I].
 void Player::standUp() {
-    if (s_.grappleUid && s_.grappleKind != GrappleKind::Mounted) s_.grappleUnequip = 0;
+    if (s_.grappleUid) s_.grappleUnequip = 0;
+    s_.stroke = {};
     s_.grappleUid = 0;
     s_.grappleKind = GrappleKind::Ceiling;
     s_.ropeLength = 0, s_.ropeBends = 0, s_.ropeMax = 0;
@@ -414,8 +492,10 @@ void Player::standUp() {
 }
 
 void Player::releaseGrapple(bool jump) {
-    if (s_.grappleKind == GrappleKind::Mounted) { standUp(); return; } // braced on the ground
+    if (s_.state == State::GrapplePull ||
+        (s_.state == State::GrappleThrow && s_.grappleKind == GrappleKind::Mounted)) { standUp(); return; }
     if (jump) { jumpOffRope(vec2(0)); return; }
+    if (s_.state == State::GrappleRappel && s_.grappleKind == GrappleKind::Mounted) s_.vel = vec3(0); // T drop -> S39
     s_.grappleUid = 0, s_.grappleUnequip = 0;
     s_.grappleKind = GrappleKind::Ceiling;
     s_.ropeLength = 0, s_.ropeBends = 0, s_.ropeMax = 0;
@@ -435,15 +515,31 @@ void Player::jumpOffRope(vec2 move) {
                             : s_.clip.starts_with("grapple_rappel_free_swing_backward") ? "grapple_rappel_free_jumpoff_swing_backward"
                                                                                         : "grapple_rappel_free_jumpoff";
     vec3 vel;
+    s_.aimMarkup = -1;
     if (s_.state == State::GrappleRappel) {
         const vec3 n = s_.climbNormal, right(-n.y, n.x, 0);
         const float side = glm::dot(move, xy(right)), away = glm::dot(move, xy(n));
         const int dir = glm::length(move) >= kStickDead && std::abs(side) > std::abs(away) ? (side > 0 ? 1 : -1) : 0; // [I] 90 degree sectors
         const vec3 out = dir ? right * float(dir) : n;
         vel = out * (dir ? kWallJumpSide : kWallJumpBack) + vec3(0, 0, kWallJumpUp);
-        s_.yaw = yawOf(xy(out)); // [I] at once; the clips turn her
         clip = dir > 0 ? "grapple_rappel_jumpoff_right" : dir < 0 ? "grapple_rappel_jumpoff_left" : "grapple_rappel_jumpoff_back";
-        if (!anims_.find(clip)) clip = "grapple_rappel_free_jumpoff";
+        s_.jumpQuery = 53; // S321 action 423, after 0x73C640 supplies the local launch velocity
+        if (!anims_.find(clip)) {
+            clip = "grapple_rappel_free_jumpoff";
+            s_.yaw = yawOf(xy(out));
+        } else if (const auto* profile = anims_.traversalQuery(s_.jumpQuery)) {
+            // Properties 543 of S322 / S327 / S326 give q53 its heading (right / left / back).
+            // Search before the animation carries her along the wall, while she still faces it.
+            const auto found = markupSearch(*profile, false, yawOf(xy(out)), dir != 0, {}, -1, vel / 30.0f);
+            const auto& j = found.target;
+            if (found.known && j.markup >= 0 && j.frames > 0 && col_.markup[size_t(j.markup)].type == 1 &&
+                !(found.flags & 8) && (found.cls == 0 || found.cls == 2 || found.cls == 12)) {
+                s_.aimMarkup = j.markup, s_.aimSeg = j.seg, s_.aimT = j.t, s_.aimSide = j.side;
+                s_.aimFlags = found.flags, s_.aimClass = found.cls;
+                s_.aimPerch = found.cls == 2; // T312 / T865: land on the edge itself
+                s_.aimLeft = j.frames / 30.0f;
+            }
+        }
     } else {
         vel = forward() * std::max(kFreeJumpFwd, kFreeJumpKeep * glm::length(xy(s_.vel))) + vec3(0, 0, std::max(kFreeJumpUp, kFreeJumpKeepUp * s_.vel.z));
     }
@@ -451,7 +547,7 @@ void Player::jumpOffRope(vec2 move) {
     s_.grappleKind = GrappleKind::Ceiling;
     s_.ropeLength = 0, s_.ropeBends = 0, s_.ropeMax = 0;
     s_.flight = 0, s_.savingGrab = 0, s_.wallTime = 0;
-    s_.jumpStart = s_.pos, s_.jumpAimed = false;
+    s_.jumpStart = s_.pos, s_.jumpAimed = s_.aimMarkup >= 0;
     s_.state = State::Jump;
     s_.vel = vel;
     s_.fallStartZ = s_.pos.z;
@@ -462,6 +558,7 @@ void Player::jumpOffRope(vec2 move) {
 void Player::rappelOnto(const collision::Hit& h, vec3 vel, std::string_view clip) {
     const vec3 n = glm::normalize(vec3(h.normal.x, h.normal.y, 0));
     s_.state = State::GrappleRappel;
+    s_.aimMarkup = -1;
     s_.flight = 0, s_.savingGrab = 0, s_.wallTime = 0;
     s_.climbNormal = n;
     s_.yaw = yawOf(xy(-n));
@@ -474,34 +571,240 @@ void Player::rappelOnto(const collision::Hit& h, vec3 vel, std::string_view clip
     play(clip, false);
 }
 
+// 0x6A41F0 measures the angle in the support plane from the last bend. 0x745FA0 arms
+// flag 0x40000, counts past +0x954, then blocks only the outward side (0x4000/0x8000).
+void Player::driveWallRun(vec3 line, float side, float dt, vec3& velocity) {
+    const auto& t = anims_.grapple;
+    const vec3 n = s_.climbNormal, right(-n.y, n.x, 0);
+    const float lateral = glm::dot(line, right);
+    const float angle = std::atan2(std::abs(lateral), -line.z);
+    const bool pushingOut = side * lateral > 0;
+    const bool movingOut = glm::dot(xy(line), xy(velocity)) > 0;
+    const uint32_t blocked = t.wallReversalDelay + 2;
+    if (angle < glm::radians(t.wallResetDeg)) s_.wallDriveTicks = 0;
+    else if (angle > kWallMaxAngle) s_.wallDriveTicks = blocked;
+    else if (s_.wallDriveTicks) s_.wallDriveTicks = std::min(s_.wallDriveTicks + 1, blocked);
+    else if (angle > glm::radians(t.wallReversalDeg) && pushingOut && movingOut) s_.wallDriveTicks = 1;
+    if (angle > kWallMaxAngle && movingOut) velocity -= velocity * std::min(1.0f, kOverBrake / kBodyMass * 30 * dt);
+    if (const float speed = glm::length(velocity); speed > kWallMaxSpeed) velocity *= kWallMaxSpeed / speed;
+    const float len = glm::length(line);
+    if (side && len > 1 && !(pushingOut && s_.wallDriveTicks == blocked)) {
+        const vec3 tangent = glm::cross(n, line) / len;
+        velocity += tangent * (side * ropeTable(kWallRun, len, maxRope()) * dt);
+    }
+}
+
 // On the wall [O inputs and climb rates, tru.exe 0x745FA0 PlayerGrapple_UpdateWallRappel]: with Interact held the stick into the wall climbs (the rope
 // shortens), away descends (where it is more up / down than sideways); without it the stick sideways runs along the
 // wall; gravity keeps the pendulum in the wall plane. Jump leaps off (jumpOffRope), drop lets go, a floor underfoot
 // ends it standing.
+// S311 after T462. Unlike a wall landing off a swing, the bend above the
+// sill pays rope out to the wall as the post moves. The user body (climbFrom)
+// leads the displayed pose by one physics step.
+void Player::rappelFromLedge(float up, float side, float dt) {
+    const vec3 body = s_.climbFrom;
+    const vec3 n = s_.climbNormal, right(-n.y, n.x, 0);
+    const vec3 pivot = ropePivot(s_);
+    const auto* clip = anims_.find(s_.clip);
+    const auto marker = clip ? anims_.boneAt(*clip, s_.clipTime, 107) : std::nullopt;
+    const float reach = marker && glm::length(xy(*marker)) > 1 ? glm::length(xy(*marker)) : 316.05002f;
+    auto wall = grappleSupport(mountedOrigin_);
+    const bool supported = wall.has_value();
+    if (!wall) {
+        // T381 / T467 can lose foot contact during the turn while the
+        // forward wall probe still finds the surface for S420.
+        wall = col_.playerRay(body, -n, anims_.grapple.wallRayLength, true);
+        if (wall && std::abs(wall->normal.z) >= 0.5f) wall.reset();
+    }
+    if (!wall) {
+        s_.aimMarkup = -1;
+        s_.state = State::GrappleSwing;
+        play("grapple_rappel_free_swing_forward", true);
+        return;
+    }
+    float hip = mountedOrigin_.z - s_.pos.z;
+    const float blend = clipBlend({}, "grapple_rappel_idle").blendSeconds;
+    if (s_.flight < blend)
+        if (const auto* last = anims_.find("grapple_rappel_ledge_runoff_back"))
+            if (auto start = anims_.boneAt(*last, last->durationSeconds() - dt, 1))
+                hip = glm::mix(start->z, hip, s_.flight / blend);
+    s_.pos = body - vec3(0, 0, hip);
+    s_.flight += dt;
+    if (up > kStickDead && size_t(s_.aimMarkup) < col_.markup.size()) {
+        const auto& points = col_.markup[size_t(s_.aimMarkup)].points;
+        const auto* step = anims_.find("grapple_rappel_ledge_stepon");
+        const auto foot = step ? anims_.boneAt(*step, 0, 107) : std::nullopt;
+        if (foot && size_t(s_.aimSeg) + 1 < points.size()) {
+            const vec3 a = points[s_.aimSeg], edge = points[s_.aimSeg + 1] - a;
+            const float t = glm::dot(s_.pos - a, edge) / std::max(1.0f, glm::dot(edge, edge));
+            const vec3 lip = a + edge * t;
+            if (t >= 0 && t <= 1 && lip.z > s_.pos.z && lip.z <= s_.pos.z + foot->z) {
+                s_.climbFrom = s_.pos;
+                s_.climbTo = lip;
+                s_.climbYawFrom = s_.climbYawTo = s_.yaw;
+                s_.flight = 0;
+                s_.vel = vec3(0);
+                play("grapple_rappel_ledge_stepon", false); // T377
+                return;
+            }
+        }
+    }
+    s_.ropeLength = std::clamp(s_.ropeLength - up * (up > 0 ? kWallAscend : kWallDescend) * dt, anims_.grapple.minRope, maxRope());
+    const float free = std::max(1.0f, s_.ropeLength - ropeBentLength(s_));
+    const vec3 line = body - pivot;
+    const float across = glm::dot(line, n);
+    const vec3 along = line - n * across;
+    const float radius = glm::length(along);
+    vec3 vel = s_.vel - n * glm::dot(s_.vel, n);
+    // 0x73BD30 / 0x73BFC0 / 0x73C330, +934..93C. The speed bands are in the
+    // support plane along and across the line, in units per 30 Hz frame.
+    const vec3 dir = along / std::max(radius, 1.0f);
+    const float lateral = glm::dot(vel, glm::cross(n, dir)) / 30;
+    const float vertical = -glm::dot(vel, dir) / 30;
+    const float speed = glm::length(vel) / 30;
+    constexpr float still = 2.370417f, walk = 15.80278f, run = 31.60556f;
+    const bool turningLeft = s_.clip == "grapple_rappel_right_turn_left";
+    const bool turning = turningLeft || s_.clip == "grapple_rappel_left_turn_right";
+    const bool stopping = s_.clip == "grapple_rappel_stop_left" || s_.clip == "grapple_rappel_stop_right";
+    const bool runningLeft = s_.clip == "grapple_rappel_left";
+    const bool running = runningLeft || s_.clip == "grapple_rappel_right";
+    const double age = s_.clipTime - s_.clipStart;
+    const bool finished = (turning || stopping) && (!clip || s_.clipTime + dt >= clip->durationSeconds());
+    const bool rightward = lateral > 0;
+    // The chart updates support forces before T440 / T434. S358/359 cancel
+    // gravity (0x745D70, prop 2DA). They and S349 disable drive (prop 2BF).
+    const float gravity = turning ? 0.0f : kRopeGravity;
+    driveWallRun(line, turning || stopping ? 0.0f : side, dt, vel);
+    // 0x745FA0 +0x92C / +0x930: only brake outward motion after the idle delay.
+    const auto& tuning = anims_.grapple;
+    s_.wallTime = up != 0 || side != 0 ? 0 : s_.wallTime + dt;
+    float damping = 0.02f;
+    if (s_.wallTime - dt > float(tuning.wallIdleTicks) / 60 && glm::dot(line, right) * glm::dot(vel, right) > 0)
+        damping = 0.05f + tuning.wallIdleBrake / kBodyMass;
+    // 0x4EC530: the unilateral velocity bias is 0.1 per 30 Hz frame.
+    // Project the free length onto the wall plane for the Jolt distance row.
+    const float target = std::sqrt(std::max(1.0f, free * free - across * across));
+    const float radial = (target - radius) * 3.0f;
+    const float retained = 1 - damping * 30 * dt;
+    if (retained > 0) {
+        const float outward = glm::dot(vel - vec3(0, 0, gravity * dt), dir) * retained;
+        if (outward > radial) vel -= dir * ((outward - radial) / retained);
+    }
+    physics::RopeSwing swing{pivot + n * across, std::max(radius + 1, target), body, vel, kBodyMass, gravity, damping * 30};
+    physics::stepRopeSwing(swing, dt);
+    const float gap = reach - glm::dot(body - wall->point, n);
+    const float normalSpeed = glm::mix(glm::dot(s_.vel, n), gap / 0.1f, std::min(1.0f, dt * 10));
+    s_.climbFrom = swing.pos + n * (normalSpeed * dt);
+    s_.vel = swing.vel + n * normalSpeed;
+    wrapRope(body, s_.climbFrom);
+    s_.climbNormal = glm::normalize(vec3(xy(wall->normal), 0));
+    s_.yaw = yawOf(xy(-s_.climbNormal));
+    // 0x73B570 compares velocity to the rope, with 60 degree cones (+8EC, +8F0).
+    const bool alongWall = std::abs(vertical) <= 0.5f * speed;
+    const float angle = std::atan2(std::abs(glm::dot(along, right)), -along.z);
+    if ((turning || stopping) && !finished) {
+        advanceClip(dt);
+        return;
+    }
+    if (!supported && age >= 3.0 / 30) {
+        play("grapple_rappel_free_wall_land_prepareL", true);
+    } else if (turning) { // T440 -> T452 / T453
+        play(turningLeft ? "grapple_rappel_left" : "grapple_rappel_right", true);
+    } else if (running && alongWall && speed >= still && runningLeft == rightward) { // T441 / T442
+        play(runningLeft ? "grapple_rappel_left_turn_right" : "grapple_rappel_right_turn_left", false);
+    } else if (running && age >= 4.0 / 30 && angle < glm::radians(25.0f) &&
+               (runningLeft ? side > kStickDead : side < -kStickDead)) { // T443 / T444
+        play(runningLeft ? "grapple_rappel_stop_left" : "grapple_rappel_stop_right", false);
+    } else if (supported && (finished || age >= 3.0 / 30 || s_.clip != "grapple_rappel_idle")) {
+        if (speed < still) {
+            if (!running && age >= 3.0 / 30 && angle < glm::radians(5.0f)) play("grapple_rappel_idle", true);
+        } else if (!alongWall) {
+            if (!running || age >= 8.0 / 30) play(vertical > 0 ? "grapple_rappel_up" : "grapple_rappel_down", true);
+        } else if (std::abs(lateral) >= run) {
+            play(rightward ? "grapple_rappel_right" : "grapple_rappel_left", true);
+        } else if (std::abs(lateral) >= walk) {
+            if (!running || (angle < glm::radians(15.0f) && age >= 8.0 / 30))
+                play(rightward ? "grapple_rappel_walk_right" : "grapple_rappel_walk_left", true);
+        } else if (finished || (angle < glm::radians(10.0f) && (!running || age >= 8.0 / 30))) {
+            play(rightward ? "grapple_rappel_shuffle_right" : "grapple_rappel_shuffle_left", false);
+        }
+    }
+    advanceClip(dt);
+}
+
 void Player::rappel(vec2 move, bool climb, bool jumpPressed, bool dropPressed, float dt) {
+    const bool stepOn = s_.clip == "grapple_rappel_ledge_stepon";
+    if (stepOn || s_.clip == "grapple_rappel_ledge_runoff_back") {
+        const auto* c = anims_.find(s_.clip);
+        advanceClip(dt);
+        const auto marker = c ? anims_.boneAt(*c, s_.clipTime, 107) : std::nullopt;
+        if (!marker) {
+            s_.aimMarkup = -1;
+            releaseGrapple(false);
+            return;
+        }
+        // S335 actions 740 / 236. At the first moving key the marker has
+        // settled on the lip. Earlier frames still take up the initial gap.
+        s_.flight += dt;
+        const float blend = clipBlend({}, s_.clip).blendSeconds;
+        const float weight = s_.clipTime >= double(c->timePerKey) / anim::kTimeUnitsPerSecond - 1e-6
+                                 ? 1.0f : std::min(1.0f, s_.flight / (2 * blend));
+        s_.yaw = s_.climbYawFrom + weight * std::remainder(s_.climbYawTo - s_.climbYawFrom, 6.283185307f);
+        const vec3 previousFeet = s_.pos;
+        s_.pos = glm::mix(s_.climbFrom, s_.climbTo - toWorld(*marker), weight);
+        const vec3 root = s_.pos + toWorld(anims_.boneAt(*c, s_.clipTime, 1).value_or(vec3(0, 0, kHandZ)));
+        wrapRope(mountedOrigin_, root);
+        s_.ropeLength = std::min(maxRope(), ropeBentLength(s_) + glm::distance(root, ropePivot(s_)));
+        if (!clipDone()) return;
+        s_.flight = 0;
+        if (stepOn) {
+            s_.aimMarkup = -1;
+            s_.vel = vec3(0);
+            s_.state = State::GrapplePull;
+            play("grapple_idle", true); // T460
+        } else if (auto wall = grappleSupport(root)) {
+            s_.climbNormal = wall->normal;
+            // 0x6A48B0 creates the user body at the previous feet XY and
+            // segment 1 Z. The last runoff key gives its tangential speed.
+            s_.climbFrom = vec3(xy(previousFeet), mountedOrigin_.z);
+            const vec3 line = s_.climbFrom - ropePivot(s_);
+            s_.ropeLength = std::min(maxRope(), ropeBentLength(s_) + glm::length(line));
+            s_.vel = dt > 0 ? vec3(xy(s_.pos - previousFeet), 0) / dt : vec3(0);
+            if (line.z < -1) s_.vel.z = -glm::dot(s_.vel, line) / line.z;
+            s_.wallTime = 0;
+            play("grapple_rappel_idle", true); // T462
+        } else {
+            s_.aimMarkup = -1;
+            s_.state = State::GrappleSwing; // T461
+            play("grapple_rappel_free_swing_forward", true);
+        }
+        return;
+    }
     const vec3 n = s_.climbNormal;
     const vec3 right(-n.y, n.x, 0); // facing -n: (cos yaw, sin yaw) = -n.xy, right = (sin yaw, -cos yaw)
-    if (jumpPressed) { jumpOffRope(move); return; }
-    if (dropPressed) { releaseGrapple(false); return; }
+    if (jumpPressed) {
+        // T256 queries from this tick's wall pose. The mounted body already
+        // integrated the last step, just as on a continuing wall run.
+        if (s_.grappleKind == GrappleKind::Mounted && s_.aimMarkup >= 0)
+            s_.pos = s_.climbFrom - vec3(0, 0, mountedOrigin_.z - s_.pos.z);
+        jumpOffRope(move);
+        if (s_.clip.starts_with("grapple_rappel_jumpoff_")) s_.pos += advanceRoot(dt);
+        return;
+    }
+    if (dropPressed) { s_.aimMarkup = -1; releaseGrapple(false); return; }
     if (glm::length(move) < kStickDead) move = vec2(0);
     float up = glm::dot(move, xy(-n)), side = glm::dot(move, xy(right));
     if (climb) side = 0, up = std::abs(up) > std::abs(glm::dot(move, xy(right))) ? up : 0.0f; // Interact: the rope only
     else up = 0; // no Interact: the wall run only
+    if (s_.grappleKind == GrappleKind::Mounted && s_.aimMarkup >= 0) {
+        rappelFromLedge(up, side, dt);
+        return;
+    }
     s_.ropeLength = std::clamp(s_.ropeLength - up * (up > 0 ? kWallAscend : kWallDescend) * dt, anims_.grapple.minRope, maxRope());
     vec3 vel = s_.vel;
-    // Wall run [O drive, tru.exe 0x745FA0 PlayerGrapple_UpdateWallRappel]: the stick sideways pushes her along the wall by the rope-length table, not
-    // past 55 degrees from under the pivot, where going outward she is braked; speed capped.
-    {
-        const vec3 ropeV = s_.pos + vec3(0, 0, kHandZ) - ropePivot(s_);
-        const float len = glm::length(ropeV), angle = len > 1.0f ? std::acos(std::clamp(-ropeV.z / len, -1.0f, 1.0f)) : 0.0f;
-        const bool over = angle > kWallMaxAngle, outward = glm::dot(xy(ropeV), xy(vel)) > 0;
-        if (std::abs(side) > std::abs(up) && !(over && side * glm::dot(ropeV, right) > 0))
-            vel += right * (side * ropeTable(kWallRun, len, maxRope()) * dt);
-        if (over && outward) vel -= vel * std::min(1.0f, kOverBrake / kBodyMass * 30.0f * dt);
-        if (const float sp = glm::length(vel); sp > kWallMaxSpeed) vel *= kWallMaxSpeed / sp;
-    }
+    driveWallRun(s_.pos + vec3(0, 0, kHandZ) - ropePivot(s_), side, dt, vel);
     // Turning round on the wall (S358 grapple_rappel_left_turn_right / S359 grapple_rappel_right_turn_left) the states' bool
-    // property 0x2DA makes 0x745D70 Grapple_UpdateSupportForces_guess (their parent S338's action 712) push +3 x mass up instead of
+    // property 0x2DA makes 0x745D70 Grapple_UpdateSupportForces (their parent S338's action 712) push +3 x mass up instead of
     // -(+0x8D4 - 3) x mass: world gravity 3 cancelled, she does not sink while she turns.
     const bool turning = (s_.clip == "grapple_rappel_left_turn_right" || s_.clip == "grapple_rappel_right_turn_left") && !clipDone();
     if (!turning) vel.z -= t_.gravity * dt;
@@ -585,46 +888,168 @@ void Player::rappel(vec2 move, bool climb, bool jumpPressed, bool dropPressed, f
     advanceClip(dt);
 }
 
+// 0x73CB40, action 711. The stroke uses the old counter, including the last tick
+// before the slow-speed guard sends the chart back to S723.
+float GrappleTuning::pullForce(int tick) const {
+    const float phase = std::clamp(float(tick) / float(std::max(pullTicks, 1)), 0.0f, 1.0f);
+    return glm::mix(pullEnd, pullStart, 0.5f + 0.5f * std::cos(glm::pi<float>() * phase));
+}
+
+void PlayerState::blendGrapplePull() {
+    if (blendClips.empty())
+        for (const char* partner : {"mid_light", "down_light", "up_heavy", "mid_heavy", "down_heavy"})
+            blendClips.push_back(std::string("grapple_pull_") + partner + (loop ? "" : "_begin"));
+    blendWeights = anim::layerBlendWeights(22, stroke.pitch, stroke.effort, 6);
+}
+
+// 0x739D70 casts straight down from segment 1 with the player ray mask.
+bool Player::grappleGround(vec3 rootBone) const {
+    const auto hit = col_.playerRay(rootBone, {0, 0, -1}, anims_.grapple.groundProbeLength, true);
+    return hit && hit->normal.z > 0.5f; // strictly under 60 degrees
+}
+
+// 0x73A030 -> 0x739240, T462/T461. The support test casts into the
+// recorded wall. Its reach comes from the current pose interaction bone.
+std::optional<collision::Hit> Player::grappleSupport(vec3 rootBone) const {
+    const vec3 normal(xy(s_.climbNormal), 0);
+    if (!s_.grappleContact() || glm::length(normal) < 1e-5f) return {};
+    float reach = 0;
+    if (const auto* c = anims_.find(s_.clip))
+        if (auto point = anims_.boneAt(*c, s_.clipTime, 107)) reach = glm::length(xy(*point));
+    if (reach < 1.1920929e-7f) reach = 316.05002f;
+    reach += 47.4075f;
+    auto hit = col_.playerRay(rootBone, -glm::normalize(normal), reach * 1.5f, true);
+    if (!hit || std::abs(hit->normal.z) >= 0.5f) return {};
+    if (hit->dynamic < 0 && hit->face < col_.faces.size() && (col_.faces[hit->face].clientFlags & 0x0200)) return {};
+    hit->normal = glm::normalize(vec3(xy(hit->normal), 0));
+    reach -= std::max(0.0f, glm::dot(ropePivot(s_) - rootBone, hit->normal));
+    if (glm::distance(xy(hit->point), xy(rootBone)) >= reach) return {};
+    return hit;
+}
+
+// 0x73A490 samples yaw -45 then +45 degrees. The last rope pivot must
+// lie behind the plane one metre in front of the wall.
+std::optional<collision::Hit> Player::grappleSideWall(vec3 rootBone) const {
+    if (!s_.grappleContact()) return {};
+    const float reach = anims_.grapple.wallRayLength;
+    const vec3 heading = forward(), left(-heading.y, heading.x, 0);
+    constexpr float cos45 = 0.70710678f;
+    for (const float side : {-1.0f, 1.0f}) {
+        auto hit = col_.playerRay(rootBone, (heading + side * left) * cos45, 1.5f * reach, true);
+        if (!hit || std::abs(hit->normal.z) >= 0.5f) continue;
+        const vec3 n = glm::normalize(vec3(xy(hit->normal), 0));
+        if (std::abs(glm::dot(heading, n)) >= cos45 ||
+            glm::dot(ropePivot(s_) - hit->point, n) >= 316.05002f ||
+            std::abs(glm::dot(rootBone - hit->point, n)) >= reach) continue;
+        hit->normal = n;
+        return hit;
+    }
+    return {};
+}
+
+// S731, pattern 548. PC window95, displacement during the blend out of
+// grapple_idle, sampled at 35 animation units. The loop runs at prop 225.
+static float backStep(const anim::Clip& clip, double t) {
+    static constexpr float lead[] = {0, -0.35f, -1.15f, -2.08f, -2.92f, -3.47f, -3.57f, -3.10f,
+        -1.96f, -0.09f, 2.59f, 6.10f, 10.48f, 15.74f, 21.91f, 28.99f, 36.97f, 45.87f,
+        55.66f, 66.36f, 77.94f, 90.40f, 103.74f, 118.17f};
+    constexpr double period = 35.0 / anim::kTimeUnitsPerSecond;
+    const double start = clipBlend({}, "combat_runback").startSeconds;
+    const double sample = std::max(0.0, (t - start) / period);
+    constexpr size_t last = std::size(lead) - 1;
+    if (sample >= last)
+        return lead[last] + rootTranslation(clip, t, true).y - rootTranslation(clip, start + period * last, true).y;
+    const size_t i = size_t(sample);
+    return glm::mix(lead[i], lead[i + 1], float(sample - i));
+}
+
 void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPressed, float dt) {
+    s_.previousRope = s_.ropeLength;
     if (!s_.grappleUid || s_.ropeLength <= 0) { startFall(s_.vel); return; } // loaded without an anchor
-    if (s_.grappleKind == GrappleKind::Mounted) {
-        if (s_.state == State::GrappleThrow) {
-            advanceClip(dt);
-            if (clipDone()) {
-                const float dz = s_.grappleAnchor.z - s_.pos.z;
-                s_.state = State::GrapplePull;
-                play(dz > 400 ? "grapple_pull_up_light" : dz < -400 ? "grapple_pull_down_light" : "grapple_pull_mid_light",
-                     true);
-            }
-            return;
-        }
+    if (s_.state == State::GrapplePull) {
         if (jumpPressed) { releaseGrapple(true); return; }
         if (dropPressed) { releaseGrapple(false); return; }
-        // Roped to a pull target she still walks (the walkthrough's l1_baldrs_tomb gate: the ring is grappled, she steps
-        // back onto the press plate and only then pulls with Interact): without Interact the stick walks her, the rope
-        // paying out to its longest; Interact braces her and the world pulls the target (World::pullGrappled). [I] walk
-        // speed and clip (the original's roped walk is not traced).
+        auto& stroke = s_.stroke;
+        const auto& tuning = anims_.grapple;
+        const vec3 to = s_.grappleAnchor - mountedOrigin_;
+        s_.ropeLength = glm::length(to);
+        if (!a.interact) stroke.ticks = stroke.slow = 0; // 0x73CA10 clears flag 0x400
+        else if (stroke.ticks)
+            stroke.slow = std::max(mountedSpeed_, stroke.carrierSpeed) <= tuning.restSpeed ? stroke.slow + 1 : 0;
+        if (a.interact && canPullGrapple()) {
+            // Requests 823 -> 822, blend 22. 0x7483D0 slews pitch and effort on
+            // subsequent ticks. Keep the phase when the playback rate changes.
+            const bool entering = !stroke.ticks;
+            const bool begin = entering || (!s_.loop && !clipDone());
+            if (entering || (!begin && !s_.loop))
+                play(begin ? "grapple_pull_up_light_begin" : "grapple_pull_up_light", !begin);
+            s_.vel = vec3(0);
+            if (glm::length(xy(to)) > 1) s_.yaw = std::atan2(to.y, to.x);
+            if (!entering) {
+                const float speed = std::clamp(mountedSpeed_ / tuning.speedFast, 0.0f, 1.0f);
+                const float pitch = -std::atan2(to.z - 63.21f, glm::length(xy(to))) / glm::radians(tuning.pullPitch);
+                const auto slew = [&](float& v, float target) {
+                    v += std::clamp(target - v, -tuning.blendStep, tuning.blendStep);
+                };
+                slew(stroke.pitch, std::clamp(pitch, -1.0f, 1.0f));
+                slew(stroke.effort, 1.0f - speed);
+                advanceClip(dt * glm::mix(tuning.rateSlow, tuning.rateFast, speed));
+            }
+            s_.blendGrapplePull();
+            stroke.ticks = std::min(stroke.ticks + 1, tuning.pullTicks + 1);
+            return;
+        }
+        stroke.ticks = 0;
+        // A mounted grapple still allows locomotion (the Baldr gate's plate).
+        // Backing out of a window keeps Lara facing into the room.
         if (!a.interact && glm::length(move) > 0.2f) {
             constexpr float kRopedWalk = 350.0f; // units/s [I]: a walk
             const vec2 dir = glm::normalize(move);
-            const vec3 next = s_.pos + vec3(dir, 0) * (kRopedWalk * dt);
+            const auto* back = !a.walk && glm::dot(dir, xy(forward())) < -0.70710678f ? anims_.find("combat_runback") : nullptr;
+            vec3 step = vec3(dir, 0) * (kRopedWalk * dt);
+            if (back) {
+                play("combat_runback", true, 0.7f);
+                const double t = s_.clipTime;
+                advanceClip(dt);
+                step = vec3(dir, 0) * (backStep(*back, s_.clipTime) - backStep(*back, t));
+            }
             const float longest = maxRope();
-            if (glm::distance(next + vec3(0, 0, kHandZ), s_.grappleAnchor) <= longest) {
-                s_.yaw = std::atan2(dir.y, dir.x);
-                groundMove(vec3(dir, 0) * (kRopedWalk * dt), dt);
-                if (s_.state != State::GrapplePull) { // walked off an edge: the rope is let go
-                    s_.grappleUid = 0, s_.ropeBends = 0;
+            if (glm::distance(mountedOrigin_ + step, s_.grappleAnchor) <= longest) {
+                if (!back) s_.yaw = std::atan2(dir.y, dir.x);
+                const vec3 before = s_.pos;
+                groundMove(step, dt);
+                if (s_.state == State::GrappleRappel) return;
+                const vec3 root = mountedOrigin_ + (s_.pos - before);
+                s_.ropeLength = std::min(glm::distance(root, s_.grappleAnchor), longest);
+                if (s_.state != State::GrapplePull) {
+                    // S722, leaving the floor without a jump target. A mounted
+                    // point can support a hang while the post keeps moving.
+                    s_.stroke = {};
+                    if (s_.state == State::Fall && ropePivot(s_).z > root.z) {
+                        if (const auto wall = grappleSideWall(root)) { // T1408
+                            rappelOnto(*wall, s_.vel, "grapple_rappel_wall_land");
+                            return;
+                        }
+                        if (s_.ropeLength > s_.previousRope && s_.ropeLength > tuning.minRope && !grappleGround(root)) { // T1409
+                            s_.state = State::GrappleSwing;
+                            play("grapple_rappel_free_swing_forward", true);
+                            return;
+                        }
+                    }
+                    s_.grappleUid = 0, s_.ropeBends = 0, s_.ropeLength = 0, s_.ropeMax = 0, s_.grappleUnequip = 0;
+                    s_.grappleKind = GrappleKind::Ceiling;
                     return;
                 }
-                s_.ropeLength = std::max(s_.ropeLength, glm::distance(s_.pos + vec3(0, 0, kHandZ), s_.grappleAnchor));
-                play("ng_walk", true);
-                advanceClip(dt);
+                if (!back) {
+                    play("ng_walk", true);
+                    advanceClip(dt);
+                }
                 return;
             }
         }
-        s_.vel = vec3(0); // the world moves the mounted object; Lara remains braced [I]
-        const float dz = s_.grappleAnchor.z - s_.pos.z;
-        play(dz > 400 ? "grapple_pull_up_light" : dz < -400 ? "grapple_pull_down_light" : "grapple_pull_mid_light", true);
+        s_.vel = vec3(0);
+        play("grapple_idle", true);
+        advanceClip(dt);
         return;
     }
     if (s_.state == State::GrappleRappel) { // on the wall the stick is read in its own frame (below): forward = into the wall
@@ -653,16 +1078,14 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
         return true;
     };
     if (s_.state == State::GrappleThrow) {
-        if (s_.grappleKind != GrappleKind::Mounted) { // the hook leaves her hand after the equip and the aim
-            float fly = 0;
-            const float launch = throwTime(anims_, s_, nullptr, &fly) - fly;
-            if (s_.flight < launch && s_.flight + dt >= launch) s_.grappleRecoil = s_.flight + dt - launch;
-        }
+        float fly = 0;
+        const float launch = throwTime(anims_, s_, nullptr, &fly) - fly;
+        if (s_.flight < launch && s_.flight + dt >= launch) s_.grappleRecoil = s_.flight + dt - launch;
         s_.flight += dt;
         advanceClip(dt);
         if (s_.flight < throwTime(anims_, s_) || groundWallRun()) return; // the hook still on its way
         s_.flight = 0;
-        s_.state = State::GrappleSwing;
+        s_.state = s_.grappleKind == GrappleKind::Mounted ? State::GrapplePull : State::GrappleSwing;
         play("grapple_idle", true);
         return;
     }

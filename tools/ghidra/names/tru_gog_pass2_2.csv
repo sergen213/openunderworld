@@ -450,9 +450,9 @@ address,name,confidence,evidence
 0x004DC930,PhysicsWorld_SetFlag0x20fc,high,stores byte at +0x20fc
 0x004DC940,PhysicsWorld_SetFlagAndVec0x2100,high,stores byte +0x20fd and vec4 at +0x2100
 0x004DC980,PhysicsWorld_SetField0x20d4,high,stores param at +0x20d4
-0x004DC990,PhysicsWorld_SetField0x20dc,high,stores param at +0x20dc
+0x004DC990,PhysicsWorld_SetConstraintBias,high,0x496434 sets 0.1 at +20DC. 0x4EC530 scales the constraint error by this value.
 0x004DC9A0,PhysicsWorld_SetField0x20d8,high,stores param at +0x20d8
-0x004DC9B0,PhysicsWorld_SetField0x20e0,medium,trivial setter of +0x20e0, same caller as the sibling setters; added the prefix to match them
+0x004DC9B0,PhysicsWorld_SetLinearLimitSlop,high,0x496467 sets 1.0 at +20E0. 0x4EEE50 case 3 uses it for the two prismatic stops.
 0x004DC9C0,PhysicsWorld_SetField0x20e8,medium,trivial setter of +0x20e8, same caller as the sibling setters; added the prefix to match them
 0x004DCF10,Rope_UnlinkFromGlobalList,medium,removes node from singly linked list at DAT_00a1400c; called by Rope_Destruct
 0x004DCF40,FixedArray2_AddVec4AndValue_guess,low,appends a vec4 and a scalar while the count at +0x80 is below 2; nothing in the body shows these are contacts
@@ -475,7 +475,7 @@ address,name,confidence,evidence
 0x004E8970,Physics_RayVsBodyCallback_guess,low,passed as callback to SweepAndPrune_Query switches on body shape type
 0x004E8EF0,Physics_RayCast,medium,SweepAndPrune_Query along segment with FUN_004e8970 computes hit point; callers COLLIDE_RayQuery
 0x004E9610,Physics_RemoveBodyJointsAndContacts_guess,low,walks body lists +0x13c/+0x140 invoking callbacks freeing to pool
-0x004E9BC0,Physics_SetVec4AndLength_20C0_guess,low,stores vec4 and its length; gravity not proven
+0x004E9BC0,PhysicsWorld_SetGravity,high,Physics_InitWorld at 0x49640E passes (0 0 -3 0). PhysBody_Integrate reads +20C0 through +20CC as acceleration.
 0x004E9C30,Physics_QueryBodiesInAABB,medium,iterates body buckets testing AABB overlap with maxps writes matches to output array
 0x004E9DA0,Physics_CollectContactRecords_guess,low,two collectors fill 0x80-byte records, optional post-process
 0x004E9E20,Physics_SetByte2110_guess,low,stores byte clamped min 1; meaning unproven
@@ -497,8 +497,8 @@ address,name,confidence,evidence
 0x004EC190,Ragdoll_ComputeBoneLinearVelocity,medium,averages the cur-minus-prev bone matrix translation deltas divided by gameTracker_timeMult
 0x004EC240,Ragdoll_ComputeBoneAngularVelocity,medium,Quat_Inverse+Quat_Log of cur/prev bone rotations or a cross product of the delta divided by timeMult
 0x004EC440,Multibody_AccumulateWeightedBodyVectors_guess,low,clears an output array then adds weighted vec pairs into body index pairs
-0x004EC530,Multibody_ComputePredictedVelocities_guess,low,combines body velocities with dt-scaled forces and Matrix4_RotateVec3 torques; called from PhysBody_Integrate
-0x004EC9C0,Multibody_UpdateIslandSleep,medium,clears forces and checks velocities against sleep thresholds; zeroes velocities and sets the sleep flag when the timer expires
+0x004EC530,Multibody_PrepareConstraintSolve,high,Combines body velocities with forces and torques then computes the biased velocity error at +2094 and effective mass at +209C.
+0x004EC9C0,Multibody_UpdateIslandSleep,high,Body list +0x108 delay and +0x160 remaining frames. Called by 0x4F0800 for each joint island. Tested on the loose prologue ring door.
 0x004ED1F0,Contact_Init_guess,low,links contact into body lists at +0x144, copies the normal, builds an orthonormal basis and the per-point data
 0x004ED7C0,PhysShape_UpdateWorldTransformAndBounds_guess,low,computes world pos/rot from the parent via Quat_RotateVector/Quat_Multiply and rebuilds the bounds; called by shape init functions
 0x004EDEB0,PhysShape_UpdateWorldTransform_guess,low,computes world pos/quat from the parent body then switches on shape type to rebuild the bounds; called by the SetPosition/SetRotation setters

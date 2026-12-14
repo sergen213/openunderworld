@@ -72,7 +72,7 @@ Embedded cameras (constructor 0x5F3A70 CameraManager_ctor, V) and the type table
 | 8 | +0x24 | +0x9D0 autoSplineCameraObj | AutoSplineCamera (0x8556B4 AutoSplineCamera::vftable) |
 | 9 | +0x28 | +0xE6D0 objectDebugCameraObj | ObjectDebugCamera (0x8561F4 ObjectDebugCamera::vftable) |
 | 10 | +0x2C | +0xE820 cheatCameraObj | CheatCamera (0x85575C CheatCamera::vftable) |
-| 11 | +0x30 focusSubject | +0x3370 (via +0xB80 laraCamera_B80) | LaraCameraRewrite (0x85600C LaraCameraRewrite::vftable) — the gameplay camera |
+| 11 | +0x30 laraCameraSlot | +0x3370 (via +0xB80 laraCamera_B80) | LaraCameraRewrite (0x85600C LaraCameraRewrite::vftable) — the gameplay camera |
 | 12 | +0x34 | +0x5B90 laraCombatCameraObj | LaraCombatCamera (0x8560C4 LaraCombatCamera::vftable) |
 | 13 | +0x38 | +0x9F30 | VehicleCamera (0x856544 VehicleCamera::vftable) |
 | 14 | +0x3C | +0xDFD0 | ScopeCamera (0x856304 ScopeCamera::vftable) |
@@ -124,7 +124,10 @@ State machine (+0x4C):
 ```
 
 Slot 20 (cut) and slot 21 (blended) differ only in the last argument (0 / 1) passed to 0x5EDD70 CameraManager_EnterGameplay / 0x5EDE20 CameraManager_EnterScripted /
-0x5EDEB0 CameraManager_EnterCombat. Script callers: `gamebase` natives 0x7767A0 Script_gamebase_SetCameraTypeCut (slot 20), 0x775F60 Script_gamebase_SetCameraTypeBlended / 0x7767C0 Script_CameraManagerSetModeBlended (slot 21) (vcall_edges.tsv).
+0x5EDEB0 CameraManager_EnterCombat. The bindings in `script_natives.tsv` distinguish two callers of slot 21.
+Both `gamebase` 52 (0x798060 → 0x7767A0, cut) and 53 (0x798080 → 0x7767C0, blend) pass 1 for restoring the previous type.
+`patchbase` 4 (0x7965F0 → 0x775F60, blend) passes 0. At 0x776700, `gamebase` 43 asks the active camera for its type
+through vf +0x2C. That returns 3 during a transition. Requests for type 1 normally resolve to type 11.
 
 ## 3. Per-frame order (0x5F3C70 CameraManager_Update)
 
@@ -163,6 +166,10 @@ Commit overrides (0x5E7FE0 CameraManager_CommitMode, D): a requested 1 / 0x30 / 
   0x60B210 TransitionCamera_GetDuration(fromType = +0x114, toType = target vf 0x2C)` from the transition resource (id +0x14C transitionResourceId, else global data
   +0x124): a table of `{from, to, seconds}` (12 bytes; count +4, entries +8) with a default (+0); anchored→anchored
   takes the anchor record's +0x58.
+- At 0x60B63A the fallback calls 0x5D4080 GlobalInfo_Get, which reads 0xE7EE50 g_GlobalInfo.
+  GOG `generalbank` DTP 2 contains GlobalInfo at 0xF0. Its +0x124 selects DTP 12, whose payload begins at
+  section offset 0x10. Default 0.25 s, six overrides at offset 0x20. In seconds these are 1→2 0.1, 2→1 1,
+  10→1 0.5, 1→10 0.5, 4→1 1 and 1→4 1. Spline type 8 uses the default in both directions.
 - Update (0x60B3C0 TransitionCamera_Update): updates the target first, `t = min(elapsed/duration, 1)`, linear position, quaternion slerp of
   the rotation, linear fov; **`elapsed += 1/30` per call, a fixed step** (V: `fadd QWORD [0x843CB0 kFrameStep30HzD]` = 0.0333).
   [I, medium] The game loop calls the camera once per game frame, so a transition's wall-clock length scales with
@@ -182,7 +189,8 @@ segment +0x226 standOnSegment. A candidate needs current and previous segment ma
 +0x30) from the segment's old matrix to its new one and divides by `min(timeMult, 2)` — a velocity **per 30 Hz
 frame**.
 
-**Focus (0x609830 CameraFocus_Update, V):** when the focus subject (+0x30 focusSubject) is the player instance and the manager is not frozen,
+**Focus (0x609830 CameraFocus_Update, V)** reads CameraFocus +0x30 at 0x609AFD. The manager's own +0x30 holds camera 11
+(constructor stores at 0x5F3B8D and 0x5F3BFE). When the subject is the player instance and the manager is not frozen,
 `v = carrierVelocity · (dt · 30)` (V: `fmul QWORD [0x8439B8 kFramesPerSecond30D]` = 30.0, then 0x435470 Vector4_Scale scales the vector) is added to
 the previous focus **before** the dead-zone lag 0x609440 CameraFocus_DeadZoneLag: the focus rides the platform and only her motion relative
 to it is eased. LaraCameraRewrite has two trackers, +0x3B0 and +0x620 lookPoint (0x6022F0 LaraCamera_UpdateTrackers, V) [I, medium: focus record and

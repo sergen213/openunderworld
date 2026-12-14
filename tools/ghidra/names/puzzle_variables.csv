@@ -132,3 +132,277 @@ address,storage,definition,original,name,evidence
 0x6497c0,HASH:00000000:4,006498a3,fVar1,verticalTolerance,Read at +3C of enemy data.
 0x674050,Stack[0x4]:4,-,param_2,enemyInstance,Passes the instance and its position to 0x6498D0.
 0x674050,HASH:00000000:4,0067408b,fVar1,arrivalRadius,Move set +1C2 threshold for the point at +40.
+# Pull stroke and rope physics. Addresses from the GOG chart and the Mediterranean counterweight.
+0x4e9bc0,Stack[0x4]:4,-,param_2,gravity,Vector copied into world +20C0 and used for magnitude at +20D0.
+0x698a70,EAX:4,00698aac,piVar2,dataBlock,Compare tag with 0x404 then return the payload after the tag.
+0x698a70,HASH:00000000:4,00698a7c,iVar1,parentInstance,Walk through the section owner pointer at +4C.
+0x698a70,Stack[0x4]:4,-,param_1,targetInstance,Entry to the parent traversal. Query 0x17F is the fallback.
+0x699450,Stack[-0x88]:4,-,fStack_88,anchorCenterZ,Component copied to +78.
+0x699450,Stack[-0x8c]:4,-,fStack_8c,anchorCenterY,Component copied to +74.
+0x699450,Stack[-0x90]:4,-,local_90,anchorCenterX,Position passed to RigidBody_SetPosition and Joint_InitFixedPoint.
+0x699450,Stack[-0x94]:4,-,local_94,contactPosition,Alias of the incoming contact position.
+0x699450,Stack[0x4]:4,-,param_2,targetInstance,Supplies the body at +274 and is stored in the handle at rope +64.
+0x699450,Stack[0x8]:4,-,param_3,hitPosition,Offset along the attachment normal to place the sphere.
+0x699450,Stack[0xc]:4,-,param_4,surfaceNormal,Multiplied by the sphere radius and rotated for the attachment.
+0x6a3f20,AL:1,006a3f6b,cVar9,anchorAsleep,Return value of PhysBody_IsAsleep.
+0x6a3f20,Stack[-0x100]:4,-,local_100,forceX,First component of the vector passed to RigidBody_AddForce.
+0x6a3f20,Stack[-0x118]:4,-,fStack_118,pullTowardZ,Last bend or owner segment 1 supplies the force destination.
+0x6a3f20,Stack[-0x11c]:4,-,fStack_11c,pullTowardY,Last bend or owner segment 1 supplies the force destination.
+0x6a3f20,Stack[-0x120]:4,-,local_120,pullTowardX,Last bend or owner segment 1 supplies the force destination.
+0x6a3f20,Stack[-0xd4]:4,-,local_d4,reactionBody,Carrier receives the reaction opposite the rope direction when present.
+0x6a3f20,Stack[-0xf8]:4,-,fStack_f8,forceZ,Third component of the vector passed to RigidBody_AddForce.
+0x6a3f20,Stack[-0xfc]:4,-,fStack_fc,forceY,Second component of the vector passed to RigidBody_AddForce.
+0x6a3f20,Stack[0x4]:4,-,param_2,pullForce,Multiplier of the normalized segment direction passed to RigidBody_AddForce.
+0x6a3f20,Stack[0x8]:4,-,param_3,carrierBody,Refuse to pull the body the player is standing on.
+0x6a4a40,EAX:4,006a4a52,iVar6,grappleInstance,Handle at rope +8 supplies the tuning and owner.
+0x6a4a40,EAX:4,006a4ab1,uVar7,targetInstance,Handle at rope +64 passed to Grapple_GetMaxRope.
+0x6a4a40,ECX:4,006a4a3f,param_1,ropeData,Receives current and previous lengths at +C8 and +CC.
+0x6a4a40,HASH:00000000:4,006a4a7e,iVar5,ownerInstance,Instance at grapple +54 supplies the segment matrices and receives 0x108.
+0x6a4a40,HASH:00000000:4,006a4a8f,fVar1,wrappedLength,New sum of bend spans stored at +D0.
+0x6a4a40,HASH:00000000:4,006a4ac2,fVar3,maxLength,Total cap returned by Grapple_GetMaxRope.
+0x6a4a40,Stack[-0x40]:4,-,local_40,freeLength,Final span added to wrappedLength before the +C8 store.
+0x6a4a40,Stack[-0x44]:4,-,local_44,adjustedLength,Constrained span passed to RopeJoint_SetLength after reel and clamp.
+0x6cbf20,AL:1,006cc00e,cVar7,attachSucceeded,Return value from GrappleRope_Attach on message 0x103.
+0x6cbf20,Stack[0x4]:4,-,param_1,grappleInstance,Owner at +54 receives message 0x10D when the rope overextends.
+0x6cbf20,Stack[0x8]:4,-,param_2,message,First word selects the handler. Second word carries the payload.
+0x72d2e0,AL:1,0072d35b,cVar1,negate,Returned by PlayerSC_CondRecord_GetNegate.
+0x72d2e0,Stack[-0x1]:1,-,bStack_1,extendingResult,Set when previous length is below the new sample before applying condition mode.
+0x72d2e0,Stack[0x4]:4,-,param_1,chartContext,Owner instance at +8 supplies the grapple via query 0x175.
+0x72d2e0,Stack[0xc]:4,-,param_3,condition,SCCond_GetMode and PlayerSC_CondRecord_GetNegate read this record.
+0x72d720,AL:1,0072d7fb,cVar3,negate,Returned by PlayerSC_CondRecord_GetNegate.
+0x72d720,HASH:00000000:1,0072d788,bVar1,targetAllowsPull,Default true. Target block byte +1 can disallow a pull.
+0x72d720,HASH:00000000:1,0072d7c4,bVar2,canPull,Required target and distance checks passed with grapple flag 0x400 clear.
+0x72d720,Stack[0x4]:4,-,param_1,chartContext,Owner instance at +8 supplies the grapple via query 0x175.
+0x72d720,Stack[0xc]:4,-,param_3,condition,SCCond_GetMode and PlayerSC_CondRecord_GetNegate read this record.
+0x72e070,AL:1,0072e0f0,cVar1,negate,Returned by PlayerSC_CondRecord_GetNegate.
+0x72e070,EAX:4,0072e09a,iVar3,ropeData,Query 0x176 supplies current length at +C8.
+0x72e070,Stack[-0x1]:1,-,bStack_1,atMinimumResult,Current length compared with the tuning minimum before mode and negation.
+0x72e070,Stack[0x4]:4,-,param_1,chartContext,Owner instance at +8 supplies the grapple via query 0x175.
+0x72e070,Stack[0xc]:4,-,param_3,condition,SCCond_GetMode and PlayerSC_CondRecord_GetNegate read this record.
+0x72e920,EAX:4,0072e932,uVar2,grappleInstance,Result of 0x175 queried for target then rope.
+0x72e920,HASH:00000000:4,0072e928,iVar1,playerInstance,Owner at +8 receives message 0x109.
+0x72e920,Stack[-0x10]:4,-,uStack_10,followParamsX,Player tuning +8D8 starts the vector passed to GrappleRope_FollowOnGround.
+0x72e920,Stack[-0x8]:4,-,uStack_8,followParamsZ,Third component from +8E0.
+0x72e920,Stack[-0xc]:4,-,uStack_c,followParamsY,Second component from +8DC.
+0x72e920,Stack[0x4]:4,-,param_1,chartContext,Owner instance at +8 supplies the grapple via query 0x175.
+0x72e9b0,HASH:00000000:4,0072e9b5,uVar1,playerInstance,Owner at +8 receives message 0x10A.
+0x72e9b0,Stack[0x4]:4,-,param_1,chartContext,Owner instance at +8 supplies the grapple via query 0x175.
+0x72ede0,HASH:00000000:4,0072eded,iVar1,playerInstance,Owner supplies tuning +958 for the opposing force.
+0x72ede0,Stack[-0x20]:4,-,local_20,attachedSpeed,Magnitude of current sampled velocity before normalization.
+0x72ede0,Stack[-0x28]:4,-,fStack_28,opposingForceZ,Third component passed to RigidBody_AddForce.
+0x72ede0,Stack[-0x2c]:4,-,fStack_2c,opposingForceY,Second component passed to RigidBody_AddForce.
+0x72ede0,Stack[-0x30]:4,-,local_30,opposingForceX,First component passed to RigidBody_AddForce.
+0x72ede0,Stack[0x4]:4,-,param_1,chartContext,Owner instance at +8 supplies the grapple via query 0x175.
+0x73ca10,EAX:4,0073ca26,iVar1,grappleInstance,Query 0x175 guards both rearm and sampling.
+0x73ca10,EAX:4,0073cad8,puVar2,attachedVelocity,Source vector copied into 0xFAE400.
+0x73ca10,Stack[-0x21]:29,-,local_21,stateProperty721,Output of Chart_GetCurrentStateBoolProp for key 0x2D1.
+0x73ca10,Stack[0x4]:4,-,param_1,chartContext,Owner instance at +8 supplies the grapple via query 0x175.
+0x73cb40,AL:1,0073cd4d,cVar2,forceAccepted,Failure from GrappleRope_ApplyPullForce sets grapple flag 0x400.
+0x73cb40,EAX:4,0073cb58,uVar3,grappleInstance,Source for query 0x176.
+0x73cb40,EAX:4,0073cbce,iVar4,carrierInstance,InstanceHandle_Get of player carrier before reading +274.
+0x73cb40,HASH:00000000:4,0073cc43,fVar1,restSpeedSq,Square of the same threshold for anchor and carrier.
+0x73cb40,ST0:10,0073cce4,fVar6,strokeCosine,Result of CRT_cos remapped to the +8A4 to +8A8 force curve.
+0x73cb40,Stack[-0x20]:4,-,local_20,anchorSpeedSq,XYZ velocity squared tested against the square of PlayerTuning +8AC.
+0x73cb40,Stack[-0x48]:4,-,local_48,carrierBody,Physics body at +274 of the platform returned by carrierInstance or null.
+0x73cb40,Stack[0x4]:4,-,param_1,chartContext,Owner instance at +8 supplies the grapple via query 0x175.
+0x7483d0,AL:1,007484b5,cVar6,noAimVector,Result of Vec3_IsZero guards the pitch calculation.
+0x7483d0,EAX:4,007483eb,iVar7,grappleInstance,Query 0x175 gives the instance with grapple tuning at +50.
+0x7483d0,EAX:4,00748432,iVar8,ropeData,Query 0x176 gives the rope with anchor body at +58.
+0x7483d0,EAX:4,00748485,pfVar10,aimOrAnchorPosition,Returns an aim point or rigid body position.
+0x7483d0,EBX:4,0074841f,iVar11,animationLayer,Layer stride 800. Blend axes at +8C and +90.
+0x7483d0,HASH:00000000:4,0074840c,iVar2,playerTuning,Pull blend rate limits and speed thresholds at +8BC through +8C8.
+0x7483d0,Stack[-0x84]:4,-,fStack_84,pullPitchRad,Negated atan2 to the anchor clamped by angular tuning.
+0x7483d0,Stack[-0x88]:4,-,local_88,effortBlend,One minus speed fraction step limited against the previous layer value.
+0x7483d0,Stack[-0x8c]:4,-,local_8c,pitchBlend,Clamped pitch divided by the limit then step limited against the previous layer value.
+0x7483d0,Stack[-0x98]:4,-,local_98,speedFraction,Anchor speed divided by +8C8 then clamped for rate and effort.
+0x7483d0,Stack[0x4]:4,-,param_1,chartContext,Owner instance at +8 supplies the grapple via query 0x175.
+0x72d4f0,Stack[0x4]:4,-,param_1,chartContext,Chart owner at +8 and update counter at +50C.
+0x72d4f0,Stack[0x8]:4,-,param_2,conditionCache,Stores context and update counter and Boolean result.
+0x72d4f0,Stack[0xc]:4,-,param_3,condition,SCCond_GetMode compares the cached Boolean with the requested value.
+0x73a030,Stack[0x4]:4,-,param_1,chartContext,Chart owner at +8 and update counter at +50C.
+0x73a030,Stack[0x8]:4,-,param_2,conditionCache,Stores context and update counter and Boolean result.
+0x73a030,Stack[0xc]:4,-,param_3,condition,SCCond_GetMode compares the cached Boolean with the requested value.
+0x72d4f0,Stack[-0x85]:1,-,local_85,beyondEdge,Negative signed distance sets cache slot 2 and the state 2 support line.
+0x72d4f0,Stack[-0x86]:1,-,local_86,conditionMet,True when the requested mode matches the cached result.
+0x72d4f0,Stack[-0x68]:4,-,local_68,playerInstance,Chart owner queried at 0x72D53D and used for Instance_GetPosition at 0x72D5A0.
+0x72d4f0,Stack[-0x64]:4,-,local_64,pivotBody,Grapple_GetAttachTarget chooses the last bend body or the hook.
+0x72d4f0,EAX:4,0072d57f,uVar3,segmentIndex,Integer segment used by MarkUpBox_GetNormal.
+0x72d4f0,Stack[-0x80]:4,-,local_80,edgeNormalX,Normalized horizontal markup direction stored at 0xFAE460.
+0x72d4f0,Stack[-0x7c]:4,-,fStack_7c,edgeNormalY,Normalized horizontal markup direction stored at 0xFAE464.
+0x72d4f0,Stack[-0x78]:4,-,fStack_78,edgeNormalZ,Cleared before normalization and stored at 0xFAE468.
+0x72d4f0,Stack[-0x50]:4,-,local_50,feetX,Instance_GetPosition of the player in ECX at 0x72D5A0.
+0x72d4f0,Stack[-0x4c]:4,-,fStack_4c,feetY,Second component of the player instance translation.
+0x72d4f0,Stack[-0x40]:4,-,local_40,testPlaneX,Feet plus 316.05 units along the horizontal normal.
+0x72d4f0,Stack[-0x3c]:4,-,fStack_3c,testPlaneY,Feet plus 316.05 units along the horizontal normal.
+0x72d4f0,Stack[-0x30]:4,-,local_30,pivotX,RigidBody_GetPosition of the selected bend or hook.
+0x72d4f0,Stack[-0x2c]:4,-,fStack_2c,pivotY,Second component of the selected rope body translation.
+0x72d4f0,Stack[-0x60]:4,-,local_60,relativeX,Pivot X less test plane origin X.
+0x72d4f0,Stack[-0x5c]:4,-,fStack_5c,relativeY,Pivot Y less test plane origin Y.
+0x72d4f0,Stack[-0x20]:4,-,local_20,signedDistance,Dot product of the relative position and the horizontal edge normal.
+0x73a030,Stack[-0x5a]:1,-,local_5a,hasSupport,Probe success copied to cache slot 2.
+0x73a030,Stack[-0x59]:1,-,local_59,conditionMet,Mode zero inverts the cached support result.
+0x73a030,Stack[-0x40]:32,-,local_40,supportHit,First eight words of the 48 byte support record copied to 0xFAE450.
+0x73a030,Stack[-0x20]:1,-,local_20,supportValid,Probe output validity at +0x20.
+0x73a030,AL:1,0073a0c4,cVar2,probeSucceeded,Return value of 0x739240 controls the support record copy.
+0x739240,Stack[0x4]:4,-,param_2,playerInstance,Ray excludes the owner and samples its pose matrices.
+0x739240,Stack[0x8]:4,-,param_3,supportOut,Hit position and horizontal normal written back on success.
+0x739240,Stack[-0x98]:4,-,local_98,outputRecord,Saved address of the caller support output.
+0x739240,Stack[-0x94]:4,-,local_94,rayLength,1.5 times the probe reach.
+0x739240,Stack[-0xe8]:4,-,local_e8,supportReach,Horizontal marker distance plus 47.4075 reduced by the outward rope projection.
+0x739240,Stack[-0x90]:16,-,local_90,hitRecord,COLLIDE_RayQuery output after the segment 107 matrix copy.
+0x739240,Stack[-0x80]:4,-,local_80,contactX,First component copied to the output support point.
+0x739240,Stack[-0x70]:4,-,local_70,surfaceNormalX,Hit normal tested against the vertical axis before projection.
+0x739240,Stack[-0x30]:4,-,local_30,feetX,Player position compared with the pose marker.
+0x739240,Stack[-0x60]:4,-,local_60,markerX,Matrix translation selected by playerData +214.
+0x739240,Stack[-0xb0]:4,-,local_b0,rayOriginX,Segment 1 or the active grapple body depending on rope +1C.
+0x739240,Stack[-0xac]:4,-,fStack_ac,rayOriginY,Second component of probe origin.
+0x739240,Stack[-0xa8]:4,-,fStack_a8,rayOriginZ,Third component of probe origin.
+0x739240,Stack[-0x40]:4,-,local_40,pivotX,RigidBody_GetPosition of the selected last bend or hook.
+0x739240,Stack[-0xc0]:4,-,local_c0,pivotDirectionX,Horizontal direction from probe origin toward the last pivot.
+0x739240,Stack[-0xd0]:4,-,local_d0,pivotDeltaX,Horizontal pivot offset projected at 0x7395C5.
+0x739240,AX:2,0073948e,sVar2,excludedSurface,Collision_GetHitSurfaceFlags masks terrain 0x200 and object 0x40.
+0x699300,ECX:4,006992ff,param_1,grappleRope,Selects the body of the last bend at +A0 or the hook at +58.
+0x4d8d90,Stack[0x4]:4,-,param_2,positionOut,Destination of four world position components.
+0x4d9c20,Stack[0x4]:4,-,param_2,positionOut,Destination of four world position components.
+0x72cc50,Stack[-0x4]:4,-,local_4,supportSlot,Property 711 chooses the default or state 2 or state 3 or overhang record.
+0x72c1b0,Stack[0x4]:4,-,param_1,markerOffset,World offset from AnimSection_GetRootOffset subtracted from the selected jump target.
+0x72c230,Stack[0x4]:4,-,param_1,worldOffsetOut,Destination of Player_LocalToWorldVector.
+0x72c230,Stack[0xc]:4,-,param_3,localOffset,Marker position mirrored on X for animation layer flag 0x20.
+0x72c230,Stack[0x10]:4,-,param_4,sampleTime,Animation time supplied to the bone sampler at 0x4467C0.
+0x72c230,Stack[0x14]:4,-,param_5,animationLayer,Layer flags at +F4 and pose channels supplied to the sampler.
+0x73d600,Stack[0x4]:4,-,param_1,chartContext,Owner at +8 and saved target yaw at +28.
+0x73d600,Stack[-0x55]:1,-,local_55,includeStartFrame,Property 602 includes the animation start frame in the turn window.
+0x73d600,Stack[-0x4e]:1,-,local_4e,includeDuration,Property 603 adds the clip duration before the two frame subtraction.
+0x73d600,HASH:00000000:4,0073d60f,iVar1,playerInstance,Chart owner queried for both the grapple and animation entry.
+0x73d600,Stack[-0x24]:4,-,local_24,targetYaw,Heading of the inverted support line normal cached at +28.
+0x73d600,Stack[-0x20]:4,-,local_20,towardWallX,Inverted X of the valid support line normal.
+0x73d600,Stack[-0x54]:4,-,local_54,turnFrames,Window from the enabled start and duration contributions clamped to at least one frame.
+0x73d600,Stack[-0x2c]:4,-,local_2c,startFrame,Byte at animation entry +19.
+0x73d600,Stack[-0x28]:4,-,local_28,durationFrames,Key count times key duration in 30 Hz frames.
+0x73d600,Stack[-0x4c]:4,-,local_4c,clipYaw,Authored angular displacement adjusted for mirroring before computing heading error.
+0x73d600,Stack[-0x30]:4,-,local_30,turnRateLimit,Float property 601 caps the target rate if positive.
+0x73d950,Stack[0x4]:4,-,param_1,chartContext,Stores target yaw at +28 and smoothed direction at +30.
+0x73d950,Stack[-0x60]:4,-,local_60,towardWallX,Inverted X component of support line normal.
+0x73d950,Stack[-0x84]:4,-,local_84,targetYaw,Heading compared with the previous heading at context +28.
+0x73d950,Stack[-0x50]:4,-,local_50,targetForwardX,X component reconstructed by Vec_DirFromYaw.
+0x73d950,Stack[-0x88]:4,-,local_88,previousWeight,Complement of the clamped time multiplier times one quarter.
+0x73d950,Stack[-0x80]:4,-,local_80,smoothedForwardX,Blended support direction written to context +30.
+0x745100,Stack[0x4]:4,-,param_1,chartContext,Owner at +8 and chart index via +4.
+0x745100,HASH:00000000:2,0074511e,uVar1,layerIndex,Chart index selects an 800 byte animation layer.
+0x745100,Stack[-0x168]:4,-,local_168,sampleTime,Layer duration or positive frame count times 100.
+0x745100,Stack[-0x144]:4,-,local_144,alignFrames,Frame count returned for property 283 by 0x75F3E0.
+0x745100,Stack[-0x160]:4,-,local_160,markerOffsetX,X of the sampled bone offset in world space.
+0x745100,Stack[-0x130]:4,-,local_130,alignedPositionX,Initial instance X corrected by the selected alignment mode.
+0x745100,Stack[-0x140]:16,-,local_140,alignedRotation,World orientation passed with mode 3 to 0x438DC0.
+0x4eee50,Stack[0x4]:4,-,param_2,jacobians,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4eee50,Stack[0x8]:4,-,param_3,positionErrors,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4eee50,Stack[0xc]:4,-,param_4,targetSpeeds,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4eee50,Stack[0x10]:4,-,param_5,minimumImpulses,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4eee50,Stack[0x14]:4,-,param_6,maximumImpulses,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4eee50,Stack[0x18]:4,-,param_7,firstRow,0x4EEE50 selects the row offsets and passes the appropriate limit allowance.
+0x4eee50,Stack[0x1c]:4,-,param_8,stepParameters,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2070,Stack[0x4]:4,-,param_2,jacobians,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2070,Stack[0x8]:4,-,param_3,positionErrors,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2070,Stack[0xc]:4,-,param_4,targetSpeeds,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2070,Stack[0x10]:4,-,param_5,minimumImpulses,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2070,Stack[0x14]:4,-,param_6,maximumImpulses,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2070,Stack[0x18]:4,-,param_7,axisParameters,0x4EEE50 selects the row offsets and passes the appropriate limit allowance.
+0x4e2590,Stack[0x4]:4,-,param_2,jacobians,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2590,Stack[0x8]:4,-,param_3,positionErrors,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2590,Stack[0xc]:4,-,param_4,targetSpeeds,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2590,Stack[0x10]:4,-,param_5,minimumImpulses,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2590,Stack[0x14]:4,-,param_6,maximumImpulses,0x4EFB20 supplies world offsets 2074 through 2090 to the per-joint row builder.
+0x4e2590,Stack[0x18]:4,-,param_7,axisParameters,0x4EEE50 selects the row offsets and passes the appropriate limit allowance.
+0x775f60,Stack[0x4]:4,-,param_1,requestedCameraType,Forwarded to CameraManager slot 21 with the return flag clear.
+0x775f60,EAX:4,00775f62,piVar1,cameraManager,0x775F62 returns CameraManager before calling slot 21.
+0x776700,Stack[0x4]:4,-,param_1,requestedCameraType,Compared with the current camera's virtual method at +2C.
+0x776700,EAX:4,0077671d,iVar2,currentCameraType,The active camera returns this at 0x77671D before the comparison.
+0x7767a0,Stack[0x4]:4,-,param_1,requestedCameraType,Forwarded to CameraManager slot 20 with the return flag set.
+0x7767a0,EAX:4,007767a2,piVar1,cameraManager,0x7767A2 obtains the receiver of the +50 call.
+0x7767c0,Stack[0x4]:4,-,param_1,requestedCameraType,Forwarded to CameraManager slot 21 with the return flag set.
+0x7767c0,EAX:4,007767c2,piVar1,cameraManager,0x7767C2 obtains the receiver of the +54 call.
+0x7759f0,Stack[0x4]:4,-,param_1,unitAndSpline,The low half is the stream unit and the high half the spline index passed to 0x5E26F0.
+0x7759f0,EAX:4,007759f2,piVar1,cameraManager,0x7759F2 gets the manager before selecting camera 8.
+0x5e1180,Stack[0x4]:4,-,param_2,unitAndAnchor,The two halves copy to +D0 and +D2 and change flag +12E.
+0x5e0cf0,Stack[0x4]:4,-,param_2,subjectPositionOut,0x5E0D0D loads the translation of player segment 108 into this four-float buffer.
+0x5e0da0,ECX:4,005e0d9f,param_1,anchoredCamera,Tests the camera's current record and release state.
+0x5e11b0,Stack[0x4]:4,-,param_2,updateContext,0x5E21A0 supplies the delta and inverse subject matrix.
+0x5e14d0,Stack[0x4]:4,-,param_2,updateContext,Record at +4 and delta at +8 drive look limits and filtering.
+0x5e21a0,Stack[0x4]:4,-,param_2,updateContextOut,Receives tracking settings and the anchor record from the loaded unit.
+0x5e26f0,Stack[0x4]:4,-,param_2,unitAndSpline,Low word resolves the unit and high word selects a 0x60-byte record.
+0x5e2ca0,ECX:4,005e2c9f,param_1,splineCamera,Carries the packed value passed to dispatcher notification 0x77A3D0.
+0x5edfc0,Stack[0x4]:4,-,param_2,requestedCameraType,Remaps request 1 to 11 and switches without a blend.
+0x5edfc0,Stack[0x8]:1,-,param_3,respectReturnType,Applies the manager's saved camera types at +84 and +88 when set.
+0x5ee190,Stack[0x4]:4,-,param_2,requestedCameraType,Remaps request 1 to 11 before starting the blend.
+0x5ee190,Stack[0x8]:1,-,param_3,respectReturnType,Gamebase 53 sends 1 and patchbase sends 0 for the +84 and +88 override.
+0x5ede20,Stack[0x4]:4,-,param_2,scriptedCameraType,Compared with +6C before selecting the manager entry at 4 plus four times type.
+0x5ede20,Stack[0x8]:1,-,param_3,requestBlend,Checked before CameraManager_StartTransition.
+0x5eb310,Stack[0x4]:4,-,param_2,destinationCamera,Passed to TransitionCamera_SetTarget or TransitionCamera_Retarget.
+0x60a100,Stack[0x4]:4,-,param_1,keyPositionOut,Four floats of authored position or the selected body translation.
+0x60a100,Stack[0x8]:4,-,param_2,runtimeKey,Byte +A8 selects the animated subject instead of the fixed position.
+0x60ac00,Stack[0x4]:4,-,param_2,cameraTrackRecord,Camera key count +50 and array +54 in the unit.
+0x60ada0,Stack[0x4]:4,-,param_2,targetTrackRecord,Target key count +4C and array +50 in the unit.
+0x60b210,Stack[0x4]:4,-,param_2,durationTable,Contains default seconds and the list of camera type pairs.
+0x60b320,Stack[0x4]:4,-,param_2,destinationCamera,Activates the replacement target through virtual method +0C.
+0x60b3c0,ECX:4,0060b3bf,param_1,transitionCamera,Evaluates the destination at +140 and advances elapsed seconds at +144.
+0x60b4f0,Stack[0x4]:4,-,param_2,outgoingCamera,Supplies the starting view and FOV before the destination is activated.
+0x5f20a0,Stack[0x4]:4,-,param_1,angularResponse,Curve bytes followed by dead zone at +40 and max speed at +48.
+0x5f20a0,Stack[0x8]:4,-,param_2,angleErrorRadians,Absolute input compared against the dead zone converted to radians.
+
+# Rope joints, island sleep and mounted jump targeting on the PC window route.
+0x4ec9c0,Stack[0x4]:4,-,param_1,islandBodies,Each member compares its +0x160 countdown with the island step before all bodies can sleep.
+0x4ec9c0,Stack[0x8]:4,-,param_2,elapsedFrames,Each member compares its +0x160 countdown with the island step before all bodies can sleep.
+0x4ec9c0,Stack[0xc]:1,-,param_3,keepForces,Each member compares its +0x160 countdown with the island step before all bodies can sleep.
+0x4ec9c0,HASH:00000000:4,004ec9ed,iVar1,body,Each member compares its +0x160 countdown with the island step before all bodies can sleep.
+0x4ec9c0,Stack[-0x3c]:4,-,local_3c,idleBodyCount,Each member compares its +0x160 countdown with the island step before all bodies can sleep.
+0x4ec9c0,Stack[-0x44]:4,-,local_44,remainingFrames,Each member compares its +0x160 countdown with the island step before all bodies can sleep.
+0x4dd710,Stack[0x4]:4,-,param_2,appliedForce,Adds the input vector to the +0xE0 accumulator.
+0x4d8fd0,ECX:4,004d8fcf,param_1,body,Clears the fixed flag on the selected physics body.
+0x6c5130,Stack[0x4]:4,-,param_1,grappleInstance,The instance owns the rope whose joints are released.
+0x73c640,Stack[0x4]:4,-,param_1,chartContext,The chart action queries the mounted rope and launches the jump.
+0x73c640,Stack[0x8]:4,-,param_2,action,The chart action queries the mounted rope and launches the jump.
+0x6f9560,Stack[0x4]:4,-,param_1,offsetOut,Copies the selected profile's offset into the result.
+0x6f9560,Stack[0x8]:4,-,param_2,profile,Copies the selected profile's offset into the result.
+0x6f9560,Stack[0xc]:4,-,param_3,targetOffsets,Copies the selected profile's offset into the result.
+0x728c30,Stack[0x4]:4,-,param_1,query,Compares class candidates in the current query and retains the winning score.
+0x728c30,Stack[0x8]:4,-,param_2,candidates,Compares class candidates in the current query and retains the winning score.
+0x728c30,Stack[0xc]:4,-,param_3,scoringContext,Compares class candidates in the current query and retains the winning score.
+0x726690,Stack[0x4]:4,-,param_1,candidate,Scores one candidate using the class record and flight in the search frame.
+0x726690,Stack[0x8]:4,-,param_2,arc,Scores one candidate using the class record and flight in the search frame.
+0x726690,Stack[0xc]:4,-,param_3,scoringFrame,Scores one candidate using the class record and flight in the search frame.
+0x726690,EAX:4,007266c3,iVar3,classRecord,Scores one candidate using the class record and flight in the search frame.
+0x728320,Stack[0x4]:4,-,param_1,query,Checks the proposed flight against the active query and jump profile.
+0x728320,Stack[0x8]:4,-,param_2,candidate,Checks the proposed flight against the active query and jump profile.
+0x728320,Stack[0xc]:4,-,param_3,launchOrigin,Checks the proposed flight against the active query and jump profile.
+0x728320,Stack[0x10]:4,-,param_4,launchVelocity,Checks the proposed flight against the active query and jump profile.
+0x728320,Stack[0x14]:4,-,param_5,profileId,Checks the proposed flight against the active query and jump profile.
+0x727f50,Stack[0x4]:4,-,param_1,candidate,Builds the flight for a candidate and receives a duration from 0x7236E0.
+0x727f50,Stack[0x8]:4,-,param_2,launchOrigin,Builds the flight for a candidate and receives a duration from 0x7236E0.
+0x727f50,Stack[0xc]:4,-,param_3,launchVelocity,Builds the flight for a candidate and receives a duration from 0x7236E0.
+0x727f50,Stack[0x10]:4,-,param_4,profileId,Builds the flight for a candidate and receives a duration from 0x7236E0.
+0x727f50,Stack[-0xc4]:4,-,local_c4,flightFrames,Builds the flight for a candidate and receives a duration from 0x7236E0.
+0x7238a0,Stack[0x4]:4,-,param_1,profileId,Tests horizontal and vertical reach for the selected profile and markup.
+0x7238a0,Stack[0x8]:4,-,param_2,displacement,Tests horizontal and vertical reach for the selected profile and markup.
+0x7238a0,Stack[0xc]:4,-,param_3,markup,Tests horizontal and vertical reach for the selected profile and markup.
+0x7236e0,Stack[0x4]:4,-,param_1,solvedVelocity,Solves a gravity arc in 30 Hz frame units with a minimum flight duration.
+0x7236e0,Stack[0x8]:4,-,param_2,outFrames,Solves a gravity arc in 30 Hz frame units with a minimum flight duration.
+0x7236e0,Stack[0xc]:4,-,param_3,launchVelocity,Solves a gravity arc in 30 Hz frame units with a minimum flight duration.
+0x7236e0,Stack[0x10]:4,-,param_4,displacement,Solves a gravity arc in 30 Hz frame units with a minimum flight duration.
+0x7236e0,Stack[0x14]:4,-,param_5,gravity,Solves a gravity arc in 30 Hz frame units with a minimum flight duration.
+0x7236e0,Stack[0x18]:1,-,param_6,shortReach,Solves a gravity arc in 30 Hz frame units with a minimum flight duration.
+0x7236e0,Stack[0x1c]:4,-,param_7,minimumFrames,Solves a gravity arc in 30 Hz frame units with a minimum flight duration.
+0x7236e0,Stack[-0x2c]:4,-,local_2c,flightFrames,Solves a gravity arc in 30 Hz frame units with a minimum flight duration.
+0x7236e0,Stack[-0x28]:4,-,local_28,verticalSpeed,Solves a gravity arc in 30 Hz frame units with a minimum flight duration.
+0x764d80,Stack[0xc]:4,-,param_3,condition,Jump target reached condition 0x2B0 reads remaining time at +0x77C.
+0x73edc0,Stack[0x4]:4,-,param_1,velocity,Recomputes the launch velocity and time from the target and current hip offset.
+0x73edc0,Stack[0x8]:4,-,param_2,remainingFrames,Recomputes the launch velocity and time from the target and current hip offset.
+0x699960,Stack[0x4]:4,-,param_2,endBody,Builds the row linking the rope end and player at the supplied bend.
+0x699960,Stack[0x8]:4,-,param_3,userBody,Builds the row linking the rope end and player at the supplied bend.
+0x699960,Stack[0xc]:4,-,param_4,pivotPosition,Builds the row linking the rope end and player at the supplied bend.
+0x6996f0,Stack[0x4]:4,-,param_2,restPosition,Creates the fixed joint at the initial position and orientation.
+0x6996f0,Stack[0x8]:4,-,param_3,orientation,Creates the fixed joint at the initial position and orientation.
+0x6a4c20,Stack[0x4]:4,-,param_2,bendPosition,Moves the end body when the new bend is at least one unit away.
+0x6a4c20,Stack[-0x40]:4,-,local_40,oldPositionX,Moves the end body when the new bend is at least one unit away.
+0x6a4c20,Stack[-0x30]:4,-,local_30,shiftX,Moves the end body when the new bend is at least one unit away.
+0x4d8df0,Stack[0x4]:4,-,param_2,velocity,Sets the physics atom's linear velocity.
+0x4ef780,Stack[0x4]:4,-,param_2,orientation,Assigns the +0x90 quaternion and updates the shapes.

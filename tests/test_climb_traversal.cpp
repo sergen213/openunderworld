@@ -378,7 +378,7 @@ TEST(ClimbTraversalReal, HoldMovesMatchTheWineValveWheelDrives) {
 
 // The analogue stick on the valve wheels (l1_ship_sinking_hall): tru.exe under Wine with the move stick written directly at every 15 degrees (0 up, + right; tools/wine-ref chart.c PAD,
 // chart/valves21 v21_h<hold>_a<deg>, the stick held from tick 80, start on the hold checked at tick 79): the first hold she moves to. Holds 24 and 3 have two neighbours the arc meets at
-// once (they share a point of their strip), told apart by the position terms of the candidate's score (0x726690 FreeClimb_ScoreCandidate_guess kind 2): a pure Right from 24 goes to the
+// once (they share a point of their strip), told apart by the position terms of the candidate's score (0x726690 MarkupQuery_ScoreCandidate kind 2): a pure Right from 24 goes to the
 // level hold 4, not the one up and right (11); from 3 to 13 (level), not 16 (down and right), and the first angle past it to 16. A lean (no move) is the hold itself.
 TEST(ClimbTraversalReal, HoldMovesMatchTheWineAnalogueSweep) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";

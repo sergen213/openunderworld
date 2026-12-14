@@ -9,7 +9,7 @@ The [chapter matrix](../matrix/14_midgard_serpent.md) uses the prologue as chapt
 | IDs | Conditions to check | Evidence and gaps |
 |---|---|---|
 | C12-01–05 | Bike 5482, tunnel, first pit, road reveal and temple approach. Break jars on foot or on the bike. Collect 1–3 on foot. | [Ride](../../tests/selftests/ch12_trailstart_ride_in.json) covers 6712 → 6704 → 6677 and remount. Check camera, checkpoint and approach on foot. |
-| C12-06–11 | Climb the two pillars, wall and window. Lower Lara onto the line so her weight on post 6695 raises the gate. Adjust the rope, swing through the opening, detach, recover mask 6604 and jar 4, then jump back to the beam. | [Lever](../../tests/selftests/ch12_trailstart_lever_gate.json) starts below the original throw position. The full loaded-rope entry is open. |
+| C12-06–11 | Climb the two pillars, wall and window. Lower Lara onto the line so her weight on post 6695 raises the gate. Adjust the rope, swing through the opening, detach, recover mask 6604 and jar 4, then jump back to the beam. | [Window release](../../tests/selftests/ch12_trailstart_lever_gate.json) and [entry and pickup](../../tests/selftests/ch12_window_to_jaguar_head.json) start at the sill. The pillar climb, jar and way back to the road remain separate. |
 | C12-12–19 | Two panthers on departure, jars 5–7 before the tunnel, headlight, road fork, pickups 8–9, low entrance and calendar scene. | The guide reports going left at the fork may affect the first ramps much later. Exercise both roads, returning and reloading, then verify both upstream ramps when entering C14. Causality is unconfirmed. |
 
 ## C13 · Xibalba

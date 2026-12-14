@@ -379,7 +379,7 @@ Single fixes released on their own, outside the BRIEF_COMPLIANCE queue.
 - Death ragdoll: a fatal landing builds her ragdoll with the death clip at once (DeathState_Entry 0x75AA50 type 4,
   a424d8f); joint impacts play DTP 961 through the joint-sound manager (0x4F2840 JointSound_UpdateContact, df250d1).
 - Chart: ladder hold offset decoded (0x708830 Chart_AttachUpdate_Hold +0x4D branch, c7a5c55) and mode-3 rung alignment (1352295);
-  drop-to-hang blend (c7bf4fb) and mode-3 ledge node alignment (049ad61); free-climb flight check (0x728320 FreeClimb_CandidateFlightCheck,
+  drop-to-hang blend (c7bf4fb) and mode-3 ledge node alignment (049ad61); free-climb flight check (0x728320 MarkupQuery_CheckCandidateFlight,
   60cca74), hold turn (fcbd492); air contacts keep the flight velocity (4edd4e4); too-steep ground event 457
   (11936c6). Self-test route 7 plans around walls met head on (73d83aa).
 - ou-asset `physics` / `collision` / `sections` dump subcommands (f0d6647, faf04f8).

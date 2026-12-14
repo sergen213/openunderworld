@@ -1,0 +1,9 @@
+# l4_trailstart at window checkpoint 5486, 63640,-42767,6530,180.
+# Allow 80 ticks to settle. Relative to the GOG recording, throw at tick 8,
+# walk backwards at 100, release at 156, hang until Drop at 710.
+1.466667 grapple 1
+1.583333 grapple 0
+3.000000 forward -1
+3.933333 forward 0
+13.166667 drop 1
+13.300000 drop 0

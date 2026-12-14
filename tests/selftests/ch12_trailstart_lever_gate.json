@@ -1,86 +1,86 @@
 {
  "version": 1,
  "name": "ch12_trailstart_lever_gate",
- "chapter": "12 The Unnamed Days: the small temple's lever with the grapple ring (docs/matrix/12_unnamed_days.md C12-07, C12-08)",
+ "chapter": "12 The Unnamed Days, small temple window and gate (C12-07, C12-08)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/details/unnamed2.html",
- "note": "Lever 6695 (ca_ei_lever_grapple_post) from the porch under it (the spot of tests/replays/grapple_pull.txt; the original throws from the window sill above the gate: the climb to it, C12-06, is not played). The rope attach calls the post's script vt 46 \"attached\" (tru.exe 0x6A35E0 -> instance prototype 64, 0x799840), whose state 1 loops while `larabase` 26 (0x777C30: her rope is on this instance) holds; Interact held draws the post out on its uber joint (section 0: 2 -> 1, section 1: 0 -> 1, script vt 55) and she stays on the rope (her weight holds the lever, OU-GRP-005). Let go, the rope detaches: the script logs \"detached\" and sends command 1 (vt 60), section 0 goes 1 -> 3 -> 2 and the unloaded post returns as the gate falls (GameReal.GrappleLeverReturnsWhenReleased). Not played: the hang out of the window and the timed swing into the doorway (C12-08); the gate object's uid and its fall time [U].",
+ "note": "Local input from the window near checkpoint 5486. Attach to the post, move backwards off the sill, let the rope support Lara and drop. Checks both joints and the timed return. The approach and entering the temple are separate.",
  "level": "l4_trailstart",
- "spawn": [
-  61161,
-  -42611,
-  4948,
-  -11
- ],
+ "spawn": [63640, -42767, 6530, 180],
  "steps": [
   {
-   "step": "look_up",
-   "input": [
-    "0.1 looky 0.9",
-    "1.1 looky 0"
-   ],
-   "duration": 1.2,
+   "step": "face_post_through_window",
+   "duration": 1.466667,
    "expect": [
-    {
-     "probe": "grapple.offered",
-     "eq": 6695
-    },
-    {
-     "probe": "object.6695.uberjoint.0",
-     "near": 0,
-     "tol": 1
-    }
+    {"probe": "grapple.offered", "eq": 6695},
+    {"probe": "object.6695.uberjoint.0", "near": -0.96, "tol": 0.1},
+    {"probe": "object.6695.uber.1", "eq": 0}
    ]
   },
   {
-   "step": "throw",
-   "input": [
-    "0 grapple 1",
-    "0.1 grapple 0"
-   ],
-   "duration": 1.3,
+   "step": "attach_on_sill",
+   "input": ["0 grapple 1", "0.116667 grapple 0"],
+   "duration": 1.533333,
    "expect": [
-    {
-     "probe": "grapple.target",
-     "eq": 6695
-    },
-    {
-     "probe": "grapple.kind",
-     "eq": "mounted"
-    }
+    {"probe": "grapple.target", "eq": 6695},
+    {"probe": "grapple.attached", "eq": true},
+    {"probe": "grapple.kind", "eq": "mounted"},
+    {"probe": "object.6695.uberjoint.0", "near": -1, "tol": 0.1}
    ]
   },
   {
-   "step": "load_the_rope",
-   "input": [
-    "0 interact 1"
-   ],
+   "step": "back_over_sill",
+   "input": ["0 forward -1", "0.933333 forward 0"],
+   "duration": 1.1,
+   "expect": [
+    {"probe": "player.clip", "eq": "grapple_rappel_ledge_runoff_back"},
+    {"calls": ["6695:59"]},
+    {"probe": "object.6695.uberjoint.0", "near": 70.36, "tol": 3},
+    {"probe": "object.6695.uber.1", "eq": 0}
+   ]
+  },
+  {
+   "step": "rappel_below_window",
+   "duration": 3,
+   "expect": [
+    {"calls": ["6695:55"]},
+    {"probe": "grapple.on_wall", "eq": true},
+    {"probe": "grapple.bends", "eq": 1},
+    {"probe": "object.6695.uber.1", "eq": 1},
+    {"probe": "object.6695.uberjoint.1", "near": 408, "tol": 3}
+   ]
+  },
+  {
+   "step": "hang_until_gate_raised",
+   "duration": 6.066667,
+   "expect": [
+    {"probe": "grapple.target", "eq": 6695},
+    {"probe": "player.clip", "eq": "grapple_rappel_idle"},
+    {"probe": "object.6695.uberjoint.0", "near": 1265, "tol": 0.3},
+    {"probe": "object.6695.uberjoint.1", "near": 948.72, "tol": 0.3}
+   ]
+  },
+  {
+   "step": "drop_to_ground",
+   "input": ["0 drop 1", "0.133333 drop 0"],
+   "duration": 1.25,
+   "expect": [
+    {"calls": ["6695:60"]},
+    {"probe": "grapple.attached", "eq": false},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "player.pos.z", "near": 3982, "tol": 3},
+    {"probe": "object.6695.uber.0", "eq": 3},
+    {"probe": "object.6695.uberjoint.1", "min": 940}
+   ]
+  },
+  {
+   "step": "gate_falls_after_delay",
    "duration": 4,
    "expect": [
-    {
-     "calls": [
-      "6695:55"
-     ]
-    },
-    {
-     "probe": "object.6695.uberjoint.0",
-     "min": 300,
-     "note": "the lever comes down under the load"
-    }
-   ]
-  },
-  {
-   "step": "let_go",
-   "duration": 8,
-   "expect": [
-    {
-     "probe": "grapple.attached",
-     "eq": false
-    },
-    {
-     "probe": "object.6695.uberjoint.0",
-     "max": 50,
-     "note": "the original: unloaded, the lever rises and the gate falls again"
-    }
+    {"calls": ["6695:56"]},
+    {"probe": "object.6695.uber.0", "eq": 2},
+    {"probe": "object.6695.uber.1", "eq": 0},
+    {"probe": "object.6695.uberjoint.0", "near": -1.59, "tol": 0.2},
+    {"probe": "object.6695.uberjoint.1", "near": -1.2, "tol": 0.2}
    ]
   }
  ]

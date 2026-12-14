@@ -468,8 +468,8 @@ address,name,confidence,evidence
 0x698810,Player_PostSlot7ItemMsg1A5,medium,INSTANCE_Post 0x1a5 to slot item instance when FUN_00698640
 0x698980,Projectile_UpdateHudTargetMarker_guess,low,projects point to screen then HUD_SetFlag(8)
 0x698c50,Rope_IsBlockingHit_guess,low,checks player + chart bool prop 0x2db or INSTANCE_Query
-0x698cb0,Rope_CollectBodyHits_guess,low,loops physics bodies Collision_unk_46E460 for segment
-0x6991c0,Rope_CollectMeshHits_guess,low,AABB of segment and FUN_0078d040 per body copying hits
+0x698cb0,Rope_CollectBodyHits,high,0x6B22D4 and 0x6B25F0 cast a rope capsule against oriented boxes and capsules and spheres in the supplied body list.
+0x6991c0,Rope_CollectMeshHits,high,0x69924A through 0x699255 filter terrain groups. 0x699277 tests remaining meshes in an expanded segment box.
 0x699320,PhysJointHolder_Release_guess,low,clears joint userdata removes body frees 0x1c
 0x6999e0,PhysJointHolder_Release2_guess,low,clears joint userdata removes body at 0x28
 0x699a30,Player_SetByte110_guess,low,writes byte +0x110
@@ -584,10 +584,10 @@ address,name,confidence,evidence
 0x6a26c0,Burn_StopAndPost80000_guess,low,removes fx prims frees bfx posts message 0x80000
 0x6a2710,Burn_ComputeBoxBounds_guess,low,inits AABB to FLT_MAX and expands by rotated corners of type-5 boxes
 0x6a28f0,Burn_CreateBoundsFx_guess,low,computes bounds via FUN_006a2710 then stores FUN_0048aa30 result at +0x80
-0x6a3f20,Grapple_ApplyRopeForce_guess,low,applies RigidBody_AddForce along rope segment chain toward anchor; grapple callers
-0x6a41f0,Grapple_ComputeSwingAngle_guess,low,returns float from rope direction vs input vector; called by PlayerGrapple swing and angle conditions
+0x6a3f20,GrappleRope_ApplyPullForce,high,0x73CD4D passes stroke force scaled by target block. Walks rope segments to apply force to the attached body.
+0x6a41f0,Grapple_SignedSwingAngle,high,Projects the final rope segment onto the support plane and signs the angle from down. Used by 0x745FA0.
 0x6a49f0,GrappleRope_DestroyPhysics,medium,removes body 0x18 and frees 0x1c then calls RopeBend_DestroyPhysics
-0x6a4c20,GrappleRope_SetEndBodyPosition,medium,if moved >=1 calls RigidBody_SetPosition and sets linear velocity on body 0x38
+0x6a4c20,GrappleRope_SetEndBodyPosition,high,0x6A4C75 threshold 1 squared. At least one unit moves body +38 to the current pivot without changing its fixed point.
 0x6a4e80,GrappleRope_AddBend_6A4E80,medium,appends bend node to list 0xa4 recreates rappel body/joint then recomputes length
 0x6a4f90,GrappleRope_ReleaseAllBends,medium,walks list 0xa0 removing physics bodies/joints and moves nodes to free list 0xa4
 0x6a5290,AnimGraph_DebugCheckMessage_guess,low,if msg id != 0x2776 prints debug info only
@@ -657,8 +657,8 @@ address,name,confidence,evidence
 0x6b0fa0,Burn_SetParams,medium,copies burn parameters into instance+0x290 data and resets the state
 0x6b1320,Camera_ApplyOffset_guess,low,copies the camera matrix and adds the offset param to its translation; then calls FUN_005f2520
 0x6b1620,Flashlight_SetModeAnim_guess,low,caller Flashlight_UpdateMode; picks transition anim per old/new mode global and calls Instance_SetAnimationOrFreeze
-0x6b1b10,RopeBend_ClampSegmentToPoint_guess,low,projects a point onto a segment and lerps by a clamped 15.8/dist factor; called from RopeBend_UpdateAndRepin
-0x6b25f0,GrappleRope_TestSegmentCollision_guess,low,builds AABB from the 4 points padded by 50 and queries collision lists; caller GrappleRope_TestSegmentTrimmed
+0x6b1b10,RopeBend_ClipCastTriangle,high,0x6B366B and 0x6B3746 scale both endpoints about the bend to keep its height above their line within 15.8025
+0x6b25f0,GrappleRope_SweepSegment,high,0x6B2E25 supplies radius 4.74075. Interpolates two previous and two current endpoints until a body or mesh yields contacts.
 0x6b2ea0,Grapple_ResetStateAndCamera,medium,calls GrappleRope_Reset and clears fields then calls a CameraManager vfunc
 0x6b2ee0,Physics_CreatePlanarConstraintBody,medium,allocs geometry body joint and names body Planar Constraint Body
 0x6b3340,PlayerGrapple_AlignBodyToDirection_guess,low,builds a rotation from the direction vector then calls RigidBody_SetPosition and zeroes linear and angular velocity
@@ -707,7 +707,7 @@ address,name,confidence,evidence
 0x6c3e40,Projectile_HandleCollision_guess,low,called from projectile message handlers; posts a hit message (0x11c) to the instance it hit, calls Projectile_OnHit
 0x6c49b0,PhysObject_QueryHandler,medium,switch on query id with fallback to Instance_QueryHandler; called by query handlers
 0x6c4dd0,Portable_QueryHandler,medium,query switch on message id using portable data at 0x2ec and falls back to Instance_QueryHandler
-0x6c5130,GrappleRope_Detach_guess,low,calls GrappleRope_Reset and the camera vtable slot, posts 0x161 and 0x10f
+0x6c5130,GrappleRope_Detach,high,Window t711 after Drop. Clears target +0x64 after the last attached volume poll at 0x777C30. Posts 0x161 and 0x10F.
 0x6c5200,Portable_GrappleQueryHandler,medium,grapple query cases 0x176-0x17e using Grapple_* and falls back to Portable query FUN_006c4dd0
 0x6c5420,GrappleRope_ResetState_guess,low,either sets flag bit 1 or clears the rope fields and globals; called by GrappleRope_HandleMessage
 0x6c5a00,Portable_Init,medium,called by PhysicalObject_Init and sets Portable_MessageHandler and mass properties
@@ -1256,7 +1256,7 @@ address,name,confidence,evidence
 0x7236b0,MarkupQuery_TestTypeRange_guess,low,if type is 5 or 6 compares field 0xa4 against a threshold
 0x7247b0,Markup_GetFacingYaw,medium,Markup_GetNormal and Math_YawFromDirection chosen by markup type
 0x724a60,JumpQuery_ComputeLaunchYaw_guess,low,Math_YawFromDirection on target delta else fallback FUN_007247b0
-0x726690,FreeClimb_ScoreCandidate_guess,low,returns float score from angle/trajectory distance; caller MarkupSearch_PickClassCandidate
+0x726690,MarkupQuery_ScoreCandidate,high,GOG window profile 53 on markup 1456 and profile 27 handholds. Ranks contact time and angle before 0x728320 tests the flight.
 0x7284b0,MarkupSearch_ResetArrays_guess,low,shrinks then reserves three arrays
 0x72a0b0,SetInstanceAndAnimLayer_guess,low,stores instance at +0x1f0 and animComponent+0x14 at +0x1f4
 0x72a0d0,PlayerBlend_GetProgress_guess,low,returns normalized anim time fraction from AnimLayer_GetCurrentTime/segments
@@ -1284,7 +1284,7 @@ address,name,confidence,evidence
 0x72e5f0,PlayerSC_ResetPlayerRotationToYaw_guess,low,builds euler from matrix and sets player rotation to z only
 0x72ea00,PlayerSC_GrappleSwing_Enter_guess,low,clears grapple swing globals calls Rope_CreateBodyAtTarget and INSTANCE_Post 0x10b
 0x72ec70,PlayerSC_GrappleApplyBackImpulse_guess,low,RigidBody_ApplyLinearImpulse along negative yaw dir
-0x72ede0,PlayerSC_GrappleApplyPullForce_guess,low,RigidBody_AddForce opposite grapple vector scaled by length
+0x72ede0,PlayerGrapple_ApplyRappelForce,high,Action 724 at 0x8B17C4 on S349 applies length-scaled force on rappel. Ground pull is action 711.
 0x72eee0,Grapple_ResetStateAndClampVelocity,medium,clears grapple swing globals then PhysAtom_SetLinearVelocity clamped by tune 0xa00
 0x72f200,Hurdle_RayTestPastLedge_guess,low,COLLIDE_RayQuery from attachPoint sets hurdleClass
 0x72f560,Hurdle_VerticalRayProbe,medium,reads state props 0x233/0x234 and does vertical COLLIDE_RayQuery returns hit
@@ -1345,15 +1345,15 @@ address,name,confidence,evidence
 0x738d60,EngagementAnimTarget::Apply,medium,sibling slot +0x4 is mostly Apply; sets player alignTarget and targetRotation and queues blend records
 0x738e80,PlayerSC_CondStowTargetAboveHeight_guess,low,checks whether the stow target's marker height is more than 553 above the instance; applies SCCond mode and negate
 0x7390a0,Vec3_ProjectPerpendicular_guess,low,builds a vector perpendicular to the axis from a double cross product scaled by sin(acos(dot)); copies the input if the vector is zero
-0x7391d0,Grapple_GetAttachedVelocity_guess,low,returns PhysBody_GetVelocity if a body is attached; otherwise uses Player_GetVelocityWithCarrier or a fallback field
+0x7391d0,Grapple_GetAttachedVelocity,high,0x7391EF takes velocity from the rope body +1C or uses Player_GetVelocityWithCarrier and player +1F0.
 0x73b010,PlayerSC_Grapple_CondBarrierDetected,medium,debug string PlayerSC_Grapple::BarrierDetected
 0x73b870,SCCond_GrappleCompareRopeLength_guess,low,caches value per instance then SCCond_CompareInt; distance from grapple anchor g_unk_FAE400_Grapple
 0x73ba00,SCCond_GrappleCompareAngle_guess,low,angle *57.29 to degrees abs then SCCond_CompareInt
 0x73bb10,SCCond_GrappleCompareWallDistance_guess,low,projected distance to support plane/ledge via Vec3_Dot then SCCond_CompareInt
 0x73c8f0,PlayerGrapple_ApplyGravityVelocity,medium,calls Instance_SetGravityResetVelocity and Instance_SetGravityAndVelocity with grapple vector globals
 0x73c970,PlayerGrapple_FacePlayerAlongGrappleDir,medium,yaw from grapple dir globals written to g_PlayerInstance rotation
-0x73ca10,PlayerGrapple_UpdateAnchorPos_guess,low,clears 0x400 flag on input disable; saves and updates g_unk_FAE400_Grapple from FUN_007391d0
-0x73cb40,PlayerGrapple_CheckRestTimeout_guess,low,compares velocities to threshold counts frames sets flag 0x400 in grapple state
+0x73ca10,PlayerGrapple_RearmPullAndSampleVelocity,high,Clears g_GrappleFlags bit 0x400 on release. Shifts velocity from 0xFAE400 to 0xFAE410 before querying 0x7391D0.
+0x73cb40,PlayerGrapple_ApplyPullStroke,high,Action 711 updates slow and elapsed ticks and applies a cosine force curve using PlayerTuning +8A4 through +8B0. Matches GOG CP673.
 0x73cd70,PlayerGrapple_ApplyReleaseVelocity_guess,low,computes vector to anchor clamps length then PhysAtom_SetLinearVelocity resets state to 0x1000
 0x73cf80,PlayerGrapple_ComputeAlignTarget,medium,writes g_PlayerData alignTarget and targetRotation from the grapple support record and anim segment
 0x73d290,PlayerGrapple_ProbeSupportLine,medium,COLLIDE_RayQuery ahead of player then sets the support line globals and g_GrappleSupportLineValid
@@ -1372,16 +1372,16 @@ address,name,confidence,evidence
 0x744710,Jump_ComputeBlendParams_guess,low,computes clamped horizontal and vertical blend ratios from offset vs tuning limits
 0x7455c0,Grapple_UpdateSwingOrientation_guess,low,sets player position from rigid body and builds clamped orientation matrix from grapple line; called by Grapple_UpdateSupport_guess
 0x745bc0,Grapple_GetAimTargetPos,medium,returns attach target position or player targetPoint or point ahead of player; used by aim blend callers
-0x745d70,Grapple_UpdateSupportForces_guess,low,applies rigid body force from mass and probes grapple support and copies line state then calls swing orientation
+0x745d70,Grapple_UpdateSupportForces,high,Property 0x2DA cancels gravity on wall turns. Otherwise apply the difference between the rope and world gravity. Probe support.
 0x746c30,Grapple_AnimAlignToSupportLine_guess,low,computes root motion offset along grapple support line and sets player rotation from line direction
 0x747dc0,Grapple_AnimComputeAimBlend_guess,low,computes clamped aim blend values from target pos relative to camera and writes anim fields 0x8c 0x90
 0x748070,Grapple_UpdateAimBlendWeights_guess,low,Grapple_GetAttachTarget then camera-relative vector and atan2. Clamps to tuning angle 0x290 and writes the blend values of anim layer entry (stride 800)
-0x7483d0,Grapple_UpdateSwingBlendAndRate_guess,low,Computes pitch to the grapple target and a speed ratio from PhysBody_GetVelocity. Calls AnimComponent_SetLayerRate and clamps the layer blend values
+0x7483d0,PlayerGrapple_UpdatePullBlend,high,Action 750 at 0x8B1850 smooths pitch and effort and sets layer speed from PlayerTuning +8BC through +8C8.
 0x748750,Grapple_UpdateRopeSideBlend_guess,low,Checks PropertyTree bool 0xfc. Takes the signed cross-product distance between rope and attach target and divides by tuning 0x9c4. Writes layer blend value +0x8c
 0x748960,Grapple_UpdateRopeSideBlendSmoothed_guess,low,Same signed rope-side computation as 0x748750 but limits the change of layer value +0x8c by step 0x8f4
-0x748be0,Grapple_SetAnimRateFromSupportVelocity,medium,Takes the vector length from Grapple_GetSupportRecord, maps it through tuning range 0x8f8-0x8fc and calls AnimComponent_SetLayerRate
-0x748d40,Grapple_SetAnimRateFromSupportVelocity2,medium,Same as 0x748be0 but uses tuning range 0x900-0x904 and calls AnimComponent_SetLayerRate
-0x748ea0,Grapple_UpdateSwingBlendAnim_guess,low,queries grapple components and computes signed angle to rope dir then writes anim blend 0x8c and calls AnimComponent_SetLayerRate
+0x748be0,Grapple_SetWallWalkRate,high,Graph 209 and 210. Speed against the 0x938 to 0x93C band. Window R780 caps at 1.2.
+0x748d40,Grapple_SetWallRunRate,high,Graph 211 and 212. Speed against the 0x93C to 0x940 band. Window R784 at tick 723 gives 0.840.
+0x748ea0,Grapple_UpdateClimbBlendAndRate,high,Clamps the signed rope angle on the layer and sets the rate from projected speed for R776 and R778.
 0x749150,Grapple_UpdatePullBlendAnim_guess,low,same pattern as 748ea0 using rope angle (pi-a)/half-pi and rate range 0x910..0x914
 0x7493d0,Grapple_UpdateRopeAimBlendAnim_guess,low,grapple rope dir vs instance matrix down vector writes anim blend 0x3ac and sets layer rate
 0x7496c0,Grapple_UpdateDirBlendAnim_guess,low,grapple vector vs yaw direction computes 2D blend writes clamped anim params 0x8c/0x90
@@ -1609,7 +1609,7 @@ address,name,confidence,evidence
 0x779260,NtCamera_GetAutoSplineCamera,medium,mode 8 NtAutoSplineCamera
 0x779290,ScriptEnemy_ApplyToInstanceClamped_guess,low,clamps value 0-100 and calls FUN_00664950 with instance position
 0x779390,ScriptEnemy_GetField70_guess,low,returns enemy data +0x70
-0x7793b0,EnemyGenerator_GetSpawnInstanceField60_guess,low,returns +0x60 of EnemyGenerator_GetSpawnInstance
+0x7793b0,EnemyGenerator_GetChildScript,high,0x7B2BF0 generatorbase 7 reads +0x60 on the child returned by 0x780A70 or null
 0x7794f0,Script_PlayerTriggerPhysClass50Instance_guess,low,posts 0x156 to carriedPortable and 0x17b to class 0x32 instance
 0x779590,thunk_SlotTable_ReleaseSlot,high,only calls SlotTable_ReleaseSlot
 0x7795d0,Player_IncSlotAmmoCount,medium,get+1 set slot ammo

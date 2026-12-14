@@ -486,7 +486,7 @@ void unported(ChartContext& ctx, uint16_t id) { unportedSlot(ctx, id); }
 //   0x1FE agent +0x3C8 (0x787E60 ChartAgent_Tick counts it up, message 0x98 to 0x76FC30 StateControlState::HandleMessage resets it to -4 / -2: proxy support);
 //   0x202 the agent's event-time list (+0x530 / +0x538, event 0x1C7); 0x265 the markup slot player +0xBF4 / +0xBF8;
 //   0x2A5 the markup owner's bone tilt; 0x2B3 the request's root offset (0x435EC0 AnimClip_GetAlignPosMirrored); 0x2B6 / 0x2B7 the vertex-turn
-//   threshold (0x813680 CRT_CIsin of an ST0 value Ghidra lost); 0x2D3 the grapple support probe (0x72CC50 Grapple_GetSupportRecord / 0x739240 Grapple_ProbeSupport records);
+//   threshold (0x813680 CRT_CIsin of an ST0 value Ghidra lost). Jump.cpp handles 0x2D3.
 //   0x32D the water-material line query (hit byte +0x9D == 2); 0x5AA / 0x5AC / 0x5AD the engagement record player
 //   +0x854 stowData. 0x1E is Generic.cpp's (same function 0x764B40 PSCCF_FallDistance).
 // Actions not ported (their slots count as unported): 209 (beam-side blend from the camera, 0x756700 PSCAF_BeamFallSideBlend_Update), 237 / 238 (the

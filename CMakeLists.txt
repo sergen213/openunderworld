@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(OpenUnderworld VERSION 0.78.1 LANGUAGES CXX)
+project(OpenUnderworld VERSION 0.79.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -1237,6 +1237,7 @@ PY
   target_link_libraries(ou_ai_tests PRIVATE ou_game GTest::gtest_main)
   gtest_discover_tests(ou_ai_tests DISCOVERY_TIMEOUT 30)
   add_executable(ou_save_tests tests/test_save.cpp)
+  target_compile_definitions(ou_save_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   target_link_libraries(ou_save_tests PRIVATE ou_save ou_render_common GTest::gtest_main)
   gtest_discover_tests(ou_save_tests DISCOVERY_TIMEOUT 60)
   add_executable(ou_progress_tests tests/test_progress.cpp)

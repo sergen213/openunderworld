@@ -6,6 +6,17 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-14
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- The prologue bedroom door responds to the grapple at the point where the hook lands. Its hinge and sliding mount move together as the door comes down.
+- At the Mediterranean serpent gate, give the ring several distinct tugs. Holding Interact produces one stroke. The freed head can now land on the pressure plate after the rope releases.
+- In Southern Mexico, hook the post from the temple window and back over the sill to lift the gate. Adjust the rope, run along the wall and jump right through the opening to reach the Jaguar Head. Pulling from the porch below no longer opens the gate.
+- Save and load now preserve more of the moving mechanisms, grapple contact and camera transitions. The puzzle inspector and input replays cover the new interactions.
+
+Known limit. The temple replay starts at the window. Wall contact, animation timing and the lowest jump still differ from Windows. Full campaign parity remains unverified.
+
 ## [0.78.1] - 2026-12-14
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

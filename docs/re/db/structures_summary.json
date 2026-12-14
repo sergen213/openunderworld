@@ -108,7 +108,7 @@
    ".data(bss)": 4645,
    ".rdata": 5372
   },
-  "data_named": 308,
+  "data_named": 318,
   "data_written": 4258,
   "funcdetail_globals_used": true,
   "ghidra_only": 1170,
@@ -448,27 +448,27 @@
  },
  "structures": {
   "by_confidence": {
-   "inference": 414,
-   "observed": 2855,
+   "inference": 407,
+   "observed": 2940,
    "reference": 1,
-   "stated": 2093,
+   "stated": 2095,
    "unknown": 41
   },
   "by_source": {
    "check": 1,
    "code-ref": 86,
    "mirror": 349,
-   "names": 3790,
-   "prose": 741,
+   "names": 3863,
+   "prose": 748,
    "table": 479
   },
   "checks": 20,
-  "checks_match": 18,
-  "disp_found_in_a_cited_func": 497,
-  "fields": 5404,
-  "named_fields": 5251,
-  "names_only_rows": 3790,
-  "structs": 783,
+  "checks_match": 20,
+  "disp_found_in_a_cited_func": 500,
+  "fields": 5484,
+  "named_fields": 5317,
+  "names_only_rows": 3863,
+  "structs": 788,
   "top_structs": {
    "AnimNode": 22,
    "BalanceWobble": 23,
@@ -488,7 +488,6 @@
    "Instance": 84,
    "Intro": 39,
    "JumpQuery": 27,
-   "LightDTP": 19,
    "LightningDef": 28,
    "Markup": 30,
    "MarkupProfile": 30,
@@ -497,9 +496,10 @@
    "Particle": 22,
    "Particle emitter definition": 54,
    "ParticleDef": 47,
-   "PlayerData": 449,
-   "PlayerInstance": 180,
+   "PlayerData": 419,
+   "PlayerInstance": 181,
    "PlayerSM": 63,
+   "PlayerTuning": 71,
    "RagdollBone": 20,
    "RenderSettings": 39,
    "SaveGameState": 23,
@@ -511,6 +511,6 @@
    "WeaponData": 24,
    "record Lights": 27
   },
-  "with_cited_funcs": 735
+  "with_cited_funcs": 740
  }
 }

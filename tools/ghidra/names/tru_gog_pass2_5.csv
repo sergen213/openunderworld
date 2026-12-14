@@ -52,10 +52,10 @@ address,name,confidence,evidence
 0x78c300,CameraInput_UpdateFullTiltTimer_guess,low,decompile: +4 accumulates dt while |input| is ~1 (within 0.001) else resets to 0; callers the two camera-rate functions
 0x78c370,CameraInput_MapStickCircleToSquare_guess,low,decompile: magnitude>0.1 then atan2/sin/cos rescale of a 2D stick vector; callers in camera code 0x5E9A10/0x5ED4A0
 0x78c570,StreamTracker_FindLoadedUnitFor,medium,decompile: scans g_streamTracker entries (stride 0xd8) with state 2 matching the object (or StreamTracker_FindLoadedUnit); callers ScriptCameraSpline_SetUnit/NtPlannerObstacle_Resolve
-0x78c600,Collision_SweptSphereVsEdge_guess,low,decompile: FUN_0046f8d0 segment-segment closest points then distance <= radius and contact normal facing test
-0x78c770,Collision_SweptSphereVsTriEdges_guess,low,decompile: calls Collision_SweptSphereVsEdge_guess for the 3 edges of a 0x30-stride vertex triple
-0x78c840,Collision_SweptSphereVsTriangle_guess,low,decompile: sweep direction normalize; zero length uses Collision_unk_46A1D0; tests face then edges
-0x78d040,Collision_SweptSphereVsMesh_guess,low,decompile: CollisionMesh_QueryFacesInBox then per-face Collision_SweptSphereVsTriangle_guess
+0x78c600,Collision_CapsuleVsEdge,high,0x78C62C calls Segment_ClosestPointsSegmentSegment. Tests squared distance and writes the closest edge point and the outward normal.
+0x78c770,Collision_CapsuleVsTriangleEdges,high,0x78C840 calls this on a partial face hit. Tests each of the three edges until two contacts or the caller limit.
+0x78c840,Collision_CollectCapsuleTriangleContacts,high,0x78D040 tests this per candidate face. Checks projected endpoints and one-sided segment crossing before edge contacts.
+0x78d040,Collision_CapsuleVsMesh,high,0x699277 calls with a world segment and radius. Subtracts the mesh offset and filters up to 128 faces in the box before capsule tests.
 0x78d1a0,CameraInput_GetRampedScale,medium,decompile: returns +4 until timer exceeds +0x14 then lerps toward +0x10 over +0x18 seconds
 0x78d210,CameraInput_EvalResponseCurve,medium,decompile: Curve64_Evaluate of curve i in DTP data g_GlobalInfo+0x18c with |x| then reapplies the sign
 0x78d2a0,CameraInput_ComputeRate_guess,low,decompile: EvalResponseCurve * GetRampedScale * 3.1605 with deceleration toward zero; caller 0x5E9A10

@@ -22,6 +22,43 @@ The timings and state numbers below come from this executable and the supplied P
 5. Play the corresponding native scenario and compare each intermediate measurement. A trace started near an
    object establishes local behavior only. See [test evidence](TEST_RESULTS.md) for route boundaries.
 
+## No Illusions · bedroom door C01-07
+
+The ring on `ma_uo_bedroom_door` (4526) is model 0, attached by hinge 0
+to the panel carried by world slider 1. The rail has a 31.605-unit watch.
+Follow the child and its carrier when reading motion. The root stays put.
+
+| GOG x86 | Observation | Native code |
+|---|---|---|
+| `0x6C85C0`, `0x6C8434`, `0x6CBF20` | Aim at the sight feature. The projectile sends the impact in message 0x103. | `World::postGrappleContact` sweeps the hook sphere of radius 10 against the selected model. |
+| `0x6A35E0`, `0x699450` | The 5 kg anchor sits 4.74075 units farther along the outward normal. | `World::syncGrappleLoads` adds the anchor at the hit point in the bind frame. |
+| `0x73CB40`, `0x6A3F20` | The force uses the old stroke counter. It points to the first bend or to segment 1 of the player. | `World::applyGrappleStroke` applies a point impulse through the hinge. |
+| `0x4EC9C0`, `0x4DD710`, `0x4F0800` | A sleeping anchor rejects force until the island wakes. The countdown at body +0x160 starts at 30, in 30 Hz units. | `physics::Scene::step` checks the tip speed and angular speed before sleeping both Jolt bodies. |
+| `0x4EF830`, `0x4DD920` | Advance position with solved velocity. Multiply the orientation by the incremental quaternion and normalize. | The loaded rail uses the solved slide velocity and hinge angle increment `2 atan(ω dt / 2)`. |
+
+### Repeating the pull measurements
+
+Record the panel and ring at body offsets +0x80 (position), +0x90
+(quaternion), +0xA0 and +0xB0 (velocities), +0x15C (sleep bit 0)
+and +0x160 (countdown). Match the sections by model on each load.
+Log post-step samples at 60 Hz. Throw on ticks [8, 15) and hold Interact
+for 125 ticks starting at the listed tick. No movement input during the pull.
+In the Windows pile runs the approach used the house switch, roll under
+the beam and jump onto the debris. The Linux comparison starts at the
+measured positions in `l3_main_bedroom`. All coordinates below are local.
+
+| Position and yaw | First Interact | Panel travel after 12 ticks | Ring angle (rad) | Watch crossing after press | Detach after press |
+|---|---:|---:|---:|---:|---:|
+| (−8621.92, −10956.28, 1591.49), 7.799° | 120 | 11.918 | 1.350 | 19 | 24 |
+| (−10395.49, −11668.50, 2396.42), 13.677° | 120 | 15.807 | 2.099 | 18 | 23 |
+| Same pile, wait 648 more ticks | 768 | 11.973 | 2.191 | 20 | 25 |
+
+The long wait produces an extra wake step. At tick 769 the angle is still
+−0.035. At 770 it reaches 0.0343. By contrast, on the short wait the first
+movement is on 121. Capturing only the end of the drop hides this difference.
+See [physics checks](PHYSICS_VALIDATION.md#bedroom-rail-and-ring) and
+[restore checks](CHECKPOINT_VALIDATION.md#bedroom-door).
+
 ## The Path to Avalon
 
 [PC route](https://tombraiders.net/stella/walks/TR8walk/01avalon.html) · [chapter rows](../matrix/02_path_to_avalon.md)
@@ -473,8 +510,9 @@ In `ca_ei_lever_grapple_post` section 0 starts in 2 after initialization.
 Command 0 enters 1 and drives joint 0 at 158.028 with force 474.083.
 The X rail travels 1,264.22 game units. Joint 1 carries the gate on a Z rail
 with 948.167 units of travel. The 0.75 link moves it into section 1's watched
-interval [158.028, 1,580.28). Command 1 changes section 0 from 1 to 3, with
-the motor off. After 1.5 seconds it brakes in 2 unless command 0 restarts it.
+interval [158.028, 1,580.28). Command 1 changes section 0 from 1 to 3.
+It keeps the last drive during the delay. After 1.5 seconds it brakes in
+2 unless command 0 restarts it.
 
 The 0.78.0 fixture at (61161, −42611, 4948) exercises the motor from below
 and misses the exit condition. I discarded an initial PC measurement at
@@ -511,6 +549,37 @@ The gate moved during the ledge animation. This route never used Interact.
 The open interval above the watched threshold is not a measurement of player
 clearance. This capture ends outside and does not verify the sideways swing.
 
+### Ordering the trigger and the detachment
+
+On the GOG build, trace `0x5CD1B0` with the player and volume instance
+arguments. The player X at +0x20 on tick 136 is 15998.56 in the engine's
+current frame. That matches the end of 135. The end of 136 is 15991.16.
+The volume code reads the opening pose. Both movements are significant.
+Commands 0, 1 and 0 run on 136, 137 and 155 as the player crosses the
+edge, seats on it and leaves again.
+
+| Tick | Observed calls or fields |
+|---:|---|
+| 23 | `0x6A35E0` attaches. The target handle at rope +0x64 names the ring. |
+| 710 | Lara enters S39. The grapple changes from 6 to 4 and retains the handle. |
+| 711 | `0x777C30` still sees the handle. `0x6C5130` then clears it and sets 7. |
+| 712 | `0x777C30` sees no handle. `0x4D77A0` sends command 1, `0x4D4A00` starts the transition, `0x4D7440` enters 3. |
+| 802–804 | The timer reaches 1.5 on 802. `0x4D7550` starts the transition on 803. State 2 and the first downward step follow on 804. |
+
+Resolve section instances through +0x2D0 → +0 → +0x2EC on each load.
+Relative to the returned pointer, +0x70 holds the running transition,
++0x74 the state and +0x78 elapsed seconds. The section update receives
+an address 0x10 earlier. The gate's own watch begins transitions on
+220 and 963. The gate enters its new states on 221 and 964.
+
+For the powered approach `0x4E2590` builds a shared drive and limit row.
+Post speed falls from 5.268 to 5.179 game units per 30 Hz frame on
+tick 600. From there the next velocity is 0.1 times the remaining
+distance to the upper limit plus its one-unit allowance. The descending
+post crosses the lower limit at speed on 979 and reverses on 980.
+
+### Window exit alignment
+
 In `0x72D4F0`, the condition for T1406, the instance stored at
 `0x72D539` comes from the chart agent at +8. After the caller removes the
 two query arguments, `0x72D5A0` loads that **player instance** for
@@ -519,6 +588,62 @@ rope pivot via `0x4D8D90` (+0x80). With a jump target, the function tests
 the horizontal projection of the pivot relative to the player's position
 plus 316.05 along the horizontal markup normal (`0x5C3CC0`). A negative projection
 stores the target point (+0x9F0) and direction for the transition.
+
+### Side jump through the Jaguar Head Temple window
+
+The comparisons start on the sill in `l4_trailstart`, facing into the temple
+at (63640, −42767, 6530), yaw 180°. The measured Windows root settles at
+Z 6512.85. The recorder holds the movement camera along world −X. This
+isolates the wall controller from the camera. The [native input file](../../tests/replays/grapple_window_jump.txt)
+includes 80 settling ticks before tick zero. The recordings start with the
+normal hook throw on tick 8, back out from 100 to 156, steer right at 685,
+press Jump at 734 and run forward from 753. End ticks are exclusive.
+
+| Up input while holding Interact | Windows release Z | Flight frames at 30 Hz | First S524 tick | First S63 tick |
+|---|---:|---:|---:|---:|
+| 626–646 | 5137.35 | 18.98 | 785 | 884 |
+| 626–641 | 5059 | 17.70 | 782 | 881 |
+| No climb | 4805.09 | 10.97 | 769 | 868 |
+
+1. S352 enters S322 at 734. At `0x73C640` the outgoing velocity in the
+   local jump frame is (0, 45.828, 44.248) per 30 Hz frame. S321 requests
+   profile 53 while Lara still faces the wall. The target remains ledge
+   1456, class 2, result 0x200 in all three GOG recordings.
+2. `0x6F9560` offsets the arc in **model** Y. On the lowest jump
+   `0x728320` rejects two hits at the near end of the sill. The class 2
+   candidate at 10.95 frames beats a hand catch at 19.22. The flight sweep
+   at `0x727F50` refines the time. Changing the contact class using that
+   new time incorrectly turns the step onto the lip into a hang.
+3. R760 holds its starting position through tick 742. Four root steps
+   move the feet about 219 units along the wall. T256 starts the flight
+   on 747. The outgoing turn ends on 748. The fixed target retains the
+   solved speed. `0x73EDC0` updates a moving target in flight.
+4. T865 starts S524 on reaching the lip. R1011 (`ledge_attach_bad`)
+   turns onto the floor from the first sample and releases to the run on
+   event 0x14. In the high recording the gate is already descending when
+   movement resumes at tick 884, with 828.44 units of lift remaining.
+
+The native implementation uses `Player::jumpOffRope`, `rappelTakeoff`,
+`rappelLanding` and the existing ledge, collision and animation queries.
+The three paths exercise a fixed sill. They do not establish the response
+on a moving ledge or the initial approach from the pillars.
+
+### Wall contact and animation timing
+
+On the GOG executable `0x73CD70` calls `0x6B2EE0` to create a planar
+constraint at grapple rope +0x30. `0x6B3340` moves the support body at
++0x2C each update. In a separate Wine trace the support body moved away
+from the wall during the runoff blend. At tick 184 the separation along
+the wall normal was 387.68 game units. The relative speed was 38.76
+units per 30 Hz frame. The constraint disappeared on ticks 195–197.
+
+Graphs 209–212 use `0x446BD0` to transfer the stride on a same-side
+walk/run change. `0x4428A0` uses the preceding pattern's blend override.
+The walk and run rates come from `0x748BE0` and `0x748D40`. Ascending
+and descending use `0x748EA0` and `0x749150`. The layer moves at most
+0.175 per tick toward the signed angle scaled by 45° on ascent or 90°
+on descent. These are Windows measurements. The 0.79.0 build retains
+the tested wall approximation while this difference remains open.
 
 ## Xibalba and the Andaman Sea
 

@@ -97,7 +97,7 @@ void World::tickManualAim(const Actions& a, bool manualPressed, bool aimPressed)
     CombatState& c = combat_;
     const PlayerState& s = player_.state();
     const bool can = (onFeet(s.state) || (c.manualAim && s.state == State::Land)) && s.water < 0 && !s.grappleUid && !fieldCamera_ &&
-                     !splineCam_ && !health_.dead() && c.headShot < 0;
+                     !splineCameraActive() && !health_.dead() && c.headShot < 0;
     if (c.manualAim) {
         if (!can || manualPressed || aimPressed) c.manualAim = false;
     } else if (manualPressed && !a.aim && can) {

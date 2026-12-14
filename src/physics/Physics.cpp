@@ -391,9 +391,18 @@ namespace {
 constexpr float kM = 1.0f / kUnitsPerMetre;
 constexpr float kFrame = 30.0f;  // tru.exe joint units are per 30 Hz frame
 constexpr float kLooseDamping = 0.01f * kFrame;
+// 0x4EFB20 damps the old velocity before applying forces. Jolt also damps
+// this step's external impulse and gravity, so compensate both increments.
+float multibodyForceScale(float dt) {
+    const float retained = 1.0f - kLooseDamping * dt;
+    return retained > 0 ? 1.0f / retained : 1.0f;
+}
+float multibodyGravityFactor(float dt) {
+    return (3.0f / kJointGravity) * multibodyForceScale(dt); // 0x496360 sets -3 through 0x4E9BC0
+}
 constexpr float kJoint3Friction = 0.2f; // a three-axis joint body on the floor: Jolt's default, as it was made before
 constexpr float kSolver = 60.0f; // [I] motor impulse bounds are per 1/60 s solver step (PHYSICS.md "Uber joints")
-enum : JPH::ObjectLayer { kLayerJoint, kLayerSolid, kLayerLoose, kLayerVehicle, kLayerPlate, kLayerLara, kLayerHeavy, kLayerRope, kLayers };
+enum : JPH::ObjectLayer { kLayerJoint, kLayerSolid, kLayerLoose, kLayerVehicle, kLayerPlate, kLayerLara, kLayerHeavy, kLayerRope, kLayerRail, kLayers };
 
 JPH::Vec3 J(vec3 v) { return {v.x, v.y, v.z}; }
 JPH::Vec3 Jm(vec3 p) { return J(p * kM); } // game units -> metres
@@ -420,6 +429,8 @@ struct Axis {
     bool hinge = false;
     vec3 pivot{0}, axis{0, 0, 1}; // world, game units
     JPH::BodyID body;
+    JPH::BodyID carrier;
+    JPH::RVec3 carrierZero = JPH::RVec3::sZero();
     JPH::Ref<JPH::TwoBodyConstraint> c;
     float ref = 0;
     JPH::RVec3 pos0;   // the body's pose at coordinate 0 (constraints are built from poses derived from it)
@@ -625,6 +636,7 @@ struct Scene::Impl {
         vec3 knockedAt{0}; float clear = 0; // Scene::knock: where, and how far it must get before walls hold it again
         JPH::Ref<JPH::TwoBodyConstraint> hang; int32_t hangOn = 0; // Scene::Loose::hang, made
         bool settle = true; // made without a state (no velocity given, none restored): buoyancy starts it afloat
+        bool offRail = false;
     };
     // A knocked body (Scene::knock; body user data 1) is held by the level's floors only (contact normal within 26
     // degrees of vertical [I]) until it is clear of where it was knocked: tru.exe's ring door leaf (494 wide in a
@@ -671,6 +683,7 @@ struct Scene::Impl {
     std::map<std::string, JPH::BodyID> pendingIds; // restored key -> ID, until the body exists
     std::set<uint32_t> reserved;                   // their indices
     std::map<std::string, float> pendingRefs;      // restored constraint zeros (Axis::ref) by key
+    std::map<int32_t, vec3> pendingKnocks;        // loose body origins for the temporary wall filter
     bool restored = false;
     std::unique_ptr<JPH::StateRecorderImpl> pending; // the recorded Jolt state, applied in the next step
     uint32_t pendingConstraints = 0;
@@ -710,6 +723,7 @@ struct Scene::Impl {
 
     Impl() {
         layers.MapObjectToBroadPhaseLayer(kLayerJoint, JPH::BroadPhaseLayer(1));
+        layers.MapObjectToBroadPhaseLayer(kLayerRail, JPH::BroadPhaseLayer(1));
         layers.MapObjectToBroadPhaseLayer(kLayerSolid, JPH::BroadPhaseLayer(0));
         layers.MapObjectToBroadPhaseLayer(kLayerLoose, JPH::BroadPhaseLayer(1));
         layers.MapObjectToBroadPhaseLayer(kLayerVehicle, JPH::BroadPhaseLayer(1));
@@ -722,6 +736,7 @@ struct Scene::Impl {
         pairs.EnableCollision(kLayerSolid, kLayerHeavy), pairs.EnableCollision(kLayerLoose, kLayerHeavy);
         pairs.EnableCollision(kLayerHeavy, kLayerHeavy), pairs.EnableCollision(kLayerHeavy, kLayerVehicle);
         pairs.EnableCollision(kLayerSolid, kLayerLoose), pairs.EnableCollision(kLayerLoose, kLayerLoose);
+        pairs.EnableCollision(kLayerRail, kLayerLoose); // the guide itself intersects its surrounding masonry
         pairs.EnableCollision(kLayerSolid, kLayerVehicle), pairs.EnableCollision(kLayerLoose, kLayerVehicle);
         pairs.EnableCollision(kLayerPlate, kLayerLoose), pairs.EnableCollision(kLayerPlate, kLayerVehicle);
         pairs.EnableCollision(kLayerPlate, kLayerHeavy); // a push block weighs on a plate through its contacts
@@ -767,7 +782,14 @@ struct Scene::Impl {
             s.mPoint1 = s.mPoint2 = Jm(a.pivot);
             s.mHingeAxis1 = s.mHingeAxis2 = J(a.axis);
             s.mNormalAxis1 = s.mNormalAxis2 = J(perpendicular(a.axis));
-            c = bi->CreateConstraint(&s, JPH::BodyID(), a.body);
+            if (!a.carrier.IsInvalid()) {
+                // The carrier translates. Attach to its zero pose even if the slide has moved since a save.
+                s.mSpace = JPH::EConstraintSpace::LocalToBodyCOM;
+                s.mPoint1 -= a.carrierZero;
+                s.mPoint2 = rot.Conjugated() * (s.mPoint2 - at);
+                s.mNormalAxis2 = rot.Conjugated() * s.mNormalAxis2;
+            }
+            c = bi->CreateConstraint(&s, a.carrier, a.body);
         } else {
             JPH::SliderConstraintSettings s;
             s.mPoint1 = s.mPoint2 = Jm(a.pivot);
@@ -780,10 +802,11 @@ struct Scene::Impl {
         return c;
     }
     // The body is at coordinate 0 now; `key` finds a restored zero.
-    std::unique_ptr<Axis> axis(JPH::BodyID body, bool hinge, vec3 pivot, vec3 dir, const std::string& key) {
+    std::unique_ptr<Axis> axis(JPH::BodyID body, bool hinge, vec3 pivot, vec3 dir, const std::string& key, const JointE* carrier = nullptr) {
         auto a = std::make_unique<Axis>();
         a->hinge = hinge, a->pivot = pivot, a->axis = glm::normalize(dir), a->body = body;
         bi->GetPositionAndRotation(body, a->pos0, a->rot0);
+        if (carrier) a->carrier = carrier->body, a->carrierZero = carrier->ax->pos0;
         if (const auto it = pendingRefs.find(key); it != pendingRefs.end()) a->ref = it->second, pendingRefs.erase(it);
         a->c = constraint(*a);
         return a;
@@ -811,7 +834,7 @@ struct Scene::Impl {
     }
     // A dynamic body at world centre of mass `com` with the data's mass and inertia (about com, body axes, game units).
     JPH::BodyID body(JPH::RefConst<JPH::Shape> shape, vec3 com, quat rot, JPH::ObjectLayer layer, float mass, mat3 inertia,
-                     const std::string& key, float angularDamping = 0, bool allowSleep = false) {
+                     const std::string& key, float angularDamping = 0, bool allowSleep = false, float linearDamping = 0) {
         JPH::BodyCreationSettings s(shape, Jm(com), J(rot), JPH::EMotionType::Dynamic, layer);
         s.mOverrideMassProperties = JPH::EOverrideMassProperties::MassAndInertiaProvided;
         s.mMassPropertiesOverride.mMass = mass;
@@ -829,31 +852,40 @@ struct Scene::Impl {
         // their tru.exe damping is unmeasured, BUGS OU-PHY-003]: the tomb's thrown weights land shorter than under
         // Jolt's default (replay baldrs_plates_gate re-recorded).
         if (layer == kLayerLoose) s.mMotionQuality = JPH::EMotionQuality::LinearCast, s.mLinearDamping = s.mAngularDamping = kLooseDamping;
-        else s.mLinearDamping = 0, s.mAngularDamping = angularDamping;
+        else s.mLinearDamping = linearDamping, s.mAngularDamping = angularDamping;
         return add(s, key, JPH::EActivation::Activate);
     }
     void placeJoint(const JointE& e, float x, float v) {
         const Joint1& j = e.j;
         const quat rot = j.hinge ? glm::angleAxis(x, j.axis) : quat(1, 0, 0, 0);
-        const vec3 com = j.hinge ? j.pivot + rot * j.arm : j.pivot + j.arm + j.axis * x;
+        const vec3 com = j.hinge ? j.pivot + rot * j.loadedArm() : j.pivot + j.arm + j.axis * x;
         const vec3 ang = j.hinge ? j.axis * (v * kFrame) : vec3(0);
         const vec3 lin = j.hinge ? glm::cross(ang, com - j.pivot) : j.axis * (v * kFrame);
-        bi->SetPositionRotationAndVelocity(e.body, Jm(com), J(rot), Jm(lin), J(ang));
+        auto position = Jm(com), velocity = Jm(lin);
+        if (!e.ax->carrier.IsInvalid()) {
+            position += bi->GetCenterOfMassPosition(e.ax->carrier) - e.ax->carrierZero;
+            velocity += bi->GetLinearVelocity(e.ax->carrier);
+        }
+        bi->SetPositionRotationAndVelocity(e.body, position, J(rot), velocity, J(ang));
     }
-    JointE makeJoint(uint64_t key, const Joint1& j) {
+    JointE makeJoint(uint64_t key, const Joint1& j, const JointE* carrier) {
         JointE e{key, j, {}, {}, j.x, j.v, nullptr};
-        const float mass = j.mass > 0 ? j.mass : 1.0f; // massless: the motor sets the speed (unbounded below), no gravity
+        const float mass = j.mass > 0 ? j.mass + j.payload : 1.0f; // massless: the motor sets the speed (unbounded below), no gravity
         float inertia = mass * kUnitsPerMetre * kUnitsPerMetre; // sliders lock rotation: any positive value
-        if (j.hinge) // the data's inertia about the axis through the pivot, minus the centre of mass's parallel-axis share
-            if (const float c = j.inertia - j.mass * (glm::dot(j.arm, j.arm) - glm::dot(j.arm, j.axis) * glm::dot(j.arm, j.axis)); c > 0) inertia = c;
+        if (j.hinge) {
+            // A point mass at the contact changes both the hinge inertia and the centre of mass.
+            const auto radial2 = [&](vec3 arm) { return glm::dot(arm, arm) - glm::dot(arm, j.axis) * glm::dot(arm, j.axis); };
+            const float c = j.inertia + j.payload * radial2(j.hookArm) - mass * radial2(j.loadedArm());
+            if (c > 0) inertia = c;
+        }
         // A pressure plate's body has its collision from creation (a later SetShape would drop its contact cache, so a
         // restored scene would not continue alike).
         const auto plate = !j.hinge ? plateShape(key, j.pivot + j.arm) : nullptr;
         e.plate = plate != nullptr;
-        e.body = body(plate ? plate : new JPH::SphereShape(0.05f), j.pivot + j.arm, quat(1, 0, 0, 0), plate ? kLayerPlate : kLayerJoint, mass,
-                      mat3(inertia), jointKey(key), 0, j.allowSleep);
+        e.body = body(plate ? plate : new JPH::SphereShape(0.05f), j.pivot + j.loadedArm(), quat(1, 0, 0, 0), plate ? kLayerPlate : kLayerJoint, mass,
+                      mat3(inertia), jointKey(key), carrier ? kLooseDamping : 0, j.allowSleep, j.pairedSlider() || j.rail ? kLooseDamping : 0);
         if (j.mass <= 0) bi->SetGravityFactor(e.body, 0);
-        e.ax = axis(e.body, j.hinge, j.pivot, j.axis, jointKey(key));
+        e.ax = axis(e.body, j.hinge, j.pivot, j.axis, jointKey(key), carrier);
         placeJoint(e, j.x, j.v);
         return e;
     }
@@ -880,22 +912,45 @@ struct Scene::Impl {
     void driveJoint(JointE& e, const Joint1& j, bool motorOff) {
         const float lin = j.hinge ? 1.0f : kM; // per-frame velocity -> rad/s or m/s
         const bool pushed = j.push != 0 || j.grip;
-        const auto state = pushed || (j.motor && !motorOff) ? JPH::EMotorState::Velocity : JPH::EMotorState::Off;
-        const float target = (pushed ? j.push : j.speed) * kFrame * lin;
+        auto state = pushed || (j.motor && !motorOff) ? JPH::EMotorState::Velocity : JPH::EMotorState::Off;
+        float target = (pushed ? j.push : j.speed) * kFrame * lin;
         if (j.allowSleep && !bi->IsActive(e.body) &&
             (pushed || (j.motor && !motorOff && j.speed != 0) || (j.limited && (j.x < j.lo || j.x > j.hi))))
             bi->ActivateBody(e.body);
         // impulse per 1/60 s step (mass * units per frame) -> force (N) / torque (N m); unbounded: <= 0, massless, pushed
         const float impulse = pushed ? j.pushBound : j.force;
-        const float bound = impulse <= 0 || j.mass <= 0 ? FLT_MAX : impulse * kFrame * kSolver * kM * (j.hinge ? kM : 1.0f);
-        limits(*e.ax, j.limited, j.lo * lin, j.hi * lin);
+        // Linked slider motors apply their bound over a game frame, including the brake at zero speed.
+        const float rate = j.linkedMotor && !pushed ? kFrame : kSolver;
+        const float bound = impulse <= 0 || j.mass <= 0 ? FLT_MAX : impulse * kFrame * rate * kM * (j.hinge ? kM : 1.0f);
+        float lower = -bound, upper = bound;
+        // 0x4EEE50 passes 0.035 radians or world +0x20E0 (1 unit) to the unilateral
+        // stop. Its velocity bias must never resist a stroke away from the stop.
+        const bool linkedStop = j.linkedMotor && !motorOff && !pushed && j.limited && j.lo < j.hi;
+        const bool freeStop = j.grappleLoaded && !j.motor && !pushed && j.limited && j.lo < j.hi;
+        const float slop = linkedStop || freeStop ? (j.hinge ? 0.035f : 1.0f) : 0.0f;
+        if (slop) {
+            // 0x4E2590 uses one row for the motor and stop. Reduce the target
+            // velocity on approach, then let the stop supply the reaction impulse.
+            const float bias = 0.1f * kFrame * lin;
+            const bool low = j.x <= j.lo && (!j.motor || j.speed <= 0);
+            const bool high = j.x >= j.hi && (!j.motor || j.speed >= 0);
+            if (low || high) {
+                state = JPH::EMotorState::Velocity;
+                target = ((low ? j.lo - slop : j.hi + slop) - j.x) * bias;
+                if (!j.motor) lower = upper = 0;
+                if (low) upper = FLT_MAX;
+                else lower = -FLT_MAX;
+            } else if (j.motor && j.speed > 0) target = std::min(target, (j.hi + slop - j.x) * bias);
+            else if (j.motor && j.speed < 0) target = std::max(target, (j.lo - slop - j.x) * bias);
+        }
+        limits(*e.ax, j.limited && !linkedStop, (j.lo - slop) * lin, (j.hi + slop) * lin);
         if (j.hinge) {
             auto* h = e.ax->h();
-            h->GetMotorSettings().SetTorqueLimit(bound);
+            h->GetMotorSettings().SetTorqueLimits(lower, upper);
             h->SetMotorState(state), h->SetTargetAngularVelocity(target);
         } else {
             auto* s = e.ax->s();
-            s->GetMotorSettings().SetForceLimit(bound);
+            s->GetMotorSettings().SetForceLimits(lower, upper);
             s->SetMotorState(state), s->SetTargetVelocity(target);
         }
     }
@@ -1013,18 +1068,27 @@ struct Scene::Impl {
         sys.RemoveConstraints(all.data(), int(all.size()));
         sys.AddConstraints(all.data(), int(all.size()));
     }
+    void beginKnock(LooseE& l, vec3 origin) {
+        bi->SetUserData(l.body, 1);
+        l.knockedAt = origin;
+        l.clear = bi->GetShape(l.body)->GetLocalBounds().GetExtent().Length() * kUnitsPerMetre;
+    }
     // The recorded state of Scene::restore, once every saved body exists again; otherwise the rebuilt scene stands.
     void applyRestore() {
         if (pendingIds.empty() && sys.GetConstraints().size() == pendingConstraints) {
             reorder();
             restored = sys.RestoreState(*pending);
             if (!restored) std::fprintf(stderr, "physics: recorded state did not apply\n");
+            if (restored && !pendingKnocks.empty())
+                for (auto& l : loose)
+                    if (const auto it = pendingKnocks.find(l.id); it != pendingKnocks.end()) beginKnock(l, it->second);
         } else {
             std::string missing;
             for (const auto& [key, id] : pendingIds) missing += " " + key;
-            std::fprintf(stderr, "physics: saved scene not rebuilt alike (%zu bodies missing:%s), state not restored\n", pendingIds.size(), missing.c_str());
+            std::fprintf(stderr, "physics: saved scene not rebuilt alike (%zu bodies missing:%s, constraints %zu/%zu), state not restored\n",
+                         pendingIds.size(), missing.c_str(), size_t(sys.GetConstraints().size()), size_t(pendingConstraints));
         }
-        pending.reset(), pendingIds.clear(), reserved.clear(), pendingRefs.clear();
+        pending.reset(), pendingIds.clear(), reserved.clear(), pendingRefs.clear(), pendingKnocks.clear();
         for (auto& l : loose) l.settle = false; // as recorded (or, not rebuilt alike, as they were)
     }
     // ---- vehicles ----
@@ -1208,13 +1272,31 @@ void Scene::setJoints(std::vector<std::pair<uint64_t, Joint1*>> joints, std::vec
     std::vector<Impl::JointE> next;
     std::vector<uint64_t> made; // joints (re)created now: their links are new too
     next.reserve(joints.size());
+    const auto matches = [](const Joint1& a, const Joint1& b) {
+        return a.hinge == b.hinge && a.axis == b.axis && a.pivot == b.pivot && a.arm == b.arm &&
+               a.mass == b.mass && a.inertia == b.inertia && a.allowSleep == b.allowSleep && a.rail == b.rail &&
+               a.hookArm == b.hookArm && a.payload == b.payload && a.pairedSlider() == b.pairedSlider();
+    };
+    // Detach a child before its rail goes away, even when both joints disappear on the same tick.
+    for (auto& e : m.joints) {
+        if (!e.j.onRail()) continue;
+        const auto it = std::ranges::find_if(joints, [&](const auto& pair) { return pair.first == e.j.rail; });
+        const auto* parent = m.findJoint(e.j.rail);
+        if (!parent || it == joints.end() || !matches(parent->j, *it->second)) m.dropJoint(e), e.key = ~uint64_t(0);
+    }
+    const auto independent = [](const auto& pair) { return !pair.second->onRail(); };
+    if (!std::ranges::is_partitioned(joints, independent)) std::stable_partition(joints.begin(), joints.end(), independent);
     for (auto& [key, j] : joints) {
+        const Impl::JointE* carrier = nullptr;
+        if (j->onRail()) {
+            auto it = std::ranges::find(next, j->rail, &Impl::JointE::key);
+            if (it == next.end() || it->j.hinge) continue;
+            carrier = &*it;
+        }
         Impl::JointE* e = m.findJoint(key);
-        const bool same = e && e->j.hinge == j->hinge && e->j.axis == j->axis && e->j.pivot == j->pivot && e->j.arm == j->arm &&
-                          e->j.mass == j->mass && e->j.inertia == j->inertia && e->j.allowSleep == j->allowSleep;
-        if (e && !same) m.dropJoint(*e), e->key = ~uint64_t(0), e = nullptr;
+        if (e && !matches(e->j, *j)) m.dropJoint(*e), e->key = ~uint64_t(0), e = nullptr;
         if (!e) made.push_back(key);
-        Impl::JointE n = e ? std::move(*e) : m.makeJoint(key, *j);
+        Impl::JointE n = e ? std::move(*e) : m.makeJoint(key, *j, carrier);
         if (e) e->key = ~uint64_t(0); // moved
         if (n.x != j->x || n.v != j->v) m.placeJoint(n, j->x, j->v), n.x = j->x, n.v = j->v; // set from outside
         n.live = j;
@@ -1378,7 +1460,7 @@ void Scene::setLoose(std::span<const Loose> loose) {
                 const MassProps mp = massProps(*l.physics);
                 m.bi->SetShape(e->body, new JPH::RotatedTranslatedShape(JPH::Vec3::sZero(), J(glm::normalize(glm::quat_cast(mat3(l.model)))),
                                                                         looseShape(*l.physics, mp.com)), false, JPH::EActivation::Activate);
-                m.bi->SetObjectLayer(e->body, kLayerLoose);
+                m.bi->SetObjectLayer(e->body, e->j.counterweighted ? kLayerRail : kLayerLoose);
                 m.bi->SetMotionQuality(e->body, JPH::EMotionQuality::LinearCast);
                 e->solid = true;
             }
@@ -1389,6 +1471,7 @@ void Scene::setLoose(std::span<const Loose> loose) {
         const quat rot = glm::normalize(glm::quat_cast(mat3(l.model)));
         next.push_back({l.id, m.body(looseShape(*l.physics, mp.com), vec3(l.model * glm::vec4(mp.com, 1)), rot, kLayerLoose, mp.mass,
                                      mp.inertia, "l" + std::to_string(l.id)), mp.com, l.physics});
+        next.back().offRail = l.offRail;
         if (l.vel != vec3(0) || l.angVel != vec3(0))
             m.bi->SetLinearAndAngularVelocity(next.back().body, Jm(l.vel), J(l.angVel)), next.back().settle = false;
     }
@@ -1439,6 +1522,9 @@ void Scene::setRopeBends(std::span<const RopeBend> bends) {
         const size_t j = next.size();
         if (j < m.rope.size() && m.rope[j].on == b.on && !m.rope[j].body.IsInvalid() &&
             glm::distance(G(m.bi->GetCenterOfMassPosition(m.rope[j].body)) * kUnitsPerMetre, b.at) < 20.0f) { // still where its pin holds it
+            // 0x6B3570 repins a sliding bend. Jolt saves the impulse, but the local point is supplied by the game.
+            auto* pin = static_cast<JPH::PointConstraint*>(m.rope[j].pin.GetPtr());
+            pin->SetPoint1(JPH::EConstraintSpace::LocalToBodyCOM, Jm(b.local - on->com));
             next.push_back(m.rope[j]), next.back().force = b.force;
             m.rope[j].body = JPH::BodyID(), m.rope[j].pin = nullptr; // kept
             continue;
@@ -1634,15 +1720,14 @@ void Scene::Impl::buoyancy(float dt) {
     const float g = sys.GetGravity().Length();
     const auto shaped = [](const Prim& p) { return p.solid() && !(p.kind == PrimKind::Sphere && p.head[2] == 2); }; // 0x48E710 Physics_CreatePrimShape
     for (auto& l : loose) {
-        if (l.physics && l.physics->physClass == 50) {
+        if (l.offRail) bi->SetGravityFactor(l.body, multibodyGravityFactor(dt));
+        else if (l.physics && l.physics->physClass == 50) {
             // PC loose submerged portable (971, body +0xA8): -1.5, -2.99256
             // per half frame, even with zero buoyancy on both primitives.
             const vec3 c = G(bi->GetCenterOfMassPosition(l.body)) * kUnitsPerMetre;
             const Water* in = waterAt(c);
-            // PC damps the old velocity. Jolt also damps the new gravity increment.
-            const float retained = 1.0f - kLooseDamping * dt;
             const bool submerged = in && c.z < surfaceAt(*in, c);
-            bi->SetGravityFactor(l.body, submerged && retained > 0 ? 3.0f / (kJointGravity * retained) : 1.0f);
+            bi->SetGravityFactor(l.body, submerged ? multibodyGravityFactor(dt) : 1.0f);
         }
         if (water.empty()) continue;
         const bool settle = std::exchange(l.settle, false);
@@ -1814,9 +1899,7 @@ bool Scene::knock(int32_t id, vec3 velocity, vec3 at) {
     if (invMass <= 0) return false;
     impl_->bi->SetLinearAndAngularVelocity(it->body, JPH::Vec3::sZero(), JPH::Vec3::sZero());
     impl_->bi->AddImpulse(it->body, Jm(velocity) / invMass, JPH::RVec3(Jm(at)));
-    impl_->bi->SetUserData(it->body, 1);
-    it->knockedAt = G(impl_->bi->GetCenterOfMassPosition(it->body)) * kUnitsPerMetre;
-    it->clear = impl_->bi->GetShape(it->body)->GetLocalBounds().GetExtent().Length() * kUnitsPerMetre;
+    impl_->beginKnock(*it, G(impl_->bi->GetCenterOfMassPosition(it->body)) * kUnitsPerMetre);
     return true;
 }
 
@@ -1975,6 +2058,7 @@ std::optional<VehicleState> Scene::vehicle(int32_t id) const {
 }
 
 bool Scene::lastRestoreApplied() const { return impl_->restored; }
+bool Scene::restorePending() const { return bool(impl_->pending); }
 
 void Scene::finishRestore(const Character& lara) {
     Impl& m = *impl_;
@@ -2003,6 +2087,25 @@ void Scene::step(float dt) {
         }
     }
     for (auto& e : m.joints) { // a pushed driver's followers drop their motors (tru.exe: her push drives the chain)
+        if (e.live->velocityDelta != 0) {
+            const float scale = e.j.counterweighted ? multibodyForceScale(dt) : 1.0f;
+            m.placeJoint(e, e.live->x, e.live->v + e.live->velocityDelta * scale);
+            e.live->velocityDelta = 0;
+        }
+        if (e.j.onRail() && e.live->hookImpulse != vec3(0)) {
+            // 0x4DD710 ignores force on the sleeping anchor until the connected island wakes in 0x4F0800.
+            if (e.live->awakeFrames == 0) {
+                m.bi->ActivateBody(e.ax->carrier);
+                m.bi->ActivateBody(e.body);
+                e.live->awakeFrames = Joint1::sleepDelay;
+            } else {
+                const auto arm = m.bi->GetRotation(e.body) * Jm(e.j.hookArm - e.j.loadedArm());
+                const auto impulse = Jm(e.live->hookImpulse * (kFrame * multibodyForceScale(dt)));
+                m.bi->AddImpulse(e.body, impulse, m.bi->GetCenterOfMassPosition(e.body) + arm);
+            }
+            e.live->hookImpulse = vec3(0);
+        }
+        if ((e.j.pairedSlider() || e.j.rail) && e.j.mass > 0) m.bi->SetGravityFactor(e.body, multibodyGravityFactor(dt));
         bool followerOfPush = false;
         for (const auto& l : m.links)
             if (l.l.follower == e.key)
@@ -2053,6 +2156,35 @@ void Scene::step(float dt) {
         bodies[i].pos = G(p) * kUnitsPerMetre, bodies[i].rot = G(q);
         bodies[i].vel = G(m.bi->GetLinearVelocity(id)) * kUnitsPerMetre, bodies[i].angVel = G(m.bi->GetAngularVelocity(id));
     }
+    // 0x4EF830 integrates the solved velocity once. Jolt's additional position solve
+    // otherwise moves the slide a second time as the ring turns. Keep the momentum.
+    for (auto& e : m.joints) {
+        auto& j = *e.live;
+        if (!j.rail || !j.grappleLoaded || !m.bi->IsActive(e.body)) continue;
+        if (!j.hinge) {
+            const float speed = glm::dot(G(m.bi->GetLinearVelocity(e.body)), j.axis) * kUnitsPerMetre;
+            m.bi->SetPosition(e.body, Jm(j.pivot + j.arm + j.axis * (e.x + speed * dt)), JPH::EActivation::DontActivate);
+            continue;
+        }
+        // 0x4DD920 normalizes q + (omega * dt / 2) * q. The carrier is integrated first.
+        const float omega = glm::dot(G(m.bi->GetAngularVelocity(e.body)), j.axis);
+        const auto q = glm::angleAxis(e.x + 2.0f * std::atan(omega * dt * 0.5f), j.axis);
+        const auto offset = m.bi->GetCenterOfMassPosition(e.ax->carrier) - e.ax->carrierZero;
+        m.bi->SetPositionAndRotation(e.body, Jm(j.pivot + q * j.loadedArm()) + offset, J(q), JPH::EActivation::DontActivate);
+
+        // 0x4EC9C0 tests all bodies before sleeping the island. The hook has the strictest limits.
+        if (!j.payload) continue;
+        const auto arm = m.bi->GetRotation(e.body) * Jm(j.hookArm - j.loadedArm());
+        const auto tip = m.bi->GetCenterOfMassPosition(e.body) + arm;
+        const bool still = m.bi->GetPointVelocity(e.body, tip).Length() < 0.01f * kFrame * kM &&
+                           m.bi->GetAngularVelocity(e.body).Length() < 0.01f * kFrame &&
+                           m.bi->GetLinearVelocity(e.ax->carrier).Length() < kFrame * kM;
+        j.awakeFrames = still ? std::max(0.0f, j.awakeFrames - dt * kFrame) : Joint1::sleepDelay;
+        if (j.awakeFrames == 0) {
+            const JPH::BodyID bodies[]{e.ax->carrier, e.body};
+            m.bi->DeactivateBodies(bodies, 2);
+        }
+    }
     for (auto& e : m.joints) {
         Joint1& j = *e.live;
         if (j.hinge) {
@@ -2081,7 +2213,8 @@ void Scene::step(float dt) {
     }
 }
 
-// Layout (version 1): body count, {key, Jolt BodyID}; constraint zero count, {key, ref}; constraint count; then
+// Header: bodies {key, Jolt BodyID}, constraint zeros {key, ref}, constraint count.
+// Version 2 also records active knocks {loose ID, origin}. Jolt omits body user data from
 // PhysicsSystem::SaveState(All): global, bodies, contact cache, constraints (our link rows record their warm start).
 std::string Scene::save() const {
     const Impl& m = *impl_;
@@ -2107,12 +2240,18 @@ std::string Scene::save() const {
         if (!m.proxies[i].body.IsInvalid()) ids.push_back({"p" + std::to_string(i), m.proxies[i].body});
     if (!m.lara.IsInvalid()) ids.push_back({"a", m.lara});
     for (size_t i = 0; i < m.rope.size(); ++i) ids.push_back({"q" + std::to_string(i), m.rope[i].body});
-    r.Write(uint32_t(1));
+    const uint32_t knocks = uint32_t(std::ranges::count_if(m.loose, [](const auto& l) { return l.clear > 0; }));
+    r.Write(uint32_t(knocks ? 2 : 1));
     r.Write(uint32_t(ids.size()));
     for (const auto& [key, id] : ids) str(key), r.Write(id.GetIndexAndSequenceNumber());
     r.Write(uint32_t(refs.size()));
     for (const auto& [key, ref] : refs) str(key), r.Write(ref);
     r.Write(uint32_t(m.ordered().size()));
+    if (knocks) {
+        r.Write(knocks);
+        for (const auto& l : m.loose)
+            if (l.clear > 0) r.Write(l.id), r.Write(l.knockedAt.x), r.Write(l.knockedAt.y), r.Write(l.knockedAt.z);
+    }
     m.sys.SaveState(r, JPH::EStateRecorderState::All);
     return r.GetData();
 }
@@ -2124,7 +2263,7 @@ bool Scene::restore(std::string_view state) {
     // Each suspended body owns a constraint to its parent joint. Drop that constraint before the parent.
     for (auto& s : m.swings) m.sys.RemoveConstraint(s.c), m.remove(s.body);
     m.swings.clear();
-    for (auto& e : m.joints) m.dropJoint(e);
+    for (auto it = m.joints.rbegin(); it != m.joints.rend(); ++it) m.dropJoint(*it);
     for (auto& e : m.joints3) m.dropJoint3(e);
     m.joints3.clear();
     clearHinges();
@@ -2140,7 +2279,7 @@ bool Scene::restore(std::string_view state) {
     for (auto& p : m.proxies) m.remove(p.body);
     m.remove(m.lara);
     m.links.clear(), m.joints.clear(), m.loose.clear(), m.vehicles.clear(), m.proxies.clear(), m.ragdolls.clear();
-    m.pending.reset(), m.pendingIds.clear(), m.reserved.clear(), m.pendingRefs.clear();
+    m.pending.reset(), m.pendingIds.clear(), m.reserved.clear(), m.pendingRefs.clear(), m.pendingKnocks.clear();
     if (state.empty()) return false; // old saves and New Game also discard a pending restore from the previous session
     auto r = std::make_unique<JPH::StateRecorderImpl>();
     r->WriteBytes(state.data(), state.size());
@@ -2153,7 +2292,7 @@ bool Scene::restore(std::string_view state) {
     };
     uint32_t version = 0, count = 0;
     r->Read(version), r->Read(count);
-    if (version != 1 || r->IsFailed()) return false;
+    if ((version != 1 && version != 2) || count > 4096 || r->IsFailed()) return false;
     for (uint32_t i = 0; i < count && !r->IsFailed(); ++i) {
         const std::string key = str();
         uint32_t raw = 0;
@@ -2168,8 +2307,23 @@ bool Scene::restore(std::string_view state) {
         r->Read(m.pendingRefs[key]);
     }
     r->Read(m.pendingConstraints);
-    if (r->IsFailed()) return m.pendingIds.clear(), m.reserved.clear(), m.pendingRefs.clear(), false;
+    bool valid = !r->IsFailed();
+    if (valid && version == 2) {
+        r->Read(count);
+        valid = !r->IsFailed() && count <= m.pendingIds.size();
+        for (uint32_t i = 0; i < count && valid; ++i) {
+            int32_t id = 0;
+            vec3 p(0);
+            r->Read(id), r->Read(p.x), r->Read(p.y), r->Read(p.z);
+            valid = !r->IsFailed() && std::isfinite(glm::length(p)) && m.pendingIds.contains("l" + std::to_string(id)) &&
+                    m.pendingKnocks.emplace(id, p).second;
+        }
+    }
+    if (!valid) return m.pendingIds.clear(), m.reserved.clear(), m.pendingRefs.clear(), m.pendingKnocks.clear(), false;
     m.pending = std::move(r);
+    // A pre-constructor save has no bodies yet. Restore its world settings
+    // before the newly loaded unit creates its first constraints.
+    if (m.pendingIds.empty() && !m.pendingConstraints) m.applyRestore();
     return true;
 }
 

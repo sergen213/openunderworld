@@ -304,7 +304,7 @@ void World::restoreBreakables(const nlohmann::json& j) {
         }
     breakableStates_ = std::move(states);
     breakables_.clear();
-    breakableUnits_ = ~uint64_t(0); // bound again on the next tick, keeping these states
+    breakableUnits_ = ~uint64_t(0); // rebind with these states before rebuilding the colliders
 }
 
 // ---- World: explosions ---------------------------------------------------------------------------------

@@ -20,6 +20,36 @@ These observations do not measure every mass, material pair, damping constant or
 In particular the player's load on a pan and the pendulum correction are still estimates.
 Keep original tuning fields separate from live player fields at numerically equal offsets.
 
+## Bedroom rail and ring
+
+The [three GOG pulls](REVERSE_ENGINEERING.md#repeating-the-pull-measurements)
+exercise both directions of the hinge reaction. The measured anchor has
+linear and angular sleep thresholds of 0.01 per game frame. The panel and
+ring have thresholds of 1 and 0.03. The native hinge carries the hook as
+a point mass. During the pull it keeps Jolt's solved momentum. Applying
+the positional correction again advanced the slide by up to 1.30 extra
+units after 12 ticks and released the door early on the long wait.
+
+`StreamReal.BedroomGrappleHingeSaveLoad` checks the travel to within
+0.4 units and the angle to within 0.05 radians at that sample. All three
+watch crossings and release ticks matched. `ProgressionReal.PrologueRingDoorPulledOffByTheGrapple`
+also checks that the detached panel clears the sill and comes to rest.
+The final tumble and the exact tip trajectory still need a frame-by-frame
+comparison. This is a local interaction test.
+
+## Window lift in Southern Mexico
+
+Leaving 6696 while attached to 6695 starts the post. Its horizontal displacement
+drives the gate at 0.75 times that distance. `GameReal.GrappleLeverJointIndependentOfRenderRate`
+compares the pair across presentation rates. `GameReal.GrappleLeverReturnsWhenReleased`
+checks the first lift, the watched interval and the delayed closing movement against
+the [GOG samples](REVERSE_ENGINEERING.md#pc-window-exit-and-gate-travel).
+
+The wall run uses an authored wall plane and the Jolt rope step. The higher
+entry reaches the sill on tick 785 and runs on 884. In the no-climb comparison
+the native catch was six ticks early. The exact wall constraint, blend clocks
+and trajectories at other release heights remain open.
+
 ## Room transitions
 
 The loader uses the portal pair and the source room's offset to build both Jolt meshes in world space.

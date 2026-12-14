@@ -156,7 +156,7 @@ std::optional<UberObjectData> loadUberObject(const cdc::Drm& drm) {
                 }
             }
             section.stateOut.push_back(std::move(out));
-            std::vector<UberAction> actions; // {type, 3 words} records 0x10 apart (0x4D5C60 UberSection_RunStateActions, 0x4D86A0 switchD_006d5ed4::default)
+            std::vector<UberAction> actions; // {type, 3 words} records 0x10 apart (0x4D5C60 UberSection_RunStateActions, 0x4D86A0 UberSection_ExecuteStateAction)
             if (const uint32_t na = at<uint32_t>(ob, st + 0x14)) {
                 const uint32_t list = ptr(ob, st + 0x18);
                 bounded(na, list, 0x10, ob.data.size());

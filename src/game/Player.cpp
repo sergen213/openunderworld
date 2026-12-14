@@ -1100,11 +1100,21 @@ bool Player::wading() const {
 }
 
 constexpr float kWedgeStep = 2.0f, kWedgeTime = 0.25f; // units a tick, seconds
+static bool rappelToLip(const PlayerState& s) {
+    return s.state == State::Jump && s.jumpQuery == 53 && s.jumpAimed && s.aimMarkup >= 0 && s.aimPerch && s.aimClass == 2;
+}
+
 void Player::airMove(float dt, vec2 move) {
     const vec3 prevPos = s_.pos;
     // tru.exe integrator 0x5DB370 Instance_IntegrateVelocity: pos += v t + a t^2 / 2; v += a t (constant acceleration, exact for any t).
     // No terminal velocity: the exe never clamps zVel.
     vec3 d = s_.vel * dt + vec3(0, 0, -0.5f * t_.gravity * dt * dt);
+    if (rappelToLip(s_) && s_.jumpTime == dt) {
+        // The outgoing root step and its turn apply once, on the first airborne tick.
+        d += s_.climbFrom;
+        s_.vel = rotYaw(s_.climbYawTo - s_.yaw - kPi / 2, s_.vel);
+        s_.yaw = s_.climbYawTo;
+    }
     s_.vel.z -= t_.gravity * dt;
     vec3 p = s_.pos;
     bool propped = false; // something under the capsule this tick
@@ -1558,7 +1568,8 @@ bool Player::tryDropToHang() {
 // not T114's sources [O-chart]).
 constexpr float kSafetyReach = 150.0f;
 bool Player::trySafetyDrop(vec3 vel, std::string_view clip, bool act, float extra) {
-    if (s_.grappleUid || s_.regrabCooldown > 0 || glm::length(xy(vel)) < 1.0f) return false;
+    const bool backing = s_.state == State::GrapplePull && s_.grappleContact() && s_.clip == "combat_runback";
+    if ((s_.grappleUid && !backing) || s_.regrabCooldown > 0 || glm::length(xy(vel)) < 1.0f) return false;
     const vec2 heading = glm::normalize(xy(vel));
     int best = -1;
     OnLine bestOn;
@@ -1574,7 +1585,25 @@ bool Player::trySafetyDrop(vec3 vel, std::string_view clip, bool act, float extr
         best = int(li), bestOn = o, bestSide = side;
     }
     if (best < 0) return false;
-    if (act) dropToHang(best, bestOn.seg, bestOn.t, bestSide, clip, true);
+    if (backing) { // T1406. S336 keeps the rope and aligns the clip's marker to the target edge.
+        const vec2 dir = segDir(col_.markup[size_t(best)], bestOn.seg);
+        const vec3 out = vec3(-dir.y, dir.x, 0) * bestSide;
+        constexpr std::string_view runoff = "grapple_rappel_ledge_runoff_back";
+        const auto* c = anims_.find(runoff);
+        if (!c || !grappleBeyondEdge(s_.pos, ropePivot(s_), out) || !anims_.boneAt(*c, 0, 107)) return false;
+        if (!act) return true;
+        s_.aimMarkup = best, s_.aimSeg = bestOn.seg, s_.aimT = bestOn.t, s_.aimSide = bestSide;
+        s_.climbNormal = out;
+        s_.climbFrom = s_.pos;
+        s_.climbTo = bestOn.q;
+        s_.climbYawFrom = s_.yaw;
+        s_.climbYawTo = yawOf(-xy(out));
+        s_.state = State::GrappleRappel;
+        s_.vel = vec3(0);
+        s_.stroke = {};
+        s_.flight = 0;
+        play(runoff, false);
+    } else if (act) dropToHang(best, bestOn.seg, bestOn.t, bestSide, clip, true);
     return true;
 }
 
@@ -2419,7 +2448,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         const int hitType = col_.markup[size_t(li)].type;
         const bool landing = q.landings && !q.strict && q.record == JumpRecord::Ground && (hitType == 2 || hitType == 14);
         const bool perch = hitType == 13 || landing || (hitType == 15 && q.pillars && !q.strict && q.record == JumpRecord::Ground);
-        if ((col_.markup[size_t(li)].type == 1 && h.z < q.minZ) || (q.score.empty() && t >= best.frames) ||
+        if ((col_.markup[size_t(li)].type == 1 && h.z < q.minZ) || (q.score.empty() && !q.sweepLedges && t >= best.frames) ||
             (q.falling && q.v.z - q.gravity * t >= 0.05f))
             return;
         if (q.sight) { // a ledge on the far side of what she jumps at is none (a ledge point lies on its wall: 100 short)
@@ -2427,7 +2456,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             const float len = glm::length(d);
             if (len > 100.0f && col_.raycast(from, d / len, len - 100.0f)) return;
         }
-        int entry = -1;
+        int entry = -1, cls = -1;
         float score = 0;
         uint16_t resultBits = 0, resultUncertain = 0;
         const auto& m = col_.markup[size_t(li)];
@@ -2458,7 +2487,6 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                 !wallSide())
                 return;
         } else {
-            int cls = -1; // the ledge class, worked out on first use (0x728A80 MarkupTest_GetLedgeClass)
             const auto ledgeClass = [&] {
                 if (cls >= 0) return cls;
                 // 0x728687 in Ledge_ClassifyMarkup returns zero for a disabled table.
@@ -2808,7 +2836,15 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             });
             if (hit == record.end()) return;
             entry = int(hit - record.begin());
-            // 0x726690 FreeClimb_ScoreCandidate_guess (the +0x80 terms, summed): kind 0 |t - a| / frames, kind 1 the angle between the way to the hit (the hit less the arc's start; the markups here
+            // 0x726690 with no explicit score terms uses time and angle. All q53 ledges
+            // share the same class bias. The first point along the arc need not be reachable.
+            if (q.sweepLedges) {
+                const vec3 d = h - q.start;
+                const float len = glm::length(d) * glm::length(q.v);
+                score = t / q.frames;
+                if (len > 1e-4f) score += std::acos(std::clamp(glm::dot(d, q.v) / len, -1.0f, 1.0f)) / kPi;
+            }
+            // 0x726690 MarkupQuery_ScoreCandidate (the +0x80 terms, summed): kind 0 |t - a| / frames, kind 1 the angle between the way to the hit (the hit less the arc's start; the markups here
             // do not move) and the arc's velocity, less a, wrapped to 0..2 pi, over 2 pi, each times its weight; the lowest accepted candidate wins (0x728C30 MarkupSearch_PickClassCandidate, below the flight
             // check). Kind 2 (the hold's root against the arc, below) is ported; kinds 3 / 4 count 0 [I] [O: decomp; Wine cc_dice_right_drop take B: profile 27's one candidate scored
             // 0.3094, kinds 0 + 1 give 0.2947, kind 2 the rest (0.015)]. The hold class record's +0x6C (0) is the per-markup constant.
@@ -2831,9 +2867,9 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                     score += std::fmod(std::fmod(ang, 6.2831855f) + 6.2831855f, 6.2831855f) / 6.2831855f * term.w;
                 }
             }
-            // 0x728C30 MarkupSearch_PickClassCandidate keeps a passing candidate only when 0x728320 FreeClimb_CandidateFlightCheck clears it. Profile +0xE8 flightMode 0 / 1 sweep every one (3:
-            // only the attached markup and segment, 4: the attached markup; others pass unswept) [O: asm 0x728320 FreeClimb_CandidateFlightCheck].
-            // 0x727F50 MarkupQuery_BuildFlightToHold builds the flight from the arc's start to the root she would hold it with (FreeClimb_RootFromHold:
+            // 0x728C30 MarkupSearch_PickClassCandidate keeps a passing candidate only when 0x728320 MarkupQuery_CheckCandidateFlight clears it. Profile +0xE8 flightMode 0 / 1 sweep every one (3:
+            // only the attached markup and segment, 4: the attached markup; others pass unswept) [O: asm 0x728320 MarkupQuery_CheckCandidateFlight].
+            // 0x727F50 MarkupQuery_BuildCandidateFlight builds the flight from the arc's start to the root she would hold it with (FreeClimb_RootFromHold:
             // a hold's point 0 less 158.025): start velocity the query's plus +0x14 startVelocity; with +0x2C flags bit 0x1000 and a static
             // markup, 0x7236E0 Jump_SolveGravityFlight solves a gravity flight (-5.72443) keeping that vertical speed, its time the later root of
             // z(t) = dz, the earlier root instead when the flat reach |d.xy| is under +0xB8 flatReachLimit / data +0xC04 jumpMaxFlatDistance (0x7238A0 Jump_IsShortReach) and
@@ -2842,16 +2878,22 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             // as this solves]. 0x727100 Markup_SweepFlight sweeps it with player line queries (flags 0x3E11E7) offset by +0xEC sweepOffset: her root to
             // the start, then every 3 frames from frame 1 (4, 7, ...) to the end; a static hit farther than 31.605 from the
             // flight's end drops the candidate [O: decomp; Wine cc_dice_right: hold 894's candidates dropped (AL 1), 898
-            // kept]. Ours for holds with a static markup and bit 0x400 clear; the others pass unswept [I: their roots,
+            // kept]. Ours for static holds and rappel ledges with bit 0x400 clear. Others pass unswept [I: their roots,
             // 0x723850 Jump_SolveVelocityMoving (moving) / 0x727070 Jump_SolveVelocityFlag400 (0x400) and the object hits (local_f4) are not ported]; ours' rays are
             // playerRay [I: 0x3E11E7's class not decoded].
-            if (q.strict && q.flight && m.type >= 16 && m.type <= 20 && m.points.size() == 3 && m.velocity.empty() &&
-                !(q.profileFlags & 0x400)) {
+            const bool ledge = q.sweepLedges && m.type == 1;
+            const bool hold = m.type >= 16 && m.type <= 20 && m.points.size() == 3;
+            if (q.strict && q.flight && (hold || ledge) && m.velocity.empty() && !(q.profileFlags & 0x400)) {
                 const auto& f = *q.flight;
                 const bool sweep = f.mode == 0 || f.mode == 1 || (f.mode == 3 && int(li) == q.attachMarkup && si == q.attachSeg) ||
                                    (f.mode == 4 && int(li) == q.attachMarkup);
                 if (sweep) {
-                    const vec3 root = m.points[0] - vec3(0, 0, 158.025f), d = root - from;
+                    // q53 solves from the profile origin, even when the candidate came from
+                    // a type-offset arc. Class 2 lands on the lip, the others hang below it.
+                    const vec3 start = ledge ? q.start : from;
+                    const vec3 root = hold ? m.points[0] - vec3(0, 0, 158.025f)
+                                           : ledgeClass() == 2 ? h : h + vec3(n * side * 160.0f, -498.0f);
+                    const vec3 d = root - start;
                     vec3 v = q.v + f.v0;
                     float T = t;
                     if ((q.profileFlags & 0x1000) && t > 0) {
@@ -2870,9 +2912,9 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                         }
                     }
                     T = std::max(T, f.minFrames);
-                    const auto at = [&](float k) { return from + v * k + vec3(0, 0, -kQueryG * 0.5f * k * k); };
+                    const auto at = [&](float k) { return start + v * k + vec3(0, 0, -kQueryG * 0.5f * k * k); };
                     const vec3 end = at(T);
-                    vec3 p0 = s_.pos + f.offset, p1 = from + f.offset;
+                    vec3 p0 = s_.pos + f.offset, p1 = start + f.offset;
                     float k = 0;
                     bool blocked = false;
                     while (!blocked) {
@@ -2910,10 +2952,11 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         const float along = glm::length(xy(h - m.points[size_t(si)]));
         // ours' room-to-hang rule (openBelow, [I]) is not 0x7296C0 Player_MarkupSearch's: the data-driven record's own tests decide there
         // (its hurdle classes 5..11 are ledges with no drop) [O: decomp, lara.drm 0x19AC / 0x17AC]
-        if (!q.score.empty() && best.markup >= 0 && score >= best.score) return;
+        if ((!q.score.empty() || q.sweepLedges) && best.markup >= 0 && score >= best.score) return;
         if (perch || q.strict || openBelow(col_, m, si, along, side)) {
             best = {li, si, along, side, t, entry, resultBits, resultUncertain, from};
             best.score = score;
+            if (q.sweepLedges) best.ledgeClass = int8_t(cls);
         }
     };
     // The class path's candidates: the markup sweep-and-prune pass over x / y (0x70F300 JumpQuery_TestArcMarkup -> 0x463DE0 SweepAndPrune_Query, axes mask 3) of
@@ -3759,7 +3802,9 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     q.hang = q.root = q.start;
     bool hang = false, root = false;
     for (const auto& s : p.starts) {
-        const vec3 at = base + vec3(f * s.out, s.up);
+        // 0x6F9560 adds the type delta to the arc origin along model +Y, opposite her facing.
+        // q53's zero type offset therefore moves the probe another 94.817 forward.
+        const vec3 at = q.start + vec3(f * (p.offset.y - s.out), s.up - p.offset.x);
         if (s.type == 3) q.hang = at, hang = true;
         else if (s.type == 1) q.root = at, root = true;
         if (q.typeStarts < int(q.typeStart.size())) q.typeStart[size_t(q.typeStarts++)] = {s.type, at};
@@ -3781,6 +3826,7 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     q.recordTypes = p.recordTypes, q.recordFlags = p.recordFlags;
     q.resultTypes = p.resultTypes, q.resultRecordFlags = p.resultRecordFlags;
     q.strict = true;
+    q.sweepLedges = p.id == 53;
     // 0x728E2C -> 0x726690 compares scored hits. Beam jump q104 (lara.drm 0x30B84) scores
     // flight time and angle, which distinguish a loop's side from its end at a scaffold corner.
     if (p.id == 27 || p.id == 37 || p.id == 86 || p.id == 87 || p.id == 104) q.score = p.score;
@@ -3794,6 +3840,10 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     out.target = j;
     if (j.markup < 0) return out;
     out.flags = j.resultFlags, out.uncertain = j.resultUncertain;
+    if (j.ledgeClass >= 0) {
+        out.cls = j.ledgeClass;
+        return out;
+    }
     // +0xA80 jumpTargetType = the candidate's +0xC0, which only the ledge class table fills (+0x2C bit 0x40) [O: decomp]; the class
     // table's "none of the bands" (ours 4) left 0 under Wine (groundAim) [I]
     if (q.classify) {
@@ -3979,6 +4029,85 @@ void Player::reaimJump(float dt) {
     s_.aimLeft -= dt;
 }
 
+// T256 releases the flight on the last key. R46 scales to the landing time from the
+// unrefined arc (0x752C50). The pre-launch heading survives the take-off's root motion.
+void Player::rappelTakeoff(float dt) {
+    const float before = s_.yaw;
+    const vec3 delta = advanceRoot(dt);
+    if (!clipDone()) {
+        s_.pos += delta;
+        return;
+    }
+    constexpr std::string_view air = "NG_InAir_Feet_Forward_stage1";
+    const auto* profile = anims_.traversalQuery(53);
+    const auto* clip = anims_.find(air);
+    float rate = 1;
+    if (rappelToLip(s_) && profile && clip && size_t(s_.aimMarkup) < col_.markup.size() &&
+        size_t(s_.aimSeg) + 1 < col_.markup[size_t(s_.aimMarkup)].points.size() && s_.aimLeft > dt) {
+        const vec3 hit = pointOn(col_.markup[size_t(s_.aimMarkup)], s_.aimSeg, s_.aimT);
+        const vec3 origin = s_.jumpStart - s_.climbNormal * profile->offset.y + vec3(0, 0, profile->offset.x);
+        const vec3 d = hit - s_.pos;
+        const float time = s_.aimLeft;
+        const float vz = s_.vel.z;
+        const float disc = vz * vz - 2 * t_.gravity * d.z;
+        const float root = std::sqrt(std::max(disc, 0.0f));
+        const float refined = disc < 0 ? std::sqrt(2 * d.z / t_.gravity)
+                            : glm::length(xy(d)) < profile->flight.flatReach && vz > root ? (vz - root) / t_.gravity
+                                                                                         : (vz + root) / t_.gravity;
+        s_.aimLeft = std::max(profile->flight.minFrames / 30.0f, refined);
+        rate = std::max(float(clip->durationSeconds()), time) / s_.aimLeft;
+        reaimJump(0);
+        const float facing = yawOf(xy(hit - origin)), turn = wrapAngle(s_.yaw - before);
+        s_.climbFrom = rotYaw(facing - before - kPi / 2, delta);
+        s_.climbYawTo = facing;
+        s_.yaw = wrapAngle(facing + turn);
+        s_.vel = rotYaw(turn - kPi / 2, s_.vel);
+    } else {
+        s_.pos += delta;
+        if (s_.jumpAimed) reaimJump(0);
+        s_.yaw = yawOf(xy(s_.vel));
+    }
+    s_.jumpStart = s_.pos;
+    s_.fallStartZ = s_.pos.z;
+    play(air, false, rate);
+}
+
+// S524 properties 421/422 aim 25 into the lip from the first sample.
+// At the alignment key R1011 settles 12.27 out and plays half its root travel (GOG).
+static void alignRappelLanding(PlayerState& s, const anim::Clip& clip) {
+    const double end = clip.timePerKey / anim::kTimeUnitsPerSecond;
+    const float a = end > s.clipStart ? float(std::clamp((s.clipTime - s.clipStart) / (end - s.clipStart), 0.0, 1.0)) : 1;
+    s.yaw = wrapAngle(s.climbYawFrom + a * wrapAngle(s.climbYawTo - s.climbYawFrom));
+    if (a < 1) s.pos = glm::mix(s.climbFrom, s.climbTo + rotYaw(s.climbYawTo, vec3(0, -25, 0)), a);
+    else s.pos = s.climbTo + rotYaw(s.climbYawTo, vec3(0, 12.27f, 0) + 0.5f * rootTranslation(clip, s.clipTime, false));
+}
+
+// 0x764D80 / T865, S524. Aiming only reserves the point. The flight must reach
+// a clear lip before the stumble can take over from collision and gravity.
+bool Player::rappelLanding(float dt) {
+    if (s_.aimLeft > dt * 0.5f || size_t(s_.aimMarkup) >= col_.markup.size()) return false;
+    const auto& m = col_.markup[size_t(s_.aimMarkup)];
+    const auto* clip = anims_.find("ledge_attach_bad");
+    if (m.type != 1 || size_t(s_.aimSeg) + 1 >= m.points.size() || !clip) return false;
+    const vec3 hit = pointOn(m, s_.aimSeg, s_.aimT);
+    const vec2 d = segDir(m, s_.aimSeg);
+    const vec3 top = vec3(d.y, -d.x, 0) * s_.aimSide;
+    if (glm::distance(s_.pos, hit) > t_.radius || ledgeRoomClass(col_, hit, top) != 2) return false;
+    s_.ledge = s_.aimMarkup, s_.ledgeSeg = s_.aimSeg, s_.ledgeSide = s_.aimSide, s_.ledgeT = s_.aimT;
+    s_.aimMarkup = -1, s_.aimLeft = 0, s_.jumpAimed = false;
+    s_.climbFrom = s_.pos, s_.climbYawFrom = s_.yaw;
+    s_.climbTo = hit, s_.climbYawTo = yawOf(xy(top));
+    s_.state = State::ClimbUp;
+    s_.vel = vec3(0);
+    // R1011. The first sample advances before the pattern's rate is applied.
+    // 0.9362 in each of the three GOG flights (10.97, 17.70, 18.98 frames).
+    play("ledge_attach_bad", false);
+    advanceClip(dt);
+    alignRappelLanding(s_, *clip);
+    s_.clipRate = 0.9362f;
+    return true;
+}
+
 // The one thing the stick does to a free jump: pulled back, it brakes her. The free-flight state S287 (and the wall
 // jump's S1292) runs chart action 511 beside the flight's 510: enter 0x73ECE0 PlayerChart_AirSteerEnter stores the horizontal take-off velocity
 // (context +0x430) and the stick's forward part s0 against her heading (+0x420); every frame 0x750040 PlayerChart_AirSteerUpdate, when the jump has
@@ -4065,7 +4194,10 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
     // Chimney jumps (WallJump.cpp): where a jump takes off, and the count of wall jumps in a row, which tru.exe's
     // chart keeps while the jump group's action 917 stays active (the jump flights and the wall-jump states) [I: read
     // from the states' action lists].
-    if (s_.state != State::Jump) s_.jumpStart = s_.pos, s_.jumpTime = 0, s_.jumpAimed = false, s_.aimMarkup = -1;
+    if (s_.state != State::Jump) {
+        s_.jumpStart = s_.pos, s_.jumpTime = 0, s_.jumpAimed = false;
+        if (s_.state != State::GrappleRappel) s_.aimMarkup = -1; // the runoff ledge is also the step-on target
+    }
     if (s_.state != State::Run) s_.runOffHold = 0;
     else s_.jumpQuery = 56; // the run's state runs q56 every frame (tru.exe under Wine: +0xA84 = 56 while she runs)
     if (s_.state != State::Jump && s_.state != State::JumpPrep && s_.state != State::HangJump && s_.state != State::WallJump) {
@@ -4369,6 +4501,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                 releaseGrapple(false);
                 enterWater();
             }
+        if (s_.state != State::GrappleRappel) s_.wallDriveTicks = 0;
         break;
     case State::DropToHang: {
         // the safety drop's blend onto the clip's start (dropToHang): the offset from where she was fades out linearly
@@ -4496,6 +4629,10 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
     }
     case State::Jump:
     case State::Fall:
+        if (s_.state == State::Jump && s_.clip.starts_with("grapple_rappel_jumpoff_")) {
+            rappelTakeoff(dt);
+            break;
+        }
         // A free leap off a hang: the take-off clip carries her (root motion, turn), then the stored velocity launches.
         if (s_.state == State::Jump && hangTakeOff(s_.clip) && s_.takeOffWait > 0) { s_.takeOffWait -= dt; break; }
         if (s_.state == State::Jump && hangTakeOff(s_.clip) && !clipDone()) {
@@ -4544,7 +4681,13 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             // unflagged column face is a plain 201.6 jump [O-runtime, docs/REFERENCE_COMPARISON.md].
             if (s_.state == State::Jump && s_.jumpTime == 0 && glm::length(xy(s_.vel)) < 1.0f) s_.jumpAimed = true, s_.flight = 0;
             if (s_.state == State::Jump) airBrake(move);
-            if (s_.state == State::Jump && s_.jumpAimed) reaimJump(dt);
+            // 0x73EDC0 only updates a live target. The static sill keeps the solved velocity.
+            if (rappelToLip(s_)) {
+                if (size_t(s_.aimMarkup) < col_.markup.size() && col_.markup[size_t(s_.aimMarkup)].velocity.empty())
+                    s_.aimLeft -= dt;
+                else reaimJump(dt);
+                if (rappelLanding(dt)) break;
+            } else if (s_.state == State::Jump && s_.jumpAimed) reaimJump(dt);
             if (s_.state != State::Jump && s_.state != State::Fall) break; // the aim ended on a pillar
             if (s_.state == State::Jump) s_.jumpTime += dt;
             const bool test = s_.state == State::Jump && !s_.jumpAimed;
@@ -4951,6 +5094,14 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         // Full root motion, no collision: the clip lifts her over the edge (ledgeb_climbup_fast placed by climb()).
         if (s_.clip.starts_with("hurdle_")) {
             if (!hurdleTick(move, dt)) break;
+        } else if (s_.clip == "ledge_attach_bad") {
+            const bool exit = wantsMove && anims_.settleReleased(s_.clip, s_.clipTime); // T729 on event 0x14
+            const auto* clip = anims_.find(s_.clip);
+            if (!exit && clip) {
+                advanceClip(dt);
+                alignRappelLanding(s_, *clip);
+                if (!clipDone()) break;
+            }
         } else {
             s_.pos += toWorld(advanceClip(dt));
             if (!clipDone()) break;
@@ -4960,7 +5111,10 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         if (auto g = col_.groundProbe(s_.pos + vec3(0, 0, t_.stepUp + 100.0f), t_.stepUp + 100.0f + t_.stepDown + 100.0f)) {
             s_.pos.z = g->point.z;
             // tru.exe (Wine): running on, she runs off the hurdle without stopping.
-            if (hurdle && wantsMove && !wantsWalk) { s_.state = State::Run; play("ng_run", true); }
+            if ((hurdle || s_.clip == "ledge_attach_bad") && wantsMove && !wantsWalk) {
+                s_.state = State::Run;
+                play(hurdle ? "ng_run" : "ng_run_start", hurdle);
+            }
             else if (s_.clip == "ledgeb_jumpuptocrouch" || s_.clip == "ledgeu_climbupcrouch") { s_.state = State::Crouch; play("crouch_Idle", true); }
             else { s_.state = State::Idle; play("ng_idle", true); }
         } else {

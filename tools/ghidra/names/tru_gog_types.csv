@@ -1,6 +1,7 @@
 address,struct,how,evidence
 # Globals that hold one of the tru_gog_fields.csv structures: value = the structure lives at the address,
 # ptr = the address holds a pointer to it. Applied by scripts/ApplyStructs.java; see docs/re/NAMES.md.
+0xa037f4,PhysicsWorld,ptr,0x4963BA stores the new world before the gravity setter.
 0xe7f088,GameTracker,value,static gameTracker (docs/re/TIMING.md; MAIN_ProcessMainState argument 2 in MainG2 0x5E0190)
 0xe7ed60,MainTracker,value,static mainTracker (MAIN_ProcessMainState argument 1 in MainG2 0x5E0190; docs/re/STARTUP.md)
 0xfadb58,PlayerData,ptr,player data pointer; only writer is player init 0x721F80 (docs/re/STRUCTURES.md globals)

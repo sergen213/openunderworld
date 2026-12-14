@@ -477,9 +477,9 @@ struct PlayerState {
     // `clipMix` is the other, weighted `mix`, phase-synced; root motion is blended the same way. Empty = single clip.
     std::string clipMix;
     float mix = 0;
-    // The anim layer blend (chart drive only; anim::layerBlendWeights, tru.exe layer +0xF9 blendType / +0x8C blendX / +0x90 blendY / +0x84 subLayerWeights):
+    // The anim layer blend (anim::layerBlendWeights, tru.exe layer +0xF9 blendType / +0x8C blendX / +0x90 blendY / +0x84 subLayerWeights):
     // `clip` is sub-layer 0, `blendClips` the pattern's further anims, `blendWeights` one weight per sub-layer (`clip`
-    // first), rewritten every tick from the chart's parameters. Empty = `clip` alone (legacy never sets it).
+    // first), rewritten every tick from the chart's parameters. Empty = `clip` alone.
     std::vector<std::string> blendClips;
     std::vector<float> blendWeights;
     // `clip` reflected left / right (lara.drm anim request +0x20 flags bit 0x80, e.g. request 979 = ledgeb_jump_right mirrored:
@@ -541,9 +541,20 @@ struct PlayerState {
     // 0xFAE3E8 g_GrappleSwingFlightB against player data +0x9D8 swingDriveHoldFrames), `savingGrab` = seconds the stick has been held back (0xFAE3E0 g_GrappleSwingSavingGrab, +0x9DC swingStopFrames),
     // `wallTime` = seconds she has been turning on the rope (0xFAE3D8 g_GrappleSwingWallTime, +0x9FC ropeTurnTime).
     int32_t grappleUid = 0;
+    // The throw already has an aim target. Query 0x17C reads the rope's
+    // target handle, populated only when the hook hits (0x6996A1).
+    int32_t grappleContact() const { return state == State::GrappleThrow ? 0 : grappleUid; }
     vec3 grappleAnchor{0};
-    float ropeLength = 0;
+    vec3 grappleHitOffset{0}; // impact relative to the sight feature in its unit's bind pose
+    uint32_t wallDriveTicks = 0; // 0 unarmed, 1 + ticks since passing the outward wall-run threshold
+    float ropeLength = 0, previousRope = 0;
     GrappleKind grappleKind = GrappleKind::Ceiling;
+    struct PullStroke {
+        int ticks = 0, slow = 0; // ticks since S423 entry, consecutive ticks below rest speed
+        float pitch = 0, effort = 0; // animation layer +0x8C / +0x90
+        float carrierSpeed = 0; // units per 30 Hz frame from the last physics step
+    } stroke;
+    void blendGrapplePull();
     float ropeMax = 0; // the target's longest rope (GrappleTarget::rope), 0 = g_grapple's
     uint8_t ropeBends = 0;
     std::array<vec3, kRopeBends> ropeBend{};
@@ -594,7 +605,7 @@ struct PlayerState {
     float aimT = 0, aimSide = 1, aimLeft = 0;
     bool aimPerch = false;
     // The aimed jump's result flags (player +0xAC0 jumpTargetFlags, the query's +0x9C record; bit 2 close) and target type (+0xA80 jumpTargetType, the
-    // ledge class), for the state chart only (Player::aimGroundJump); not saved, not read by the controller.
+    // ledge class). A class-2 wall jump settles on the lip (S524).
     uint16_t aimFlags = 0;
     int8_t aimClass = 0;
     // The jump query in effect (tru.exe player +0xA84): the last one a state ran, kept until another runs (Wine: the
@@ -622,6 +633,7 @@ struct PlayerState {
 
 // The rope's pivot (its last bend, else the anchor) and its length from the anchor to the pivot along the bends.
 vec3 ropePivot(const PlayerState& s);
+bool grappleBeyondEdge(vec3 feet, vec3 pivot, vec3 edgeNormal);
 float ropeBentLength(const PlayerState& s);
 // Slack in the rope between her hand and its pivot (0 = taut), and the rope as drawn: hand -> bends -> hook with the slack hanging and a decaying wave
 // (docs/GAMEPLAY.md "Grapple rope look"). `path` is the polyline, at most maxPoints points come back.
@@ -680,13 +692,13 @@ struct MarkupProfile {
     float ladderFaceDeg = 0;
     uint32_t flags = 0;           // +0x2C (0x80 coming down, 0x40 the ledge class table, 0x400 no gravity)
     int frames = 0;               // +0xA4, else object data +0xBDE
-    // 0x728320 FreeClimb_CandidateFlightCheck's flight check on a picked candidate (0x727F50 MarkupQuery_BuildFlightToHold builds the flight to the root it would hold, 0x727100 Markup_SweepFlight
+    // 0x728320 MarkupQuery_CheckCandidateFlight's flight check on a picked candidate (0x727F50 MarkupQuery_BuildCandidateFlight builds the flight to the root it would hold, 0x727100 Markup_SweepFlight
     // sweeps it): +0x14 startVelocityAdd added to the start velocity, +0xB8 flatReach the flat reach (else object data +0xC04 defaultFlatReach) choosing 0x7236E0 Jump_SolveGravityFlight's
     // root, +0xBC minFlightFrames the shortest flight in frames (else data +0xC08 defaultMinFlightFrames), +0xE8 flightMode the mode (0 / 1 sweep every candidate), +0xEC
     // the ray offset off her root and the flight [O: decomp]
     struct Flight { vec3 v0{0}; float flatReach = 0, minFrames = 0; uint32_t mode = 0; vec3 offset{0}; };
     Flight flight;
-    // +0x80 scoreTerms / +0x84 scoreTermCount: 0x726690 FreeClimb_ScoreCandidate_guess's 12-byte terms {kind, a, weight} summed per candidate; 0x728C30 MarkupSearch_PickClassCandidate keeps the lowest [O: decomp]
+    // +0x80 scoreTerms / +0x84 scoreTermCount: 0x726690 MarkupQuery_ScoreCandidate's 12-byte terms {kind, a, weight} summed per candidate; 0x728C30 MarkupSearch_PickClassCandidate keeps the lowest [O: decomp]
     struct Score { uint32_t kind = 0; float a = 0, w = 0; };
     std::vector<Score> score;
     struct Start { int type; float up, out; };
@@ -786,6 +798,27 @@ public:
     // Grapple.cpp: target attachment; ropeMax = the target's longest rope (GrappleTarget::rope), 0 = g_grapple's
     void attachGrapple(vec3 anchor, int32_t uid, GrappleKind kind = GrappleKind::Ceiling, float ropeMax = 0);
     void releaseGrapple(bool jump);               // let go, keeping the swing's momentum
+    void trackMounted(vec3 anchor, vec3 origin, float speed, bool pullable) {
+        s_.grappleAnchor = anchor;
+        mountedOrigin_ = origin;
+        mountedSpeed_ = speed;
+        mountedPullable_ = pullable;
+    }
+    void pinMountedHook(vec3 contact, vec3 offset) {
+        s_.grappleHitOffset = offset;
+        s_.grappleAnchor = contact;
+        s_.ropeLength = std::min(maxRope(), glm::distance(s_.grappleAnchor, mountedOrigin_));
+    }
+    void setGrappleCarrierSpeed(float speed) { s_.stroke.carrierSpeed = speed; }
+    vec3 mountedOrigin() const { return mountedOrigin_; }
+    bool mountedPullable() const { return mountedPullable_; }
+    bool grappleGround(vec3 rootBone) const;
+    std::optional<collision::Hit> grappleSupport(vec3 rootBone) const;
+    std::optional<collision::Hit> grappleSideWall(vec3 rootBone) const;
+    bool canPullGrapple() const {
+        const auto& t = anims_.grapple;
+        return s_.grappleContact() && mountedPullable_ && s_.stroke.slow <= t.pullTicks && s_.ropeLength > t.pullDistance;
+    }
     float maxRope() const { return s_.ropeMax > 0 ? s_.ropeMax : anims_.grapple.maxRope; } // 0x698B40 Grapple_GetMaxRope
     // Object collision the rope's bends meet besides the collision mesh's (World::ropeSolids_: fixed rigid bodies that
     // collide with nothing else in ours). Kept by pointer; World sets it before each tick.
@@ -1017,7 +1050,15 @@ private:
     bool tryHurdleDown();                      // down off an obstacle's ledge (hurdle_down_*)
     bool hurdleTick(vec2 move, float dt);      // State::ClimbUp hurdle_* clip; true when it ended on the ground
     // A ledge (markup 1) to jump onto: segment point, hang side, and the jump query frame it is met at.
-    struct JumpTarget { int markup = -1, seg = 0; float t = 0, side = 1, frames = 0; int entry = -1; uint16_t resultFlags = 0, resultUncertain = 0; vec3 from{0}; float score = 0; };
+    struct JumpTarget {
+        int markup = -1, seg = 0;
+        float t = 0, side = 1, frames = 0;
+        int entry = -1;
+        uint16_t resultFlags = 0, resultUncertain = 0;
+        vec3 from{0};
+        float score = 0;
+        int8_t ledgeClass = -1; // class at contact, before the flight sweep refines the time
+    };
     // from: the arc start (the hit's target type) the hit time belongs to; entry: the class record entry that passed (-1: the default checks); resultFlags: the result record's bits for the
     // hit (JumpQuery::result: candidate +0xA0 resultBits word 0, which becomes player +0xAC0); resultUncertain: the bits of result
     // entries whose tests ours cannot evaluate (strict searches; the rest of the answer stands)
@@ -1038,7 +1079,7 @@ private:
         vec2 dir{0, 1};
         float frames = 40, minT = 1, cone = 3.1415927f, minDist = 20;
         float gravity = 5.72443f; // a 30 Hz frame^2 (0x771830 JumpQuery_BuildArc: 5.72443, +0x2C bit 0x400 0.001)
-        bool falling = false, classify = false;
+        bool falling = false, classify = false, sweepLedges = false;
         JumpRecord record = JumpRecord::None;
         int attach = 0;
         int attachMarkup = -2, attachSeg = 0; // +0xC94 attachedMarkup's markup / segment (-1 none); -2: her controller's ledge
@@ -1066,13 +1107,13 @@ private:
         float cornerZone = 0; // MarkupProfile::cornerZone (kinds 28..30)
         int moveZone = -1;    // the chart state's property 499 (0x1F3) markupSearch is asked under; < 0 not known
         float beamInset[2] = {0, 0}; // MarkupProfile::beamInset (strict sweeps of beams, type 14)
-        const MarkupProfile::Flight* flight = nullptr; // data-driven searches: 0x728320 FreeClimb_CandidateFlightCheck's flight check (markupSearch)
+        const MarkupProfile::Flight* flight = nullptr; // data-driven searches: 0x728320 MarkupQuery_CheckCandidateFlight's flight check (markupSearch)
         MarkupProfile::Capsule poleH, poleV, hold; // MarkupProfile's class-record capsules (kind 10 on poles / holds)
         float ladderFaceDeg = 0;                   // MarkupProfile::ladderFaceDeg (kind 21 on ladders)
         // The profile's arc starts per target type (+0x8C) for the strict sweep's ladders / pillars (markupSearch).
         std::array<std::pair<int, vec3>, 8> typeStart{};
         int typeStarts = 0;
-        // Pick by 0x726690 FreeClimb_ScoreCandidate_guess's score (the lowest accepted candidate) instead of the earliest hit: MarkupProfile::score's terms (empty: the earliest)
+        // Pick by 0x726690 MarkupQuery_ScoreCandidate's score (the lowest accepted candidate) instead of the earliest hit: MarkupProfile::score's terms (empty: the earliest)
         std::span<const MarkupProfile::Score> score;
     };
     // The first ledge the query meets: a ledge point within the ledge record's capsule round the query's own arc, or
@@ -1199,9 +1240,13 @@ private:
     void rail(bool jumpPressed, bool dropPressed, float dt);
     void grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPressed, float dt); // Grapple.cpp
     void rappel(vec2 move, bool climb, bool jumpPressed, bool dropPressed, float dt);
+    void driveWallRun(vec3 line, float side, float dt, vec3& velocity);
+    void rappelFromLedge(float up, float side, float dt);
     void rappelOnto(const collision::Hit& wall, vec3 vel, std::string_view clip);
     void standUp(); // let go of the rope, standing
     void jumpOffRope(vec2 move); // Jump on the rope: the leap off it (hanging free: along her facing; on a wall: by the stick)
+    void rappelTakeoff(float dt);
+    bool rappelLanding(float dt);
     void wrapRope(vec3 oldHand, vec3 hand); // bends the rope round geometry / straightens it (Grapple.cpp)
     const glm::mat4* ropeBody(int32_t uid) const; // the first collider frame of object `uid` the rope can meet, null none
     void land(vec2 move);
@@ -1209,6 +1254,9 @@ private:
     const LaraCollision col_; // her queries meet objects with oflags bit 0x08 only (LaraCollision)
     const AnimLibrary& anims_;
     const std::vector<collision::Dynamic>* ropeSolids_ = nullptr; // setRopeSolids
+    vec3 mountedOrigin_{0};
+    float mountedSpeed_ = 0;
+    bool mountedPullable_ = true;
     Tuning t_;
     PlayerState s_;
     bool walk_ = false; // Actions::walk of the current tick (land() reads the chart's stick level 0x191)
@@ -1295,6 +1343,8 @@ struct GrappleTarget {
     float range = 0, rope = 0;
     int model = 0; // the object model carrying the grapple feature: offered while a section shows it (uber objects)
     vec3 sight{0}; // the grapple feature (0x6FF040 Grapple_GetTargetPoint: query 0xDE), where the line of sight ends (0x713090 Targeting_CastSightRay); == pos unless named
+    bool pullable = true;
+    float forceScale = 1;
 };
 // A `checkpoint` / `invis_checkpoint` intro: respawn transform in its unit's frame (tru.exe 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint).
 struct Checkpoint {
@@ -1612,6 +1662,7 @@ public:
     std::optional<SenseRule> senseRule(int st);
     // The rope's pull on the Mounted grapple target she is braced against (Objects.cpp); true while it drives a joint.
     bool pullGrappled(const Actions& a);
+    bool applyGrappleStroke(const GrappleTarget& target, float dt);
     // The anim-graph object whose "use" record (kind 8) she engages on this interact press, 0 none (Objects.cpp).
     int32_t engagedUse(bool pressed);
     // The switch whose use waits on her walk-up (Player::approach) and where she ends: World::useSwitchClip's stand point.
@@ -1659,7 +1710,7 @@ public:
     glm::mat4 grappleTargetMotion(int32_t uid, int32_t model) const;
     // A unit's grapple target where its feature is now, world frame (Combat.cpp); by uid: nullopt when none is loaded.
     GrappleTarget liveGrapple(const GrappleTarget& g, vec3 offset) const;
-    std::optional<GrappleTarget> grappleTargetNow(int32_t uid) const;
+    std::optional<GrappleTarget> grappleTargetNow(int32_t uid, bool bindPose = false) const;
     // Skin palette (model space) of uber object `uid`'s section `section` at the animation its section instance's anim
     // component plays (transitions 0x4D4A00 UberSection_StartTransition, state actions 2 / 3 0x4D86A0 UberSection_ExecuteStateAction), nullopt while it stands in the bind pose.
     std::optional<std::vector<glm::mat4>> uberSectionPose(int32_t uid, int32_t section) const;
@@ -1732,7 +1783,8 @@ public:
     float fovDeg = 60.0f; // vertical FOV, from config
     // Scripted reveal camera (Camera.cpp, docs/GAMEPLAY.md "Cameras"): a unit camera spline replaces the orbit
     // camera until it ends; Lara's stick is zeroed meanwhile when a script disabled her control (larabase 56).
-    bool splineCameraActive() const { return bool(splineCam_); }
+    bool splineCameraActive() const;
+    uint32_t activeCameraType() const;
     // The unit whose camera spline is playing (its tracks are in that unit's frame), else the current unit: the unit the
     // renderer's portal walk starts from (a l2_puzzleroom spline seen from l2_hubhall must not clip to hubhall's portals).
     const std::string& cameraUnit() const;
@@ -1918,7 +1970,7 @@ public:
     // ("attached", thunk 0x799840 ScriptThunk_CallAttached) at the start of the next tick.
     void attachGrapple(vec3 anchor, int32_t uid, GrappleKind kind = GrappleKind::Ceiling, float ropeMax = 0) {
         player_.attachGrapple(anchor, uid, kind, ropeMax);
-        if (const auto* o = script_.find(uid); o && o->script && player_.state().grappleUid == uid) script_.call(uid, 46);
+        if (player_.state().grappleContact()) postGrappleContact(); // airborne catch
     }
     int32_t lastPulled() const { return lastPulled_; } // grapple target whose pull handler ran last (World::tick), 0 = none
     // What the grapple button's press edge did this tick (World::tick; ou-game logs it): thrown at `uid` (`attached`
@@ -2114,8 +2166,9 @@ private:
     // The look point turned toward the gathered focus points (0x5F1540 CameraFocusPoints_Update / 0x6009C0 LaraCamera_UpdateLookDirection): `look` the look tracker's point, `last`
     // last tick's camera, `idle` the look-idle weight, `stick` the move stick's length, `move` her move this tick.
     vec3 updateFocusPoints(vec3 look, const CameraState& last, float idle, float stick, float move, float dt);
+    vec3 cameraSubjectPosition() const;
     bool startSplineCamera(const std::string& unit, uint32_t index, uint32_t value); // autosplinecamera 0
-    bool cameraNative(int op, const std::string& unit, uint32_t index, uint32_t value); // script::Runtime::CameraNative
+    bool cameraNative(script::CameraRequest op, const std::string& unit, uint32_t index, uint32_t value);
     bool tickSplineCamera(float dt); // false once no spline camera plays (Camera.cpp)
     LoadedUnit* findUnit(const std::string& name);
     // Load (or queue) portal neighbours of units_[center], unload the rest; `fresh`: units_ was replaced (level load).
@@ -2140,7 +2193,7 @@ private:
     std::vector<JointSound> jointSounds_;
     // One Jolt step (Objects.cpp): hinge drives, uber joints, loose rigid bodies (tumbling onto the terrain and object
     // collision), then the uber range watches.
-    void stepPhysics(float dt);
+    void stepPhysics(float dt); // zero rebuilds the recorded scene without advancing it
     // Dead enemies' and Lara's ragdolls (Objects.cpp): starting ones get their bodies (with the killing hit's impulse),
     // settled or streamed-out ones lose theirs; after a step (`step`) each body's pose goes back to its owner, and each
     // chunk piece's to its enemy.
@@ -2383,9 +2436,11 @@ private:
     } orbit_;
     float cameraSwing_ = 0; // cameraSwing()
     std::shared_ptr<SplineCamera> splineCam_; // shared_ptr: SplineCamera is complete only in Camera.cpp
-    CameraState blendFrom_; // last spline camera pose, blended out of over kCameraBlendSeconds
-    float blendOut_ = 0;    // seconds of blend-out left
-    bool cameraCut_ = false; // the spline camera started this tick: no interpolation from the previous tick
+    CameraState blendFrom_; // outgoing pose at the moment the camera manager switches
+    float blendOut_ = 0, blendDuration_ = 0;
+    bool cameraCut_ = false; // suppress render interpolation across a cut
+    void switchScriptCamera(bool blend);
+    void blendCamera(float dt);
     bool enemiesFrozen_ = false; // freezeEnemies
     uint64_t ticks_ = 0;
     UnitLoader loader_;
@@ -2483,6 +2538,7 @@ private:
     std::map<int32_t, float> multibodyLo_, multibodyHi_; // native limits issued before hinges exist
     // Rigid-body hinges the grapple pulls this tick (pullGrappled): uid -> the limit it is drawn to, rad/s.
     std::map<int32_t, std::pair<float, float>> hingePull_;
+    int32_t releasingHook_ = 0; // g_grapple's target until its next update after leaving the wall
     // Class-34 rigid bodies with a grapple feature (the tomb gate): their hinge has no motor, the pull moves it.
     bool pulledHinge(const script::Object& o);
     std::set<int32_t> multibodyLimitOff_; // `multibody` 75: objects whose joint limit is switched off (joint +0x174 flags bit 2)
@@ -2579,6 +2635,7 @@ private:
     void uberBegin(int32_t uid, size_t section, uint32_t transition);
     void uberFire(int32_t uid, size_t section, uint32_t kind, uint32_t value);
     void tickUber(float dt);
+    void syncGrappleLoads(const script::Object& object, UberRuntime& rt, const formats::UberObjectData& data);
     void uberAction(int32_t uid, size_t section, const formats::UberAction& a); // a state's entry action (0x4D86A0 UberSection_ExecuteStateAction)
     std::optional<physics::Joint1> makeUberJoint(int32_t uid, int32_t joint); // frame, mass, gravity; at rest at 0
     std::optional<physics::Swing> makeUberSwing(int32_t uid, int32_t joint);
@@ -2668,6 +2725,7 @@ private:
     bool recenterHeld_ = true, fieldCameraHeld_ = true; // press edges (none on the first tick)
     bool fieldCamera_ = false;
     float fieldZoom_ = 0;
+    void postGrappleContact();
     float pullT_ = 0;              // seconds of heaving on a mounted grapple target
     int32_t lastPulled_ = 0;
     std::vector<Pickup> pickedUp_;

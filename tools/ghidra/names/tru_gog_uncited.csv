@@ -1041,6 +1041,7 @@ address,name,confidence,evidence
 0x4d9cc0,PhysicsJoint_GetRelativeAngularVelocity,medium,decompile: body B +0xb0 vector minus body A's (or B's alone if no A)
 0x4d9d20,PhysicsJoint_GetBodyAPointVelocityDot,medium,decompile: point velocity of body A at the anchor, dotted with the offset
 0x4d9df0,PhysicsJoint_GetBodyBPointVelocityDot,medium,decompile: point velocity of body B at anchor +0x10, dotted with the offset
+0x4d9ec0,RopeJoint_GetLength,high,Reads the float at +90 of the constraint passed at 0x6A4AD1 before span clamping and RopeJoint_SetLength.
 0x4d9f30,Joint_ClearFlag8000,medium,decompile: clears bit 0x8000 of the flags at +0x174
 0x4d9f90,Joint_IsLimitEnabled,medium,decompile: tests flag 2<<axis at +0x174; caller Multibody_GetJointLimitBool
 0x4d9fc0,Joint_SetLimit,medium,decompile: sets the per-axis pair at +0xd8/+0xdc; callers Multibody_SetJointLimit and UberJoint_ApplyLimit
@@ -1066,7 +1067,7 @@ address,name,confidence,evidence
 0x4dd3d0,Math_ClampFloat_4DD3D0,medium,decompile: returns value clamped between min and max
 0x4dd500,PhysicsBody_SetMassProperties,medium,decompile: sets mass and inverse mass; warns on bad mass properties
 0x4dd5c0,PhysicsBody_WorldToLocalPoint,medium,decompile: subtracts body pos, rotates by conjugate quat
-0x4dd670,PhysicsBody_RotateVector,medium,decompile: wrapper of Quat_RotateVector
+0x4dd670,PhysicsBody_WorldToLocalVector,high,0x4DD6BE through 0x4DD6D8 negate quaternion XYZ using -0.0 from 0x842AA8 then rotate via 0x49CD40. Used at 0x6996B3 for the surface normal.
 0x4dd920,PhysicsBody_IntegrateOrientation,medium,decompile: q + 0.5*dt*omega*q then normalize
 0x4de390,Vec3_ComputePerpendicular,medium,decompile: picks axis-dependent orthogonal vector then Vector4_Normalize
 0x4dec70,PhysicsGeometry_Init,medium,decompile: zero-init with identity quats; caller PhysicsWorld_AllocGeometry
@@ -2092,7 +2093,7 @@ address,name,confidence,evidence
 0x698c00,RopeBend_UnlinkFromList,medium,decompile: doubly-linked list remove via +0x40/+0x44 links updating head
 0x699370,GrappleRope_SetField40,medium,decompile: setter of +0x40
 0x699380,GrappleRope_ComputeLength,medium,decompile: sums distances along bend list, called by GrappleRope_UpdateLength
-0x699450,GrappleRope_CreateBodies,medium,decompile: allocs physics body/joint, sphere shape; called by GrappleRope_Attach
+0x699450,GrappleRope_CreateBodies,high,GrappleRope_Attach creates the Anchor Body at +58. 0x69955A loads sphere mass 5 from 0x841184. Damping 0.02.
 0x699c90,GrappleRope_Reset,medium,decompile: called by GrappleRope::GrappleRope and clears handles, fields and InstanceHandle
 0x69a100,PhysObData_ClearPendingEvents,medium,decompile: sets 8 slot ids to -1; called by PhysicalObject_Init
 0x69a140,PhysObData_AddPendingEvent,medium,decompile: fills first free of 8 slots and prints on overflow

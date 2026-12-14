@@ -132,6 +132,15 @@ float camForceStrength(const CamForceSet* s, float offBehind, const ForceInputs&
 ClipBlend clipBlend(std::string_view from, std::string_view to) {
     struct Row { std::string_view name; int blend, start; };
     static constexpr Row kRows[] = {
+        {"combat_runback", 8, 3}, {"grapple_rappel_ledge_runoff_back", 3, 1}, // S731 / S336, patterns 548 / 766
+        {"grapple_rappel_idle", 3, 1}, {"grapple_rappel_ledge_stepon", 6, 1},
+        {"grapple_rappel_up_left_45", 4, 4}, {"grapple_rappel_down_left_45", 5, 1},
+        {"grapple_rappel_free_wall_land_prepareL", 5, 3}, {"grapple_rappel_shuffle_right", 4, 1},
+        {"grapple_rappel_shuffle_left", 4, 1}, {"grapple_rappel_left", 5, 3}, {"grapple_rappel_right", 5, 3},
+        {"grapple_rappel_walk_left", 5, 3}, {"grapple_rappel_walk_right", 5, 3},
+        {"grapple_rappel_left_turn_right", 5, 3}, {"grapple_rappel_right_turn_left", 5, 3},
+        {"grapple_rappel_stop_left", 3, 3}, {"grapple_rappel_stop_right", 3, 3},
+        {"grapple_rappel_jumpoff_right", 3, 1}, {"grapple_rappel_jumpoff_left", 3, 1}, {"grapple_rappel_jumpoff_back", 3, 1},
         {"ng_idle", 4, 4}, {"ng_walk", 4, 1}, {"ng_run_start", 4, 6}, {"ng_run", 4, 4}, {"ng_running_stop", 4, 4},
         {"ng_standing_jump", 6, 6}, {"ng_running_jump_forwards", 2, 1}, {"NG_InAir_Feet_Forward_stage1_standing", 2, 2},
         {"NG_InAir_Feet_Forward_stage1", 5, 1}, {"NG_InAir_Feet_Forward_stage2", 3, 3}, {"NG_InAir_Feet_Forward_stage3", 5, 1},
@@ -206,6 +215,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"ledgeb_untargeted_jump_back_antic", 7, 4}, {"ledgeb_idle_to_jump_right_antic", 1, 1}, {"ledgeb_jump_right_antic", 10, 0},
         {"ledgeb_jump_right_antic_to_idle", 1, 1}, {"ledgeb_jump_right_from_antic", 1, 1},
         {"ledgeb_bad_attach_M", 3, 5}, {"ledgeb_bad_attach_recover", 10, 5}, {"ledgeb_jumpuptostand", 3, 3},
+        {"ledge_attach_bad", 6, 1}, // S524 graph 22, pattern 1011
         // ledge corners: requests 1040, 1041, 1030, 1031, 1045, 1046, 1038, 1039, 1037, 1036
         {"ledgeb_concave_right_phase1", 3, 2}, {"ledgeb_concave_right_phase2", 3, 1}, {"ledgeb_convex_right_phase1", 6, 4},
         {"ledgeb_convex_right_phase2", 6, 4}, {"ledgeb_concave_idle", 4, 2}, {"ledgeb_convex_idle", 8, 4},
@@ -274,6 +284,16 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     // Not listed, their row's +0x1A frame is where they start [I]: the traversal clips of the other families.
     struct Lead { std::string_view name; bool hold; };
     static constexpr Lead kLead[] = {{"ng_standing_jump", false}, {"ng_running_jump_forwards", true}, {"ng_run_start", false},
+                                     {"combat_runback", true}, {"grapple_rappel_ledge_runoff_back", true},
+                                     {"grapple_rappel_idle", true}, {"grapple_rappel_ledge_stepon", true},
+                                     {"grapple_rappel_up_left_45", true}, {"grapple_rappel_down_left_45", true},
+                                     {"grapple_rappel_free_wall_land_prepareL", true}, {"grapple_rappel_shuffle_right", true},
+                                     {"grapple_rappel_shuffle_left", true}, {"grapple_rappel_left", true}, {"grapple_rappel_right", true},
+                                     {"grapple_rappel_walk_left", true}, {"grapple_rappel_walk_right", true},
+                                     {"grapple_rappel_left_turn_right", true}, {"grapple_rappel_right_turn_left", true},
+                                     {"grapple_rappel_stop_left", true}, {"grapple_rappel_stop_right", true},
+                                     {"grapple_rappel_jumpoff_right", true}, {"grapple_rappel_jumpoff_left", true},
+                                     {"grapple_rappel_jumpoff_back", true},
                                      {"hpole_perch_to_top_run", false}, {"hpole_perch_to_top_run_right", false},
                                      {"hpole_perch_Jump_forward", true}, {"hpole_perch_Jump_back", true},
                                      {"perch_jump_forward", false}, // 663, first channel time 50 at 60 Hz on 806
@@ -296,6 +316,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      {"ledgeb_idle_to_jump_back_antic", false}, {"ledgeb_jump_back_antic", false}, {"ledgeb_jump_back_antic_to_idle", false},
                                      {"ledgeb_untargeted_jump_back_antic", false}, {"ledgeb_idle_to_jump_right_antic", false},
                                      {"ledgeb_jump_right_antic", false}, {"ledgeb_jump_right_antic_to_idle", false}, {"ledgeb_jump_right_from_antic", false},
+                                     {"ledge_attach_bad", true},
                                      {"ledgeb_bad_attach_M", false}, {"ledgeb_bad_attach_recover", false}, // 1071 / 1072 start 5 blend 3: frame 2; recover 1012 5 / 10: frame 0
                                      // The ground and air clips: state lengths in the Wine chart corpus are the clip's whole length from
                                      // start - blend (S57 33 ticks = ng_running_stop 17 frames, S1279 44 = ng_generic_land_forwards 22,
@@ -406,6 +427,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "ledgeb_climbupflair", "ledgeb_right_hustle2", "ladder_climb_up_fast", "pillar_climb_up_fast_init", "pillar_climb_up_fast", // hand over hand faster with Interact (Player::tick Shimmy, Player::ladder)
     "ledgeb_idlertol", "ledgeb_right", "ledgeb_right_2", "ledgeb_right_hustle", "ledgeb_right_end", "ledgeb_untargeted_jump_back_antic", // shimmy start / variants / hustle / end, back lean without a target
     "ledgeb_bad_attach_M", "ledgeb_bad_attach_recover", // saving grab (Player::tryGrab)
+    "ledge_attach_bad", // S524 stumble onto the lip
     "ledgeb_reach_right", "ledgeb_reach_settle_right", "ledgeu_reach_right", "ledgeu_reach_settle_right",
     "ledgeb_reach_up", "ledgeu_reach_up", "ledgeb_reach_settle_up", "ledgeb_reach_settle_down", "ledgeu_reach_settle_down",
     "ledgeu_idle", "ledgeu_right", "ledgeu_right_hustle", "ledgeu_rightend", "ledgeu_attach_U", "ledgeu_climbupground", "ledgeu_climbupflair", "ledgeu_climbupcrouch", // the free hang (Player::hangClip)
@@ -492,6 +514,9 @@ const std::vector<std::string_view> kLaraClipNames = {
     "DICE_Rw_to_R_UpL", "DICE_Rw_to_R_UpR", "DICE_Rw_to_Rw_DownL", "DICE_Rw_to_Rw_UpR",
     // grapple (Grapple.cpp)
     "grapple_rappel_free_jumpon", "grapple_rappel_idle", "grapple_rappel_free_swing_forward",
+    "combat_runback", "grapple_rappel_ledge_runoff_back",
+    "grapple_rappel_ledge_stepon", "grapple_rappel_free_wall_land_prepareL", "grapple_rappel_shuffle_right", "grapple_rappel_shuffle_left",
+    "grapple_rappel_stop_left", "grapple_rappel_stop_right",
     "grapple_rappel_free_swing_backward", "grapple_rappel_free_ascend", "grapple_rappel_free_descend",
     "grapple_rappel_free_jumpoff", "grapple_rappel_jumpoff_left", "grapple_rappel_jumpoff_right", "grapple_rappel_jumpoff_back",
     "grapple_rappel_free_rotate_left", "grapple_rappel_free_rotate_right",
@@ -677,8 +702,8 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
                 if (p.id == 1301)
                     if (const auto b = charts->proxyBlock(p))
                         lib.runningJumpProxy = ProxyTarget::block(b->radius, b->cylinder, glm::make_vec3(b->offset), glm::make_vec3(b->euler));
-        // Slide and hang jumps, wall rebound, pole releases, drop, hand transfers and beam jumps.
-        for (int id : {3, 7, 8, 9, 10, 12, 17, 32, 33, 34, 37, 44, 80, 81, 82, 83, 84, 86, 87, 102, 104}) {
+        // Slide and hang jumps, wall rebound, pole releases, drop, rappel jumps, hand transfers and beam jumps.
+        for (int id : {3, 7, 8, 9, 10, 12, 17, 32, 33, 34, 37, 44, 53, 80, 81, 82, 83, 84, 86, 87, 102, 104}) {
             if (auto p = chart::decodeProfile(*charts, id)) {
                 if (lib.traversalQueries.size() <= size_t(id)) lib.traversalQueries.resize(size_t(id) + 1);
                 lib.traversalQueries[size_t(id)] = std::make_shared<const MarkupProfile>(std::move(*p));
@@ -727,7 +752,7 @@ World::World(collision::CollisionMesh col, AnimLibrary anims, Spawn spawn, Tunin
     bindEnemies();
     bindWater();
     setTailoring(tailoring_);
-    script_.setCameraNative([this](int op, const std::string& unit, uint32_t index, uint32_t value) {
+    script_.setCameraNative([this](script::CameraRequest op, const std::string& unit, uint32_t index, uint32_t value) {
         return cameraNative(op, unit, index, value);
     });
     script_.setTimeNative([this](bool world, float target, float seconds) { setTimeScale(world, target, seconds); });
@@ -770,6 +795,40 @@ void World::syncEnemyScripts(bool loading) {
         if (e.generator && e.takeBirth()) script_.generatorBirth(e.generator, uid);
         if (e.takeDeath()) script_.instanceDeath(uid);
     }
+}
+
+void World::postGrappleContact() {
+    const int32_t uid = player_.state().grappleContact();
+    // 0x6C8434 passes the impact point to 0x6A35E0, not the aiming feature.
+    if (const auto* rail = uberJoint(uid, uberModelJoint(uid)); rail && (rail->linkedMotor || rail->onRail())) {
+        const auto target = grappleTargetNow(uid);
+        const auto& s = player_.state();
+        vec3 from = player_.mountedOrigin();
+        if (const auto hand = grappleMount(); hand && size_t(hand->first) < bones_.size())
+            from = vec3(player_.modelMatrix(s.pos, s.yaw, s.pitch, s.roll) * bones_[hand->first] * hand->second[3]);
+        const vec3 to = player_.state().grappleAnchor - from;
+        if (target && glm::length(to) > 1.0f) {
+            // pr_grapplinghook model 0 is a radius-10 sphere. 0x699450
+            // places the anchor centre another 4.74075 out along the normal.
+            float nearest = 1.0f;
+            vec3 contact(0);
+            for (size_t i = 0; i < colliders_.size(); ++i) {
+                const auto& d = col_.dynamics[i];
+                const int section = colliders_[i].section;
+                if (d.id != uid || !d.shape || (section < 0 ? 0 : uberSectionModel(uid, section)) != target->model) continue;
+                const auto inv = glm::inverse(d.transform);
+                const auto hit = d.shape->sweepSphere(vec3(inv * glm::vec4(from, 1)), 10.0f, glm::mat3(inv) * to);
+                if (!hit || hit->t >= nearest) continue;
+                nearest = hit->t;
+                contact = from + to * nearest + glm::mat3(d.transform) * hit->normal * 4.7407503f;
+            }
+            if (nearest < 1.0f) {
+                const auto rotation = glm::mat3(grappleTargetMotion(uid, target->model));
+                player_.pinMountedHook(contact, glm::transpose(rotation) * (contact - target->sight));
+            }
+        }
+    }
+    if (const auto* o = script_.find(uid); o && o->script) script_.call(uid, 46);
 }
 
 void World::tick(const Actions& input) {
@@ -815,7 +874,7 @@ void World::tick(const Actions& input) {
         grapplePress_.uid = grappleAt ? grappleAt->uid : player_.state().grappleUid;
     // Recenter camera (virtual button 8, patch 1.1) [I: snaps the orbit behind her at the rest pitch; the orbit
     // reseeds from the new angles at its distance].
-    if (input.recenter && !recenterHeld_ && !grappleActs && !fieldCamera_ && !splineCam_)
+    if (input.recenter && !recenterHeld_ && !grappleActs && !fieldCamera_ && !splineCameraActive())
         cam_.yaw = player_.state().yaw, cam_.pitch = CameraState{}.pitch, grapplePress_.recentered = grapplePress;
     recenterHeld_ = input.recenter;
     // Field camera (virtual button 13 "Camera"; tru.exe LookAroundState, vtable 0x8842C0 g_vtbl_LookAroundState; viewfinder g_binoculars.drm
@@ -823,7 +882,7 @@ void World::tick(const Actions& input) {
     // the look input aims it (updateFieldCamera). [I] forward / back zoom; leaving the standing states ends it.
     {
         const State st = player_.state().state;
-        const bool standing = !onBike && !health_.dead() && !splineCam_ &&
+        const bool standing = !onBike && !health_.dead() && !splineCameraActive() &&
                               (st == State::Idle || st == State::Walk || st == State::Run || st == State::Stop || st == State::Turn);
         if (input.fieldCamera && !fieldCameraHeld_) {
             fieldCamera_ = !fieldCamera_ && standing;
@@ -855,7 +914,8 @@ void World::tick(const Actions& input) {
         // A post's rope is tied at its feature (0x6FF040 Grapple_GetTargetPoint query 0xDE, 118 up ca_ei_grapple_post), not at its origin 4 under
         // the top of the floor it stands in, where every rope segment from it ran into that floor and no bend could form
         // [O: Wine, l4_temple post 4951: the rope leaves the post's top; I: the other named anchors keep their origin].
-        else attachGrapple(grappleAt->kind == GrappleKind::Post ? grappleAt->sight : grappleAt->pos, grappleAt->uid, grappleAt->kind, grappleAt->rope),
+        else attachGrapple(grappleAt->kind == GrappleKind::Post || grappleAt->kind == GrappleKind::Mounted ? grappleAt->sight : grappleAt->pos,
+                           grappleAt->uid, grappleAt->kind, grappleAt->rope),
              grapplePress_.attached = player_.state().grappleUid == grappleAt->uid;
     }
     // Freshly loaded units (a chapter start) get their scripted objects and colliders before Lara moves, so she
@@ -879,14 +939,45 @@ void World::tick(const Actions& input) {
         }
     }
     player_.setRopeSolids(&ropeSolids_);
+    const auto& attached = player_.state();
+    const auto mounted = attached.grappleUid && attached.grappleKind == GrappleKind::Mounted
+                             ? grappleTargetNow(attached.grappleUid) : std::nullopt;
+    const auto* rail = mounted ? uberJoint(mounted->uid, uberModelJoint(mounted->uid)) : nullptr;
+    if (mounted) {
+        const float frames = std::max(dt * 30.0f, 1e-6f);
+        vec3 contact = mounted->sight;
+        if (attached.grappleHitOffset != vec3(0))
+            contact += glm::mat3(grappleTargetMotion(mounted->uid, mounted->model)) * attached.grappleHitOffset;
+        const float speed = rail && rail->pairedSlider() ? std::abs(rail->v) :
+                            glm::distance(contact, attached.grappleAnchor) / frames;
+        // 0x6A3F20 and 0x7483D0 use segment 1 (+0x90 -> +0x70) at the start of the tick.
+        const vec3 origin = boneWorld(1).value_or(attached.pos + vec3(0, 0, 400.0f));
+        // 0x6A3F20 rejects pulling the body taking the reaction. Separate
+        // sections of an uber object can share a UID but have different bodies.
+        bool sameBody = false;
+        if (carrier.id == mounted->uid && size_t(carrier.dynamic) < colliders_.size()) {
+            const int section = colliders_[size_t(carrier.dynamic)].section;
+            sameBody = (section < 0 ? 0 : uberSectionModel(mounted->uid, section)) == mounted->model;
+        }
+        player_.trackMounted(contact, origin, speed, mounted->pullable && !sameBody);
+    }
+    const bool throwing = attached.state == State::GrappleThrow;
     if (!onBike && !(driver_ && driver_->drive(*this, player_, move, a, dt))) player_.tick(move, a, dt);
+    // 0x6CBF20 receives 0x103 on contact. 0x6A35E0 posts the attached
+    // callback after creating the anchor. Cancelling a throw posts nothing.
+    if (throwing && player_.state().grappleContact()) postGrappleContact();
     tickTimes.playerMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - playerStart).count();
     hingePull_.clear();
     if (player_.state().state != State::GrapplePull) pullT_ = 0;
     else if (uberGrappleOff(player_.state().grappleUid)) player_.releaseGrapple(false); // its state dropped the target (action 0x1A)
+    else if (mounted && (!player_.mountedPullable() || applyGrappleStroke(*mounted, wdt))) pullT_ = 0;
     else if (a.interact) {
-        if (auto* target = const_cast<script::Object*>(script_.find(player_.state().grappleUid)); target) {
-            if (auto* slide = uberSlide(target->uid)) { // a body free on the floor (ca_pu_block_grapple): the rope drags it to her
+        if (const auto* target = script_.find(player_.state().grappleUid)) {
+            // The window's trigger sends the lever commands. Holding Interact
+            // below the window must neither start the motor nor detach the hook.
+            if (script_.pollsRope(target->uid)) {
+                pullT_ = 0;
+            } else if (auto* slide = uberSlide(target->uid)) { // a body free on the floor (ca_pu_block_grapple): the rope drags it to her
                 vec3 delta = player_.state().pos - (target->pos + slide->x);
                 delta.z = 0;
                 float brake = 0;
@@ -898,13 +989,9 @@ void World::tick(const Actions& input) {
             } else if (pullGrappled(a)) { // the rope drags the target's own joint (Objects.cpp)
             } else if (pullT_ < 1.0f && (pullT_ += dt) >= 1.0f) { // [I] a one-second heave runs the target's pull handler, then lets go
                 if (script_.grapplePulled(target->uid)) lastPulled_ = target->uid;
-                // A target whose script waits on `larabase` 26 (the grapple lever posts' state 1, entered by vt 46 on attach)
-                // keeps her on the rope: her weight holds it until she lets go (OU-GRP-005; tru.exe 0x777C30 LaraBase_IsRopeAttachedTo).
-                if (!script_.pollsRope(target->uid)) player_.releaseGrapple(false);
+                player_.releaseGrapple(false);
             }
         }
-    } else if (pullT_ >= 1.0f && script_.pollsRope(player_.state().grappleUid)) {
-        player_.releaseGrapple(false); // heaved, Interact let go: she lets go of the rope, the script sees it detached
     }
     if (!units_.empty()) { // streaming world (src/game/Stream.cpp)
         crossPortals(prev_.pos, player_.state().pos);
@@ -932,7 +1019,11 @@ void World::tick(const Actions& input) {
     // is no motion, so it crosses no trigger plane [I] (else the pull-up out of l3_bedroom_hall's pit, ledge 969,
     // "falls" through kill plane 4379 that lies 231 under the ledge top).
     if (player_.takeReseat()) script_.playerJumped();
-    script_.tick({player_.state().pos, a.interact, engagedUse(a.interact && !interactHeld_), player_.state().yaw});
+    // 0x5CD1B0 samples instance +0x20 before the player's update. Engagement still uses the current pose.
+    script_.tick({player_.state().pos, a.interact, engagedUse(a.interact && !interactHeld_), player_.state().yaw, prev_.pos});
+    // g_grapple 6 -> 4 on leaving a wall. 0x6C5130 clears the target after the next script poll.
+    releasingHook_ = prev_.state == State::GrappleRappel && prev_.grappleKind == GrappleKind::Mounted &&
+                     !player_.state().grappleUid && uberRuntime_.contains(prev_.grappleUid) ? prev_.grappleUid : 0;
     tickTimes.scriptMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - scriptStart).count();
     if (const auto* o = script_.used() ? script_.find(script_.used()) : nullptr) useSwitchClip(*o);
     // The unit scripts' player-unit callbacks, after the script tick so that their events count for this tick.
@@ -998,6 +1089,13 @@ void World::tick(const Actions& input) {
     syncBikeObjects();
     pushUberJoints(push);
     tickObjects(wdt); // object collision + physics doors (Objects.cpp), before enemies and the camera query them
+    if (const int32_t uid = player_.state().grappleUid; uid && player_.state().state == State::GrapplePull)
+        for (const auto& e : script_.events())
+            if (e.kind == script::EventKind::PlayerMessage && e.source == uid && e.target == 0x10D) { // 0x777C90 larabase 27
+                lastPulled_ = uid;
+                player_.releaseGrapple(false);
+                break;
+            }
     // ... gives her its velocity when this tick took her off it into free flight: her point through the carrier's
     // frame now x its inverse a frame ago (0x5D75B0 Instance_GetSegmentPointVelocity), added to her own velocity [O tru.exe: 0x7726D0 Player_LaunchFromJumpQuery adds it to the
     // launch velocity, 0x714630 Player_GetVelocityWithCarrier wherever her velocity is read]. Not to a leap aimed at markup: its flight is solved
@@ -2452,12 +2550,17 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts(bool compareSave
     add(s.loop), str(s.clipMix), add(s.mix), add(s.mirror), add(s.ledgeSeg), add(s.ledgeSide), add(s.runJump), add(s.regrabCooldown), add(s.savingGrab);
     add(s.flight), add(s.fallStartZ), add(s.fallHeight), add(s.climbStance), add(s.climbWarp), add(s.climbFrom), add(s.climbTo);
     add(s.climbYawFrom), add(s.climbYawTo), add(s.grappleAnchor), add(s.grappleKind), add(s.sprintUsed);
+    if (s.grappleUid && s.grappleHitOffset != vec3(0)) add(s.grappleHitOffset);
+    if (releasingHook_) add(releasingHook_);
+    if (s.wallDriveTicks) add(s.wallDriveTicks);
+    if (s.state == State::GrapplePull)
+        add(s.stroke.ticks), add(s.stroke.slow), add(s.stroke.pitch), add(s.stroke.effort), add(s.stroke.carrierSpeed);
     add(s.ropeBends), add(s.polePara), add(s.ropeMax);
     add(s.jumpStart), add(s.jumpTime), add(s.jumpAimed), add(s.wallJumps), add(s.wallTime), add(s.jumpLedge), add(s.jumpFromLedge);
     add(s.jumpVel0), add(s.jumpStick0), add(s.grappleRecoil), add(s.grappleUnequip);
     markup(s.aimMarkup), add(s.aimSeg), add(s.aimT), add(s.aimSide), add(s.aimLeft), add(s.aimPerch), add(s.jumpQuery);
     if (compareSave) {
-        add(s.aimFlags), add(s.aimClass), add(s.beamStopped), add(s.fastAgain), add(s.takeOffWait);
+        add(s.clipStart), add(s.aimFlags), add(s.aimClass), add(s.beamStopped), add(s.fastAgain), add(s.takeOffWait);
     }
     for (const ButtonTime* b : {&s.buttons.jump, &s.buttons.interact, &s.buttons.drop, &s.buttons.grapple})
         add(b->down), add(b->edge), add(b->time), add(b->buffer);
@@ -2476,6 +2579,8 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts(bool compareSave
     for (const auto& m : combat_.ragdoll) add(m);
     part("camera");
     add(cam_.position), add(cam_.target), add(cam_.yaw), add(cam_.pitch), add(cam_.up), add(cam_.fovDeg), add(blendOut_);
+    if (blendOut_ > 0)
+        add(blendDuration_), add(blendFrom_.position), add(blendFrom_.target), add(blendFrom_.up), add(blendFrom_.fovDeg);
     add(splineCameraActive());
     part("bones");
     for (const auto& m : bones_) add(m);
@@ -2526,7 +2631,10 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts(bool compareSave
         part("uber " + std::to_string(uid));
         add(uid), add(rt.fired), add(rt.commanded);
         for (const auto& s : rt.sections) add(s.state), add(s.transition), add(s.time), add(s.length), add(s.clip), add(s.clipTime), add(s.rate), add(s.loop), add(s.model), add(s.carry);
-        for (const auto& [index, j] : rt.joints) add(index), add(j.x), add(j.v), add(j.lo), add(j.hi), add(j.speed), add(j.force), add(j.motor), add(j.limited);
+        for (const auto& [index, j] : rt.joints) {
+            add(index), add(j.x), add(j.v), add(j.lo), add(j.hi), add(j.speed), add(j.force), add(j.motor), add(j.limited);
+            if (j.awakeFrames != j.sleepDelay) add(j.awakeFrames);
+        }
         for (const auto& [l, offset] : rt.links) {
             add(l);
             if (!offset) add(false);

@@ -79,6 +79,21 @@ can be newer than that checkpoint.
 | `ChaptersReal.CroftManorEndingRunsBothCinematics` | The preload and plane fixture releases from the Manor at tick 206 with synchronous movie callbacks. A live save at tick 90 releases on the same tick without replaying the movies. The destination takes its own checkpoint on its next tick. |
 | `Save.TreasureHuntArchiveSurvivesNewGameAndInterruptedWrites` | Retain the ending across autosave rotation, reject reward loss from an older slot, recover damaged primary files and keep a good backup across the next write. |
 
+### Bedroom door
+
+`StreamReal.BedroomGrappleHingeSaveLoad` loads into a new world at four
+offsets from the first pull input (−1, +8, +20 and +28 ticks) on each
+of [three approaches](REVERSE_ENGINEERING.md#repeating-the-pull-measurements).
+The twelve loads restored Jolt state and produced the same serialized
+objects as uninterrupted play 140 ticks after the input. This exercises
+live save snapshots, including a sleeping anchor and a falling leaf.
+Death and a return to the last checkpoint are separate tests.
+
+The optional tenth element of a saved single-axis joint is the remaining
+sleep countdown. Older records start awake. During a panel knock the
+Jolt snapshot also needs the clearance origin for each affected body.
+The version 2 header stores these origins. Other snapshots keep version 1.
+
 ## Streaming and scripted checkpoints
 
 ### Handles and pending rooms
@@ -249,6 +264,21 @@ the seat handoff use ordinary simulation input from the actual spawn.
 The archive lives in `treasure-hunt/checkpoint.ousave` under the native save directory. It is independent
 of the ordinary autosave. A saved ending and an in-progress hunt retain world state, including previously
 collected reward IDs. An older branch missing previously archived rewards cannot replace that archive.
+
+## Jaguar Head Temple gate
+
+`StreamReal.WindowLeverDropAcrossLoad` and `StreamReal.WindowLeverJumpAcrossLoad`
+reload 14 positions in the two sill fixtures. The tests compare gate position and
+speed on every subsequent tick. Post 6695 receives one return command on tick
+712 after a drop or 736 after a jump. Reloading after that command must never
+issue it again.
+
+Six snapshots catch Lara in flight without a previous checkpoint. A manual load
+then uses the unit start for Lara and preserves the moving mechanism. The other
+eight snapshots compare the continued simulation hash. The separate
+[pickup replay](../../tests/selftests/ch12_window_to_jaguar_head.json) checks
+that the interaction stows item 6604 and triggers checkpoint 6621. Loading
+that checkpoint and returning to the road still need continuous coverage.
 
 ## Running the checks
 

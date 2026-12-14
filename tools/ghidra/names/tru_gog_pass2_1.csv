@@ -1770,7 +1770,7 @@ address,name,confidence,evidence
 0x4bcd00,NtUITextEntry_SetBytes424,medium,decompile: lazily creates widget then calls FUN_0059bff0; callee stores 2 bytes +0x424/+0x425
 0x4bcd50,NtUITextEntry_GetByte424,medium,decompile: lazily creates cdc::UITextEntry then returns widget byte +0x424 (set by NtUITextEntry_SetBytes424)
 0x4bcdb0,NtUITextEntry_GetByte425,medium,decompile: lazily creates cdc::UITextEntry then returns widget byte +0x425
-0x4d86a0,UberSection_ExecuteStateAction,high,src/game/Objects.cpp:524 a state's entry actions (Game::uberAction) cite 0x4D86A0; decompile: switch on action type (play anim 2/3, +0x234 byte 1); Ghidra had it as switch label switchD_006d5ed4::default
+0x4d86a0,UberSection_ExecuteStateAction,high,Entry actions 1..26. 0x4D87E6 loads a pointer for 8 and 0x4D87EF replaces the section instance hidden group mask. World::uberAction.
 0x4d9040,PhysBody_RemoveShape,medium,decompile: unlinks shape from body list +0x13C (next +0x84) and clears shape +0x80 owner / +0x84; callers PhysicsWorld_RemoveBody / PhysBody_AttachShape
 0x4d9090,PhysBody_UnlinkList140Entry,medium,decompile: unlinks param from the singly linked list at body +0x140 (next at entry +8) and clears its next
 0x4d91e0,PhysContact_MatchCachedNormals_guess,low,decompile: per point finds nearest unused cached entry (list at +4) within radius^2; copies its normal (negated when ids differ) and marks it used; else zero

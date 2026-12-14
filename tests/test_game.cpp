@@ -4471,6 +4471,186 @@ TEST(GameReal, GrappleTuningFromData) {
     EXPECT_FLOAT_EQ(t->minRope, d.minRope);
     EXPECT_EQ(t->bends, d.bends);
     EXPECT_EQ(t->stowMarker, d.stowMarker);
+    EXPECT_NEAR(t->pullDistance, 395.0695f, 0.001f);
+    EXPECT_NEAR(t->pullStart, 379.2668f, 0.001f);
+    EXPECT_NEAR(t->pullEnd, 126.4223f, 0.001f);
+    EXPECT_NEAR(t->restSpeed, 3.16056f, 0.0001f);
+    EXPECT_FLOAT_EQ(t->wallIdleBrake, 6);
+    EXPECT_EQ(t->wallIdleTicks, 15u);
+    EXPECT_FLOAT_EQ(t->wallReversalDeg, 12.5f);
+    EXPECT_FLOAT_EQ(t->wallResetDeg, 10);
+    EXPECT_EQ(t->wallReversalDelay, 4u);
+    EXPECT_NEAR(t->groundProbeLength, 347.66f, 0.01f);
+    EXPECT_NEAR(t->wallRayLength, 379.27f, 0.01f);
+    EXPECT_EQ(t->pullTicks, 12);
+    EXPECT_FLOAT_EQ(t->pullPitch, 65);
+    EXPECT_NEAR(t->speedFast, 94.8167f, 0.001f);
+}
+
+TEST(Game, GrappleGroundChecksRayDepthAndSlope) {
+    CollisionMesh m;
+    addFloor(m, -200, -150, 200, 150, 0);
+    // Both slopes pass under z=0 at their midpoints. tan(60 degrees) is between 1.7 and 1.8.
+    addQuad(m, {300, -150, -170}, {500, -150, 170}, {500, 150, 170}, {300, 150, -170});
+    addQuad(m, {600, -150, -180}, {800, -150, 180}, {800, 150, 180}, {600, 150, -180});
+    m.build();
+    game::AnimLibrary anims;
+    anims.grapple.groundProbeLength = 299;
+    game::Player player(m, anims);
+    EXPECT_TRUE(player.grappleGround({30, 12, 298}));
+    EXPECT_FALSE(player.grappleGround({30, 12, 300}));
+    EXPECT_FALSE(player.grappleGround({220, 12, 10}));
+    EXPECT_TRUE(player.grappleGround({400, 12, 240}));
+    EXPECT_FALSE(player.grappleGround({700, 12, 240}));
+}
+
+TEST(Game, GrappleRappelSupportUsesTheWallAndTheLastPivot) {
+    CollisionMesh m;
+    addBox(m, {-400, 330, -100}, {400, 380, 700});
+    m.build();
+    game::AnimLibrary anims;
+    game::Player player(m, anims);
+    game::PlayerState s;
+    s.state = State::GrappleRappel;
+    s.grappleUid = 34;
+    s.grappleAnchor = {0, 440, 1000};
+    player.restore(s);
+    const vec3 root(0, 0, 230);
+    EXPECT_FALSE(player.grappleSupport(root));
+    s.climbNormal = {0, -1, 0};
+    player.restore(s);
+    ASSERT_TRUE(player.grappleSupport(root));
+    EXPECT_FALSE(player.grappleSupport({0, -34, 230}));
+    s.ropeBends = 1;
+    s.ropeBend[0] = {0, -35, 540};
+    player.restore(s);
+    EXPECT_FALSE(player.grappleSupport(root));
+    s.ropeBend[0].y = -31;
+    player.restore(s);
+    ASSERT_TRUE(player.grappleSupport(root));
+    for (auto& face : m.faces) face.clientFlags |= 0x0200;
+    EXPECT_FALSE(player.grappleSupport(root));
+}
+
+TEST(Game, GrappleSideWallUsesTheLastPivotAndPerpendicularDistance) {
+    CollisionMesh m;
+    addBox(m, {-500, 180, -300}, {600, 220, 700});
+    addBox(m, {-500, -220, -300}, {600, -180, 700});
+    m.build();
+    game::AnimLibrary anims;
+    game::Player player(m, anims);
+    const vec3 root(0, 0, 250);
+    game::PlayerState s;
+    s.grappleAnchor = {0, 250, 1200};
+    s.state = State::GrappleThrow;
+    s.grappleUid = 34;
+    player.restore(s);
+    EXPECT_FALSE(player.grappleSideWall(root));
+    s.state = State::GrappleSwing;
+    player.restore(s);
+    const auto wall = player.grappleSideWall(root);
+    ASSERT_TRUE(wall);
+    EXPECT_NEAR(wall->point.y, 180, 0.1f);
+    s.ropeBends = 1;
+    s.ropeBend[0] = {0, -250, 1200};
+    player.restore(s);
+    const auto opposite = player.grappleSideWall(root);
+    ASSERT_TRUE(opposite);
+    EXPECT_NEAR(opposite->point.y, -180, 0.1f);
+    anims.grapple.wallRayLength = 179; // diagonal still reaches the wall
+    EXPECT_FALSE(player.grappleSideWall(root));
+    s.yaw = glm::radians(90.0f); // facing the wall
+    player.restore(s);
+    anims.grapple.wallRayLength = 350;
+    EXPECT_FALSE(player.grappleSideWall(root));
+}
+
+TEST(Game, MountedGrappleSupportsOnlyALoadedLineOffTheEdge) {
+    CollisionMesh m;
+    addFloor(m, -600, -500, 0, 500, 0);
+    m.build();
+    const game::AnimLibrary anims;
+    game::Player player(m, anims);
+    const auto leave = [&](vec3 anchor) {
+        game::PlayerState s;
+        s.state = State::GrapplePull;
+        s.pos = {-1, 20, 0};
+        s.grappleUid = 7;
+        s.grappleKind = game::GrappleKind::Mounted;
+        const vec3 root = s.pos + vec3(0, 0, 300);
+        s.ropeLength = glm::distance(root, anchor);
+        player.restore(s);
+        player.trackMounted(anchor, root, 0, true);
+        player.tick({1, 0}, {}, 1.0f / 60);
+    };
+    leave({-1400, 20, 420});
+    ASSERT_EQ(player.state().state, State::GrappleSwing);
+    EXPECT_EQ(player.state().grappleContact(), 7);
+    EXPECT_EQ(player.state().grappleKind, game::GrappleKind::Mounted);
+    EXPECT_GT(player.state().ropeLength, player.state().previousRope);
+    player.releaseGrapple(false);
+    EXPECT_EQ(player.state().state, State::Jump);
+    EXPECT_EQ(player.state().grappleContact(), 0);
+    for (const vec3 anchor : {vec3(-1400, 20, 200), vec3(-180, 20, 420), vec3(1400, 20, 420)}) {
+        leave(anchor);
+        EXPECT_EQ(player.state().state, State::Fall);
+        EXPECT_EQ(player.state().grappleContact(), 0);
+        EXPECT_EQ(player.state().ropeLength, 0);
+    }
+}
+
+TEST(Game, MountedPullRequiresDistanceAndAnUnblockedTarget) {
+    const CollisionMesh mesh;
+    const game::AnimLibrary anims;
+    game::Player player(mesh, anims);
+    player.attachGrapple({800, 0, 0}, 1, game::GrappleKind::Mounted);
+    auto s = player.state();
+    EXPECT_EQ(s.ropeLength, s.previousRope);
+    EXPECT_FALSE(player.canPullGrapple()) << "the hook is still in flight";
+    s.state = State::GrapplePull;
+    s.ropeLength = anims.grapple.pullDistance;
+    player.restore(s);
+    EXPECT_FALSE(player.canPullGrapple());
+    ++s.ropeLength;
+    s.stroke.slow = anims.grapple.pullTicks;
+    player.restore(s);
+    EXPECT_TRUE(player.canPullGrapple());
+    ++s.stroke.slow;
+    player.restore(s);
+    EXPECT_FALSE(player.canPullGrapple());
+    s.stroke.slow = 0;
+    player.restore(s);
+    player.trackMounted(s.grappleAnchor, {}, 0, false);
+    EXPECT_FALSE(player.canPullGrapple());
+}
+
+TEST(Game, MovingCarrierResetsGrappleRestCounter) {
+    const CollisionMesh mesh;
+    const game::AnimLibrary anims;
+    game::Player player(mesh, anims);
+    player.attachGrapple({800, 0, 0}, 1, game::GrappleKind::Mounted);
+    auto s = player.state();
+    s.state = State::GrapplePull;
+    s.stroke.ticks = s.stroke.slow = anims.grapple.pullTicks;
+    player.restore(s);
+    Actions pull;
+    pull.interact = true;
+    player.setGrappleCarrierSpeed(anims.grapple.restSpeed + 1.0f);
+    player.tick({}, pull, 1.0f / 60);
+    EXPECT_EQ(player.state().stroke.slow, 0);
+    EXPECT_GT(player.state().stroke.ticks, 0);
+    player.setGrappleCarrierSpeed(anims.grapple.restSpeed);
+    player.tick({}, pull, 1.0f / 60);
+    EXPECT_EQ(player.state().stroke.slow, 1);
+}
+
+TEST(Game, MountedPullStartsStrongAndSettlesOnTheChartLimit) {
+    const game::GrappleTuning t;
+    EXPECT_FLOAT_EQ(t.pullForce(0), t.pullStart);
+    EXPECT_NEAR(t.pullForce(3), 342.238f, 0.01f);
+    EXPECT_NEAR(t.pullForce(6), (t.pullStart + t.pullEnd) * 0.5f, 0.0001f);
+    EXPECT_FLOAT_EQ(t.pullForce(12), t.pullEnd);
+    EXPECT_FLOAT_EQ(t.pullForce(80), t.pullEnd);
 }
 
 namespace {
@@ -4527,6 +4707,40 @@ TEST(GameReal, GrappleShootsOnTheRope) {
     EXPECT_TRUE(w.combat().drawn);
     EXPECT_GE(w.combat().shotsFired, 3u);
     EXPECT_EQ(leftGun, 0);
+}
+
+// Isolate the carrier check with the grapple feature on the same rigid
+// section as the standing surface. No route or reachability claim.
+TEST(GameReal, MountedGrappleCannotPullItsOwnCarrier) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w(game::UnitLoader([&](const std::string& name) {
+        auto unit = game::loadUnitData(bf, name);
+        for (auto& g : unit.grapples)
+            if (g.uid == 5884) g.model = 0;
+        return unit;
+    }), "l4_traprooms", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.tick({});
+    const auto origin = w.objectOrigin(5884);
+    const auto target = w.grappleTargetNow(5884);
+    ASSERT_TRUE(origin && target && target->pullable);
+    const auto& col = w.collision();
+    const auto top = col.groundProbe(*origin + vec3(0, 0, 610), 150);
+    ASSERT_TRUE(top && top->dynamic >= 0);
+    ASSERT_EQ(col.dynamics[size_t(top->dynamic)].id, 5884);
+    game::PlayerState stand;
+    stand.pos = top->point;
+    w.restore(stand, 0, 0);
+    w.attachGrapple(target->sight, 5884, game::GrappleKind::Mounted);
+    for (int i = 0; i < 90; ++i) w.tick({});
+    ASSERT_EQ(w.player().state().grappleContact(), 5884);
+    ASSERT_GT(w.player().state().ropeLength, w.anims().grapple.pullDistance);
+    Actions pull;
+    pull.interact = true;
+    w.tick(pull);
+    EXPECT_FALSE(w.player().mountedPullable());
+    EXPECT_EQ(w.player().state().stroke.ticks, 0);
 }
 
 TEST(GameReal, MountedGrapplePullsBlockWithoutSwinging) {
@@ -4633,9 +4847,8 @@ TEST(GameReal, ValaskjalfWallRun) {
     EXPECT_LT(s.pos.x, 4200.0f);
 }
 
-// Uber grapple pull targets (their uber state machines watch the pulled joint), tests/replays/grapple_pull.txt from a
-// spot facing each: look up, throw, hold E for a second, and the target's pull handler runs (World::lastPulled); Lara
-// lets go standing. (The naga statue 2457 is a swivelling grapple handle, an anchor: ProgressionReal.GrappleHandlesSwivel.)
+// The same throw and pull lowers a hinged bracket but cannot operate the
+// window lever from below. Both keep the hook attached when Interact ends.
 TEST(GameReal, GrapplePullsUberTargets) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -4669,7 +4882,8 @@ TEST(GameReal, GrapplePullsUberTargets) {
             w.restore(back, back.yaw, -0.25f);
             w.script().playerJumped();
         }
-        bool braced = false;
+        bool braced = false, turned = false;
+        float before = 0;
         for (uint64_t i = 0; i < 5 * 60; ++i) {
             if (i == 72) { // just before the throw (1.2 s)
                 const auto t = w.grappleTarget();
@@ -4679,11 +4893,30 @@ TEST(GameReal, GrapplePullsUberTargets) {
             }
             w.tick(replay.at(i));
             braced |= w.player().state().state == State::GrapplePull && w.player().state().grappleUid == c.uid;
+            const auto* j = w.uberJoint(c.uid, 0);
+            ASSERT_TRUE(j);
+            if (i == 149) before = j->x;
+            if (i >= 150 && c.uid == 2982 && j->x > before + glm::radians(5.0f) && j->x < glm::radians(85.0f)) turned = true;
         }
         EXPECT_TRUE(braced);
-        EXPECT_EQ(w.lastPulled(), c.uid);
-        EXPECT_EQ(w.player().state().grappleUid, 0);
-        EXPECT_EQ(w.player().state().state, State::Idle);
+        EXPECT_EQ(w.player().state().grappleContact(), c.uid);
+        EXPECT_EQ(w.player().state().state, State::GrapplePull);
+        const auto* j = w.uberJoint(c.uid, 0);
+        ASSERT_TRUE(j && w.uberState(c.uid));
+        if (c.uid == 2982) {
+            EXPECT_TRUE(turned) << glm::degrees(before) << " -> " << glm::degrees(j->x);
+            EXPECT_GE(glm::degrees(j->x), 85.0f);
+            EXPECT_LT(glm::degrees(j->x), 92.0f);
+            EXPECT_EQ((*w.uberState(c.uid))[1], 1u);
+        } else {
+            EXPECT_NEAR(j->x, before, 0.5f);
+            EXPECT_EQ((*w.uberState(c.uid))[0], 2u);
+            EXPECT_EQ((*w.uberState(c.uid))[1], 0u);
+        }
+        Actions release;
+        release.drop = true;
+        w.tick(release);
+        EXPECT_EQ(w.player().state().grappleContact(), 0);
     }
 }
 
@@ -5955,10 +6188,44 @@ TEST(GameReal, SkippedClosingCutsceneStartsNextChapter) {
     EXPECT_EQ(w.chapter, 2);
 }
 
+// A checkpoint in a 180-degree turn. Blending two look-at points would leave
+// the camera looking at itself halfway through.
+TEST(Game, CameraTransitionRestore) {
+    CollisionMesh m;
+    addFloor(m, -20000, -20000, 20000, 20000, 0);
+    auto w = makeWorld(std::move(m), {0, 0, 0});
+    for (int i = 0; i < 10; ++i) w->tick({});
+    const auto gameplay = w->camera();
+    EXPECT_EQ(w->activeCameraType(), 11u);
+    auto save = w->serializeRuntime();
+    auto& camera = save["camera"];
+    const auto front = glm::normalize(gameplay.target - gameplay.position);
+    camera["blendFrom"] = {{0, 0, 0}, {-front.x * 1000, -front.y * 1000, -front.z * 1000}, {0, 0, 1}, 40};
+    camera["blendOut"] = 0.125;
+    camera["blendDuration"] = 0.25;
+    w->restoreRuntime(save);
+    ASSERT_EQ(w->activeCameraType(), 3u);
+    w->tick({});
+    EXPECT_NEAR(glm::distance(w->camera().position, gameplay.position * 0.5f), 0, 0.05f);
+    EXPECT_NEAR(w->camera().fovDeg, (40 + w->fovDeg) * 0.5f, 0.001f);
+    const auto look = w->camera().target - w->camera().position;
+    EXPECT_GT(glm::length(look), 100.0f);
+    EXPECT_NEAR(glm::dot(glm::normalize(look), front), 0, 0.001f);
+    EXPECT_NEAR(glm::dot(glm::normalize(look), w->camera().up), 0, 0.001f);
+    camera.erase("blendDuration"); // pre-0.79 saves used a fixed half-second return
+    w->restoreRuntime(save);
+    w->tick({});
+    EXPECT_NEAR(w->camera().fovDeg, glm::mix(40.0f, w->fovDeg, 0.75f), 0.001f);
+    camera["blendDuration"] = 0;
+    w->restoreRuntime(save);
+    EXPECT_EQ(w->activeCameraType(), 11u);
+    w->tick({});
+    EXPECT_TRUE(std::isfinite(w->camera().position.x));
+}
+
 // Reveal camera (docs/GAMEPLAY.md "Cameras"): l1_kraken_room plane 37 calls reveal_object 53, which plays camera spline
 // 9 (autosplinecamera 0, camera switch gamebase 53). Its flag +42 = 1 (member default) skips the larabase 56 control
-// lock other reveals take. The camera starts on the spline's first key, and when it ends the dispatchers' done
-// callbacks run and the orbit camera returns.
+// lock other reveals take. Member +44 selects gamebase 53 for both directions.
 TEST(GameReal, RevealCameraPlaysUnitSpline) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -5980,19 +6247,57 @@ TEST(GameReal, RevealCameraPlaysUnitSpline) {
         w.restore(s, 0, 0);
         w.tick({});
     }
-    for (int i = 0; i < 120 && started < 0; ++i, w.tick({}))
-        if (w.splineCameraActive()) started = i;
+    for (int i = 0; i < 120; ++i) {
+        if (w.splineCameraActive()) { started = i; break; }
+        w.tick({});
+    }
     ASSERT_GE(started, 0) << "no spline camera";
+    ASSERT_EQ(w.activeCameraType(), 3u);
+    const auto from = w.previousCamera();
+    EXPECT_EQ(w.camera().position, from.position);
+    EXPECT_EQ(w.camera().target, from.target);
+    EXPECT_EQ(w.camera().up, from.up);
     EXPECT_EQ(w.cameraUnit(), "l1_kraken_room"); // the spline's unit: the renderer's portal walk starts there
     const auto& spline = w.currentUnit().data.cameraSplines.at(9);
+    ASSERT_TRUE(spline.target && spline.target->keys.front().followPlayer);
+    const auto beforePose = w.pose(0);
+    ASSERT_GT(beforePose.size(), 108u);
+    const auto& player = w.player().state();
+    const auto model = w.player().modelMatrix(player.pos, player.yaw, player.pitch, player.roll);
+    const auto focus = vec3(model * beforePose[108][3]);
+    const auto target = w.serializeRuntime().at("camera").at("spline").at("target").at(6);
+    const vec3 targetPos(target.at(0).get<float>(), target.at(1).get<float>(), target.at(2).get<float>());
+    EXPECT_LT(glm::distance(targetPos + w.currentUnit().offset, focus), 0.01f);
     const auto& k0 = spline.camera.keys.front();
-    EXPECT_LT(glm::distance(w.camera().position, vec3(k0.pos[0], k0.pos[1], k0.pos[2]) + w.currentUnit().offset), 200.0f);
+    const auto start = vec3(k0.pos[0], k0.pos[1], k0.pos[2]) + w.currentUnit().offset;
+    EXPECT_GT(glm::distance(from.position, start), 200.0f);
     int ticks = 0;
+    for (; ticks < 6; ++ticks) w.tick({});
+    ASSERT_EQ(w.activeCameraType(), 3u);
+    const auto cam = w.serializeRuntime().at("camera");
+    EXPECT_NEAR(cam.at("blendDuration").get<float>(), 0.25f, 1e-6f);
+    const auto& track = cam.at("spline").at("camera").at(6);
+    const vec3 at = vec3(track.at(0).get<float>(), track.at(1).get<float>(), track.at(2).get<float>()) + w.currentUnit().offset;
+    EXPECT_LT(glm::distance(at, start), 200.0f);
+    EXPECT_LT(glm::distance(w.camera().position, glm::mix(from.position, at, 6.0f / 15)), 0.05f);
+    for (; ticks < 15; ++ticks) w.tick({});
+    EXPECT_EQ(w.activeCameraType(), 8u);
+    EXPECT_TRUE(w.splineCameraActive());
     while (w.splineCameraActive() && ticks < 60 * 30) w.tick({}), ++ticks;
     EXPECT_FALSE(w.splineCameraActive());
+    ASSERT_EQ(w.activeCameraType(), 3u);
+    EXPECT_EQ(w.camera().position, w.previousCamera().position);
+    EXPECT_EQ(w.camera().target, w.previousCamera().target);
+    EXPECT_EQ(w.camera().fovDeg, w.previousCamera().fovDeg);
+    // 0x5F3C70 checks elapsed before drawing the next sample. Tick 0
+    // is the outgoing pose, tick 14 the last blend, tick 15 gameplay.
+    for (int i = 1; i <= 14; ++i) w.tick({});
+    EXPECT_EQ(w.activeCameraType(), 3u);
+    w.tick({});
+    EXPECT_EQ(w.activeCameraType(), 11u);
     // Camera track 9 lasts its last key's time plus the last key's hold events.
     EXPECT_GE(ticks, int(spline.camera.keys.back().time * 60) - 2);
-    for (int i = 0; i < 60; ++i) w.tick({});
+    for (int i = 15; i < 60; ++i) w.tick({});
     EXPECT_TRUE(w.script().playerControl()) << "the done callback did not give control back";
     for (const auto& [key, count] : w.script().failures()) EXPECT_NE(key.first, 53) << key.second;
     std::printf("reveal: plane 37 base (%.0f %.0f %.0f) normal (%.2f %.2f %.2f) started +%d ticks, ended after %d\n",
@@ -6698,55 +7003,211 @@ TEST(GameReal, PressurePlateIndependentOfRenderRate) {
     EXPECT_EQ(plate->joint->position, 0.0f) << "the plate rose after Lara left it";
 }
 
-// l4_trailstart grapple lever post 6695 (ca_ei_lever_grapple_post, uber joints): Lara pulls it with the grapple, its
-// script's command runs section 0's motor (158 units/s), the post slides out on its prismatic joint and drives section
-// 1's joint through their 0.75 link; that joint entering its watched range [158, 1580) sends trigger 14 (section 1:
-// 0 -> 1) from the simulation, not a timer. Interact stays held: let go, the unloaded post returns (GrappleLeverReturnsWhenReleased).
+// CP673 isolated room. The same hook and starting pose must distinguish
+// a single held stroke from four taps with room for the head to coast.
+TEST(GameReal, GrappleSerpentHoldAndRapidStrokes) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto make = worldMaker(bf, "l1_kraken_entrance", game::Spawn{{-954.54f, -1866.51f, 24}, glm::radians(-121.219f)});
+    for (bool hold : {true, false}) {
+        SCOPED_TRACE(hold);
+        auto w = make();
+        float peak = 0;
+        int release = -1, down = -1;
+        for (int t = 0; t < 292; ++t) {
+            game::Actions a;
+            a.grapple = t >= 8 && t < 15;
+            a.interact = t >= 120 && (hold ? t < 278 : t < 162 && (t - 120) % 12 < 6);
+            w->tick(a);
+            const auto& s = w->player().state();
+            if (t == 119) { ASSERT_EQ(s.grappleContact(), 751); }
+            if (t == 133 && hold) {
+                EXPECT_EQ(s.stroke.ticks, 0);
+                EXPECT_EQ(s.stroke.slow, 13);
+            }
+            if (const auto* rail = w->uberJoint(751, 0)) peak = std::max(peak, rail->x);
+            const auto* plate = w->script().find(752);
+            ASSERT_TRUE(plate && plate->joint);
+            if (t >= 120 && !s.grappleUid && release < 0) release = t;
+            if (plate->joint->position < -45 && down < 0) down = t;
+        }
+        EXPECT_EQ(release, hold ? -1 : 167);
+        EXPECT_EQ(down, hold ? -1 : 240);
+        if (hold) {
+            EXPECT_NEAR(peak, 15.2f, 0.2f);
+            ASSERT_TRUE(w->uberJoint(751, 0));
+            EXPECT_NEAR(w->uberJoint(751, 0)->x, -1.0f, 0.05f);
+        }
+    }
+}
+
+// OU-GRP-005. GOG checkpoint 5486, looking into the temple through the window.
+// 6696 leaving the window commands the post. Attaching or pulling from the porch is insufficient.
+static const game::Spawn trailWindow{{63640, -42767, 6530}, glm::radians(180.0f)};
+static game::InputScript windowRappel() {
+    return game::InputScript::load(OU_SOURCE_DIR "/tests/replays/grapple_window.txt");
+}
+
 TEST(GameReal, GrappleLeverJointIndependentOfRenderRate) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
-    const auto replay = game::InputScript::parse("0.1 looky 0.9\n1.1 looky 0\n1.2 grapple 1\n1.3 grapple 0\n2.5 interact 1\n"); // grapple_pull.txt, held
-    const auto w = expectRateIndependent(worldMaker(bf, "l4_trailstart", game::Spawn{{61161, -42611, 4948}, glm::radians(-11.0f)}), replay, 420);
-    EXPECT_EQ(w->lastPulled(), 6695);
+    const auto w = expectRateIndependent(worldMaker(bf, "l4_trailstart", trailWindow), windowRappel(), 420);
+    EXPECT_EQ(w->player().state().grappleContact(), 6695);
+    EXPECT_EQ(w->player().state().state, State::GrappleRappel);
     const auto* post = w->uberJoint(6695, 0);
     const auto* linked = w->uberJoint(6695, 1);
     ASSERT_TRUE(post && linked);
-    EXPECT_GT(post->x, 211.0f) << "pulled out";
-    EXPECT_NEAR(linked->x, 0.75f * post->x, 0.5f) << "the 0.75 link"; // a Jolt constraint row: holds within its drift fix
+    EXPECT_GT(post->x, 500.0f);
+    EXPECT_NEAR(linked->x, 0.75f * post->x, 0.5f);
     ASSERT_TRUE(w->uberState(6695));
     EXPECT_EQ((*w->uberState(6695))[1], 1u);
 }
 
-// OU-GRP-005. The lever post's script (l4_trailstart 6695, type 16052): vt 46 "attached" (instance prototype 64, called by
-// the rope attach 0x6A35E0 GrappleRope_Attach -> 0x799840 ScriptThunk_CallAttached) enters state 1, which loops while `larabase` 26 (0x777C30 LaraBase_IsRopeAttachedTo: her rope is on this
-// instance) and then logs "detached" and sends command 1 (vt 60). Section 0: command 1 takes the out state 1 to 3 (no
-// motor), 1.5 s later to 2 (brake 158 below the gate's weight): the gate falls and drags the post back. Ours let go of
-// the rope after the one-second heave and never called vt 46, so the post stayed out.
+// GOG S352 -> S322 -> S296 -> S524. Start on the sill as in the isolated
+// reference. Input alone must carry her under the gate and into the mask room.
+TEST(GameReal, GrappleLeverWallJumpIntoTemple) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto w = worldMaker(bf, "l4_trailstart", trailWindow)();
+    const auto input = game::InputScript::load(OU_SOURCE_DIR "/tests/replays/grapple_window_jump.txt");
+    game::StickRateFilter filter(game::moveStickRate(bf).value());
+    for (int t = -80; t <= 1050; ++t) {
+        auto a = input.at(uint64_t(t + 80));
+        a.move = filter.step(a.move, 0.5f);
+        w->tick(a);
+        const auto& s = w->player().state();
+        if (t == 733) {
+            EXPECT_EQ(s.state, State::GrappleRappel);
+            EXPECT_EQ(s.grappleContact(), 6695);
+            ASSERT_TRUE(w->uberJoint(6695, 1));
+            EXPECT_GT(w->uberJoint(6695, 1)->x, 940);
+        }
+        if (t == 734) {
+            EXPECT_EQ(s.grappleUid, 0);
+            EXPECT_EQ(s.jumpQuery, 53);
+            ASSERT_TRUE(s.jumpAimed);
+            ASSERT_GE(s.aimMarkup, 0);
+            EXPECT_EQ(s.aimMarkup, markupIndex(*w, 1456));
+            EXPECT_NEAR(s.aimT, 527.0f, 18);
+            EXPECT_EQ(s.aimFlags, 0x200);
+            EXPECT_EQ(s.aimClass, 2);
+        }
+        if (t == 742 || t == 746) {
+            EXPECT_EQ(s.clip, "grapple_rappel_jumpoff_right");
+            EXPECT_NEAR(s.pos.y, t == 742 ? -42280.75f : -42062.09f, 20);
+            EXPECT_NEAR(s.pos.z, 5137.35f, 10);
+            EXPECT_NEAR(glm::degrees(s.yaw), t == 742 ? 179.93f : 121.13f, 1);
+        }
+        if (t == 747) {
+            EXPECT_EQ(s.clip, "NG_InAir_Feet_Forward_stage1");
+            EXPECT_NEAR(s.aimLeft * 30, 18.981f, 0.16f);
+            EXPECT_NEAR(s.clipRate, 1.2370, 0.01);
+        }
+        if (t == 748 || t == 784) {
+            EXPECT_EQ(s.state, State::Jump);
+            EXPECT_NEAR(s.pos.x, t == 748 ? 64244.27f : 63877.21f, 5);
+            EXPECT_NEAR(s.pos.z, t == 748 ? 5158.76f : 4976.31f, 10);
+            EXPECT_NEAR(glm::degrees(s.yaw), 108.56f, 1);
+        }
+        if (t == 785 || t == 799 || t == 883) {
+            EXPECT_EQ(s.clip, "ledge_attach_bad");
+            EXPECT_EQ(s.ledge, markupIndex(*w, 1456));
+            EXPECT_EQ(s.aimMarkup, -1);
+            EXPECT_NEAR(s.pos.x, t == 785 ? 63873.53f : t == 799 ? 63863.02f : 63816.17f, 5);
+            EXPECT_NEAR(s.pos.y, t == 785 ? -41374.71f : -41410.79f, 20);
+            EXPECT_NEAR(std::abs(glm::degrees(s.yaw)), t == 785 ? 113.66f : 180.0f, 1);
+        }
+        if (t == 884) {
+            EXPECT_EQ(s.clip, "ng_run_start");
+            EXPECT_EQ(s.ledge, -1);
+            ASSERT_TRUE(w->uberJoint(6695, 1));
+            EXPECT_NEAR(w->uberJoint(6695, 1)->x, 828.44f, 2);
+        }
+        if (t == 938) {
+            EXPECT_LT(s.pos.x, 63000);
+            EXPECT_NEAR(s.pos.z, 4948.19f, 1);
+            EXPECT_EQ(s.state, State::Run);
+        }
+        if (t == 1050) {
+            EXPECT_EQ(s.state, State::Idle);
+            ASSERT_TRUE(w->uberJoint(6695, 1));
+            EXPECT_NEAR(w->uberJoint(6695, 1)->x, 0, 3);
+            EXPECT_FALSE(w->health().dead());
+        }
+    }
+}
+
+// Section 1 watches the actual gate travel. Drop sends vt 60 and releases the motor,
+// section 0 enters 3, waits 1.5 s and returns to 2. The gate lowers under its own weight.
 TEST(GameReal, GrappleLeverReturnsWhenReleased) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
-    const auto w = worldMaker(bf, "l4_trailstart", game::Spawn{{61161, -42611, 4948}, glm::radians(-11.0f)})();
-    const auto replay = game::InputScript::parse("0.1 looky 0.9\n1.1 looky 0\n1.2 grapple 1\n1.3 grapple 0\n2.5 interact 1\n");
-    const auto* post = [&] { w->tick({}); return w->uberJoint(6695, 0); }();
-    ASSERT_TRUE(post && w->uberState(6695));
-    int t = 1;
-    for (; t < 60 * 20 && post->x <= 1000.0f; ++t) w->tick(replay.at(uint64_t(t)));
-    ASSERT_GT(post->x, 1000.0f) << "Interact held draws the post out";
-    EXPECT_EQ(w->player().state().grappleUid, 6695) << "she is still on the rope";
-    EXPECT_EQ(w->player().state().state, State::GrapplePull);
-    EXPECT_EQ((*w->uberState(6695))[0], 1u);
-    std::vector<uint32_t> states{(*w->uberState(6695))[0]};
-    w->tick({}); // she lets go of Interact
-    EXPECT_EQ(w->player().state().grappleUid, 0) << "and lets go of the rope";
-    int i = 0;
-    for (; i < 60 * 8 && post->x >= 50.0f; ++i) {
-        w->tick({});
-        if (const uint32_t s = (*w->uberState(6695))[0]; s != states.back()) states.push_back(s);
+    const auto w = worldMaker(bf, "l4_trailstart", trailWindow)();
+    const auto input = windowRappel();
+    game::StickRateFilter filter(game::moveStickRate(bf).value());
+    int powered = -1, raised = -1, lowered = -1;
+    float resting = 0;
+    std::vector<uint32_t> states;
+    for (int t = -80; t <= 1030; ++t) {
+        auto a = input.at(uint64_t(t + 80));
+        a.move = filter.step(a.move, 0.5f);
+        w->tick(a);
+        const auto* post = w->uberJoint(6695, 0);
+        const auto* gate = w->uberJoint(6695, 1);
+        const auto* sections = w->uberState(6695);
+        ASSERT_TRUE(post && gate && sections);
+        const auto& s = w->player().state();
+        if (t == 90) {
+            EXPECT_EQ(s.grappleContact(), 6695);
+            resting = post->x;
+            EXPECT_NEAR(resting, -1.007f, 0.1f);
+            EXPECT_EQ((*sections)[1], 0u);
+        }
+        if (t > 90 && post->x - resting > 0.1f && powered < 0) powered = t;
+        if (gate->x >= 158.028f && raised < 0) raised = t;
+        if (gate->x < 158.028f && raised >= 0 && lowered < 0) lowered = t;
+        if (t == 135) EXPECT_EQ((*sections)[0], 2u);
+        if (t == 136 || t == 155 || t == 710 || t == 711) EXPECT_EQ((*sections)[0], 1u);
+        if (t == 137 || t == 154 || t == 712 || t == 802) EXPECT_EQ((*sections)[0], 3u);
+        if (t == 803) EXPECT_EQ((*sections)[0], 0xffffffffu);
+        if (t == 804) EXPECT_EQ((*sections)[0], 2u);
+        if (t == 604) EXPECT_NEAR(post->v, 4.219f, 0.1f);
+        if (t == 616) EXPECT_NEAR(post->v, 2.280f, 0.1f);
+        if (t == 160) EXPECT_EQ(s.clip, "grapple_rappel_ledge_runoff_back");
+        if (t == 350) {
+            EXPECT_EQ(s.state, State::GrappleRappel);
+            ASSERT_GT(s.ropeBends, 0);
+            // The PC pivot at the window lip, sampled 350 ticks after checkpoint 5486 settled.
+            EXPECT_NEAR(s.ropeBend[0].x, 63943.87f, 3);
+            EXPECT_NEAR(s.ropeBend[0].z, 6519.09f, 3);
+            EXPECT_EQ((*sections)[1], 1u);
+        }
+        if (t == 709) {
+            EXPECT_EQ(s.grappleContact(), 6695);
+            EXPECT_EQ(s.clip, "grapple_rappel_idle");
+            EXPECT_NEAR(gate->x, 949, 2);
+            EXPECT_NEAR(s.pos.z, 4705, 30);
+        }
+        if (t >= 709 && (*sections)[0] != 0xffffffffu && (states.empty() || (*sections)[0] != states.back()))
+            states.push_back((*sections)[0]);
+        if (t == 710) {
+            EXPECT_EQ(s.grappleUid, 0);
+            EXPECT_EQ(w->serializeObjects().value("releasingHook", 0), 6695);
+        }
+        if (t == 711) EXPECT_FALSE(w->serializeObjects().contains("releasingHook"));
+        if (t == 760) {
+            EXPECT_EQ(s.state, State::Land);
+            EXPECT_NEAR(s.pos.z, 3982, 3);
+            EXPECT_GT(gate->x, 940.0f);
+        }
     }
-    EXPECT_LT(post->x, 50.0f) << "unloaded, the gate falls and drags the post back";
-    std::erase(states, 0xFFFFFFFFu); // in a transition
-    EXPECT_EQ(std::vector<uint32_t>(states.begin(), states.begin() + std::min<size_t>(states.size(), 3)), (std::vector<uint32_t>{1, 3, 2}));
-    for (const auto& [key, n] : w->script().failures()) EXPECT_NE(key.first, 6695) << key.second;
+    EXPECT_EQ(powered, 136);
+    EXPECT_EQ(raised, 219);
+    EXPECT_EQ(lowered, 962);
+    EXPECT_EQ(states, (std::vector<uint32_t>{1, 3, 2}));
+    EXPECT_NEAR(w->uberJoint(6695, 0)->x, -1.445f, 0.1f); // GOG tick 1030, after overshooting the lower stop
+    EXPECT_EQ((*w->uberState(6695))[1], 0u);
+    EXPECT_TRUE(w->script().failures().empty()) << testing::PrintToString(w->script().failures());
 }
 
 // Joint sounds (World::jointSounds, AUDIO.md §9.16): l1_baldrs_tomb press plate 219 (class 34, ms_rb_press_plate: its
@@ -6781,18 +7242,25 @@ TEST(GameReal, JointSoundsFollowMovingJoints) {
     run(*plate, game::InputScript::parse("10 forward 0\n"), 60, [&](const game::JointSound& s) { heard |= s.uid == 219; });
     EXPECT_FALSE(heard) << "asleep: at rest under her for more than 0.5 s";
 
-    auto lever = worldMaker(bf, "l4_trailstart", game::Spawn{{61161, -42611, 4948}, glm::radians(-11.0f)})();
+    auto lever = worldMaker(bf, "l4_trailstart", trailWindow)();
     bool slides = false, early = false;
-    run(*lever, game::InputScript::load(OU_SOURCE_DIR "/tests/replays/grapple_pull.txt"), 900, [&](const game::JointSound& s) {
-        if (s.uid != 6695) return;
-        early |= lever->ticks() < 120; // the grapple is thrown at 1.2 s, pulled from 2.5 s
-        if (s.joint == 0 && std::abs(s.linear) > 10.0f) slides = true;
+    run(*lever, windowRappel(), 750, [&](const game::JointSound& s) {
+        if (s.uid != 6695 || s.joint != 0 || std::abs(s.linear) <= 10.0f) return;
+        early |= lever->ticks() < 200; // the rope is attached, still on the sill
+        slides = true;
     });
-    EXPECT_FALSE(early) << "at rest since spawn: asleep, no voice";
-    EXPECT_TRUE(slides) << "the post's prismatic joint, pulled out at its motor speed";
+    EXPECT_FALSE(early);
+    EXPECT_TRUE(slides) << "the post slides while Lara hangs";
+    const auto coast = game::InputScript::parse("10 forward 0\n");
+    bool slowing = false;
+    run(*lever, coast, 30, [&](const game::JointSound& s) {
+        if (s.uid == 6695 && s.joint == 0 && s.linear > 1 && s.linear < 5) slowing = true;
+    });
+    EXPECT_TRUE(slowing) << "GOG ticks 670-699, post still moving at the upper stop";
+    run(*lever, coast, 60, [](const game::JointSound&) {});
     heard = false;
-    run(*lever, game::InputScript::parse("10 forward 0\n"), 60, [&](const game::JointSound& s) { heard |= s.uid == 6695; });
-    EXPECT_FALSE(heard) << "settled at its limit: asleep again";
+    run(*lever, coast, 30, [&](const game::JointSound& s) { heard |= s.uid == 6695; });
+    EXPECT_FALSE(heard) << "settled with the rope still attached";
 }
 
 // l2_puzzleroom: switch 2961 starts elevator 2973's uber command chain; the platform's collision moves.

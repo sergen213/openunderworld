@@ -393,13 +393,17 @@ public:
     virtual std::optional<uint32_t> jumpQueryFlags() const { return {}; }
     virtual std::optional<int> jumpTargetType() const { return {}; }
     // The grapple component (owner queries 0x175 / 0x176): attached = query 0x17C non-null, the attach point
-    // (0x4D8D90 RigidBody_GetPosition +0x80 attachPoint), rope length (+0xCC ropeLength) and its limit (+0xC8 ropeLimit).
+    // (0x4D8D90 reads the anchor body's center at Body +0x80) and the last two length samples (0x6A4A40).
     struct Grapple {
         bool component = false, attached = false;
         glm::vec3 anchor{0};
-        float rope = 0, ropeMax = 0;
+        float rope = 0, previous = 0, minimum = 0;
+        bool canPull = false;
     };
     virtual std::optional<Grapple> grapple() const { return {}; }
+    virtual std::optional<bool> grappleGround() const { return {}; } // 0x739D70 at segment 1
+    virtual std::optional<bool> grappleSupport() const { return {}; }
+    virtual std::optional<bool> grappleSideWall() const { return {}; }
     // Water under her (0x764340 PSCCF_WaterDepthClass / 0x764550 PSCCF_WaterDepthClassOwn): inWater = player's water block present; depth = -(player +0x914 waterSurfaceDepth) + waves.
     struct Water {
         bool inWater = false;

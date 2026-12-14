@@ -82,9 +82,9 @@ address,name,confidence,evidence
 0x72CE20,PSCCF_HoldingItemType1to7,medium,cond 0x2BD; spelling only
 0x72CEC0,PSCCF_GrappleAttached,medium,cond 0x2BE; spelling only
 0x72D1E0,PSCCF_GrappleGlobalFlag_guess,low,"docs/re/PLAYER_CHART.md:841 chart condition 0x2C4 registry row, I: b = owner has component 0x175 ? 0xfae440 g_GrappleGlobalFlag (byte, grapple support/target global) : 0. value"
-0x72D2E0,PSCCF_GrappleRopeLength,medium,cond 0x2C7; spelling only
-0x72D720,PSCCF_GrapplePullLengthExceeds_guess,low,docs/REFERENCE_COMPARISON.md:344 chart cond c2e4 (0x72D720) pull allowed with the rope longer than 395.07 (+0x8A0 grapplePullMinLength); zword decompile queries component 0x175
-0x72E070,PSCCF_Grapple_LengthCheck_guess,low,"docs/re/PLAYER_CHART.md:849 chart condition 0x2FE registry row, I: g = owner query 0x175; true iff g and float (query 0x176)+0xC8 <= float *(g+0x50)+0x108 (rope length vs grappl"
+0x72D2E0,PlayerGrapple_IsRopeExtending,high,Chart condition 0x2C7 compares previous length with current. 0x6A4BF5 copies +C8 to +CC.
+0x72D720,PlayerGrapple_CanPull,high,Chart condition 0x2E4 checks target block +1 and inhibit flag 0x400 before comparing rope length with PlayerTuning +8A0.
+0x72E070,PlayerGrapple_AtMinimumLength,high,Chart condition 0x2FE compares current rope length with GrappleData +108 inclusive.
 0x72F1C0,PSCCF_HurdleClass,medium,"decompile: rec kind 470 and value == player int +0x6C (hurdle class, Ledge.cpp:339); ""Type"" is vaguer"
 0x72FAE0,PSCAF_AcrobaticCombo_Exit,medium,action 1002 exit; spelling only
 0x72FAF0,PSCCF_ComboMove,medium,cond 0x1E0 wrapper forwarding to 0x72F730 PSCCF_ComboMoveMatch; spelling only
@@ -386,7 +386,7 @@ address,name,confidence,evidence
 0x796560,ScriptNative_vector_fn7,medium,"docs/re/db/script_natives.tsv: handler of vector native 7 (shared with rotation 11); handler thunk, zword decompile"
 0x796570,ScriptNative_vector_fn9,medium,"docs/re/db/script_natives.tsv: handler of vector native 9 (shared with rotation 13); handler thunk, zword decompile"
 0x796FD0,ScriptNative_gamevalueid_fn0,medium,"docs/re/db/script_natives.tsv: handler of gamevalueid native 0 (shared with oldelete 0, olfeed 0, olmsg 0); handler thunk, zword decompile"
-0x797040,ScriptNative_cinematic_fn10,medium,"docs/re/db/script_natives.tsv: handler of cinematic native 10; handler thunk, zword decompile"
+0x797040,NtCinematic_WaitForSequenceEnd,high,src/script/Script.cpp cinematic 10 dispatches to 0x4A4CC0 with FLT_MAX
 0x797D90,ScriptNative_gamebase_fn27,medium,"docs/re/db/script_natives.tsv: handler of gamebase native 27; handler thunk, zword decompile"
 0x798F10,ScriptNative_instance_fn61,medium,"docs/re/db/script_natives.tsv: handler of instance native 61; handler thunk, zword decompile"
 0x798F50,ScriptNative_instance_fn63,medium,"docs/re/db/script_natives.tsv: handler of instance native 63; handler thunk, zword decompile"
