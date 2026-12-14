@@ -222,6 +222,8 @@ public:
     std::optional<Hit> sweepCapsule(vec3 a, vec3 b, float radius, vec3 delta, uint8_t mask = kSolidMask, uint8_t flags = 0) const;
     // Closest surface point within `maxDist`.
     std::optional<Hit> closestPoint(vec3 p, float maxDist, uint8_t mask = kSolidMask) const;
+    // Equivalent to a closestPoint hit with dynamic < 0, without testing moving bodies over open water.
+    bool terrainIsClosest(vec3 p, float maxDist, uint8_t mask = kSolidMask) const;
     // Every face (terrain and dynamics) closer than `radius` to the segment a-b: Hit::t = that distance, point = the
     // face's closest point, normal = unit from it to the segment (zero when the segment passes through the face).
     std::vector<Hit> overlapCapsule(vec3 a, vec3 b, float radius, uint8_t mask = kSolidMask) const;

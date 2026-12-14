@@ -74,7 +74,9 @@ std::shared_ptr<const BendType> bendType(const cdc::BigfileSet& bigfile, const s
     static std::map<std::string, std::shared_ptr<const BendType>> cache;
     if (const auto it = cache.find(name); it != cache.end()) return it->second;
     std::shared_ptr<const BendType> t;
-    if (auto b = bigfile.read("pc-w\\" + name + ".drm")) try { t = loadBendType(cdc::parseDrm(std::move(*b))); } catch (const cdc::FormatError&) {}
+    try {
+        if (const auto drm = bigfile.objectDrm(name)) t = loadBendType(*drm);
+    } catch (const cdc::FormatError&) {}
     return cache[name] = t;
 }
 
@@ -94,8 +96,8 @@ std::shared_ptr<const GrappleObject> grappleObject(const cdc::BigfileSet& bigfil
     static std::map<std::string, std::shared_ptr<const GrappleObject>> cache;
     if (const auto it = cache.find(name); it != cache.end()) return it->second;
     std::shared_ptr<GrappleObject> g;
-    if (auto b = bigfile.read("pc-w\\" + name + ".drm")) try {
-            auto drm = std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*b)));
+    try {
+        if (auto drm = bigfile.objectDrm(name)) {
             const size_t models = formats::objectRenderModels(*drm).size();
             objectClasses[name] = physics::loadObjectPhysics(*drm, 0).physClass;
             for (uint32_t m = 0; m < models && !g; ++m) {
@@ -120,7 +122,8 @@ std::shared_ptr<const GrappleObject> grappleObject(const cdc::BigfileSet& bigfil
                 }
                 g->drm = std::move(drm);
             }
-        } catch (const cdc::FormatError&) { g.reset(); }
+        }
+    } catch (const cdc::FormatError&) { g.reset(); }
     return cache[name] = g;
 }
 // Is object `name` a class-30 breakable (game/Breakables.hpp)? After grappleObject(name).
@@ -129,6 +132,7 @@ bool breakableObject(const std::string& name) {
     const auto it = objectClasses.find(name);
     return it != objectClasses.end() && it->second == kClassBreakable;
 }
+std::optional<vec3> portalOffset(const UnitData& unit, const std::string& from, std::span<const formats::Portal> portals, vec3 offset);
 } // namespace
 
 // One worker thread running a UnitLoader for queued unit names, FIFO; at most kMaxQueued wait (more are loaded by take
@@ -142,17 +146,55 @@ public:
         cv_.notify_one();
         worker_.join();
     }
-    void request(const std::string& name) {
+    // Keep at most one speculative load. Only the main thread chooses it.
+    // A real request for that unit takes over the same future, even mid-decode.
+    void anticipate(const std::vector<LoadedUnit>& units, size_t current, vec3 pos) {
+        const std::string* next = nullptr;
+        const LoadedUnit* source = nullptr;
+        std::pair<bool, float> best{};
+        for (size_t i = 0; i < units.size(); ++i) {
+            if (i == current) continue;
+            const vec3 local = pos - units[i].offset;
+            for (const auto& p : units[i].data.portals) {
+                if (std::ranges::any_of(units, [&](const auto& u) { return u.data.name == p.toUnit; })) continue;
+                const auto lo = v3(p.min), hi = v3(p.max);
+                float distance = glm::distance(local, glm::clamp(local, glm::min(lo, hi), glm::max(lo, hi)));
+                if (p.toUnit == preview_) distance -= kPortalMargin;
+                // Just across a threshold the closest exit usually leads back to a room we just unloaded.
+                const std::pair rank{units[i].data.name == previous_, distance};
+                if (!next || rank < best) next = &p.toUnit, source = &units[i], best = rank;
+            }
+        }
+        if (!next || *next == preview_) return;
+        if (!preview_.empty()) {
+            if (!ready(preview_)) return;
+            cancel(preview_);
+        }
+        request(*next, source);
+        preview_ = *next;
+    }
+    void discardPreview(std::string previous = {}) {
+        previous_ = std::move(previous);
+        if (!preview_.empty()) cancel(std::exchange(preview_, {}));
+    }
+    void request(const std::string& name, const LoadedUnit* from = nullptr) {
+        if (name == preview_) preview_.clear();
         const std::lock_guard lock(m_);
         if (results_.contains(name) || queue_.size() >= kMaxQueued) return;
-        queue_.emplace_back(name, std::promise<UnitData>{});
-        results_[name] = queue_.back().second.get_future();
+        auto& job = queue_.emplace_back();
+        job.name = name;
+        if (from) {
+            job.from = from->data.name;
+            job.portals = from->data.portals;
+            job.offset = from->offset;
+        }
+        results_[name] = job.result.get_future();
         cv_.notify_one();
     }
     void cancel(const std::string& name) { // a load already running finishes unseen
         const std::lock_guard lock(m_);
         results_.erase(name);
-        std::erase_if(queue_, [&](const auto& j) { return j.first == name; });
+        std::erase_if(queue_, [&](const auto& j) { return j.name == name; });
     }
     bool ready(const std::string& name) { // take would not wait (also: never queued, take loads it itself)
         const std::lock_guard lock(m_);
@@ -172,9 +214,15 @@ public:
     }
 
 private:
+    struct Job {
+        std::string name, from;
+        std::vector<formats::Portal> portals;
+        vec3 offset{0};
+        std::promise<UnitData> result;
+    };
     void run() {
         for (;;) {
-            std::pair<std::string, std::promise<UnitData>> job;
+            Job job;
             {
                 std::unique_lock lock(m_);
                 cv_.wait(lock, [&] { return stop_ || !queue_.empty(); });
@@ -183,17 +231,21 @@ private:
                 queue_.pop_front();
             }
             try {
-                job.second.set_value(loader_(job.first));
+                auto unit = loader_(job.name);
+                if (const auto offset = portalOffset(unit, job.from, job.portals, job.offset))
+                    unit.terrain = physics::Scene::prepareTerrain(unit.col, *offset);
+                job.result.set_value(std::move(unit));
             } catch (...) {
-                job.second.set_exception(std::current_exception());
+                job.result.set_exception(std::current_exception());
             }
         }
     }
     UnitLoader loader_;
     std::mutex m_;
     std::condition_variable cv_;
-    std::deque<std::pair<std::string, std::promise<UnitData>>> queue_;
+    std::deque<Job> queue_;
     std::map<std::string, std::future<UnitData>> results_;
+    std::string preview_, previous_;
     bool stop_ = false;
     std::thread worker_; // last: starts after the members it uses
 };
@@ -203,16 +255,22 @@ private:
 // Q.min - P.min (the first match; 0x5D10D0 STREAM_RelocateUnit_5D10D0 relocates). Neither step checks the other portal's target [O]: it is what
 // pairs l2_cliffhall_b and l2_hubhall, whose portals to each other name signals of portals to l2_junglehub (LEVELS.md
 // "Streaming").
-std::optional<vec3> relocation(const UnitData& unit, const LoadedUnit& from) {
+namespace {
+std::optional<vec3> portalOffset(const UnitData& unit, const std::string& from, std::span<const formats::Portal> portals, vec3 offset) {
     for (const auto& p : unit.portals)
-        if (p.toUnit == from.data.name)
-            for (const auto& q : from.data.portals)
-                if (q.signal == p.toSignal) return from.offset + v3(q.min) - v3(p.min);
-    for (const auto& q : from.data.portals)
+        if (p.toUnit == from)
+            for (const auto& q : portals)
+                if (q.signal == p.toSignal) return offset + v3(q.min) - v3(p.min);
+    for (const auto& q : portals)
         if (q.toUnit == unit.name)
             for (const auto& p : unit.portals)
-                if (p.signal == q.toSignal) return from.offset + v3(q.min) - v3(p.min);
+                if (p.signal == q.toSignal) return offset + v3(q.min) - v3(p.min);
     return std::nullopt;
+}
+} // namespace
+
+std::optional<vec3> relocation(const UnitData& unit, const LoadedUnit& from) {
+    return portalOffset(unit, from.data.name, from.data.portals, from.offset);
 }
 
 float portalBlendWeight(const formats::Portal& p, vec3 offset, vec3 pos) {
@@ -441,6 +499,7 @@ UnitData World::loadWaiting(const std::string& name) {
     for (const auto& p : pending_)
         if (p.name != name) streamer_->cancel(p.name);
     streamer_->request(name);
+    streamer_->discardPreview();
     while (!streamer_->ready(name)) onLoadWait();
     return streamer_->take(name);
 }
@@ -801,7 +860,7 @@ void World::streamAround(size_t center, bool fresh) {
         if (findUnit(name) || std::any_of(pending_.begin(), pending_.end(), [&](const PendingUnit& p) { return p.name == name; }))
             continue;
         if (streamer_) {
-            streamer_->request(name);
+            streamer_->request(name, &units_[center]);
             pending_.push_back({name, centerName, ticks_ + kStreamTicks});
             continue;
         }
@@ -811,6 +870,7 @@ void World::streamAround(size_t center, bool fresh) {
             warnings.push_back("stream " + name + ": " + e.what());
         }
     }
+    if (streamer_) streamer_->discardPreview(center == current_ ? std::string{} : units_[current_].data.name);
     fresh |= std::erase_if(units_, [&](const LoadedUnit& u) { return !kept(u.data.name); }) > 0;
     for (size_t i = 0; i < units_.size(); ++i)
         if (units_[i].data.name == centerName) current_ = i;
@@ -820,7 +880,12 @@ void World::streamAround(size_t center, bool fresh) {
 // The safe point for background loads (start of World::tick, crossings, level loads): every neighbour due by this tick
 // (all with `now`) joins, waiting for a load still running. Deterministic: which ones join depends on ticks only.
 void World::joinStreams(bool now) {
-    if (pending_.empty()) return;
+    if (pending_.empty()) {
+        // Decode the room beyond the next portal while Lara is still here.
+        // Never expose it to collision, scripts or saves before its normal join.
+        if (!now && streamer_) streamer_->anticipate(units_, current_, player_.state().pos);
+        return;
+    }
     const auto ledgeOwner = markupOwner(player_.state().ledge), waterOwner = markupOwner(player_.state().water);
     bool changed = false;
     for (size_t i = 0; i < pending_.size();) {

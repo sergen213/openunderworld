@@ -6,6 +6,14 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.78.1] - 2026-12-14
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- Fixed the extra valve that remained visible after fitting a handle into a Mediterranean eye disc. Loading an existing save also removes the duplicate without resetting the puzzle.
+- Fixed parts that appeared on mechanisms before you installed them, including the Jaguar Head in Mexico and the gems in Shiva's hands. Save files now remember which parts each section shows.
+- Reduced pauses when entering the prologue hallway and swimming through the eye door. The game prepares the next room's graphics, sounds and Jolt collision shapes in the background. Scripts and checkpoints still switch rooms at the same time.
+
 ## [0.78.0] - 2026-12-14
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

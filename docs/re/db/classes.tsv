@@ -56,7 +56,7 @@ EnemyBehavior_AtCoverStepOutOfCover	.?AVEnemyBehavior_AtCoverStepOutOfCover@@	00
 EnemyBehavior_Attack	.?AVEnemyBehavior_Attack@@	008adb08	0085804c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_Circle	.?AVEnemyBehavior_Circle@@	008ad2ac	00856d6c		18	4	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_CircleTurn	.?AVEnemyBehavior_CircleTurn@@	008af534	0085aaac		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
-EnemyBehavior_Close	.?AVEnemyBehavior_Close@@	008ad194	00856b3c		18	2	0	1	EnemyBehavior	EnemyBehavior									yes
+EnemyBehavior_Close	.?AVEnemyBehavior_Close@@	008ad194	00856b3c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_CloseCombat	.?AVEnemyBehavior_CloseCombat@@	008adb5c	008580ec		18	3	0	1	EnemyBehavior	EnemyBehavior				0x68	00619250				yes
 EnemyBehavior_CloseInCover	.?AVEnemyBehavior_CloseInCover@@	008adbb0	0085818c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_Combat	.?AVEnemyBehavior_Combat@@	008ad040	0085686c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
@@ -81,7 +81,7 @@ EnemyBehavior_JumpOver	.?AVEnemyBehavior_JumpOver@@	008ad498	0085712c		18	3	0	1	
 EnemyBehavior_JumpOverJump	.?AVEnemyBehavior_JumpOverJump@@	008ad4ec	008571cc		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_JumpOverTurn	.?AVEnemyBehavior_JumpOverTurn@@	008ad4c0	0085717c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_Jump_Turn	.?AVEnemyBehavior_Jump_Turn@@	008ad554	0085726c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
-EnemyBehavior_Melee	.?AVEnemyBehavior_Melee@@	008ad1b8	00856b8c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
+EnemyBehavior_Melee	.?AVEnemyBehavior_Melee@@	008ad1b8	00856b8c		18	4	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_MoveAway	.?AVEnemyBehavior_MoveAway@@	008af43c	0085a8ac		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_MoveBy	.?AVEnemyBehavior_MoveBy@@	008af3f0	0085a80c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_MoveByCombat	.?AVEnemyBehavior_MoveByCombat@@	008af4d8	0085aa04		18	2	0	1	EnemyBehavior	EnemyBehavior									yes
@@ -343,7 +343,7 @@ NsCoreBase	.?AVNsCoreBase@@	008907e0	008457dc		9	0	0	2	cdc::ScriptObject	cdc::GC
 NsCoreBase_ScriptType	.?AVNsCoreBase_ScriptType@@	008b7688	00861eec		13	4	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NsDLCSystem	.?AVNsDLCSystem@@	008b4020	008600dc		9	0	0	3	NsCoreBase	cdc::GCObject				0x4	00779f00	00779f30	0077a1f0		yes
 NsDLCSystem_ScriptType	.?AVNsDLCSystem_ScriptType@@	008b7a24	00862574		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
-NsDispatcherBase	.?AVNsDispatcherBase@@	00890b0c	00846418		12	1	0	5	NsInstance	cdc::GCObject				0x24	004ab280		004ab230		yes
+NsDispatcherBase	.?AVNsDispatcherBase@@	00890b0c	00846418		12	3	0	5	NsInstance	cdc::GCObject				0x24	004ab280		004ab230		yes
 NsDispatcherBase_ScriptType	.?AVNsDispatcherBase_ScriptType@@	008b79f8	0086252c		13	4	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NsEnemyBase	.?AVNsEnemyBase@@	008b3f10	0085fed8		12	1	0	5	NsInstance	cdc::GCObject				0x4	00776d70		007784c0		yes
 NsEnemyBase_ScriptType	.?AVNsEnemyBase_ScriptType@@	008b7a70	008625f8		13	4	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
@@ -356,7 +356,7 @@ NsGameGlobalsBase_ScriptType	.?AVNsGameGlobalsBase_ScriptType@@	008b7ae8	008626c
 NsGeneratorBase	.?AVNsGeneratorBase@@	008b3f4c	0085ffb0		12	1	0	5	NsInstance	cdc::GCObject				0x4	00777530		007784c0		yes
 NsGeneratorBase_ScriptType	.?AVNsGeneratorBase_ScriptType@@	008b7b3c	00862754		13	4	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NsInstance	.?AVNsInstance@@	00890978	00845988		12	1	0	4	NsGameBase	cdc::GCObject				0x24	004a3e90	007784c0	004ab230		yes
-NsInstance_ScriptType	.?AVNsInstance_ScriptType@@	008b7c28	008628ec		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
+NsInstance_ScriptType	.?AVNsInstance_ScriptType@@	008b7c28	008628ec		13	4	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NsLaraBase	.?AVNsLaraBase@@	008b3f6c	0085ffe4		12	1	0	5	NsInstance	cdc::GCObject				0x4	00777630		007784c0		yes
 NsLaraBase_ScriptType	.?AVNsLaraBase_ScriptType@@	008b7ce4	00862a38		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NsOLBase	.?AVNsOLBase@@	00890d64	008473ec		9	0	0	3	NsCoreBase	cdc::GCObject				0x4	004aed50	004aed80	004af9a0		yes
@@ -374,7 +374,7 @@ NsScreenshotSystem_ScriptType	.?AVNsScreenshotSystem_ScriptType@@	008b87c8	00863
 NsTriggerPlaneBase	.?AVNsTriggerPlaneBase@@	00890b58	008464ec		12	1	0	5	NsInstance	cdc::GCObject				0x2c	004ab580		004ab230		yes
 NsTriggerPlaneBase_ScriptType	.?AVNsTriggerPlaneBase_ScriptType@@	008b82c0	00863474		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NsTriggerVolumeBase	.?AVNsTriggerVolumeBase@@	00890b7c	00846520		12	1	0	5	NsInstance	cdc::GCObject				0x2c	004ab5b0		004ab230		yes
-NsTriggerVolumeBase_ScriptType	.?AVNsTriggerVolumeBase_ScriptType@@	008b82ec	008634c0		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
+NsTriggerVolumeBase_ScriptType	.?AVNsTriggerVolumeBase_ScriptType@@	008b82ec	008634c0		13	4	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NsUIScreen	.?AVNsUIScreen@@	00890e70	00847724		48	2	0	3	NsCoreBase	cdc::GCObject				0x28	004be430	004b1bb0;004be4a0	004be4a0		yes
 NsUIScreen_ScriptType	.?AVNsUIScreen_ScriptType@@	008b8e38	00864794		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NsUberObjectBase	.?AVNsUberObjectBase@@	00890ba0	00846554		12	1	0	5	NsInstance	cdc::GCObject				0x24	004ab630		004ab230		yes
@@ -389,7 +389,7 @@ NtAchievement_ScriptType	.?AVNtAchievement_ScriptType@@	008b7790	008620e0		13	3	
 NtAnchor_ScriptType	.?AVNtAnchor_ScriptType@@	008b77dc	0086217c		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtAnchoredCamera	.?AVNtAnchoredCamera@@	008b3da8	0085fddc		1	0	0	1	BaseScriptCamera	BaseScriptCamera				0x8	007754a0;007754b0		007756d0		yes
 NtAnchoredCamera_ScriptType	.?AVNtAnchoredCamera_ScriptType@@	008b748c	00861b58		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
-NtAnimatedSequence	.?AVNtAnimatedSequence@@	008909f8	00845a5c		7	2	0	2	cdc::ScriptSequence	cdc::GCObject							004a4690		yes
+NtAnimatedSequence	.?AVNtAnimatedSequence@@	008909f8	00845a5c		7	3	0	2	cdc::ScriptSequence	cdc::GCObject							004a4690		yes
 NtAnimatedThread	.?AVNtAnimatedThread@@	00890bc0	008465f8		8	2	0	2	cdc::ScriptThread	cdc::RCObject				0x11	004ab970	004ab9d0	004ab9d0		yes
 NtAnimated_ScriptType	.?AVNtAnimated_ScriptType@@	008b7800	008621bc		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtAnimation_ScriptType	.?AVNtAnimation_ScriptType@@	008b7824	00862200		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
@@ -404,7 +404,7 @@ NtCameraSettings_ScriptType	.?AVNtCameraSettings_ScriptType@@	008b78dc	00862348	
 NtCameraShake_ScriptType	.?AVNtCameraShake_ScriptType@@	008b7908	00862390		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtCameraSplineEvent_ScriptType	.?AVNtCameraSplineEvent_ScriptType@@	008b755c	00861cdc		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtCameraSpline_ScriptType	.?AVNtCameraSpline_ScriptType@@	008b7534	00861c94		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
-NtCamera_ScriptType	.?AVNtCamera_ScriptType@@	008b788c	008622c4		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
+NtCamera_ScriptType	.?AVNtCamera_ScriptType@@	008b788c	008622c4		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtCell_ScriptType	.?AVNtCell_ScriptType@@	008b7930	008623d4		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtCineSequence	.?AVNtCineSequence@@	00890a1c	00845b50		7	2	0	2	cdc::ScriptSequence	cdc::GCObject							004a4690		yes
 NtCinematicEvent_ScriptType	.?AVNtCinematicEvent_ScriptType@@	008b79a4	008624a0		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
@@ -415,7 +415,7 @@ NtClock_ScriptType	.?AVNtClock_ScriptType@@	008b7664	00861e94		13	2	0	2	cdc::Nat
 NtCombatCamera	.?AVNtCombatCamera@@	008b3dec	0085fdec		1	0	0	1	BaseScriptCamera	BaseScriptCamera				0x8	00775510;00775520		007756d0		yes
 NtCombatCamera_ScriptType	.?AVNtCombatCamera_ScriptType@@	008b758c	00861d28		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtCueingSoundSequence	.?AVNtCueingSoundSequence@@	00890da0	00847494		7	2	0	2	cdc::ScriptSequence	cdc::GCObject						004af1f0	004af1f0		yes
-NtDamageType_ScriptType	.?AVNtDamageType_ScriptType@@	008b79d0	008624e8		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
+NtDamageType_ScriptType	.?AVNtDamageType_ScriptType@@	008b79d0	008624e8		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtEffectSequence	.?AVNtEffectSequence@@	00890be0	008468f0		7	2	0	2	cdc::ScriptSequence	cdc::GCObject							004a4690		yes
 NtEffect_ScriptType	.?AVNtEffect_ScriptType@@	008b7a4c	008625b8		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtExplorationCamera	.?AVNtExplorationCamera@@	008b3e0c	0085fdf4		1	0	0	1	BaseScriptCamera	BaseScriptCamera				0x8	00775540;00775550		007756d0		yes
@@ -427,7 +427,7 @@ NtGlobalEffect_ScriptType	.?AVNtGlobalEffect_ScriptType@@	008b7b68	0086279c		13	
 NtGlobalsRef_ScriptType	.?AVNtGlobalsRef_ScriptType@@	008b7b90	008627e4		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtHUDScreenMgr_ScriptType	.?AVNtHUDScreenMgr_ScriptType@@	008b874c	00863bf4		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtHealth_ScriptType	.?AVNtHealth_ScriptType@@	008b7bb8	00862828		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
-NtInputAction_ScriptType	.?AVNtInputAction_ScriptType@@	008b7c00	008628a8		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
+NtInputAction_ScriptType	.?AVNtInputAction_ScriptType@@	008b7c00	008628a8		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtInput_ScriptType	.?AVNtInput_ScriptType@@	008b7bdc	00862868		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtInstanceRef_ScriptType	.?AVNtInstanceRef_ScriptType@@	008b7c4c	00862930		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtInvSlot_ScriptType	.?AVNtInvSlot_ScriptType@@	008b7c74	00862974		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
@@ -474,7 +474,7 @@ NtScreenshot_ScriptType	.?AVNtScreenshot_ScriptType@@	008b87a0	00863c84		13	2	0	
 NtSightSensor	.?AVNtSightSensor@@	008b3fe4	008600bc		2	0	0	1	ScriptInstanceSensor	ScriptInstanceSensor				0x4	007788f0;00779de0;00779e30				yes
 NtSightSensorInst	.?AVNtSightSensorInst@@	008b4000	008600c8		4	0	0	2	ScriptInstanceSensorInst	cdc::RCObject				0x38	00779aa0	00779ea0	00779ea0		yes
 NtSightSensor_ScriptType	.?AVNtSightSensor_ScriptType@@	008b813c	008631cc		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
-NtSoundEndType_ScriptType	.?AVNtSoundEndType_ScriptType@@	008b8188	00863250		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
+NtSoundEndType_ScriptType	.?AVNtSoundEndType_ScriptType@@	008b8188	00863250		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtSoundGroup_ScriptType	.?AVNtSoundGroup_ScriptType@@	008b81b0	00863298		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtSoundInst	.?AVNtSoundInst@@	00890c94	00846f94		2	0	0	1	cdc::RCObject	cdc::RCObject						004acee0	004ae640		yes
 NtSoundThread	.?AVNtSoundThread@@	00890ab8	00846330		8	2	0	2	cdc::ScriptThread	cdc::RCObject						004aa780	004aa780		yes
@@ -819,7 +819,7 @@ cdc::MSFileSourceDisk	.?AVMSFileSourceDisk@cdc@@	0088f9d8	008441f8		8	0	0	1	cdc:
 cdc::MSFileSystem	.?AVMSFileSystem@cdc@@	0088fa24	0084425c		15	2	0	1	cdc::FileSystem	cdc::						00474b20	00474b70		yes
 cdc::MSFileSystem::File	.?AVFile@MSFileSystem@cdc@@	0088f9b4	008441e8		3	0	0	1	cdc::File	cdc::				0x118	004744c0	00473d60	00474550		yes
 cdc::MSFileSystem::Request	.?AVRequest@MSFileSystem@cdc@@	0088f9fc	0084421c		9	1	0	1	cdc::FileRequest	cdc::							004743c0		yes
-cdc::MarkerAnchor	.?AVMarkerAnchor@cdc@@	00890958	00845968		7	1	0	1	cdc::IAnchor	cdc::	0x8	high	4a5605:574940:inline;5be155:574940:inline				004a5b20		yes
+cdc::MarkerAnchor	.?AVMarkerAnchor@cdc@@	00890958	00845968		7	3	0	1	cdc::IAnchor	cdc::	0x8	high	4a5605:574940:inline;5be155:574940:inline				004a5b20		yes
 cdc::MediaStream	.?AVMediaStream@cdc@@	0088f6c4	00843960		10	0	0	0		cdc::						004532f0	004532f0		yes
 cdc::MediaStreamHandler	.?AVMediaStreamHandler@cdc@@	0088f6e4								cdc::									base-only
 cdc::MemBlockHeap	.?AVMemBlockHeap@cdc@@	008a9e40	008518dc		3	0	0	1	cdc::Heap	cdc::				0x43c	00599a80		005981e0		yes

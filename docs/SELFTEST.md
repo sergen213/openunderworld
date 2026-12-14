@@ -23,6 +23,10 @@ ou-game --game-dir DIR --self-test tests/selftests/locomotion.json [--self-test-
 - The report goes to `--self-test-report`, by default `<scenario name>.report.json` in the working directory. A
   one-line-per-step summary and the verdict go to stdout; the game's log (and one `self-test step ...` line per step)
   to stderr.
+- Set `OU_FRAME_TIMES=/tmp/transition.csv` for a single rendered scenario to capture frame intervals and
+  simulation times. Frame intervals include warm-up. Tick samples start after 30 frames and use a separate
+  zero-based index. Match the `stream world` and `stream scene` lines in stderr to the simulation ticks.
+  Keep asynchronous loading on when measuring a portal crossing.
 - Ticks are fixed 60 Hz (`--render-hz` defaults to 60; one tick per frame). Movies are off; script cinematics are
   skipped unless the scenario says `"cinematics": true` (their events and placement still run, as `--no-cinematics`).
   With `"cinematics": true`, `--cine-dump FILE.json` writes the per-frame capture dump of the cutscene the scenario plays
@@ -445,6 +449,7 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `object.<uid>.lara.x/.y/.z` | Lara's root in that object's own frame (intro frame, displacement, loose motion): her height on a floating deck |
 | `object.<uid>.graph` | its anim-graph state id |
 | `object.<uid>.hidden_groups` | Bit n−1 hides draw group n on that instance. For the eye puzzle it selects which symbols appear. |
+| `object.<uid>.hidden_groups.<section>` | Mask on a mechanism's section instance. Bit n−1 hides group n of that part alone. Absent until the section is initialized. |
 | `object.<uid>.joint` | its multibody joint's position (plate units, hinge degrees) |
 | `object.<uid>.uber.<n>` | uber section n's state, -1 while it is in a transition |
 | `object.<uid>.uberjoint.<n>` | simulated uber joint n's position (units; a hinge: radians) |

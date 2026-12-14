@@ -5,6 +5,8 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -61,6 +63,8 @@ private:
     std::vector<BigfileRecord> records_; // sorted by hash (as stored)
 };
 
+struct Drm;
+
 // The archives the game mounts: patch.000 (if present) in front of bigfile.000, so a path present
 // in both comes from the patch (InitPatchArchive 0x478930 adds at the front; the multi-FS lookup
 // 0x472B70 MultiFileSystem_FindArchiveWithFile takes the first archive that has the file). The exe aborts without patch.000; we accept
@@ -69,6 +73,8 @@ class BigfileSet {
 public:
     explicit BigfileSet(const std::filesystem::path& gameDir, uint32_t specMask = kSpecEnglish);
     std::optional<std::vector<uint8_t>> read(std::string_view path) const;
+    // Immutable object resources, shared by the streamer, script, enemy and physics loaders.
+    std::shared_ptr<const Drm> objectDrm(const std::string& name) const;
     bool hasPatch() const { return archives_.size() > 1; }
     uint32_t specMask() const { return specMask_.load(std::memory_order_relaxed); }
     // Live language switch (tru.exe 0x49A900 Localization_SetLanguage sets 1 << language on every mounted archive): later reads use `mask`.
@@ -78,6 +84,8 @@ public:
 private:
     std::vector<Bigfile> archives_; // lookup order
     std::atomic<uint32_t> specMask_;
+    mutable std::mutex objectMutex_;
+    mutable std::unordered_map<uint64_t, std::weak_ptr<const Drm>> objects_;
 };
 
 // ---- CDRM: zlib block container wrapping DRM files ------------------------------------

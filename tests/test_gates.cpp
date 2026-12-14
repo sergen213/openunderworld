@@ -3104,6 +3104,11 @@ TEST(ProgressionReal, UberReceptaclesTakeTheirPortables) {
         }
         ASSERT_TRUE(interactFrom(w, engageSpots(bf, w, *portable, 4), [&] { return carries(w, c.portable); })) << "picked up";
         ASSERT_FALSE(uberEngageSpots(bf, w, *rec, c.section).empty()) << "a kind-5 record";
+        const bool arm = c.receptacle == 2059 || c.receptacle == 2060;
+        const bool calendar = c.receptacle == 5477 || c.receptacle == 6506;
+        const uint32_t absent = c.receptacle == 6506 ? 1u : 2u;
+        if (arm || calendar) { EXPECT_EQ(w.uberHiddenGroups(c.receptacle, int32_t(c.section)), absent); }
+        if (arm) { EXPECT_EQ(w.uberHiddenGroups(c.receptacle, -1), absent); } // first model-0 section
         calls.clear();
         // The spots where the record is now (the valgrind cog wheels turn under their motor: about 10 degrees a second)
         bool inserted = false;
@@ -3121,6 +3126,8 @@ TEST(ProgressionReal, UberReceptaclesTakeTheirPortables) {
             EXPECT_EQ(w.heldPortable(), 0);
         }
         EXPECT_EQ((*w.uberState(c.receptacle))[c.section], c.state);
+        if (arm || calendar) { EXPECT_EQ(w.uberHiddenGroups(c.receptacle, int32_t(c.section)), c.refused ? absent : 0u); }
+        if (arm) { EXPECT_EQ(w.uberHiddenGroups(c.receptacle, -1), 0u); }
         if (c.receptacle == 9102) {
             EXPECT_EQ((*w.uberState(9102))[2], 1);
             EXPECT_TRUE(std::ranges::none_of(calls, [](const auto& ev) { return ev.first == 9098 && ev.second == 62; }))
@@ -4485,10 +4492,14 @@ TEST(ProgressionReal, EyeKeySwimAlignmentAndAnimationEvents) {
         runInput(*a, 39);
         EXPECT_EQ(a->heldPortable(), 970);
         EXPECT_EQ(a->insertedIn(970), 0);
+        EXPECT_FALSE(a->script().find(970)->hidden);
+        EXPECT_NE(a->script().find(232)->hiddenGroups & 0x80u, 0u);
         a->tick({});
         EXPECT_NEAR(a->player().state().clipTime * 30, 45, 0.001);
         EXPECT_EQ(a->heldPortable(), 0);
         EXPECT_EQ(a->insertedIn(970), 232);
+        EXPECT_TRUE(a->script().find(970)->hidden);
+        EXPECT_EQ(a->script().find(232)->hiddenGroups & 0x80u, 0u);
         finishMove(*a);
         EXPECT_EQ(a->player().state().state, game::State::SwimUnder);
         EXPECT_EQ(graphStateId(*a, 232), 2);
@@ -4504,11 +4515,15 @@ TEST(ProgressionReal, EyeKeySwimAlignmentAndAnimationEvents) {
     EXPECT_NEAR(w.player().state().pos.x, 10621.58f, 1);
     EXPECT_NEAR(w.player().state().pos.y, -2191.52f, 1);
     EXPECT_NEAR(w.player().state().pos.z, -2259.01f, 1);
-    const auto turning = save::serialize(save::capture(w));
+    auto beforeFix = save::capture(w);
+    beforeFix.script.at("970").at("hidden") = false; // 0.78 saved both copies
+    const auto turning = save::serialize(beforeFix);
     ASSERT_NO_THROW(save::apply(save::parse(turning), *fresh));
     for (auto* a : {&w, fresh.get()}) {
         const auto& s = a->player().state();
         ASSERT_EQ(s.clip, "use:2671");
+        EXPECT_TRUE(a->script().find(970)->hidden);
+        EXPECT_EQ(a->script().find(232)->hiddenGroups & 0x80u, 0u);
         const auto mask = a->script().find(232)->hiddenGroups;
         a->tick(use);
         EXPECT_GT(s.clipTime, 0.66);
@@ -4598,9 +4613,13 @@ TEST(ProgressionReal, EyeKeySwimDropRecoveryAndLeftInsertion) {
     runInput(w, 49);
     EXPECT_EQ(w.heldPortable(), 971);
     EXPECT_EQ(w.insertedIn(971), 0);
+    EXPECT_FALSE(w.script().find(971)->hidden);
+    EXPECT_NE(w.script().find(233)->hiddenGroups & 0x80u, 0u);
     w.tick({});
     EXPECT_EQ(w.heldPortable(), 0);
     EXPECT_EQ(w.insertedIn(971), 233);
+    EXPECT_TRUE(w.script().find(971)->hidden);
+    EXPECT_EQ(w.script().find(233)->hiddenGroups & 0x80u, 0u);
     runInput(w, 62);
     EXPECT_EQ(s.state, game::State::SwimUnder);
     EXPECT_NEAR(s.pos.x, 10734.80f, 0.1f);

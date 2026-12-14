@@ -11,6 +11,7 @@
      "expect": [{"probe": "world.checkpoint", "eq": 5478},
                 {"probe": "object.5477.name", "eq": "ca_uo_calendar_b"},
                 {"probe": "object.5477.uber.5", "eq": 3, "note": "the jaguar waits for its head"},
+                {"probe": "object.5477.hidden_groups.5", "eq": 2},
                 {"probe": "object.5477.uber.1", "eq": 0}]},
     {"step": "push_a_handle", "plan": ["engage 5477 walk", "push 1 0 4", "wait 3"], "duration": 60,
      "expect": [{"visits": ["block"]},
@@ -19,6 +20,7 @@
                 {"probe": "object.5477.uberjoint.2", "over": "min", "min": -0.01},
                 {"probe": "object.5477.uber.1", "eq": 0},
                 {"probe": "object.5477.uber.5", "eq": 3},
+                {"probe": "object.5477.hidden_groups.5", "eq": 2},
                 {"probe": "step.teleports", "eq": 0}]}
   ]
 }

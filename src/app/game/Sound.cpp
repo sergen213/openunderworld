@@ -258,7 +258,7 @@ const audio::Plex* GameSound::jointPlex(const std::string& object, cdc::Pointer 
     auto& drm = jointDrms_[object];
     if (!drm) {
         try {
-            drm = load(bf_, "pc-w\\" + object + ".drm");
+            drm = bf_.objectDrm(object);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "ou-game: joint sound object %s: %s\n", object.c_str(), e.what());
         }
@@ -363,7 +363,8 @@ void GameSound::syncUnits(const game::World& world) {
         if (units_.contains(u.data.name) || !u.data.drm) continue;
         try {
             bank_.add(u.data.drm);
-            mixer_.addWaves(*u.data.drm);
+            if (u.data.waves) mixer_.addWaves(*u.data.waves);
+            else mixer_.addWaves(*u.data.drm);
             auto markers = audio::parseSfxMarkers(*u.data.drm);
             audio::SfxMarkerTriggers triggers(markers);
             UnitSfx& us = units_.emplace(u.data.name, UnitSfx{u.data.drm, std::move(markers), std::move(triggers), {}, {}}).first->second;

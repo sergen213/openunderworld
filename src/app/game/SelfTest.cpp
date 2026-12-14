@@ -602,7 +602,7 @@ bool SelfTest::probeKnown(std::string_view name) {
         }
         if (p.size() == 5) return f == "uberslide" && integer(p[3]) && axisName(p[4]);
         return p.size() == 4 && ((f == "pos" || f == "body" || f == "lara" || f == "feature" || f == "velocity")
-                                    ? axisName(p[3]) : (f == "uber" || f == "uberjoint") && integer(p[3]));
+                                    ? axisName(p[3]) : (f == "uber" || f == "uberjoint" || f == "hidden_groups") && integer(p[3]));
     }
     if (p[0] == "enemy") {
         if (p.size() == 3) return f == "exists" || f == "health" || f == "mode" || f == "alive" || f == "distance" || f == "clip" || f == "type";
@@ -940,7 +940,7 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "name") return o->name;
         if (f == "interactive") return !o->dead && !o->hidden && !o->interactionDisabled; // instance 16, independent of reach
         if (f == "hidden") return o->hidden;
-        if (f == "hidden_groups") return num(o->hiddenGroups);
+        if (f == "hidden_groups" && p.size() == 3) return num(o->hiddenGroups);
         if (f == "loose_body") return w.physics().looseMotion(*id).has_value();
         if (f == "velocity") {
             const auto body = w.physics().looseMotion(*id);
@@ -977,6 +977,10 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
             const auto* st = w.uberState(*id);
             if (!st || *n < 0 || size_t(*n) >= st->size()) return {};
             return num((*st)[size_t(*n)] == 0xFFFFFFFFu ? -1 : int((*st)[size_t(*n)]));
+        }
+        if (f == "hidden_groups" && n && *n >= 0) {
+            const auto* section = w.uberSectionState(*id, size_t(*n));
+            return section ? num(section->hiddenGroups) : Value();
         }
         if (f == "uberjoint" && n) {
             const auto* jt = w.uberJoint(*id, *n);

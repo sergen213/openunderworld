@@ -230,6 +230,23 @@ TEST(Wave, PlaysAtFsbDefaultRateNotSectionRate) {
     EXPECT_EQ(p.loopStart, 16);
     EXPECT_EQ(p.loopEnd, 48);
     EXPECT_EQ(p.frames(), 64u);
+    ou::cdc::Drm room;
+    room.sections.push_back({});
+    auto& wave = room.sections.back();
+    wave.type = ou::cdc::SectionType::Wave;
+    wave.id = 72;
+    wave.data = sec;
+    Mixer mixer;
+    const DecodedWaves prepared(room);
+    EXPECT_FALSE(mixer.hasSound(wave.id));
+    EXPECT_EQ(mixer.addWaves(prepared), 1u);
+    const auto playback = mixer.sound(wave.id);
+    ASSERT_TRUE(playback);
+    EXPECT_EQ(playback, prepared.samples.front().second);
+    EXPECT_EQ(playback->samples, p.samples);
+    EXPECT_EQ(playback->loopStart, p.loopStart);
+    EXPECT_EQ(playback->loopEnd, p.loopEnd);
+    EXPECT_EQ(playback->sampleRate, p.sampleRate);
     EXPECT_THROW(decodeWave(std::span(sec.data(), sec.size() - 1)), FormatError);
     EXPECT_THROW(decodeWave(std::span(sec.data(), 8)), FormatError);
 }

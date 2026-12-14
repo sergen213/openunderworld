@@ -1953,10 +1953,9 @@ void Library::loadTextures(const cdc::Drm& drm, const std::string& name, const s
 std::shared_ptr<const ObjectFx> Library::get(const std::string& name, std::vector<std::string>* warnings) {
     if (const auto it = objects_.find(name); it != objects_.end()) return it->second.fx;
     Entry& e = objects_[name];
-    auto bytes = bigfile_.read("pc-w\\" + name + ".drm");
-    if (!bytes) return nullptr;
     try {
-        const auto shared = std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*bytes)));
+        const auto shared = bigfile_.objectDrm(name);
+        if (!shared) return nullptr;
         const cdc::Drm& drm = *shared;
         e.flags = formats::objectFlags(drm);
         // Object data block (object section +0 -> ObjectBase, +0xC8 -> data, as game::loadWeapon reads it).

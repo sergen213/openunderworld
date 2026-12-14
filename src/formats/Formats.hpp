@@ -404,6 +404,7 @@ std::vector<BirthIntro> birthIntros(const cdc::BigfileSet& bigfile, const Unit& 
 // (model 0 of each object, placed with the intro transform). Objects hidden at birth
 // (objectFlags & kObjectHiddenAtBirth: trigger/sound volumes, markers) are skipped. Textures as
 // loadDrmScene. Unresolved objects, missing DRMs and objects without a model are reported as warnings.
-scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view unitPath);
+scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view unitPath,
+                                std::vector<std::shared_ptr<const cdc::Drm>>* objectResources = nullptr);
 
 } // namespace ou::formats

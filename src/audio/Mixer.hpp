@@ -51,6 +51,12 @@ struct Listener {
 // min / clamp(d, min, max).
 using Attenuation = std::function<float(float, float, float)>;
 
+// A streamed room can decode its samples without registering sound IDs before it joins.
+struct DecodedWaves {
+    explicit DecodedWaves(const cdc::Drm& drm);
+    std::vector<std::pair<uint32_t, std::shared_ptr<const Pcm>>> samples;
+};
+
 class Mixer {
 public:
     explicit Mixer(uint32_t outputRate = 48000);
@@ -70,6 +76,7 @@ public:
     // ---- sounds by id (game: Wave section ids) ----
     void addSound(uint32_t id, std::shared_ptr<const Pcm> pcm);
     size_t addWaves(const cdc::Drm& drm); // every Wave section, keyed by section id; returns count
+    size_t addWaves(const DecodedWaves& waves);
     bool hasSound(uint32_t id) const;
     std::shared_ptr<const Pcm> sound(uint32_t id) const; // null if unknown
 

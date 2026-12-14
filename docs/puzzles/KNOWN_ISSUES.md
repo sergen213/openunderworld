@@ -23,6 +23,24 @@ earlier gap.
 | C18 | The chapter route reaches the triple stack. It has not continued through checkpoint 7666 to the engine hall. | Check the first aid kit, upper-deck return, backtracking and reinforcement triggers. |
 | C19–21 | The towers, underwater mechanisms, rune sequence, moving platforms and ending handlers have individual tests. The upper reward routes, relic and destruction order lack a single ice-to-ending run. | Track the bridge and towers from the dive. Replay platform pickups and the final support after restoring each stage. |
 
+## Frame pacing on a virtual display
+
+The [hallway and eye gate runs](TEST_RESULTS.md#hallway-and-eye-gate-streaming)
+remove the multi-second wait in both recordings. Separate long frames occur
+even while standing still. The same native release build drew 3,300 Vulkan
+frames at the bedroom start with VSync off, RT off and a 60 Hz simulation.
+Ignoring the first 100 frames, a private virtual KWin session had 10 frames
+over 40 ms (maximum 132.66 ms). A headless Gamescope session on the same
+GPU had zero (maximum 5.68 ms). Both produced simulation hash
+`cf6859c470800393`. The longest sampled tick was under 0.4 ms.
+
+An independent trace of the stationary KWin case showed repeated waits for
+a free swapchain image in `VkRenderer::acquireImage` during all seven long
+frames. The test does not establish what happens on a physical display.
+Compare presentation waits separately from the world and scene durations
+when investigating a hitch. Keep the renderer's shared queue lock free
+between acquisition attempts so the presentation thread can make progress.
+
 ## Study after the tape
 
 OU-CMB-005 was originally reported as missing thralls. Actors 4684 and 4685 were

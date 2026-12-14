@@ -1232,6 +1232,8 @@ struct StreamedScene {
                     if (enemyIntros.contains(uid) || hiddenIntros.contains(uid)) continue;
                     if (src.origin.find(" @dormant ") != std::string::npos && !w.introduced(uid)) continue; // not introduced
                     if (const auto* object = w.script().find(uid)) hidden = object->hiddenGroups;
+                    const auto section = src.origin.find(" @section ", at);
+                    hidden |= w.uberHiddenGroups(uid, section == std::string::npos ? -1 : std::atoi(src.origin.c_str() + section + 10));
                 }
                 float transform[16];
                 std::copy_n(src.transform, 16, transform);
@@ -1369,7 +1371,7 @@ struct StreamedScene {
         version = w.unitsVersion();
         enemyVersion = w.enemies().version();
         lightsVersion = w.lightsVersion();
-        visibilityVersion = w.script().visibilityVersion();
+        visibilityVersion = w.visibilityVersion();
         terrainVersion = w.terrainVersion();
         bornVersion = w.bornVersion();
         return out;
@@ -2817,9 +2819,12 @@ int main(int argc, char** argv) {
         if (!opt.syncLoads)
             world->setAsyncStreaming([b = bigfile.get(), &spirvWarm, decoded = streamed.decoded](const std::string& n) {
                 auto u = ou::game::loadUnitData(*b, n);
-                auto sc = ou::formats::loadLevelScene(*b, "pc-w\\" + n + ".drm");
+                auto sc = ou::formats::loadLevelScene(*b, "pc-w\\" + n + ".drm", &u.objectResources);
                 ou::scene::assignKeys(sc);
                 u.scene = std::make_shared<const ou::scene::SceneData>(std::move(sc));
+                try {
+                    u.waves = std::make_shared<const ou::audio::DecodedWaves>(*u.drm);
+                } catch (const ou::cdc::FormatError&) {} // GameSound handles a malformed bank at the normal join
                 if (const int warm = spirvWarm) ou::render::original::warmSpirv(*u.scene, warm == 2);
                 const std::lock_guard lock(decoded->mutex); // the renderer gets it ahead of its join (syncParts)
                 decoded->scenes.push_back(u.scene);
@@ -4183,11 +4188,22 @@ int main(int argc, char** argv) {
     int frame = 0, fpsFrames = 0;
     double fps = 0, renderedFps = 0;
     std::vector<double> frameMs, tickMs; // --frames: wall frame times and World::tick CPU times for the final report
-    // OU_FRAME_TIMES=<file> (tools/bench): with --frames, every frame's wall time incl. warm-up, the ticks' CPU times
+    // OU_FRAME_TIMES=<file> (tools/bench): with --frames or --self-test, every frame's wall time incl. warm-up, the ticks' CPU times
     // and the main-loop start (SDL init to first frame: level load + renderer setup) are written there at exit.
     const char* frameTimesPath = std::getenv("OU_FRAME_TIMES");
     std::vector<double> allFrameMs;
     const uint64_t loopStartNs = last;
+    const bool recordTimes = (opt.frames || selfTest) && frameTimesPath && *frameTimesPath;
+    const auto writeFrameTimes = [&] {
+        if (!recordTimes) return;
+        if (std::FILE* f = std::fopen(frameTimesPath, "w")) {
+            std::fprintf(f, "# loop_start_ms %.3f warmup_frames 30\nkind,index,ms\n", double(loopStartNs) * 1e-6);
+            for (size_t i = 0; i < allFrameMs.size(); ++i) std::fprintf(f, "frame,%zu,%.4f\n", i, allFrameMs[i]);
+            for (size_t i = 0; i < tickMs.size(); ++i) std::fprintf(f, "tick,%zu,%.4f\n", i, tickMs[i]);
+            std::fclose(f);
+        } else
+            std::fprintf(stderr, "ou-game: cannot write %s\n", frameTimesPath);
+    };
     // GAMEPAD SELECTION shows the pad in use (locals.bin 7 "Disabled" without one).
     auto showPad = [&] {
         const char* name = devices.pad ? SDL_GetGamepadNameForID(devices.pad) : nullptr;
@@ -4274,7 +4290,7 @@ int main(int argc, char** argv) {
         const double dt = opt.renderHz > 0 ? 1.0 / opt.renderHz : opt.testRate == "variable" ? jitter[frame % std::size(jitter)]
                                                                                           : double(now - last) * 1e-9;
         if (opt.frames && frame > 30) frameMs.push_back(double(now - last) * 1e-6); // wall time, after 30 warm-up frames
-        if (opt.frames && frameTimesPath) allFrameMs.push_back(double(now - last) * 1e-6);
+        if (recordTimes) allFrameMs.push_back(double(now - last) * 1e-6);
         last = now;
 
         for (int n = clock.advance(dt), first = n; n > 0 && running && !(selfTest && selfTest->done()); --n) {
@@ -4379,7 +4395,7 @@ int main(int argc, char** argv) {
             // the music / reverb are the save's again, as after a load.
             if (world->respawns() != respawnsBefore) resetAudio("respawn"), resumeAudio("respawn");
             if (selfTest) selfTest->observe(*world);
-            if (opt.frames && frame > 30) tickMs.push_back(double(SDL_GetTicksNS() - tickStart) * 1e-6);
+            if ((opt.frames || recordTimes) && frame > 30) tickMs.push_back(double(SDL_GetTicksNS() - tickStart) * 1e-6);
             if (world->unitsVersion() != unitsBefore) // streaming cost on the main thread (ROADMAP "Unit streaming")
                 std::fprintf(stderr, "ou-game: tick %llu stream world %.2f ms\n", (unsigned long long)world->ticks(),
                              double(SDL_GetTicksNS() - tickStart) * 1e-6);
@@ -4618,7 +4634,7 @@ int main(int argc, char** argv) {
         if (streamed.updateSky(*bigfile, *world, warnings)) streamed.version = ~0ull; // a new dome: rebuild
         streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1; // HairBraid hook: style
         if (world->unitsVersion() != streamed.version || world->enemies().version() != streamed.enemyVersion ||
-            world->lightsVersion() != streamed.lightsVersion || world->script().visibilityVersion() != streamed.visibilityVersion ||
+            world->lightsVersion() != streamed.lightsVersion || world->visibilityVersion() != streamed.visibilityVersion ||
             world->terrainVersion() != streamed.terrainVersion ||
             world->bornVersion() != streamed.bornVersion ||
             world->laraHiddenGroups() != streamed.hiddenGroups || effects.fixtureKey() != streamed.fixtureKey ||
@@ -4661,6 +4677,7 @@ int main(int argc, char** argv) {
         // --draw-last: the frame pacing and ticks are those of the render rate, the drawing is skipped (simulation never
         // reads it; ctest game_render_rate_smoke under ASan).
         if (selfTest && selfTest->done()) { // the report, the verdict on stdout, the exit code
+            writeFrameTimes();
             auto report = selfTest->report();
             report["timing"] = {{"render_hz", opt.testRate}, {"simulation_hz", 60}, {"frames", frame + 1},
                                 {"drawn", engineState.frames}, {"dropped_frames", clock.droppedFrames()}};
@@ -5109,15 +5126,7 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "ou-game: frame time mean %.3f ms p95 %.3f ms max %.3f ms (%zu frames)\n", sum / double(sorted.size()),
                              sorted[std::min(sorted.size() - 1, sorted.size() * 95 / 100)], sorted.back(), sorted.size());
             }
-            if (frameTimesPath && *frameTimesPath) {
-                if (std::FILE* f = std::fopen(frameTimesPath, "w")) {
-                    std::fprintf(f, "# loop_start_ms %.3f warmup_frames 30\nkind,index,ms\n", double(loopStartNs) * 1e-6);
-                    for (size_t i = 0; i < allFrameMs.size(); ++i) std::fprintf(f, "frame,%zu,%.4f\n", i, allFrameMs[i]);
-                    for (size_t i = 0; i < tickMs.size(); ++i) std::fprintf(f, "tick,%zu,%.4f\n", i, tickMs[i]);
-                    std::fclose(f);
-                } else
-                    std::fprintf(stderr, "ou-game: cannot write %s\n", frameTimesPath);
-            }
+            writeFrameTimes();
             if (!tickMs.empty()) { // World::tick CPU time (streaming joins included), its script and physics shares
                 auto sorted = tickMs;
                 std::sort(sorted.begin(), sorted.end());

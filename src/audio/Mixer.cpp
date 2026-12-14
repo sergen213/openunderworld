@@ -157,14 +157,28 @@ void Mixer::addSound(uint32_t id, std::shared_ptr<const Pcm> pcm) {
     sounds_[id] = std::move(pcm);
 }
 
-size_t Mixer::addWaves(const cdc::Drm& drm) {
+static size_t decodeWaves(const cdc::Drm& drm, auto emit) {
     size_t count = 0;
     for (const auto& s : drm.sections)
         if (s.type == cdc::SectionType::Wave) {
-            addSound(s.id, std::make_shared<const Pcm>(decodeWave(s.data)));
+            emit(s.id, std::make_shared<const Pcm>(decodeWave(s.data)));
             ++count;
         }
     return count;
+}
+
+DecodedWaves::DecodedWaves(const cdc::Drm& drm) {
+    decodeWaves(drm, [&](uint32_t id, auto pcm) { samples.emplace_back(id, std::move(pcm)); });
+}
+
+size_t Mixer::addWaves(const cdc::Drm& drm) {
+    return decodeWaves(drm, [&](uint32_t id, auto pcm) { addSound(id, std::move(pcm)); });
+}
+
+size_t Mixer::addWaves(const DecodedWaves& waves) {
+    const std::lock_guard lock(mutex_);
+    for (const auto& [id, pcm] : waves.samples) sounds_[id] = pcm;
+    return waves.samples.size();
 }
 
 bool Mixer::hasSound(uint32_t id) const {

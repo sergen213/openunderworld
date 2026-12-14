@@ -1,5 +1,112 @@
 # Puzzle test results
 
+## 0.78.1 release testing · 2026-12-14 UTC
+
+The pre-tag AppImage passed **119 of 119** cases with `--self-test-puzzles`
+in 723.9 seconds of recorded execution time. No cases were skipped. The
+script failure count was zero. The guard measured a 2,774 MiB peak with at
+least 18,503 MiB available on the host. The SHA-256 of this test build was
+`e4aa909cab334b4d731ba92c938d338a8d7abde17ceb57436676b34587d7397f`.
+
+| Starting point | Passed | Steps | Checks | Simulation ticks |
+|---|---:|---:|---:|---:|
+| Chapter start (`chapter_input`) | 15 | 337 | 1,501 | 149,578 |
+| Unit entry (`local_input`) | 10 | 55 | 256 | 22,708 |
+| Staged setup (`fixture`) | 94 | 511 | 2,121 | 175,935 |
+| Total | 119 | 903 | 3,878 | 348,221 |
+
+All 119 tick counts and all 903 step end snapshots, end conditions and
+measurements matched the 0.78.0 release test. Of the previous 3,856 checks,
+3,854 were identical. The two changed checks used to require a visible
+portable Jaguar Head after insertion. The revised cases require that copy
+to disappear. The suite also gained 22 checks. Eight final simulation
+hashes differ on routes involving the eye handle, calendars, tower power
+blocks or Arctic gears. The hash includes the portable object's hidden flag.
+
+The same AppImage passed **154 of 154** cases under `--self-test` in
+856.0 seconds. The report contains 1,075 steps, 4,464 checks and 368,682
+simulation ticks, with no skips or script failures. It covers 16 chapter
+starts, 11 unit entries and 127 fixtures. Peak memory was 2,804 MiB and
+the lowest available memory sample was 18,652 MiB. [puzzle-compare.py](../../tools/puzzle-compare.py)
+found zero differences across the 119 common cases, including their steps
+and simulation hashes. The general suite drew 509 frames. The puzzle suite
+skipped drawing. The separate real-time checks below measure rendering.
+
+### Moving an item into a socket
+
+The first build that retired portable items exposed two failing calendar
+cases. Hiding the portable alone left the wrong assembly on screen. The
+revised renderer also applies each section's draw group mask. With input
+replays, the Jaguar Head (6604) disappeared on tick 981 and the headdress
+(5228) on tick 1,354. Each socket showed the fitted part and emitted 9237
+on the same tick. In the Mediterranean replay, 971 transferred to 233 on
+tick 19,196 and 970 to 232 on tick 20,037. These times identify samples
+in the recordings. The game uses authored events to determine the handoff.
+
+The fixtures cover individual mechanisms and recovery cases. See the
+[route matrix](PUZZLE_PARITY_MATRIX.md) for gaps in continuous play.
+
+**Existing saves.** A 0.78.0 recording from the yacht produced a save with
+both handles seated. Both portable meshes were still visible after reload.
+In 0.78.1 the same save hides 970 and 971. The socket masks on 231, 232 and
+233 remained 0x34, 0x4E and 0x36. Front and side captures in Vulkan showed
+one handle per fitted socket. Both side views used full RT. Two further
+0.78.0 saves, before and after the Jaguar Head interaction, showed the empty
+mount and the fitted head respectively with full RT. These are visual
+and legacy save checks. The Mexico saves used a staged approach.
+
+The [90-tick disc test](#mediterranean-disc-rendering) passed again under
+OpenGL, Vulkan without RT and Vulkan with full RT. All three captures
+showed eyes and dashes. Each inspector log retained SHA-256 prefix
+`6ba15e62aef13d03`, including the change on tick 61. The RT run used
+1,201 BLAS with shadows and water reflections.
+
+### Hallway and eye gate streaming
+
+Both pre-tag AppImages ran the same chapter inputs with asynchronous
+streaming. The 0.78.1 runs passed all 47 prologue steps and 45 yacht
+steps. All 92 end snapshots and measurements matched 0.78.0, as did the
+two final simulation hashes (`e87a33dfad7f0930` and `afeb67f169450d06`).
+The player entered the same rooms on the same ticks. Peak memory was
+2,701 MiB with a minimum of 19,002 MiB available on the host in 0.78.1.
+
+| Room entered | Entry tick | Work joined at tick | 0.78.0 world (ms) | 0.78.1 world (ms) | 0.78.1 scene + upload (ms) | 0.78.1 whole frame (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| Bedroom hallway | 3,372 | 3,432 | 2,097.70 | 11.19 | 10.21 | 30.39 |
+| Main hall | 7,909 | 7,969 | 705.60 | 0.46 | 6.20 | 19.50 |
+| Norse hallway past the eyes | 23,518 | 23,578 | 1,142.84 | 6.93 | 10.05 | 29.86 |
+
+World time covers the simulation tick that adds the new neighbours.
+The last column includes that work and the cost of rendering. It was also
+the longest frame within 30 frames on either side of each join in this run.
+The chapter change at tick 9,788 uses a loading screen and is excluded.
+These samples use a fixed render schedule with VSync off. Actual display
+rates and wait times depend on the GPU, storage, compositor and scene.
+
+Run each version separately on the RX 7900 XTX (RADV 26.3.2) with the
+enhanced preset. Use a fresh output directory per version. The compiler
+and shader workers used the default allocator settings. Leave asynchronous
+streaming enabled. The suite runner uses synchronous loading, which
+changes when some secondary sounds and script events appear.
+
+```sh
+out=$(mktemp -d) || exit 1
+printf 'Writing reports to %s\n' "$out"
+for route in ch01_prologue_to_avalon ch02_avalon_eyes_and_treasures
+do
+  OU_FRAME_TIMES="$out/$route.time" ou-game --game-dir "$OU_GAME_DIR" \
+    --preset enhanced --renderer vulkan --rt off --render-hz 30 \
+    --no-vsync --no-overlay --width 480 --height 270 --no-audio --no-movies \
+    --self-test "tests/selftests/$route.json" --self-test-report "$out/$route.json" \
+    >"$out/$route.log" 2>&1 || exit 1
+done
+```
+
+The 0.78.1 CSV records elapsed wall time at the next loop boundary. In
+these recordings use frames 1,491 and 3,760 for the manor, and 11,789
+for the sea. The manor recording starts after 450 introductory ticks.
+The older build only logs the world and scene durations for these replays.
+
 ## 0.78.0 release testing · 2026-12-14 UTC
 
 The revised pre-tag AppImage passed **119 of 119** puzzle scenarios in 839.5 seconds

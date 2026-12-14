@@ -1007,6 +1007,29 @@ TEST(RealData, LevelBallcourtStreamGroupsAndImfs) {
     }
     // Editor objects hidden at birth (oflags 0x800000) are not placed; foliage carries blend state.
     const auto sc = formats::loadLevelScene(bf, "pc-w\\l4_ballcourt.drm");
+    // State action 8 on the jaguar hides just the head until insertion.
+    const auto calendar = formats::loadUberObject(cdc::parseDrm(*bf.read("pc-w\\ca_uo_calendar_b.drm")));
+    ASSERT_TRUE(calendar);
+    const auto& actions = calendar->sections.at(5).stateActions;
+    auto mask = [&](size_t state) {
+        for (const auto& a : actions.at(state))
+            if (a.type == 8) return a.value;
+        throw std::runtime_error("calendar draw group action missing");
+    };
+    ASSERT_EQ(mask(3), 2u);
+    ASSERT_EQ(mask(4), 0u);
+    auto drawn = [&](uint32_t hidden) {
+        size_t indices = 0;
+        for (const auto& m : sc.meshes)
+            if (m.origin.ends_with(" @intro 5477 @section 5")) {
+                auto part = m;
+                if (scene::hideDrawGroups(part, hidden))
+                    for (const auto& s : part.submeshes) indices += s.indexCount;
+            }
+        return indices;
+    };
+    EXPECT_GT(drawn(mask(3)), 0u);
+    EXPECT_EQ(drawn(mask(4)), drawn(mask(3)) + 1932u);
     size_t blended = 0, alphaTested = 0, twoSided = 0;
     for (const auto& m : sc.meshes) {
         EXPECT_EQ(m.origin.find("triggervolume.drm"), std::string::npos) << m.origin;

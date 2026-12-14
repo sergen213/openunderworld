@@ -645,7 +645,15 @@ struct Scene::Impl {
     // `query`: the face-indexed shape of castSegments (meshShape faces), built on its first query; `ok`: per face
     // whether it is collision::queryable with `okMask` (castSegments / SegmentCaster), built on the first query with it.
     struct QueryFaces { std::shared_ptr<const std::vector<uint8_t>> ok; int okMask = -1; };
-    struct TerrainE { Terrain t; JPH::RefConst<JPH::Shape> shape; JPH::BodyID body; bool built = false; JPH::RefConst<JPH::Shape> query; QueryFaces faces{}; };
+    struct TerrainE {
+        Terrain t;
+        JPH::RefConst<JPH::Shape> shape;
+        JPH::BodyID body;
+        bool built = false;
+        JPH::RefConst<JPH::Shape> query;
+        QueryFaces faces{};
+        const collision::Face* source = t.mesh ? t.mesh->faces.data() : nullptr;
+    };
     std::vector<TerrainE> terrain;
     struct ProxyE { std::shared_ptr<const collision::CollisionMesh> shape; mat4 transform; JPH::BodyID body; JPH::RefConst<JPH::Shape> query; QueryFaces faces{}; };
     std::vector<ProxyE> proxies;
@@ -1465,13 +1473,33 @@ std::optional<mat4> Scene::loose(int32_t id) const {
     return glm::translate(mat4(1), G(p) * kUnitsPerMetre) * glm::mat4_cast(G(q)) * glm::translate(mat4(1), -it->com);
 }
 
+// The stream worker can build immutable meshes. Body creation, IDs and live face filters stay on the simulation tick.
+struct Scene::PreparedTerrain {
+    const collision::Face* faces;
+    vec3 offset;
+    JPH::RefConst<JPH::Shape> solid, query;
+};
+
+std::shared_ptr<const Scene::PreparedTerrain> Scene::prepareTerrain(const collision::CollisionMesh& mesh, vec3 offset) {
+    initJolt();
+    const auto to = glm::translate(mat4(1), offset);
+    return std::make_shared<PreparedTerrain>(mesh.faces.data(), offset, meshShape(mesh, to), meshShape(mesh, to, true));
+}
+
 void Scene::setTerrain(std::span<const Terrain> units) {
     Impl& m = *impl_;
     std::vector<Impl::TerrainE> next;
     for (const auto& u : units) {
-        const auto it = std::ranges::find_if(m.terrain, [&](const Impl::TerrainE& e) { return e.t.name == u.name && e.t.offset == u.offset && e.t.mesh == u.mesh; });
-        if (it != m.terrain.end()) next.push_back(std::move(*it)), it->t.mesh = nullptr;
-        else next.push_back({u, nullptr, {}, false});
+        // Removing a room can move a surviving unit in World's vector. Its face storage stays put.
+        const auto it = std::ranges::find_if(m.terrain, [&](const Impl::TerrainE& e) {
+            return e.t.name == u.name && e.t.offset == u.offset && e.t.prepared == u.prepared &&
+                   e.t.mesh && u.mesh && e.source == u.mesh->faces.data();
+        });
+        if (it != m.terrain.end() && it->t.mesh == u.mesh) next.push_back(std::move(*it)), it->t.mesh = nullptr;
+        else if (it != m.terrain.end()) next.push_back({u, it->shape, {}, it->built, it->query});
+        else if (const auto& p = u.prepared; p && u.mesh && p->faces == u.mesh->faces.data() && p->offset == u.offset)
+            next.push_back({u, p->solid, {}, true, p->query});
+        else next.push_back({u, nullptr, {}, false, nullptr});
     }
     for (auto& e : m.terrain)
         if (e.t.mesh) m.remove(e.body);

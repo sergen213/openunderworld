@@ -204,7 +204,7 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
             const auto* live = w.uberSectionState(id, k);
             if (live) {
                 json timing = {{"section", k}, {"state", live->state}, {"transition", live->transition},
-                               {"elapsed_seconds", live->time}, {"removed", live->removed}};
+                               {"elapsed_seconds", live->time}, {"removed", live->removed}, {"hidden_groups", live->hiddenGroups}};
                 if (live->transition >= 0) timing["duration_seconds"] = live->length;
                 if (data->sections[k].takesDamage) timing["health"] = live->health;
                 obj["section_details"].push_back(std::move(timing));

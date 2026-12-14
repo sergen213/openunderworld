@@ -165,7 +165,9 @@ std::optional<UberObjectData> loadUberObject(const cdc::Drm& drm) {
                     UberAction a{at<uint32_t>(ob, r), at<uint32_t>(ob, r + 4)};
                     const auto p1 = cdc::internalPointer(ob, r + 4), p2 = cdc::internalPointer(ob, r + 8),
                                p3 = cdc::internalPointer(ob, r + 12);
-                    if ((a.type == 9 || a.type == 10 || a.type == 12 || a.type == 13) && p1) {
+                    if (a.type == 8) {
+                        a.value = at<uint32_t>(ob, ptr(ob, r + 4)); // 0x4D87EF: the mask is indirect
+                    } else if ((a.type == 9 || a.type == 10 || a.type == 12 || a.type == 13) && p1) {
                         a.joint = joint(*p1);
                         if (a.type >= 12 && p2) a.param = param(*p2);
                     } else if ((a.type == 0x14 || a.type == 0x15) && p2 && p3) {

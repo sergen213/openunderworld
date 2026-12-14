@@ -267,8 +267,7 @@ void WaterSim::tick(const World& w, float dt) {
             if (p.x >= m->points[0].x && p.x <= m->points[1].x && p.y >= m->points[0].y && p.y <= m->points[1].y)
                 rest = std::max(rest, m->points[1].z);
         if (rest == kNoWater) return false;
-        const auto hit = col.closestPoint(vec3(p, rest), WaveWindow::kMaskCell * 0.75f);
-        return !hit || hit->dynamic >= 0;
+        return !col.terrainIsClosest(vec3(p, rest), WaveWindow::kMaskCell * 0.75f);
     });
 
     // A body with its feet in the water and not under it: a pressure body (its wake); swimming fast, a ring per stroke;

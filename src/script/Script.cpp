@@ -437,6 +437,19 @@ nlohmann::json stateOf(const Object& o) {
     if (o.lastAt && *o.lastAt != o.pos + o.offset) out["lastAt"] = {o.lastAt->x, o.lastAt->y, o.lastAt->z};
     return out;
 }
+// 0x6B5F3D checks the insert destination (+8) before the current state (+4).
+// The socket takes over the mesh while the outgoing clip can still play its sound.
+bool portableMeshRetired(const Object::Graph& g) {
+    const auto& graph = g.set->graph;
+    if (!graph || !graph->portable) return false;
+    int state = g.state;
+    if (g.transition >= 0) {
+        const auto& t = graph->transitions[size_t(g.transition)];
+        if ((t.mask & formats::kStimulusInsert) && t.target >= 0) state = t.target;
+    }
+    return graph->states[size_t(state)].flags & 1;
+}
+
 void applyState(Object& o, const nlohmann::json* s) {
     o.state = 0, o.t = 0, o.inside = o.firstIn = false, o.offset = vec3(0);
     o.hidden = o.hiddenAtIntro, o.dead = o.interactionDisabled = false, o.engagement = -1, o.loose = false;
@@ -474,6 +487,8 @@ void applyState(Object& o, const nlohmann::json* s) {
     o.inside = s->value("inside", false), o.firstIn = s->value("firstIn", false);
     // Legacy records wrote hidden=false even for hidden intros. Only an explicit show overrides that default.
     o.hidden = o.hiddenAtIntro ? !s->value("shown", false) : s->value("hidden", false);
+    // Older saves left both the inserted key and the socket's handle visible.
+    if (o.graph && portableMeshRetired(*o.graph)) o.hidden = true;
     o.dead = s->value("dead", false), o.engagement = s->value("engagement", -1), o.loose = s->value("loose", false);
     o.interactionDisabled = s->value("interactionDisabled", false);
     o.hiddenGroups = s->value("hiddenGroups", 0u);
@@ -860,8 +875,8 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
         auto& set = animSets_[o.name];
         if (!set) {
             set = std::make_shared<AnimSet>();
-            if (auto bytes = bigfile_->read("pc-w\\" + o.name + ".drm")) {
-                const auto drm = cdc::parseDrm(std::move(*bytes));
+            if (const auto resource = bigfile_->objectDrm(o.name)) {
+                const auto& drm = *resource;
                 uint32_t model = 0;
                 for (const uint32_t id : formats::objectRenderModels(drm))
                     if ((model = id)) break;
@@ -3107,13 +3122,14 @@ std::shared_ptr<const Object::GraphSet> Runtime::graphSet(const std::string& nam
     if (graphOnly)
         if (const auto it = graphSets_.find(name + "#graph"); it != graphSets_.end()) return it->second;
     auto& slot = graphSets_[graphOnly ? name + "#graph" : name];
-    auto bytes = bigfile_ ? bigfile_->read("pc-w\\" + name + ".drm") : std::nullopt;
-    if (!bytes) return slot;
-    const auto drm = cdc::parseDrm(std::move(*bytes));
+    const auto resource = bigfile_ ? bigfile_->objectDrm(name) : nullptr;
+    if (!resource) return slot;
+    const auto& drm = *resource;
     auto set = std::make_shared<Object::GraphSet>();
     try { set->graph = formats::loadAnimGraph(drm); } catch (const FormatError& e) {
         std::fprintf(stderr, "script: %s anim graph: %s\n", name.c_str(), e.what());
     }
+    if (graphOnly && !set->graph) return slot;
     uint32_t model = 0;
     for (const uint32_t id : formats::objectRenderModels(drm))
         if ((model = id)) break;
@@ -3161,9 +3177,9 @@ std::shared_ptr<const Object::GraphSet> Runtime::receptacleGraph(const std::stri
 uint32_t Runtime::objectFlags(const std::string& name) {
     if (const auto it = objectFlags_.find(name); it != objectFlags_.end()) return it->second;
     uint32_t flags = 0;
-    if (auto bytes = bigfile_ ? bigfile_->read("pc-w\\" + name + ".drm") : std::nullopt) {
-        try { flags = formats::objectFlags(cdc::parseDrm(std::move(*bytes))); } catch (const FormatError&) {}
-    }
+    try {
+        if (const auto drm = bigfile_ ? bigfile_->objectDrm(name) : nullptr) flags = formats::objectFlags(*drm);
+    } catch (const FormatError&) {}
     return objectFlags_[name] = flags;
 }
 
@@ -3221,6 +3237,7 @@ void Runtime::graphEnter(int32_t uid, int state) {
     auto& g = *o->graph;
     const auto& s = g.set->graph->states[size_t(state)];
     g.state = state, g.transition = -1, g.frames = 0, g.sums = {}, g.total = 0;
+    if (portableMeshRetired(g)) setHidden(uid, true); // 0x6A5660 marks the instance for removal
     if (s.anim >= 0) g.clip = s.anim, g.t = 0, g.loop = s.flags & 2;
     const auto arg = vm::Value::scalar(uint32_t(int32_t(s.index)));
     callback(uid, "instance", 33, std::span(&arg, 1));
@@ -3234,6 +3251,7 @@ void Runtime::graphBegin(int32_t uid, int transition) {
     auto& g = *o->graph;
     const auto& t = g.set->graph->transitions[size_t(transition)];
     g.transition = transition;
+    if (portableMeshRetired(g)) setHidden(uid, true);
     if (t.anim >= 0) g.clip = t.anim, g.t = 0, g.loop = false;
     const auto arg = vm::Value::scalar(uint32_t(int32_t(t.index)));
     callback(uid, "instance", 32, std::span(&arg, 1));

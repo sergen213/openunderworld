@@ -29,12 +29,6 @@ template <class T> T read(const cdc::Section& s, uint32_t off) {
     return v;
 }
 
-std::optional<cdc::Drm> readObject(const cdc::BigfileSet& bf, const std::string& name) {
-    auto bytes = bf.read("pc-w\\" + name + ".drm");
-    if (!bytes) return std::nullopt;
-    return cdc::parseDrm(std::move(*bytes));
-}
-
 uint32_t oflags2(const cdc::Drm& d) {
     const auto base = formats::objectBaseSection(d);
     return base ? read<uint32_t>(d.sections[*base], 4) : 0;
@@ -56,7 +50,7 @@ std::optional<ChunkDoll> loadChunkDoll(const cdc::BigfileSet& bf, uint16_t id) {
     if (!list) return std::nullopt;
     const auto names = formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()});
     const auto name = names.find(id);
-    const auto drm = name == names.end() ? std::nullopt : readObject(bf, name->second);
+    const auto drm = name == names.end() ? nullptr : bf.objectDrm(name->second);
     const auto base = drm ? formats::objectBaseSection(*drm) : std::nullopt;
     const auto data = base ? ptrAt(*drm, *base, 0xC8) : std::nullopt;
     if (!data) return std::nullopt;
@@ -105,12 +99,12 @@ const std::array<std::vector<std::string_view>, size_t(Role::Count)> kRoleCandid
 }};
 
 bool isEnemyObject(const cdc::BigfileSet& bigfile, const std::string& name) {
-    const auto d = readObject(bigfile, name);
+    const auto d = bigfile.objectDrm(name);
     return d && (oflags2(*d) & kEnemyFamily);
 }
 
 std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, const std::string& name) {
-    const auto drm = readObject(bigfile, name);
+    const auto drm = bigfile.objectDrm(name);
     if (!drm) throw std::runtime_error("pc-w\\" + name + ".drm not in bigfile");
     const auto base = formats::objectBaseSection(*drm);
     if (!base || !(oflags2(*drm) & kEnemyFamily)) throw std::runtime_error(name + ": not an enemy object");
@@ -708,7 +702,7 @@ void Enemies::spawnIntro(const std::string& unit, const formats::Intro& in, cons
         } else {
             auto& fallback = generatorObjects_[n->second];
             if (fallback.empty())
-                if (const auto d = readObject(*bigfile_, n->second))
+                if (const auto d = bigfile_->objectDrm(n->second))
                     if (const auto b = formats::objectBaseSection(*d))
                         if (const auto it = objectNames_.find(read<uint16_t>(d->sections[*b], 0xDE)); it != objectNames_.end())
                             fallback = it->second;

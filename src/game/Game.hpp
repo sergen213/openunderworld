@@ -38,6 +38,7 @@
 #include <unordered_map>
 #include <vector>
 
+namespace ou::audio { struct DecodedWaves; }
 namespace ou::cdc { class BigfileSet; }
 namespace ou::locale { class Strings; }
 
@@ -1342,6 +1343,10 @@ struct UnitData {
     std::vector<BreakableIntro> breakables;
     // Render payload a UnitLoader may decode off the main thread (ou-game: formats::loadLevelScene); null = none.
     std::shared_ptr<const scene::SceneData> scene;
+    // Keep decoded objects alive from the worker's load through their use by scripts, physics, sound and FX.
+    std::vector<std::shared_ptr<const cdc::Drm>> objectResources;
+    std::shared_ptr<const audio::DecodedWaves> waves;
+    std::shared_ptr<const physics::Scene::PreparedTerrain> terrain;
 };
 // Throws cdc::FormatError if pc-w\<name>.drm is missing or not a unit.
 UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name);
@@ -1661,6 +1666,8 @@ public:
     // The object model uber section `section` draws now (instance +0x234: its record's +0x18 initialModel until state action 1 sets
     // another), -1 unknown; `record` (optional) receives the record's model.
     int32_t uberSectionModel(int32_t uid, int32_t section, int32_t* record = nullptr) const;
+    uint32_t uberHiddenGroups(int32_t uid, int32_t section) const; // -1: the intro's own mesh
+    uint64_t visibilityVersion() const { return script_.visibilityVersion() + sectionVisibilityVersion_; }
     // Uber objects whose model-0 section (the object's own mesh, formats::loadLevelScene) draws another model now
     // (state action 1: ms_uo_break_pipe's broken pipe).
     std::set<int32_t> switchedObjects() const;
@@ -2511,6 +2518,7 @@ private:
         int32_t state = -1, transition = -1; float time = 0, length = 0, health = 0; bool removed = false; int32_t engagement = -1;
         int32_t clip = -1; float clipTime = 0, rate = 1; bool loop = false;
         int32_t model = -1;
+        uint32_t hiddenGroups = 0; // instance +0x23C, retained until the next action 8 on this section
         // Root motion of looping clips that end away from where they start (UberAnims::rootStep): the model-space
         // transform the passed loops (and the clips before this one) left the section with. Saved when not identity.
         glm::mat4 carry{1};
@@ -2598,6 +2606,7 @@ private:
     std::map<std::pair<std::string, uint32_t>, bool> terrainStates_; // (unit, model) survives streaming
     uint64_t lightsVersion_ = 0;
     uint64_t terrainVersion_ = 0;
+    uint64_t sectionVisibilityVersion_ = 0;
     // One per collision().dynamics entry: owner, model segment and its bind frame, hinge (-1 = posed by script()),
     // uber section (-1 = the object's own model: posed by its joint / script; else that section's model, posed by the
     // section's joint and clip).

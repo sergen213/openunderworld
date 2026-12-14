@@ -132,6 +132,34 @@ void writeBigfile(const std::filesystem::path& file, std::vector<Rec> recs) {
 std::string str(const std::optional<std::vector<uint8_t>>& b) { return b ? std::string(b->begin(), b->end()) : "<none>"; }
 } // namespace
 
+TEST(Bigfile, StreamedObjectsShareOneDecodePerArchiveRecord) {
+    const auto dir = std::filesystem::temp_directory_path() / ("ou_cdc_object_" + std::to_string(::getpid()));
+    ASSERT_TRUE(std::filesystem::create_directory(dir));
+    const auto bytes = makeDrm();
+    std::string payload(bytes.begin(), bytes.end());
+    writeBigfile(dir / "bigfile.000", {{"pc-w\\valve.drm", 0xFFFFFFFF, payload}, {"pc-w\\bad.drm", 0xFFFFFFFF, "broken"}});
+    payload.back() ^= 1;
+    writeBigfile(dir / "patch.000", {{"pc-w\\valve.drm", kSpecFrench, payload}});
+    BigfileSet files(dir);
+    EXPECT_FALSE(files.objectDrm("missing"));
+    EXPECT_THROW(files.objectDrm("bad"), FormatError);
+    auto en = files.objectDrm("valve");
+    ASSERT_TRUE(en);
+    EXPECT_EQ(en->bytes, bytes);
+    EXPECT_EQ(files.objectDrm("valve"), en);
+    files.setSpecMask(kSpecFrench);
+    const auto fr = files.objectDrm("valve");
+    ASSERT_TRUE(fr);
+    EXPECT_NE(fr->bytes.back(), en->bytes.back());
+    files.setSpecMask(kSpecEnglish);
+    EXPECT_EQ(files.objectDrm("valve"), en);
+    const std::weak_ptr<const Drm> old = en;
+    en.reset();
+    EXPECT_TRUE(old.expired()); // the lookup table cannot keep a discarded preview alive
+    EXPECT_EQ(files.objectDrm("valve")->sections.at(0).data.back(), bytes.back());
+    std::filesystem::remove_all(dir);
+}
+
 TEST(Bigfile, SpecMaskNeedsAllBitsLikeTheExe) {
     const auto dir = std::filesystem::temp_directory_path() / ("ou_cdc_spec_" + std::to_string(::getpid()));
     std::filesystem::create_directories(dir);

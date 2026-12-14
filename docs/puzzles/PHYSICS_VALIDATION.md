@@ -20,6 +20,18 @@ These observations do not measure every mass, material pair, damping constant or
 In particular the player's load on a pan and the pendulum correction are still estimates.
 Keep original tuning fields separate from live player fields at numerically equal offsets.
 
+## Room transitions
+
+The loader uses the portal pair and the source room's offset to build both Jolt meshes in world space.
+The solid keeps the original triangle filtering. The query mesh retains the face IDs used by weather and
+material checks. Body registration, face filters and the order of simulation events stay on the main thread.
+An arrival through another portal or a different offset in a save invalidates the prediction when the
+final transform differs. `Physics.StreamedTerrainUsesTheFinalPortalOffset` checks the floor height after
+each change and verifies that querying the room creates no physics body.
+
+The water mask tests terrain first. Where no terrain is in reach a moving body cannot create a shore.
+At a shore the closest face still wins, including the previous terrain priority on an exact tie.
+
 ## Jump onto the stone ramp
 
 `GameReal.KrakenPoolRunningJumpClearsTheRampFromTheCorner` replays the

@@ -95,6 +95,30 @@ std::optional<std::vector<uint8_t>> BigfileSet::read(std::string_view path) cons
     return std::nullopt;
 }
 
+std::shared_ptr<const Drm> BigfileSet::objectDrm(const std::string& name) const {
+    // Resolve patch and language first. Index only live resources, owned by the room and its users.
+    const std::string path = "pc-w\\" + name + ".drm";
+    const uint32_t mask = specMask();
+    for (const auto& archive : archives_) {
+        const auto r = archive.find(path, mask);
+        if (!r) continue;
+        const uint64_t key = uint64_t(r->hash) << 32 | r->specMask;
+        {
+            const std::lock_guard lock(objectMutex_);
+            if (const auto i = objects_.find(key); i != objects_.end())
+                if (auto hit = i->second.lock()) return hit;
+        }
+        // Never wait on the worker's I/O or decompression when looking up an unrelated object.
+        auto data = std::make_shared<const Drm>(parseDrm(archive.read(*r)));
+        const std::lock_guard lock(objectMutex_);
+        auto& entry = objects_[key];
+        if (auto hit = entry.lock()) return hit;
+        entry = data;
+        return data;
+    }
+    return {};
+}
+
 std::filesystem::path Bigfile::partPath(uint32_t part) const {
     auto p = first_;
     char ext[8];

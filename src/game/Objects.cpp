@@ -52,12 +52,11 @@ const physics::ObjectPhysics* World::objectPhysics(const std::string& name) {
     auto it = objectPhysics_.find(name);
     if (it == objectPhysics_.end()) {
         std::shared_ptr<const physics::ObjectPhysics> p;
-        if (const auto* bf = script_.bigfile())
-            if (auto bytes = bf->read("pc-w\\" + name + ".drm")) try {
-                    p = std::make_shared<physics::ObjectPhysics>(physics::loadObjectPhysics(cdc::parseDrm(std::move(*bytes))));
-                } catch (const cdc::FormatError& e) {
-                    warnings.push_back(name + ": " + e.what());
-                }
+        try {
+            if (const auto* drm = objectDrm(name)) p = std::make_shared<physics::ObjectPhysics>(physics::loadObjectPhysics(*drm));
+        } catch (const cdc::FormatError& e) {
+            warnings.push_back(name + ": " + e.what());
+        }
         it = objectPhysics_.emplace(name, std::move(p)).first;
     }
     return it->second.get();
@@ -168,8 +167,7 @@ const cdc::Drm* World::objectDrm(const std::string& name) {
     auto drm = objectDrms_.find(name);
     if (drm == objectDrms_.end()) {
         std::shared_ptr<const cdc::Drm> parsed;
-        if (const auto* bf = script_.bigfile())
-            if (auto bytes = bf->read("pc-w\\" + name + ".drm")) parsed = std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*bytes)));
+        if (const auto* bf = script_.bigfile()) parsed = bf->objectDrm(name);
         drm = objectDrms_.emplace(name, std::move(parsed)).first;
     }
     return drm->second.get();
@@ -238,6 +236,25 @@ const formats::UberObjectData* World::prepareUber(const script::Object& o) {
             for (size_t i = 0; i < s.size(); ++i) {
                 auto& sec = rt.sections[i];
                 sec.state = s[i].at(0), sec.transition = s[i].at(1), sec.time = s[i].at(2), sec.length = s[i].at(3);
+                if (const auto masks = j.find("hiddenGroups"); masks != j.end()) sec.hiddenGroups = masks->at(i);
+                else {
+                    // Before 0.78.1 no section mask was saved. Recover assignments without replaying events.
+                    const auto& def = it->second->sections[i];
+                    auto restoreMask = [&](uint32_t state) {
+                        if (state < def.stateActions.size())
+                            for (const auto& a : def.stateActions[state])
+                                if (a.type == 8) sec.hiddenGroups = a.value;
+                    };
+                    restoreMask(def.defaultState);
+                    // Shiva's hands return to the same idle state with or without their gems.
+                    if (std::ranges::any_of(inserted_, [&](const auto& in) {
+                            return in.second.receptacle == o.uid && in.second.section == int32_t(i);
+                        }))
+                        for (const auto& t : def.transitions)
+                            if ((t.trigger == 20 && t.param == 5) || t.trigger == 22) restoreMask(t.to);
+                    if (size_t(sec.transition) < def.transitions.size()) restoreMask(def.transitions[size_t(sec.transition)].from);
+                    else restoreMask(uint32_t(sec.state));
+                }
                 if (s[i].size() >= 6) sec.health = s[i].at(4), sec.removed = s[i].at(5);
                 if (s[i].size() >= 7) sec.engagement = s[i].at(6); // older saves: the section's starting set
                 if (s[i].size() >= 11) {
@@ -379,6 +396,7 @@ nlohmann::json World::serializeUbers() const {
         }
         nlohmann::json& e = uber[std::to_string(uid)] = {{"sections", std::move(sections)}, {"fired", rt.fired}, {"commanded", rt.commanded},
                                                          {"intangible", rt.intangible}, {"grappleOff", rt.grappleOff}};
+        for (const auto& s : rt.sections) e["hiddenGroups"].push_back(s.hiddenGroups); // a cleared mask also persists
         nlohmann::json joints = nlohmann::json::array(), watches = nlohmann::json::array();
         for (const auto& [index, jt] : rt.joints)
             joints.push_back({index, jt.x, jt.v, jt.lo, jt.hi, jt.limited, jt.speed, jt.force, jt.motor});
@@ -454,6 +472,11 @@ void World::restoreObjects(const nlohmann::json& j) {
             const nlohmann::json uber = j.value("uber", nlohmann::json::object());
             for (const auto& [key, e] : uber.items()) {
                 const auto& s = e.at("sections");
+                if (const auto masks = e.find("hiddenGroups"); masks != e.end()) {
+                    if (!masks->is_array() || masks->size() != s.size()) throw std::runtime_error("bad group count of " + key);
+                    for (const auto& mask : *masks)
+                        if (!mask.is_number_unsigned() || mask.get<uint64_t>() > UINT32_MAX) throw std::runtime_error("bad group mask of " + key);
+                }
                 for (const auto& sec : s) // validate the shape now: prepareUber reads it later (older saves: 4 / 5 entries)
                     if (!sec.is_array() || sec.size() < 4 || !sec[0].is_number_integer() || !sec[1].is_number_integer() ||
                         !sec[2].is_number() || !sec[3].is_number() || (sec.size() >= 6 && (!sec[4].is_number() || !sec[5].is_boolean())) ||
@@ -533,6 +556,7 @@ void World::restoreObjects(const nlohmann::json& j) {
         restoreBreakables({});
     }
     uberData_.clear(), uberRuntime_.clear(), uberStates_.clear(), uberEvents_.clear(), plates_.clear();
+    ++sectionVisibilityVersion_;
     uberSaved_ = std::move(saved);
     held_ = held;
     if (held_) script_.setBody(held_, heldRotation);
@@ -645,6 +669,9 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
     case 2: // play once (value: u16 kind, u16 index; uberPlay)
     case 3: // play looping
         uberPlay(uid, section, a.value & 0xFFFF, a.value >> 16, a.type == 3);
+        break;
+    case 8: // 0x4D87EF assigns the entire mask on the section instance, including zero to reveal it again.
+        if (std::exchange(rt.sections[section].hiddenGroups, a.value) != a.value) ++sectionVisibilityVersion_;
         break;
     case 9: // create (0x4D8000 Uber_CreateJoint; an existing joint stays as it is); links need both joints (0x4D7ED0 UberObject_CreateLinkJoint)
         if (a.joint < 0 || rt.joints.contains(a.joint) || rt.links.contains(a.joint) || rt.joints3.contains(a.joint) ||
@@ -1170,6 +1197,18 @@ int32_t World::uberSectionModel(int32_t uid, int32_t section, int32_t* record) c
     if (record) *record = own;
     const int32_t now = rt->second.sections[size_t(section)].model;
     return now >= 0 ? now : own;
+}
+
+uint32_t World::uberHiddenGroups(int32_t uid, int32_t section) const {
+    if (section < 0) {
+        const auto* data = uberDefinition(uid);
+        if (!data) return 0;
+        const auto first = std::ranges::find(data->sections, 0u, &formats::UberSection::model);
+        if (first == data->sections.end()) return 0;
+        section = int32_t(first - data->sections.begin());
+    }
+    const auto* live = uberSectionState(uid, size_t(section));
+    return live ? live->hiddenGroups : 0;
 }
 
 // The object's own mesh is its first section on model 0 (formats::loadLevelScene).
@@ -3317,10 +3356,9 @@ const physics::ObjectPhysics* World::modelPhysics(const std::string& name, uint3
     auto mp = modelPhysics_.find({name, model});
     if (mp == modelPhysics_.end()) {
         std::shared_ptr<const physics::ObjectPhysics> p;
-        if (const auto* bf = script_.bigfile())
-            if (auto bytes = bf->read("pc-w\\" + name + ".drm")) try {
-                    p = std::make_shared<physics::ObjectPhysics>(physics::loadObjectPhysics(cdc::parseDrm(std::move(*bytes)), model));
-                } catch (const cdc::FormatError&) {}
+        try {
+            if (const auto* drm = objectDrm(name)) p = std::make_shared<physics::ObjectPhysics>(physics::loadObjectPhysics(*drm, model));
+        } catch (const cdc::FormatError&) {}
         mp = modelPhysics_.emplace(std::pair{name, model}, std::move(p)).first;
     }
     return mp->second.get();
@@ -4246,7 +4284,7 @@ void World::stepPhysics(float dt) {
     // ... nor at a yacht's wheel, where she is part of the hull.
     const physics::Scene::Character lara{player_.state().pos, player_.tuning().radius, player_.tuning().height, kLaraMass, !onLoose && !helm()};
     std::vector<physics::Scene::Terrain> terrain;
-    for (const auto& u : units_) terrain.push_back({u.data.name, &u.data.col, u.offset});
+    for (const auto& u : units_) terrain.push_back({u.data.name, &u.data.col, u.offset, u.data.terrain});
     physics_.setTerrain(terrain);
     // what loose bodies land on: every collider but their own, the plates' and the instance shapes (shortcut: tru.exe's
     // class 3 meets bodies through 0x48D540 Collision_PairFilter_Instance_Body / 0x48D4C0 Collision_ShouldProcessPair_3_3, not ported: l4_pool's artifact 5488 under the debris it is

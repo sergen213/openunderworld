@@ -38,7 +38,7 @@ AmmoData	0x18	fire mode (2 = projectile)	names	stated	1	1	src/game/Combat.cpp:62
 AmmoData	0x1c	D0 Weapon_HitscanHit's falloff is ours (ammo data +0x1C / +0x28 / +0x2C = fire record +4 / +0x10 / +0x14 over 0 / S+0x20 / S+0x18,	prose	stated	1	1	docs/audit/BUGS.md:2062	006c64d0	1/1		falloffStart	f32
 AmmoData	0x28	damage falloff param = fire record +0x10	names	observed	1	1	docs/audit/BUGS.md:1615				falloffParam1	?
 AmmoData	0x2c	damage falloff param = fire record +0x14	names	observed	1	1	docs/audit/BUGS.md:1615				falloffParam2	?
-AmmoData	0x3c	un pellet), then the ammo's hit object (ammo data +0x3C hitObject, +0xA8 hitObjectUnderwater under water: 0x6C64D0 Weapon_HitscanHit ->	prose	stated	1	1	src/app/game/main.cpp:1648	006c64d0	1/1		hitObject	?
+AmmoData	0x3c	un pellet), then the ammo's hit object (ammo data +0x3C hitObject, +0xA8 hitObjectUnderwater under water: 0x6C64D0 Weapon_HitscanHit ->	prose	stated	1	1	src/app/game/main.cpp:1650	006c64d0	1/1		hitObject	?
 AmmoData	0x84	under-water damage record	names	observed	3	2	src/game/Combat.cpp:227;src/game/Combat.cpp:625;docs/GAMEPLAY.md:2000				underwaterRecord	s32
 AmmoData	0xa8	hit effect object under water	names	observed	3	3	src/app/game/main.cpp:1462;docs/formats/EFFECTS.md:138;tests/test_fx.cpp:337				hitObjectUnderwater	?
 AmmoObjectData	0x18	ammo fire-mode record	names	observed	1	1	src/game/Combat.hpp:200				fireMode	ptr
@@ -124,7 +124,7 @@ AnimListEntry	0xa	play duration max counts	names	inference	1	1	src/game/ai/Enemy
 AnimNode	0xc	The first header bytes (two vec4s) and node +0x0C unknown0C.	prose	unknown	1	1	docs/formats/MESHES.md:112				unknown0C	u32
 AnimNode	0x20	| node +0x20 | weapon `{u16 +2 object, s16 +8, f +0x10}`: poacher/long_range 114 `wp_akrifle	prose	observed	8	5	docs/GAMEPLAY.md:4033;docs/GAMEPLAY.md:4120;docs/re/PLAYER_CHART.md:82	00614400;00614950;00783470;007843a0;00784fe0	3/12		weaponRecord	ptr
 AnimNode	0x30	| node +0x30 / +0x34 / +0x38 | senses: default / mode 2 / combat (layout below) | [O] 0x6144	prose	observed	5	5	docs/GAMEPLAY.md:4034;docs/ROADMAP.md:58;docs/puzzles/LATE_CAMPAIGN.md:86	005bf0e0;00612030;006126b0;00612bd0;00612f80	4/27		defaultSenses	ptr
-AnimNode	0x3c	| node +0x3C | health block {easy, normal, hard, +0xC} | [O] 0x620CC0 Enemy_GetMaxHealth → 0	prose	observed	2	2	docs/GAMEPLAY.md:4035;src/game/ai/EnemyData.cpp:139	00620cc0;0063c190;006e7710;006e77b0	2/4		healthBlock	ptr
+AnimNode	0x3c	| node +0x3C | health block {easy, normal, hard, +0xC} | [O] 0x620CC0 Enemy_GetMaxHealth → 0	prose	observed	2	2	docs/GAMEPLAY.md:4035;src/game/ai/EnemyData.cpp:133	00620cc0;0063c190;006e7710;006e77b0	2/4		healthBlock	ptr
 AnimNode	0x40	path +0x48 defaultPointMode): a point's node +0x40 byte	prose	observed	3	3	docs/GAMEPLAY.md:4384;src/formats/Formats.hpp:131;src/game/ai/Enemy.hpp:334	0062f520	1/1		pointFlags	u8
 AnimNode	0x44	| node +0x44 / +0x4C | pointers to sleep / investigate senses | [O] |	prose	observed	3	1	docs/GAMEPLAY.md:4036;docs/GAMEPLAY.md:4314;docs/GAMEPLAY.md:4428	00669d00	1/1		sleepSenses	ptr
 AnimNode	0x48	Patrol record [O] (behaviour-list node +0x48 patrolRecord): +0x00 moveNavSet → MoveNav set (merc `idle_passive_to_passive_wa	prose	observed	6	4	docs/GAMEPLAY.md:4358;docs/GAMEPLAY.md:4428;docs/ROADMAP.md:58	005bf0e0;00612030;006126b0;00612bd0;00612f80	4/20		patrolRecord	ptr
@@ -134,13 +134,13 @@ AnimNode	0x54	node +0x54 adrenalineAttack: distance 316.06, blend 6 frames); cli
 AnimNode	0x5c	EnemyTuning_ScaleDamageByHitType, list node +0x5C record; `EnemyTuning::DamageScale`): pistol bullets are type 1, cat_panther +0x	prose	inference	6	4	docs/REFERENCE_COMPARISON.md:291;docs/REFERENCE_COMPARISON.md:468;docs/audit/BUGS.md:2064	00616d70;00620440;0062dbd0;0063aaa0;0063ad50	1/6		damageScaleRecord	ptr
 AnimNode	0x64	| node +0x64 | death record (below), with the regenerate fields | [O] 0x614610 EnemyData_Fin	prose	observed	3	2	docs/GAMEPLAY.md:4037;docs/GAMEPLAY.md:4068;src/game/ai/Enemy.hpp:64	00614610;0066c500;0067ed20	1/3		deathRecord	ptr
 AnimNode	0x68	| node +0x68..+0x9C | attack records (below) | [O] 0x642D80 EnemyAttack_ApplyHit, EnemyState	prose	observed	3	3	docs/GAMEPLAY.md:4038;docs/ROADMAP.md:58;src/game/ai/Enemy.hpp:51	005bf0e0;00612030;006126b0;00612bd0;00612f80	0/20		attackRecords	ptr[]
-AnimNode	0xc4	370 to start, 405 to land. Bite damage: node +0xC4 swimRecord record +0x50 (blueshark 200 =	prose	observed	3	3	docs/GAMEPLAY.md:4273;docs/REFERENCE_COMPARISON.md:312;src/game/ai/EnemyData.cpp:443	005c2360;006108a0;0061ff40;006298c0;006391f0	1/7		swimRecord	ptr
+AnimNode	0xc4	370 to start, 405 to land. Bite damage: node +0xC4 swimRecord record +0x50 (blueshark 200 =	prose	observed	3	3	docs/GAMEPLAY.md:4273;docs/REFERENCE_COMPARISON.md:312;src/game/ai/EnemyData.cpp:437	005c2360;006108a0;0061ff40;006298c0;006391f0	1/7		swimRecord	ptr
 AnimNode	0xc8	ly `panther_thrall` has a taunt record (node +0xC8 tauntRecord, flag AI +0x3718 set when its Adrenaline behaviour	prose	observed	1	1	docs/GAMEPLAY.md:4468				tauntRecord	ptr
 AnimNode	0xcc	RollSlot rolls a slot of combat record (node +0xCC combatRecord) s32 +4 .. +8 counts	prose	stated	6	3	docs/GAMEPLAY.md:4259;docs/GAMEPLAY.md:4422;src/game/ai/Enemy.hpp:145	006108a0;0062a180;0062d930;006365b0;00639b20	0/5		combatRecord	ptr
 AnimNode	0xd8	Search record [O] (node +0xD8; 0x61E480 EnemyBehavior_Search::CheckAvailable needs its +0x00 set): +0x00 → Mo	prose	observed	3	2	docs/GAMEPLAY.md:4363;src/game/ai/Enemy.hpp:187;src/game/ai/Enemy.hpp:270	0061e480;00637130	2/2		searchRecord	ptr
 AnimNode	0xe4	| node +0xE4 | `"Sidestep"` behaviour parameters `{300, ptr, 948.2/790.1, 60/100, …}` — not	prose	observed	4	2	docs/GAMEPLAY.md:4039;docs/GAMEPLAY.md:4442;src/game/ai/Enemy.hpp:210	00623000;00674320;00677d70;00678530;00678b50	1/5		sidestepParams	ptr
 AnimNode	0x134	blockage 0xFF, user-data match from node +0x134 pathUserDataFlags flags, linkUsageFlags = node +0x14C u8[16] as bits when the	prose	stated	1	1	docs/GAMEPLAY.md:4450				pathUserDataFlags	u32
-AnimNode	0x14c	thUserDataFlags flags, linkUsageFlags = node +0x14C u8[16] as bits when the	prose	stated	4	4	docs/GAMEPLAY.md:4450;src/game/ai/Enemy.hpp:261;src/game/ai/EnemyData.cpp:257	006148b0;00662ec0	1/2		linkUsageFlags	u8[16]
+AnimNode	0x14c	thUserDataFlags flags, linkUsageFlags = node +0x14C u8[16] as bits when the	prose	stated	4	4	docs/GAMEPLAY.md:4450;src/game/ai/Enemy.hpp:261;src/game/ai/EnemyData.cpp:251	006148b0;00662ec0	1/2		linkUsageFlags	u8[16]
 AnimNode	0x154	node +0x154 navSpace at its birth) and accepts it only when the nearest point is within ene	prose	stated	3	3	docs/GAMEPLAY.md:4247;docs/audit/BUGS.md:1127;src/game/ai/Enemy.cpp:47	00637b20	1/1		navSpace	ptr
 AnimNode	0x4e68	or_Cover picks the AI's current planner node +0x4E68 plannerNode with cover flags (+0x84 coverFlags bits 6 / 12..14) that	prose	inference	1	1	src/game/ai/Enemy.cpp:469				plannerNode	ptr
 AnimPattern	0xc	-> {u16 animation-list index, u8 weight} entries	names	observed	3	3	src/anim/Anim.cpp:285;docs/formats/SCRIPTS.md:157;docs/re/PLAYER_CHART.md:398				anims	ptr
@@ -163,7 +163,7 @@ AnimRequest	0x16	play mode: 0 hold, 1 once, 2 loop	names	observed	1	1	docs/forma
 AnimRequest	0x19	crossfade length in 30 Hz frames (0 = cut)	names	observed	2	2	src/game/World.cpp:124;docs/formats/ANIMATION.md:213				blendFrames	u8
 AnimRequest	0x1a	frame where blend ends	names	observed	3	3	src/game/World.cpp:124;docs/REFERENCE_COMPARISON.md:43;docs/formats/ANIMATION.md:214				startFrame	u8
 AnimRequest	0x1b	interp override for next request (-1 none)	names	stated	1	1	docs/formats/ANIMATION.md:215				nextInterpOverride	s8
-AnimRequest	0x20	rror`: the clip reflected left / right (anim request +0x20 flags bit 0x80, tru.exe 0x4428A0 AnimLayer_PlayPattern -> controller +0xF4 flag	prose	stated	2	2	src/anim/Anim.hpp:143;src/game/Game.hpp:484	004428a0	1/1		flags	u8
+AnimRequest	0x20	rror`: the clip reflected left / right (anim request +0x20 flags bit 0x80, tru.exe 0x4428A0 AnimLayer_PlayPattern -> controller +0xF4 flag	prose	stated	2	2	src/anim/Anim.hpp:143;src/game/Game.hpp:485	004428a0	1/1		flags	u8
 AnimSection	0x20	pointer whose +0x70/+0x7C nonzero means blending into new anim	names	stated	1	1	docs/re/PLAYER_CHART.md:733				blendTarget	ptr
 AnimSection	0x44	the request playing	names	observed	1	1	docs/GAMEPLAY.md:5521				currentRequest	?
 AnimSection	0x58	flags; bit 9 checked for transitioning	names	observed	1	1	docs/re/PLAYER_CHART.md:733				flags	u32
@@ -440,7 +440,7 @@ Camera	0x30	1. Saves the scene camera's matrix (camera +0x30) and field of view 
 Camera	0x3c	camera view far plane from blended unit look	names	observed	1	1	src/app/game/main.cpp:4299				farPlane	f32
 Camera	0x50	inverse of camera matrix	names	observed	2	2	docs/RESEARCH.md:196;docs/re/CAMERA.md:391				inverseMatrix	mat4
 Camera	0x54	committed camera mode	names	observed	1	1	docs/re/CAMERA.md:206				committedMode	?
-Camera	0x90	asure/s1/swim-turn.txt` (heading +0x38, camera +0x90, pivot +0x100); `w2/Swim9/s3/under-turn.txt`, `s4/swim-turn-long.txt`, `s4/cam	prose	stated	5	4	docs/REFERENCE_COMPARISON.md:261;tests/test_save.cpp:1650;tests/test_save.cpp:1731				position	vec3
+Camera	0x90	asure/s1/swim-turn.txt` (heading +0x38, camera +0x90, pivot +0x100); `w2/Swim9/s3/under-turn.txt`, `s4/swim-turn-long.txt`, `s4/cam	prose	stated	5	4	docs/REFERENCE_COMPARISON.md:261;tests/test_save.cpp:1735;tests/test_save.cpp:1816				position	vec3
 Camera	0xa0	orientation quaternion	names	stated	1	1	docs/RESEARCH.md:196				orientation	vec4
 Camera	0xb0	fov in radians	names	observed	2	2	docs/GAMEPLAY.md:266;docs/RESEARCH.md:196				fov	f32
 Camera	0xd0	(0, 0, 1, 1), the clip plane copied to camera +0xD0..+0xDC with enable byte +0xC9 (mirror mode: the plane, so nothing behind the mi	prose	inference	1	1	docs/formats/CINEMATICS.md:602	005c04c0;00773390	1/2		frame	?
@@ -471,7 +471,7 @@ Camera	0x8f8	traces swim_right*.txt): yaw controller camera +0x8F8 = set 11 (2 f
 Camera	0xda0	pitch force set state	names	observed	2	1	src/game/World.cpp:1051;src/game/World.cpp:1391				pitchForceSet	bytes
 Camera	0x1248	yaw override state	names	observed	1	1	src/game/World.cpp:1065				yawOverride	bytes
 Camera	0x1258	active override's target angle	names	observed	1	1	docs/re/CAMERA.md:335				overrideTargetAngleA	?
-Camera	0x1278	w game; fast.py / camz.py read the Lara camera +0x1278 and +0x8C4):	prose	stated	1	1	tests/test_save.cpp:1858				pitchOverride	vec3
+Camera	0x1278	w game; fast.py / camz.py read the Lara camera +0x1278 and +0x8C4):	prose	stated	1	1	tests/test_save.cpp:1943				pitchOverride	vec3
 Camera	0x1288	active override's target angle	names	observed	1	1	docs/re/CAMERA.md:336				overrideTargetAngleB	?
 Camera	0x12b0	point from level camera record	names	observed	1	1	docs/re/CAMERA.md:338				levelRecordPoint	vec3
 Camera	0x1320	Wine from the global camera data, camera +0x1320 = 1264.22, +0x1328 = 1, +0x1338 = 0]. tru.exe under Wine	prose	stated	1	1	src/game/World.cpp:1245				targetDistance	f32
@@ -594,7 +594,7 @@ CameraManager	0x1278	pitch override record (cur, tgt, clock, time)	names	observe
 CameraManager	0x1288	active pitch override angle used at cut	names	stated	1	1	src/game/World.cpp:1243				pitchOverrideAngle	f32
 CameraManager	0x1294	pitch override clock, runs 1 x dt up to 0.25	names	observed	1	1	src/game/World.cpp:1201				pitchOverrideClock	f32
 CameraManager	0x12b0	record active flag checked by 0x5FFB00	names	observed	2	2	src/game/World.cpp:1246;tests/test_save.cpp:872				recordActive	?
-CameraManager	0x12d0	ecord 7}, priority 1, on foot (mode 1): CameraManager +0x12D0 = unit 9, record 7 (type 0, one point, 0	prose	stated	1	1	tests/test_save.cpp:1654				triggerId	s32
+CameraManager	0x12d0	ecord 7}, priority 1, on foot (mode 1): CameraManager +0x12D0 = unit 9, record 7 (type 0, one point, 0	prose	stated	1	1	tests/test_save.cpp:1739				triggerId	s32
 CameraManager	0x1320	camera target distance set by commands 2/0xD	names	observed	4	3	src/game/World.cpp:1242;docs/audit/BUGS.md:788;docs/re/CAMERA.md:214;docs/re/CAMERA.md:271				targetDistance	f32
 CameraManager	0x1338	on-foot ray probe, cleared by command 0x15	names	observed	2	2	docs/audit/BUGS.md:811;docs/re/CAMERA.md:274				onFootRayProbe	?
 CameraManager	0x133c	mode value stored by trigger 9 (mode list's 9)	names	observed	3	3	src/game/World.cpp:1071;docs/audit/BUGS.md:867;docs/re/CAMERA.md:269				modeListValue	?
@@ -777,7 +777,7 @@ CellGroup	0x10	Cell group +0x10 cells -> CellData +0x04 terrainData {render terr
 CellGroup	0x14	Cell group +0x14 exterior terrains (panorama cylinders), drawn behind everything (tru.exe far de	prose	stated	1	1	tests/test_formats.cpp:452				exteriorTerrains	ptr
 CellGroup	0x18	IMF placement list (0x70-byte records)	names	stated	1	1	src/formats/Level.cpp:651				imfList	ptr
 CellGroup	0x1c	number of IMF placements	names	stated	4	4	src/formats/Level.cpp:627;src/scene/Assets.hpp:150;docs/formats/LEVELS.md:581;docs/formats/LIGHTING.md:28				irradiance	ptr
-CellGroupData	0x14	Exterior terrain (unit cell group +0x14: panorama cylinders, sky domes) is drawn behind all other geometry as tru.exe	prose	observed	4	3	CHANGELOG.md:1638;docs/RENDERING.md:1546;docs/RENDERING.md:1576	0051d0a0	0/1		exteriorTerrains	ptr
+CellGroupData	0x14	Exterior terrain (unit cell group +0x14: panorama cylinders, sky domes) is drawn behind all other geometry as tru.exe	prose	observed	4	3	CHANGELOG.md:1646;docs/RENDERING.md:1546;docs/RENDERING.md:1576	0051d0a0	0/1		exteriorTerrains	ptr
 CellGroupData	0x1c	ELS.md "Irradiance volume"): the DTP of cell group +0x1C. Dynamic objects	prose	stated	2	2	src/scene/Assets.hpp:178;tests/test_formats.cpp:776				irradianceVolume	?
 CellGroupHeader	0xc	number of stream groups	names	observed	1	1	docs/formats/LEVELS.md:177				numStreamGroups	?
 CellGroupHeader	0x1c	number of IMF records	names	observed	1	1	docs/formats/LEVELS.md:177				numImfs	?
@@ -826,7 +826,7 @@ ChartTransition	0x2	flag count	names	observed	2	2	src/game/Chart.hpp:60;docs/re/
 ChartTransition	0x4	condition count	names	observed	2	2	src/game/Chart.hpp:60;docs/re/PLAYER_CHART.md:28				conditionCount	u16
 ChartTransition	0x8	-> s16 flags	names	observed	2	2	src/game/Chart.hpp:60;docs/re/PLAYER_CHART.md:28				flags	ptr
 ChartTransition	0xc	-> conditions	names	observed	3	3	src/game/Chart.cpp:154;src/game/Chart.hpp:60;docs/re/PLAYER_CHART.md:28				conditions	ptr
-ChecksInstance	0x284	!object->spline) { // every thunk null-checks instance +0x284 multiSpline (0x4AA8B0..)	prose	stated	1	1	src/script/Script.cpp:2544	004aa8b0	1/1		multiSpline	ptr
+ChecksInstance	0x284	!object->spline) { // every thunk null-checks instance +0x284 multiSpline (0x4AA8B0..)	prose	stated	1	1	src/script/Script.cpp:2559	004aa8b0	1/1		multiSpline	ptr
 ChunkDoll	0x10	int32_t minimum = -1, kept = 0; // +0x10 / +0x14: budget checks against the free instance slots (0x696F90 ChunkDoll_TryStart)	mirror	stated	1	1	src/game/ai/Enemy.hpp:87	00696f90	1/1		minimum	s32
 ChunkDoll	0x14	kept count	names	observed	2	2	src/game/ai/Enemy.hpp:72;src/game/ai/EnemyData.cpp:68				kept	s32
 ChunkDoll	0x18	piece count	names	observed	2	2	src/game/ai/Enemy.hpp:72;src/game/ai/EnemyData.cpp:66				count	s32
@@ -853,7 +853,7 @@ CineLightTemplate	0x68	filter DTP id (808)	names	observed	1	1	docs/formats/CINEM
 CinematicInstanceRecord	0x3c	frame at which exe resets actor	names	inference	1	1	docs/formats/CINEMATICS.md:241				resetFrame	?
 CineSettings	0x14	the 20 light DTP templates	names	stated	1	1	src/app/game/Cinematic.cpp:61				lightTemplates	?
 CineSettings	0x68	filter resource of the DOF cameras (0x4547D0)	names	observed	1	1	src/app/game/Cinematic.cpp:61				dofFilter	ptr
-ClampsData	0xe50	ry profile 27 (decoded) and the surface clamps data +0xE50 / +0xE54: the hold-to-hold move (chart S568's c264 DropDownTargetSearch), Playe	prose	stated	1	1	src/game/Game.hpp:115					
+ClampsData	0xe50	ry profile 27 (decoded) and the surface clamps data +0xE50 / +0xE54: the hold-to-hold move (chart S568's c264 DropDownTargetSearch), Playe	prose	stated	1	1	src/game/Game.hpp:116					
 CloseCombat	0x1c	keeps a slot timer (CloseCombat +0x1C slotTimer .. +0x40). 0x6108A0 EnemyBehavior_CloseCombat_RollSlot rolls a slot o	prose	stated	1	1	docs/GAMEPLAY.md:4259	006108a0	1/1		slotTimer	s32
 CloseCombatRecord	0x4	slot duration min counts	names	observed	1	1	src/game/ai/Enemy.hpp:141				slotTimeMin	?
 CloseCombatRecord	0x8	slot duration max counts	names	observed	1	1	src/game/ai/Enemy.hpp:141				slotTimeMax	?
@@ -876,12 +876,12 @@ Collision mesh	0x56	u16 | tree height (max 27 over all units)	table	stated	1	1	d
 CollisionFace	0xc	face flags byte (0x40 known; 0x01..0x3F set on walls)	names	observed	3	2	src/collision/Collision.hpp:25;docs/formats/COLLISION.md:269;docs/formats/COLLISION.md:50				flags	u8
 CollisionFace	0xd	face mask	names	observed	2	2	src/collision/Collision.hpp:26;docs/formats/COLLISION.md:50				mask	u8
 CollisionFace	0xe	uses a terrain face whose client flags (face +0x0E clientFlags) have **0x80**, and an object whose data byte +0x30	prose	stated	2	1	docs/GAMEPLAY.md:3197;docs/GAMEPLAY.md:3326	005d3ba0	1/1	005d3ba0 match 5d3bbb: movzx ecx,BYTE PTR [esi+0xe] — u8 client flags	clientFlags	u16
-CollisionFace	0x10	of the collision face under / at a hit (face +0x10; tru.exe copies it to instance +0x186).	prose	stated	1	1	src/app/game/main.cpp:1642				material	u8
+CollisionFace	0x10	of the collision face under / at a hit (face +0x10; tru.exe copies it to instance +0x186).	prose	stated	1	1	src/app/game/main.cpp:1644				material	u8
 CollisionFace	0xc0	t = rd<uint32_t>(r, 4)) // material id (face +0xC0)	prose	stated	1	1	src/fx/Fx.cpp:519				materialId	u32
-CollisionQuery	0x40	e current jump took off (tru.exe's jump query +0x40, player state	prose	stated	1	1	src/game/Game.hpp:571				takeoffState	s32
+CollisionQuery	0x40	e current jump took off (tru.exe's jump query +0x40, player state	prose	stated	1	1	src/game/Game.hpp:572				takeoffState	s32
 CollisionQuery	0x68	x (1 - clamp((-0.2 - s) / 0.8, 0, 1) x query +0x68 (0.6))`, the vertical	prose	stated	1	1	docs/GAMEPLAY.md:5647				verticalScale	float
 CollisionQuery	0x70	e limits (frames since context +0x444 > query +0x70 timeLimitFrames = 15 once +0x444 is set - its setter	prose	stated	2	2	docs/GAMEPLAY.md:5651;src/game/Player.cpp:3993	00750040	1/1		timeLimitFrames	s32
-CollisionQuery	0x74	is off centre, |s - s0| > 0.05 and s < query +0x74 airBrakeStickLimit (-0.2; -1	prose	stated	3	3	docs/GAMEPLAY.md:5645;src/game/Game.hpp:312;src/game/Player.cpp:3987				airBrakeStickLimit	float
+CollisionQuery	0x74	is off centre, |s - s0| > 0.05 and s < query +0x74 airBrakeStickLimit (-0.2; -1	prose	stated	3	3	docs/GAMEPLAY.md:5645;src/game/Game.hpp:313;src/game/Player.cpp:3987				airBrakeStickLimit	float
 CollisionQuery	0x94	its list's first]. This default path (query +0x94 = 0: 0x70FFB0 JumpQuery_DefaultHitTest → 0x70EC60 JumpQuery_CheckLedgeHit) is n	prose	stated	1	1	docs/GAMEPLAY.md:2742	0070ec60;0070ffb0	0/2		hitTestCallback	ptr
 CollisionQuery	0xa84	A, jumpQueryIs, "PSCCF_LowCeiling (jump query +0xA84)", g);	prose	stated	2	2	src/game/chart/Ground.cpp:1128;src/game/chart/Jump.cpp:526				lowCeiling	u8
 ColorDOF	0x1200	overlay alpha curve over DOF range	names	stated	1	1	src/cine/Cine.hpp:143				overlayAlphaCurve	?
@@ -905,14 +905,14 @@ ComboRecord	0xc	state time lower bound (exclusive)	names	stated	1	1	src/game/cha
 ComboRecord	0x10	state time upper bound (inclusive)	names	stated	1	1	src/game/chart/Ground.cpp:397				timeMax	f32
 ComboRecord	0x14	stick zone id for angle test	names	stated	1	1	src/game/chart/Ground.cpp:407				zone	s16
 ContactEntry	0x30	contact force (negated)	names	observed	1	1	src/game/Objects.cpp:1667				force	f32
-Contacts	0x158	// +0x158 angularDamping, v *= 1 - frames x damping in 0x4EFB20 PhysBody_Integrate; every record read in memory holds 0.01 / 0.01) = 0.3 / s,	mirror	stated	1	1	src/physics/Physics.cpp:815	004efb20	1/1		angularDamping	float
+Contacts	0x158	"// +0x158 angularDamping, v *= 1 - frames x damping in 0x4EFB20 PhysBody_Integrate; every record read in memory holds 0.01 / 0.01) = 0.3 / s, (src/physics/Physics.cpp:755)"	names	observed	0	0					angularDamping	float
 Context	0x10	(0x6E9EB0 AnimVMContext_SetPoleSide, VM context +0x10) that	prose	stated	1	1	src/game/Chart.hpp:265	006e9eb0;0074c8d0	1/2		poleSide	s32
 Context	0x24	ldObject) the context's held object (VM context +0x24 ->	prose	stated	1	1	src/game/Chart.cpp:327	006e9760;006e98f0	0/2		heldObject	ptr
-Context	0x358	Balance controller [O] (chart context +0x358 balanceController; action 301: enter 0x742330 BalanceController_Enter, update 0	prose	observed	2	2	docs/GAMEPLAY.md:1622;src/game/Game.hpp:606	00742330;00742770	0/2		balanceController	ptr
+Context	0x358	Balance controller [O] (chart context +0x358 balanceController; action 301: enter 0x742330 BalanceController_Enter, update 0	prose	observed	2	2	docs/GAMEPLAY.md:1622;src/game/Game.hpp:607	00742330;00742770	0/2		balanceController	ptr
 Context	0x390	the sign of the controller angle chart context +0x390 controllerAngle,	prose	observed	2	2	docs/GAMEPLAY.md:1614;docs/ROADMAP.md:49	004428a0;0073edc0;00742330;00742770;00758b00	2/11		controllerAngle	float
-Context	0x430	context +0x430) and the stick's forward part against her heading s0 (+0x420). Each frame, when	prose	stated	3	3	docs/GAMEPLAY.md:5643;src/game/Game.hpp:586;src/game/Player.cpp:3984	0073ece0;00750040	1/2		stickForward	float
+Context	0x430	context +0x430) and the stick's forward part against her heading s0 (+0x420). Each frame, when	prose	stated	3	3	docs/GAMEPLAY.md:5643;src/game/Game.hpp:587;src/game/Player.cpp:3984	0073ece0;00750040	1/2		stickForward	float
 Context	0x444	rUpdate's two time limits (frames since context +0x444 > query +0x70 timeLimitFrames = 15 once +0x444 is set - its setter	prose	stated	3	3	docs/GAMEPLAY.md:5651;src/game/Player.cpp:3993;src/render/OriginalShading.hpp:67	00750040	1/1		timeLimitStartFrame	s32
-Context	0x4ec	allJumpAllowed` (0x21C, 0x7660D0: chart context +0x4EC wallJumpCount < byte +0x843 wallJumpMaxCount =	prose	stated	3	3	docs/GAMEPLAY.md:3212;src/game/Game.hpp:574;src/game/WallJump.cpp:11	007660d0	0/1		wallJumpCount	s32
+Context	0x4ec	allJumpAllowed` (0x21C, 0x7660D0: chart context +0x4EC wallJumpCount < byte +0x843 wallJumpMaxCount =	prose	stated	3	3	docs/GAMEPLAY.md:3212;src/game/Game.hpp:575;src/game/WallJump.cpp:11	007660d0	0/1		wallJumpCount	s32
 Context	0x854	offset), 0x591 / 0x60F (engagement context +0x854), 0x5DE / 0x5DF (portable data +0x18), 0x7D3 / 0x7D7 / 0x7D8	prose	stated	1	1	src/game/chart/Jump.cpp:12				engagementState	s32
 Controller	0x10	ricLimbLockController::SetTargetMode -> controller +0x10), +8 mode (-> +0x114), +0x10..+0x18	prose	stated	1	1	docs/re/PLAYER_CHART.md:641	00434220	1/1		targetMode	s32
 Controller	0x24	he stick's direction class (cond 0x195, controller +0x24): exactly diagonal keys fall on the boundary and belong to the class above it,	prose	stated	1	1	tests/test_climb_traversal.cpp:464					
@@ -990,7 +990,7 @@ DOFFilter	0x1314	3.1605 * far DOF range	names	stated	1	1	docs/formats/CINEMATICS
 DOFFilter	0x262e	second ColorDOF block enable	names	observed	1	1	docs/formats/CINEMATICS.md:197				colorDofEnabled2	u8
 Drawable	0x8	descending sort key, view-space z + bias	names	observed	1	1	docs/re/RENDER_PIPELINE.md:125				sortKey	f32
 Drawable	0xc	ascending tie-break key	names	observed	1	1	docs/re/RENDER_PIPELINE.md:125				sortTie	s32
-DriveStep	0xcb0	// +0xCB0's yaw + player +0xCDC beamFacing2), flag +0x40 (0x29C) turns her toward it by at most `pinTurn` rad per 30 Hz	mirror	stated	1	1	src/game/Game.hpp:930				pinYaw	float
+DriveStep	0xcb0	// +0xCB0's yaw + player +0xCDC beamFacing2), flag +0x40 (0x29C) turns her toward it by at most `pinTurn` rad per 30 Hz	mirror	stated	1	1	src/game/Game.hpp:931				pinYaw	float
 DRM loader	0x0	u32 | data size	table	stated	1	1	docs/re/FILESYSTEM.md:100				dataSize	u32
 DRM loader	0x4	u8 | section type → index into `g_sectionHandlers` 0xC56FC8	table	stated	1	1	docs/re/FILESYSTEM.md:101				sectionType	u8
 DRM loader	0x5	u8 | bit0 = skip (already resident / not to be loaded) [INF]	table	inference	1	1	docs/re/FILESYSTEM.md:102				flags	u8
@@ -998,7 +998,7 @@ DRM loader	0x6	u16 | passed to the handler	table	stated	1	1	docs/re/FILESYSTEM.m
 DRM loader	0x8	u32 | `(v>>1)&0x7F` = resource type, `v>>8` = relocation bytes	table	stated	1	1	docs/re/FILESYSTEM.md:104				typeAndRelocSize	u32
 DRM loader	0xc	u32 | section/resource id; matched against already loaded sections of the same type for sharing [INF]	table	inference	1	1	docs/re/FILESYSTEM.md:105				sectionId	u32
 DRM loader	0x10	u32 | [?] (language/spec mask in other cdc games)	table	unknown	1	1	docs/re/FILESYSTEM.md:106				specMask	u32
-DrmData	0x658	Lara's move stick rate (lara.drm data +0x658 moveStickRate), nullopt without the object or when not positive (no filter).	prose	stated	1	1	src/game/Game.hpp:2786				moveStickRate	float
+DrmData	0x658	Lara's move stick rate (lara.drm data +0x658 moveStickRate), nullopt without the object or when not positive (no filter).	prose	stated	1	1	src/game/Game.hpp:2795				moveStickRate	float
 DrmRequest	0x20	Mirrored anim requests (lara.drm request +0x20 bit 0x80) reflect the pose in X: each bone takes its twin's transform.	prose	stated	1	1	tests/test_anim.cpp:251				flags	u32
 DrmSectionHeader	0x10	| DRM section header +0x10 | language/spec mask | position matches other cdc games [INF]; not read in the	prose	inference	1	1	docs/re/FUNCTIONS.md:55				specMask	u32
 DrmSectionHeader	0x18	ignPos / 0x435E10 AnimClip_GetAlignRot: section header +0x18 alignTranslation / +0x24 alignRotation, the whole clip's root motion from	prose	stated	2	1	docs/re/PLAYER_CHART.md:452;docs/re/PLAYER_CHART.md:532	00435d70;00435e10;00435ec0;00435f20;00702d20	1/5		alignTranslation	vec3
@@ -1032,7 +1032,7 @@ EffectClass7	0x44	fade record count	names	observed	1	1	docs/formats/EFFECTS.md:4
 EffectClass7	0x48	fade records of 0x0C bytes	names	observed	1	1	docs/formats/EFFECTS.md:444				records	ptr
 EffectLight	0x14	light kind	names	observed	1	1	docs/formats/EFFECTS.md:188				kind	?
 EffectRecord	0x153c	+1e7, Finish +5e6, ColorDOF = effect +0x153C sortKey, Feedback −1e7. With the descending sort, Noise draws first and Feedbac	prose	stated	1	1	docs/re/RENDER_PIPELINE.md:129				sortKey	float
-ElseData	0xc08	htFrames the shortest flight in frames (else data +0xC08 defaultMinFlightFrames), +0xE8 flightMode the mode (0 / 1 sweep every candidate	prose	stated	1	1	src/game/Game.hpp:684				defaultMinFlightFrames	s32
+ElseData	0xc08	htFrames the shortest flight in frames (else data +0xC08 defaultMinFlightFrames), +0xE8 flightMode the mode (0 / 1 sweep every candidate	prose	stated	1	1	src/game/Game.hpp:685				defaultMinFlightFrames	s32
 Emitter	0x11	ode == 2) { // one persistent particle (emitter +0x11 == 2) [I]: spawned once, kept alive	prose	inference	1	1	src/fx/Fx.cpp:1292				mode	u8
 Emitter	0x24	w the thralls. Its def has +0x05 & 2 -> emitter +0x24 |= 0x2000 (0x544AA9) -> particle +0x30 |= 0x400	prose	stated	4	2	docs/formats/CINEMATICS.md:950;src/fx/Fx.cpp:259;src/fx/Fx.cpp:262	00540b80;00544aa9	1/2		flags_24	?
 Emitter	0x28	Def +0x88 & 8 (emitter +0x28 flag 0x40000000, 0x543F70): each later key's size adds to the previous set size	prose	stated	1	1	src/fx/Fx.cpp:1187	00543f70	1/1			
@@ -1116,7 +1116,7 @@ EnemyData	0xe	box half-size for flank candidate planner nodes (merc 7901)	names	
 EnemyData	0x10	head shot distance shared by all enemy types (316.06 units)	names	observed	1	1	src/game/Aim.cpp:14				headShotRange	f32
 EnemyData	0x14	head shot frame count (6 frames)	names	observed	1	1	src/game/Aim.cpp:14				headShotFrames	?
 EnemyData	0x18	hearing range for gunshots	names	stated	1	1	tests/test_ai.cpp:776				hearingRange	?
-EnemyData	0x28	+0x50 → EnemyData +0x28. The closest-area query at 0x647B7C uses the spawn point.	prose	stated	2	2	docs/puzzles/REVERSE_ENGINEERING.md:332;src/game/ai/Enemy.hpp:230	00647ae0;00647b7c	1/2		navLayer	u32
+EnemyData	0x28	+0x50 → EnemyData +0x28. The closest-area query at 0x647B7C uses the spawn point.	prose	stated	2	2	docs/puzzles/REVERSE_ENGINEERING.md:378;src/game/ai/Enemy.hpp:230	00647ae0;00647b7c	1/2		navLayer	u32
 EnemyData	0x2c	167f; // body capsule radius; [O] enemy data +0x2C (0.3 m of 316.056 units)	prose	observed	2	2	src/game/ai/Enemy.hpp:119;tests/test_ai.cpp:1076				radius	f32
 EnemyData	0x30	senses record	names	observed	1	1	tests/test_ai.cpp:959				senses	?
 EnemyData	0x38	senses record	names	observed	1	1	tests/test_ai.cpp:960				senses2	?
@@ -1269,7 +1269,7 @@ EngagementRecord	0x24	height (cm x 3.1605)	names	observed	1	1	docs/GAMEPLAY.md:3
 EngagementRecord	0x28	cone heading degrees from +X	names	observed	1	1	docs/GAMEPLAY.md:3544				coneHeading	f32
 EngagementRecord	0x2c	cone half angle degrees	names	observed	1	1	docs/GAMEPLAY.md:3544				coneHalfAngle	f32
 EngagementRecord	0x30	record type; 2/3 use quaternion yaw	names	inference	1	1	docs/re/PLAYER_CHART.md:859				type	?
-EngagementRecord	0x44	ip chosen by name, stand-off distance = engagement record +0x44 [I], her side of the switch inferred; engagement cone / required items, `obj_pu	prose	inference	3	3	docs/ROADMAP.md:54;src/game/Objects.cpp:1191;src/script/Script.hpp:310	0057ce50;00703b50	0/2		useDistance	f32
+EngagementRecord	0x44	ip chosen by name, stand-off distance = engagement record +0x44 [I], her side of the switch inferred; engagement cone / required items, `obj_pu	prose	inference	3	3	docs/ROADMAP.md:54;src/game/Objects.cpp:1230;src/script/Script.hpp:310	0057ce50;00703b50	0/2		useDistance	f32
 EngagementRecord	0x48	unknown	names	inference	2	2	docs/GAMEPLAY.md:3490;docs/re/PLAYER_CHART.md:859				unk48	f32
 EngagementRecord	0x50	nonzero skips range/facing check	names	inference	1	1	docs/re/PLAYER_CHART.md:858				noRangeCheck	?
 EngagementRecord	0x58	unknown	names	inference	1	1	docs/GAMEPLAY.md:3490				unk58	?
@@ -1460,9 +1460,9 @@ FootLockLimb	0x138	offset along hit normal	names	observed	1	1	docs/re/PLAYER_CHA
 FootLockLimb	0x148	IK chain (blending in/out)	names	observed	1	1	docs/re/PLAYER_CHART.md:637				chain	ptr
 FootLockLimb	0x14c	target callback	names	observed	1	1	docs/re/PLAYER_CHART.md:643				targetCallback	ptr
 FootRecord	0x36	foot IK effector bone	names	observed	1	1	src/game/Ik.hpp:46				effectorSegment	?
-Forces	0x620	// +0x620 +0x20, 0x608280 CameraTracker_SetOffset), blended over the command's time when it asks (0x608200 CameraTracker_SetBlendTime).	mirror	stated	1	1	src/game/Game.hpp:2346	00608200;00608280	0/2		offset	vec3
+Forces	0x620	// +0x620 +0x20, 0x608280 CameraTracker_SetOffset), blended over the command's time when it asks (0x608200 CameraTracker_SetBlendTime).	mirror	stated	1	1	src/game/Game.hpp:2353	00608200;00608280	0/2		offset	vec3
 ForData	0x60	invulnerable for data+0x60 hitPriorityTimer = 30 frames, during which only a type of higher priority (tabl	prose	stated	1	1	docs/GAMEPLAY.md:4650				hitPriorityTimer	s32
-ForRecord	0x4c	The last slide's time for record +0x4C (30 Hz frames; -1: over the whole clip, 0x72C8A0 Player_UpdateStowAlignTarget_g	prose	stated	1	1	src/game/Game.hpp:1641	0072c8a0	1/1			
+ForRecord	0x4c	The last slide's time for record +0x4C (30 Hz frames; -1: over the whole clip, 0x72C8A0 Player_UpdateStowAlignTarget_g	prose	stated	1	1	src/game/Game.hpp:1646	0072c8a0	1/1			
 Fsb4SampleHeader	0x20	sample count	names	stated	1	1	src/audio/Audio.cpp:94				numSamples	u32
 Fsb4SampleHeader	0x24	compressed data size	names	stated	1	1	src/audio/Audio.cpp:95				dataSize	u32
 Fsb4SampleHeader	0x28	loop start sample	names	stated	1	1	src/audio/Audio.cpp:96				loopStart	u32
@@ -1566,10 +1566,10 @@ GameState	0x3efa8	SavingGrabAdj tailoring level	names	observed	2	2	src/game/Comb
 GameState	0x3efac	fifth tailoring level, scripts only	names	observed	3	3	src/game/Combat.hpp:23;docs/GAMEPLAY.md:4206;docs/ROADMAP.md:62				fifthTailoringLevel	s32
 GameState	0x3efb0	game options toggle (meta icons/helper buttons?)	names	inference	1	1	docs/GAMEPLAY.md:4207				metaIconsToggle	u8
 GameState	0x3efb1	TrainingText toggle	names	observed	1	1	docs/GAMEPLAY.md:4207				trainingText	u8
-GameState	0x3efb8	`0x66A670` | Save up to 1,000 pairs at game state +0x3EFB8 with count at +0x3EFB4. Load replays the pairs with zeroes for all three floats	prose	stated	1	1	docs/puzzles/REVERSE_ENGINEERING.md:498	00655390;0066a670	0/2			
-GameTracker	0x0	00e7f088 gameTracker: width ?, 0 readers, 0 writers, 19 address-taken	code-ref	observed	11	8	docs/GAMEPLAY.md:949;docs/RESEARCH.md:193;docs/RESEARCH.md:292					
+GameState	0x3efb8	`0x66A670` | Save up to 1,000 pairs at game state +0x3EFB8 with count at +0x3EFB4. Load replays the pairs with zeroes for all three floats	prose	stated	1	1	docs/puzzles/REVERSE_ENGINEERING.md:544	00655390;0066a670	0/2			
+GameTracker	0x0	00e7f088 gameTracker: width ?, 0 readers, 0 writers, 19 address-taken	code-ref	observed	11	8	docs/GAMEPLAY.md:956;docs/RESEARCH.md:193;docs/RESEARCH.md:292					
 GameTracker	0x8	00e7f090: width 4, 3 readers, 4 writers	code-ref	observed	1	0	globals.tsv:00e7f090				level	ptr
-GameTracker	0xc	00e7f094 g_PlayerInstance: width 4, 642 readers, 2 writers	code-ref	observed	24	16	docs/GAMEPLAY.md:296;docs/GAMEPLAY.md:299;docs/GAMEPLAY.md:951				playerInstance	ptr
+GameTracker	0xc	00e7f094 g_PlayerInstance: width 4, 642 readers, 2 writers	code-ref	observed	24	16	docs/GAMEPLAY.md:296;docs/GAMEPLAY.md:299;docs/GAMEPLAY.md:958				playerInstance	ptr
 GameTracker	0x10	00e7f098: width 1/4, 3 readers, 0 writers	code-ref	observed	1	1	docs/formats/CINEMATICS.md:437				debugFlags1	u32
 GameTracker	0x14	00e7f09c: width 4, 1 readers, 0 writers	code-ref	observed	1	0	globals.tsv:00e7f09c					
 GameTracker	0x18	00e7f0a0: width 4, 1 readers, 0 writers	code-ref	observed	1	0	globals.tsv:00e7f0a0					
@@ -1587,15 +1587,15 @@ GameTracker	0xb8	00e7f140 g_GameTrackerLevelState: width 1, 1 readers, 4 writers
 GameTracker	0xb9	00e7f141: width 1, 1 readers, 3 writers	code-ref	observed	1	0	globals.tsv:00e7f141					
 GameTracker	0xba	00e7f142: width 1, 2 readers, 6 writers	code-ref	observed	1	0	globals.tsv:00e7f142					
 GameTracker	0xbb	00e7f143 g_GameMode: width 1, 43 readers, 8 writers; _UpdateTime` while playing; at ≤0 sets `gameTracker+0xBB = 10` | [OBS]; role [?] (timed sequence / game-over timer) | low |	code-ref;prose	observed	16	5	docs/re/FUNCTIONS.md:54;docs/formats/CINEMATICS.md:503;docs/formats/CINEMATICS.md:525				requestedState	u8
-GameTracker	0xbc	00e7f144 g_InputDisableFlags: width 1, 28 readers, 0 writers	code-ref	observed	14	2	docs/re/PLAYER_CHART.md:730;docs/re/PLAYER_CHART.md:731;docs/re/PLAYER_CHART.md:733				cheatMode	u8
+GameTracker	0xbc	00e7f144 g_InputDisableFlags: width 1, 28 readers, 0 writers	code-ref	observed	14	2	docs/re/PLAYER_CHART.md:732;docs/re/PLAYER_CHART.md:733;docs/re/PLAYER_CHART.md:735				cheatMode	u8
 GameTracker	0xbd	00e7f145: width 1, 1 readers, 1 writers	code-ref	observed	1	0	globals.tsv:00e7f145					
 GameTracker	0xbe	00e7f146: width 2, 1 readers, 3 writers	code-ref	observed	1	0	globals.tsv:00e7f146					
 GameTracker	0xc0	00e7f148: width 4, 25 readers, 5 writers	code-ref	observed	2	1	docs/formats/CINEMATICS.md:433;docs/formats/CINEMATICS.md:748				streamUnitID	s32
-GameTracker	0xc5	00e7f14d g_PlayerRayFlagsActive: width 1, 4 readers, 4 writers	code-ref	observed	4	3	docs/re/PLAYER_CHART.md:590;docs/re/PLAYER_CHART.md:795;src/game/ChartShadow.cpp:1035				playerRayFlagsActive	u8
+GameTracker	0xc5	00e7f14d g_PlayerRayFlagsActive: width 1, 4 readers, 4 writers	code-ref	observed	4	3	docs/re/PLAYER_CHART.md:592;docs/re/PLAYER_CHART.md:797;src/game/ChartShadow.cpp:1037				playerRayFlagsActive	u8
 GameTracker	0xc8	00e7f150 gameTracker_variableTimestep: width 4, 1 readers, 1 writers; (gameTracker +0xC8 = 0, +0x120 = 3; docs/re/TIMING.md), so every row is one 60 Hz game tick and ke	code-ref;prose	observed	4	4	tools/wine-ref/README.md:215;tools/wine-ref/src/chart.c:19;docs/re/ENGINE_ARCHITECTURE.md:90	005da230	0/1		variableTimestep	?
-GameTracker	0xcc	00e7f154 g_GameTimeMs: width 4, 33 readers, 3 writers	code-ref	observed	8	5	docs/GAMEPLAY.md:4424;docs/re/PLAYER_CHART.md:793;docs/re/PLAYER_CHART.md:796				gameTimeMs	s32
-GameTracker	0xd0	00e7f158 g_GameTimeMsScaled: width 4, 10 readers, 2 writers	code-ref	observed	4	2	docs/re/PLAYER_CHART.md:872;docs/re/PLAYER_CHART.md:998;src/game/chart/Climb.cpp:417				gameTimeMs2	?
-GameTracker	0xd4	00e7f15c g_GameTimerMs: width 4, 26 readers, 1 writers	code-ref	observed	6	4	docs/re/PLAYER_CHART.md:797;docs/re/PLAYER_CHART.md:895;docs/re/PLAYER_CHART.md:955				processTime	?
+GameTracker	0xcc	00e7f154 g_GameTimeMs: width 4, 33 readers, 3 writers	code-ref	observed	8	5	docs/GAMEPLAY.md:4508;docs/re/PLAYER_CHART.md:795;docs/re/PLAYER_CHART.md:798				gameTimeMs	s32
+GameTracker	0xd0	00e7f158 g_GameTimeMsScaled: width 4, 10 readers, 2 writers	code-ref	observed	4	2	docs/re/PLAYER_CHART.md:874;docs/re/PLAYER_CHART.md:1000;src/game/chart/Climb.cpp:417				gameTimeMs2	?
+GameTracker	0xd4	00e7f15c g_GameTimerMs: width 4, 26 readers, 1 writers	code-ref	observed	6	4	docs/re/PLAYER_CHART.md:799;docs/re/PLAYER_CHART.md:897;docs/re/PLAYER_CHART.md:957				processTime	?
 GameTracker	0xd8	00e7f160 gameTracker_frameTimeMs: width 4, 3 readers, 1 writers	code-ref	observed	1	1	docs/re/TIMING.md:82				stepMs	s32
 GameTracker	0xdc	00e7f164 gameTracker_timeMultFixed: width 4, 4 readers, 3 writers	code-ref	observed	1	1	docs/re/TIMING.md:85				timeMultFixed	s32
 GameTracker	0xe0	00e7f168: width ?, 0 readers, 1 writers	code-ref	observed	1	0	globals.tsv:00e7f168					
@@ -1609,19 +1609,19 @@ GameTracker	0x108	00e7f190: width 4, 2 readers, 2 writers	code-ref	observed	1	0	
 GameTracker	0x10c	00e7f194 gameTracker_timeMultUnscaled: width 4, 7 readers, 2 writers; ainG2_PlatformUpdate (sound/stream dt = gameTracker+0x10C timeMultUnscaled / 30) | N-m |	code-ref;prose	observed	3	3	docs/re/ENGINE_ARCHITECTURE.md:85;docs/re/STARTUP.md:46;docs/re/TIMING.md:71	0047afd0	0/1		timeMultUnscaled	f32
 GameTracker	0x110	00e7f198 gameTracker_timeMultSaved: width 4, 2 readers, 1 writers	code-ref	observed	1	1	docs/re/TIMING.md:86				savedTimeMult	f32
 GameTracker	0x114	00e7f19c: width 4, 0 readers, 1 writers	code-ref	observed	1	0	globals.tsv:00e7f19c					
-GameTracker	0x118	00e7f1a0 g_WorldTimeScale: width 4, 4 readers, 3 writers	code-ref	observed	8	8	docs/GAMEPLAY.md:5363;docs/formats/CINEMATICS.md:431;docs/formats/SCRIPTS.md:452				timeScaleA	f32
+GameTracker	0x118	00e7f1a0 g_WorldTimeScale: width 4, 4 readers, 3 writers	code-ref	observed	8	8	docs/GAMEPLAY.md:5453;docs/formats/CINEMATICS.md:431;docs/formats/SCRIPTS.md:452				timeScaleA	f32
 GameTracker	0x11c	00e7f1a4: width 4, 1 readers, 1 writers	code-ref	observed	1	0	globals.tsv:00e7f1a4				timeScaleFixed	s32
 GameTracker	0x120	00e7f1a8 gameTracker_frameRateLock: width 4, 1 readers, 2 writers; the frame-rate lock (gameTracker +0x120 frameRateLock).	code-ref;prose	observed	2	2	docs/re/CAMERA.md:169;docs/re/TIMING.md:61				frameRateLock	s32
-GameTracker	0x124	00e7f1ac g_AltRayFlagsActive: width 1, 4 readers, 1 writers	code-ref	observed	2	2	docs/re/PLAYER_CHART.md:795;src/game/chart/Climb.cpp:142				altRayFlagsActive	u8
+GameTracker	0x124	00e7f1ac g_AltRayFlagsActive: width 1, 4 readers, 1 writers	code-ref	observed	2	2	docs/re/PLAYER_CHART.md:797;src/game/chart/Climb.cpp:142				altRayFlagsActive	u8
 GameTracker	0x126	00e7f1ae: width 1, 0 readers, 3 writers	code-ref	observed	1	0	globals.tsv:00e7f1ae					
 GameTracker	0x12c	00e7f1b4: width ?, 1 readers, 0 writers	code-ref	observed	1	0	globals.tsv:00e7f1b4					
 GameTracker	0x12e	00e7f1b6: width 2, 1 readers, 1 writers	code-ref	observed	1	0	globals.tsv:00e7f1b6					
 GameTracker	0x138	00e7f1c0: width 4, 15 readers, 2 writers	code-ref	observed	5	2	docs/formats/CINEMATICS.md:388;docs/formats/CINEMATICS.md:427;docs/formats/CINEMATICS.md:734					
 GameTracker	0x13c	00e7f1c4: width 4, 5 readers, 1 writers	code-ref	observed	1	0	globals.tsv:00e7f1c4					
-GameTracker	0x140	00e7f1c8 g_PlayerOutfitId: width 2/4, 11 readers, 6 writers; The player object is the worn outfit (gameTracker +0x140): its DRM's copies of Lara's sound DTPs and Waves are	code-ref;prose	observed	6	4	src/app/game/Sound.cpp:408;src/audio/SoundPlex.hpp:176;docs/GAMEPLAY.md:339	00583440;00583490	0/2		outfit	s32
+GameTracker	0x140	00e7f1c8 g_PlayerOutfitId: width 2/4, 11 readers, 6 writers; The player object is the worn outfit (gameTracker +0x140): its DRM's copies of Lara's sound DTPs and Waves are	code-ref;prose	observed	6	4	src/app/game/Sound.cpp:409;src/audio/SoundPlex.hpp:176;docs/GAMEPLAY.md:339	00583440;00583490	0/2		outfit	s32
 GameTracker	0x144	00e7f1cc: width 4, 1 readers, 2 writers	code-ref	observed	1	0	globals.tsv:00e7f1cc				altPlayerObjectID	s32
 GameTracker	0x148	00e7f1d0 gameTracker_timeScale: width 4, 1 readers, 1 writers	code-ref	observed	2	2	docs/re/ENGINE_ARCHITECTURE.md:90;docs/re/TIMING.md:72				timeScale	f32
-GameTracker	0x14c	00e7f1d4 g_GlobalTimeScale: width 4, 7 readers, 3 writers	code-ref	observed	7	7	docs/GAMEPLAY.md:5352;docs/formats/CINEMATICS.md:431;docs/formats/SCRIPTS.md:451				timeScaleB	f32
+GameTracker	0x14c	00e7f1d4 g_GlobalTimeScale: width 4, 7 readers, 3 writers	code-ref	observed	7	7	docs/GAMEPLAY.md:5442;docs/formats/CINEMATICS.md:431;docs/formats/SCRIPTS.md:451				timeScaleB	f32
 GameTracker	0x150	00e7f1d8: width 4, 1 readers, 1 writers	code-ref	observed	1	0	globals.tsv:00e7f1d8					
 GameTracker	0x154	00e7f1dc: width 4, 0 readers, 1 writers	code-ref	observed	1	0	globals.tsv:00e7f1dc					
 GameTracker	0x160	00e7f1e8 g_GameClockUs: width 4, 4 readers, 4 writers	code-ref	observed	1	1	docs/re/SAVEGAME.md:81				gameClockUs	u32
@@ -1633,8 +1633,8 @@ GameTracker	0x170	00e7f1f8: width 2, 2 readers, 2 writers	code-ref	observed	1	0	
 GameTracker	0x172	00e7f1fa: width 2, 2 readers, 2 writers	code-ref	observed	1	0	globals.tsv:00e7f1fa					
 GameTracker	0x174	00e7f1fc: width 2, 2 readers, 2 writers	code-ref	observed	1	0	globals.tsv:00e7f1fc					
 GameTracker	0x178	00e7f200: width 4, 2 readers, 2 writers	code-ref	observed	1	0	globals.tsv:00e7f200					
-GameTracker	0x17c	00e7f204 g_ChosenStartWeaponId: width 4, 1 readers, 2 writers	code-ref	observed	3	3	docs/GAMEPLAY.md:4499;src/game/Combat.cpp:915;src/ui/Ui.hpp:94				chosenStartWeaponId	s32
-GameTracker	0x180	00e7f208 g_unk_E7F208_GameTracker: width 1, 2 readers, 3 writers	code-ref	observed	4	3	docs/formats/CINEMATICS.md:433;docs/formats/CINEMATICS.md:712;src/app/game/main.cpp:3840					
+GameTracker	0x17c	00e7f204 g_ChosenStartWeaponId: width 4, 1 readers, 2 writers	code-ref	observed	3	3	docs/GAMEPLAY.md:4587;src/game/Combat.cpp:915;src/ui/Ui.hpp:96				chosenStartWeaponId	s32
+GameTracker	0x180	00e7f208 g_unk_E7F208_GameTracker: width 1, 2 readers, 3 writers	code-ref	observed	4	3	docs/formats/CINEMATICS.md:433;docs/formats/CINEMATICS.md:712;src/app/game/main.cpp:4041					
 GameTracker	0x390	when set, msg 0x23 rebuilds saved slots and ammo fractions	names	inference	1	1	docs/GAMEPLAY.md:871				levelStartFlag	?
 GameTracker	0x3ed90	saved bit set of collected rewards	names	observed	1	1	docs/re/FUNCTION_DATABASE.md:507				rewardFoundBits	bytes
 GameTracker	0x3ee90	counts of rewards found	names	observed	1	1	docs/re/FUNCTION_DATABASE.md:507				rewardFoundCount	u32
@@ -1930,7 +1930,7 @@ HSphere	0x16	water density/drag percent	names	observed	2	2	src/physics/Physics.c
 HSphere	0x17	flow	names	stated	1	1	src/physics/Physics.cpp:91				flow	s8
 HSphere	0x18	blast	names	stated	2	2	src/physics/Physics.cpp:90;docs/formats/PHYSICS.md:46				blastShare	s8
 HSphere	0x1c	damage	names	stated	2	2	src/physics/Physics.cpp:90;docs/formats/PHYSICS.md:46				damage	s16
-Hurdle	0x9c0	// +0x9C0 jumpQueryState); jumpTime: seconds of free flight in State::Jump (gives the wall test the launch speed); jumpAimed: the	mirror	stated	1	1	src/game/Game.hpp:572				jumpQueryState	s32
+Hurdle	0x9c0	// +0x9C0 jumpQueryState); jumpTime: seconds of free flight in State::Jump (gives the wall test the launch speed); jumpAimed: the	mirror	stated	1	1	src/game/Game.hpp:573				jumpQueryState	s32
 IKChainSlot	0xa0	slot off flag	names	observed	1	1	docs/re/PLAYER_CHART.md:639				off	?
 IKChainSlot	0xa4	1 / frames	names	observed	1	1	docs/re/PLAYER_CHART.md:640				blendRate	f32
 IKChainSlot	0xa8	blend weight	names	observed	1	1	docs/re/PLAYER_CHART.md:639				weight	f32
@@ -1980,7 +1980,7 @@ Instance	0xc	arkup she is on (+0xC94 attachedMarkup: its instance +0xC owner_C, 
 Instance	0x10	e, id) handle pairs left/right, name `*(instance+0x10)+0x60`; mask = player	prose	inference	3	3	docs/GAMEPLAY.md:957;docs/re/PLAYER_CHART.md:890;tools/wine-ref/src/wmem.c:226	007181a0;00718780;00766400	2/3		object	ptr
 Instance	0x14	.127, 0x582C20 Sound_VaryVolume; /127 = instance +0x14), u32 DTP +8,	prose	stated	9	8	docs/formats/AUDIO.md:588;docs/formats/CINEMATICS.md:1287;docs/formats/PHYSICS.md:308	004561c0;00459230;0045d680;00582c20;005dce20	3/6		flags_14	u32
 Instance	0x18	actions 5 (instance +0x18 flags_18 |= 0x20000000: collision callbacks skip it, 0x48D590 Collision_ShouldP	prose	observed	13	10	docs/GAMEPLAY.md:420;docs/audit/BUGS.md:1517;docs/formats/AUDIO.md:589	0048d590;0048d700;0048d780;004d4a00;00539500	6/10		flags_18	u32
-Instance	0x1c	x19/0x1A clear/set "no grapple target" (instance +0x1C flags_1C bit 2); UberObjectSection_TR8 0x6D5EC0 UberObjectSection_TR8_vf2: 0x1C	prose	observed	4	3	docs/formats/SCRIPTS.md:132;src/game/Game.hpp:2566;src/game/Objects.cpp:746	004d86a0;006d5ec0;006ecca0;007131a0	2/4		flags_1C	u32
+Instance	0x1c	x19/0x1A clear/set "no grapple target" (instance +0x1C flags_1C bit 2); UberObjectSection_TR8 0x6D5EC0 UberObjectSection_TR8_vf2: 0x1C	prose	observed	4	3	docs/formats/SCRIPTS.md:132;src/game/Game.hpp:2574;src/game/Objects.cpp:773	004d86a0;006d5ec0;006ecca0;007131a0	2/4		flags_1C	u32
 Instance	0x20	me] tru.exe under Wine, `wmem trace` of Instance +0x20 position / +0x2A0 velocity (Lara-local, units per 30 Hz frame: 48.04 / 49.97 +	prose	observed	30	24	docs/GAMEPLAY.md:265;docs/REFERENCE_COMPARISON.md:57;docs/audit/AUDIT_B.md:335	00455104;00493330;0049f030;004b06f0;005c0380	6/21		position	vec3
 Instance	0x24	inst ? rdf(inst + 0x20) : 0, inst ? rdf(inst + 0x24) : 0, inst ? rdf(inst + 0x28) : 0, rd32(e + 0x14), rd32(e + 0x18));	prose	stated	2	2	tools/wine-ref/src/enemy.c:94;tools/wine-ref/src/section.c:28				positionY	float
 Instance	0x28	e 315.4 above the feet (proxy +0x648 vs Instance +0x28 posZ), so the capsule spans 141.6..489.2; swimming it is 80 / 228. 0x490E60 Pla	prose	observed	7	5	docs/GAMEPLAY.md:266;docs/formats/AUDIO.md:915;docs/re/PLAYER_CHART.md:731	00435ec0;00490e60;0049a410;004d9c20;006f1270	3/13		posZ	f32
@@ -1991,7 +1991,7 @@ Instance	0x38	LaraCamera_UpdateTrackers: Euler (0, 0, instance +0x38 heading),	p
 Instance	0x40	| +0x52 | u16, copied to instance+0x40 modelIndex | [O]; meaning [U] |	prose	observed	1	1	docs/formats/LEVELS.md:54			005bcc30 match 5bcd6d: mov WORD PTR [esi+0x40],dx — u16 from intro +0x52	modelIndex	u16
 Instance	0x44	instance material for MaterialList selection	names	observed	2	2	docs/formats/AUDIO.md:480;docs/re/PUZZLE_BLOCKERS.md:257				material_44	?
 Instance	0x4c	owner instance (section -> uber intro)	names	observed	3	2	docs/formats/LEVELS.md:103;docs/re/PUZZLE_BLOCKERS.md:257;docs/re/PUZZLE_BLOCKERS.md:300				parent_4C	ptr
-Instance	0x50	yer init 0x721F80 PLAYER_Init copies it to instance+0x50 data; the exe reads every player tuning	prose	inference	6	6	docs/GAMEPLAY.md:295;docs/ROADMAP.md:48;docs/puzzles/REVERSE_ENGINEERING.md:403	004d0d50;005db370;0063c190;00721f80;0072ea53	3/9		data	ptr
+Instance	0x50	yer init 0x721F80 PLAYER_Init copies it to instance+0x50 data; the exe reads every player tuning	prose	inference	6	6	docs/GAMEPLAY.md:295;docs/ROADMAP.md:48;docs/puzzles/REVERSE_ENGINEERING.md:449	004d0d50;005db370;0063c190;00721f80;0072ea53	3/9		data	ptr
 Instance	0x52	bit 0: section takes damage	names	observed	1	1	src/game/Objects.cpp:1451				sectionFlags	?
 Instance	0x54	every range, carried by the projectile (instance +0x54 projectileDamage, 0x6C9670 Projectile_OnHit).	prose	stated	1	1	src/game/Combat.hpp:222	006c9670	1/1		projectileDamage	?
 Instance	0x58	+0x858 points to the carried instance. Instance +0x58 is its UID, printed in hex.	prose	stated	5	4	docs/puzzles/REVERSE_ENGINEERING.md:107;docs/re/SAVEGAME.md:58;tools/wine-ref/src/enemy.c:93				introUniqueID	s32
@@ -2023,7 +2023,7 @@ Instance	0x12c	second light list, filtered	names	observed	1	1	docs/formats/SHADE
 Instance	0x131	set when under water (selects wet fire mode)	names	inference	3	3	src/game/Combat.cpp:625;src/game/Combat.hpp:218;docs/GAMEPLAY.md:356				underWater	u8
 Instance	0x13c	cached irradiance probe sample per entity	names	observed	1	1	docs/formats/SHADERS.md:92				irradianceCache	?
 Instance	0x160	The bone's first hit primitive (instance +0x160 markerList list, byte 3 = segment): a box {size, centre} (0x48FD70 Bendie_Setup	prose	stated	1	1	src/game/Bend.cpp:57	0048fd70	0/1		markerList	ptr
-Instance	0x186	(record filter and MaterialList input): instance +0x186 contactMaterial, the contact face of her last collision update	prose	stated	3	3	docs/formats/AUDIO.md:606;src/app/game/main.cpp:1642;src/fx/Fx.hpp:312	005bbfd0	0/1		material_186	u8
+Instance	0x186	(record filter and MaterialList input): instance +0x186 contactMaterial, the contact face of her last collision update	prose	stated	3	3	docs/formats/AUDIO.md:606;src/app/game/main.cpp:1644;src/fx/Fx.hpp:312	005bbfd0	0/1		material_186	u8
 Instance	0x1b0	r-vertex burn map on the instance mesh (instance +0x1B0 burnMap) [I: BurnFX] | 0 (particle.drm records only) | no |	prose	stated	1	1	docs/formats/EFFECTS.md:402	005310a0	1/1		burnMap	ptr
 Instance	0x1b4	INSTANCE_UpdateFade). The instance fade is instance +0x1B4 (0 drawn, 1 gone; 4096 = 1 in the record): set to	prose	stated	4	2	src/fx/Fx.hpp:216;src/fx/Fx.hpp:499;src/fx/Fx.hpp:686	0052c920;00536280;005b55d0	3/3	0052c920 match 52ca60: fstp DWORD PTR [esi+0x1b4] — float instance fade	fade	f32
 Instance	0x1b8	instance fade companion value, 4096 = 1	names	observed	3	2	src/fx/Fx.hpp:578;docs/formats/EFFECTS.md:38;docs/formats/EFFECTS.md:446				fadeTarget	f32
@@ -2037,22 +2037,22 @@ Instance	0x220	0x5B4DE0 stores mode at link +50. 0x5B8100 selects HInfo on the p
 Instance	0x221	0x5B4DE0 stores mode at link +51. 0x5B8100 selects HInfo on the child for mode 1.	names	observed	0	0					childUsesMarker	u8
 Instance	0x222	HInfo markers (instance +0x222; handguns 4 / 6, uzis 36 / 37, rifles 15, Mjolnir 31). The cinematic base 3523	prose	stated	1	1	docs/formats/CINEMATICS.md:990				parentAttachmentIndex	s16
 Instance	0x224	0x5B8100 inverts this child frame before composing it with the parent's attachment.	names	observed	0	0					childAttachmentIndex	s16
-Instance	0x234	model uber section `section` draws now (instance +0x234: its record's +0x18 initialModel until state action 1 sets	prose	stated	1	1	src/game/Game.hpp:1661				model	u8
+Instance	0x234	model uber section `section` draws now (instance +0x234: its record's +0x18 initialModel until state action 1 sets	prose	stated	1	1	src/game/Game.hpp:1666				model	u8
 Instance	0x235	set with +0x234 by 0x5B9170; distance switch runs when 0	names	observed	1	1	docs/formats/LEVELS.md:85				modelSwitchState	u8
 Instance	0x238	draw group crossfade (0x5B3EC0)	names	observed	2	2	src/fx/Fx.hpp:191;docs/formats/EFFECTS.md:453				crossfade	f32
-Instance	0x23c	Lara's hidden draw groups (Instance +0x23C hiddenGroupMask, tru.exe 0x5B3DD0 INSTANCE_HideUnhideDrawGroup): bit n-1 hides	prose	stated	1	1	src/script/Script.hpp:645	005b3dd0	1/1	005b3dd0 match 5b3e23: and DWORD PTR [ecx+0x23c],ebp; 5b3e2f: or DWORD PTR [ecx+0x23c],esi — u32 hidden draw-group mask	hiddenDrawGroups	u32
+Instance	0x23c	rence at `0x4D87EC` and full mask write to instance +0x23C at `0x4D87EF`.	prose	stated	3	3	docs/puzzles/REVERSE_ENGINEERING.md:187;src/game/Game.hpp:2521;src/script/Script.hpp:645	004d87ec;004d87ef;005b3dd0	1/3	005b3dd0 match 5b3e23: and DWORD PTR [ecx+0x23c],ebp; 5b3e2f: or DWORD PTR [ecx+0x23c],esi — u32 hidden draw-group mask	hiddenDrawGroups	u32
 Instance	0x240	second hide mask ORed with +0x23C; 2 in every capture	names	observed	2	2	docs/GAMEPLAY.md:879;docs/formats/EFFECTS.md:453				drawGroupHideMask2	u32
 Instance	0x244	the drawable (`cdc::InstanceDrawable`, instance +0x244 drawable_244) holds one render-model	prose	stated	1	1	docs/formats/LEVELS.md:82				drawable_244	ptr
 Instance	0x248	sound slots built by 0x58D6A0	names	observed	1	1	docs/formats/AUDIO.md:818				soundComponent	?
-Instance	0x274	In two PC drops of 971, the body at instance +0x274 had mass 75, damping 0.01	prose	stated	2	2	docs/puzzles/PHYSICS_VALIDATION.md:41;docs/re/CAMERA.md:180				body	ptr
+Instance	0x274	In two PC drops of 971, the body at instance +0x274 had mass 75, damping 0.01	prose	stated	2	2	docs/puzzles/PHYSICS_VALIDATION.md:53;docs/re/CAMERA.md:180				body	ptr
 Instance	0x280	on **anim section 1** (`[[inst+0x280]+0x14] + 0x320`; `0x444BA0` AnimComponent_PlayAnimRequest → `0x4428A0` AnimLaye	prose	observed	12	10	docs/GAMEPLAY.md:5963;docs/formats/SCRIPTS.md:154;docs/re/PLAYER_CHART.md:748	0043b390;004428a0;00444ba0;004d0e50;00743900	3/8		animComponent_280	ptr
-Instance	0x284	.exe 0x5D1290 SplineMover_Init binds it to instance +0x284; LEVELS.md "Spline movers"): +0x40 positionTrack position	prose	stated	2	2	src/formats/Formats.hpp:87;src/script/Script.cpp:3414	005d1290;0079c750;0079c970;007ad0d0	0/4		multiSpline	ptr
+Instance	0x284	.exe 0x5D1290 SplineMover_Init binds it to instance +0x284; LEVELS.md "Spline movers"): +0x40 positionTrack position	prose	stated	2	2	src/formats/Formats.hpp:87;src/script/Script.cpp:3432	005d1290;0079c750;0079c970;007ad0d0	0/4		multiSpline	ptr
 Instance	0x288	tru.exe under Wine, Lara's Havok proxy (instance +0x288 havokProxy) while standing: radius +0x65C = 79.0139, cylinder +0x660 = 189.633	prose	observed	10	8	docs/GAMEPLAY.md:266;docs/GAMEPLAY.md:267;docs/REFERENCE_COMPARISON.md:152	00490e60;00494e60;0049a410;006f1270;007018e0	3/10		havokProxy	ptr
 Instance	0x294	_PickUseTransition | object anim graph (Instance +0x294 animComponent_294): run / transition pick / stimulus / Lara's use pick | C |	prose	stated	5	5	docs/re/ENGINE_ARCHITECTURE.md:239;docs/re/PUZZLE_BLOCKERS.md:144;src/formats/AnimGraph.hpp:2	004a52e0;006a5660;006b3dd0;006b4090;006b4440	2/5		animComponent_294	ptr
 Instance	0x2a0	`0x5DB370` Instance_IntegrateVelocity (Instance +0x2A0 velocity, +0x2B0 acceleration); ported exactly, so results do not depend on the	prose	observed	12	9	docs/GAMEPLAY.md:262;docs/GAMEPLAY.md:3009;docs/re/PLAYER_CHART.md:308	0049afa0;005db370;007027b0;0070dee0;0070e050	8/15	005db370 match 5db40d: movups XMMWORD PTR [eax+0x2a0],xmm2 — float4 velocity written back	velocity	vec3
 Instance	0x2b0	acceleration for air integration	names	observed	2	2	docs/GAMEPLAY.md:239;docs/re/PLAYER_CHART.md:935				acceleration	vec3
 Instance	0x2d0	(AI = **(inst+0x2D0)+0x2EC; words of the AI block pointing at an object whose	prose	stated	2	1	tools/wine-ref/src/enemy.c:5;tools/wine-ref/src/enemy.c:50				flexComponent	ptr
-Instance	0x2d8	+0x20 = the item, flags from the type; instance +0x2D8 markupBoxes lists them) for every instance whose model has	prose	stated	1	1	src/game/Objects.cpp:3855				markupBoxes	ptr
+Instance	0x2d8	+0x20 = the item, flags from the type; instance +0x2D8 markupBoxes lists them) for every instance whose model has	prose	stated	1	1	src/game/Objects.cpp:3893				markupBoxes	ptr
 Instance	0x2e0	system (instance +0x2E0 ikSystem, chains of 0x120 bytes solved joint by joint at 0x443D00 IK_SolveChain	prose	stated	1	1	docs/GAMEPLAY.md:5821	00443d00	0/1		ikSystem	ptr
 Instance	0x2e8	3380 CinematicHandler_GetInstanceModel: instance +0x2E8 -> +0x14, else +0x280 -> +0x20), the	prose	stated	1	1	tools/wine-ref/py/cine_bones_capture.py:11	00453380	1/1			
 Instance	0x340	agent value compared 0..3	names	stated	1	1	src/game/chart/Jump.cpp:325				agentState	s32
@@ -2091,7 +2091,7 @@ Intro	0x3c	Shortest and longest delay between births, in seconds | `0x7812B7`	ta
 Intro	0x40	Shortest and longest delay between births, in seconds | `0x7812B7`	table	observed	2	2	docs/GAMEPLAY.md:4213;docs/formats/LEVELS.md:52	007812b7	0/1		scale	vec3
 Intro	0x44	Shortest and longest pause between groups, in seconds | `0x7812AB`	table	stated	1	1	docs/GAMEPLAY.md:4214	007812ab	0/1			
 Intro	0x48	Shortest and longest pause between groups, in seconds | `0x7812AB`	table	stated	1	1	docs/GAMEPLAY.md:4214	007812ab	0/1			
-Intro	0x4c	lume_GetFlow | Hook starts at intro +4. Intro +0x4C supplies priority at +0xC0, +0x38 and +0x3A supply source and sink. Radius is +	prose	stated	1	1	docs/puzzles/REVERSE_ENGINEERING.md:402	006ac720;006acb60	1/2		textures	bytes
+Intro	0x4c	lume_GetFlow | Hook starts at intro +4. Intro +0x4C supplies priority at +0xC0, +0x38 and +0x3A supply source and sink. Radius is +	prose	stated	1	1	docs/puzzles/REVERSE_ENGINEERING.md:448	006ac720;006acb60	1/2		textures	bytes
 Intro	0x4e	bit0 horizontal-only current, bit1 waves on	names	observed	1	1	src/game/World.cpp:2238				waterFlags	?
 Intro	0x50	Inner radius and two outer radii. The outer threshold for a birth uses 90% of the selected radius. | `0x780F04` through `0x780FBF`, 3D distance at `0x780B20`	prose;table	observed	3	2	docs/GAMEPLAY.md:4215;docs/formats/LEVELS.md:53;docs/formats/LEVELS.md:53	005c1730;00780b20;00780f04;00780fbf	0/4	005bcc30 match 5bcc7d: movzx eax,WORD PTR [edi+0x50]; 5bcff4: movzx eax,WORD PTR [edi+0x50] — u16 object id	objectId	u16
 Intro	0x52	u16, copied to instance+0x40 modelIndex	mirror;table	observed	2	2	docs/formats/LEVELS.md:54;src/formats/Formats.hpp:116	0069d690	0/1	005bcc30 match 5bcd67: mov dx,WORD PTR [edi+0x52] — u16 copied to instance +0x40	markerId	u16
@@ -2101,7 +2101,7 @@ Intro	0x5c	water volume box half extent z	names	observed	2	2	src/game/World.cpp:
 Intro	0x60	i16 initial animation (−1 = none)	mirror;table	observed	2	2	docs/formats/LEVELS.md:56;src/formats/Formats.hpp:113				initialAnim	s16
 Intro	0x62	1 = play to key +0x6E, 2 = clip [+0x6C,+0x6E]	names	observed	3	3	src/formats/Formats.hpp:117;src/formats/Level.cpp:229;docs/formats/LEVELS.md:407				splineFlags	u16
 Intro	0x64	low nibble: once/loop/loop count/ping-pong	names	observed	4	4	src/formats/Formats.hpp:117;src/formats/Level.cpp:230;src/game/World.cpp:2213;docs/formats/LEVELS.md:406				splineMode	u8
-Intro	0x68	Spline movers: intro +0x68 paths (Bezier/Hermite position, slerped rotation, 30 Hz keys) move their object	mirror;prose	stated	6	5	CHANGELOG.md:1723;docs/formats/SCRIPTS.md:365;src/formats/Formats.hpp:87	004aa8b0;005ba280;005cf260;005d1290	1/4		splineMover	ptr
+Intro	0x68	Spline movers: intro +0x68 paths (Bezier/Hermite position, slerped rotation, 30 Hz keys) move their object	mirror;prose	stated	6	5	CHANGELOG.md:1731;docs/formats/SCRIPTS.md:365;src/formats/Formats.hpp:87	004aa8b0;005ba280;005cf260;005d1290	1/4		splineMover	ptr
 Intro	0x6c	spline clip start key	names	observed	4	4	src/formats/Formats.hpp:117;src/formats/Level.cpp:231;src/game/World.cpp:2238;docs/formats/LEVELS.md:407				splineClipStart	s16
 Intro	0x6e	spline key to play to / clip end	names	observed	3	3	src/formats/Formats.hpp:117;src/formats/Level.cpp:232;docs/formats/LEVELS.md:407				splineTargetKey	s16
 Intro	0x70	flag bytes	table	observed	1	1	docs/formats/LEVELS.md:57	005bcc30	1/1		flags_70	bytes
@@ -2123,11 +2123,11 @@ IntroData	0x18	's 3851..3854 sit at its markers) | [O] intro data +0x18 block (k
 IntroData	0x24	camera command count	names	stated	1	1	src/script/Script.cpp:783				count	u32
 IntroData	0x28	camera commands array (stride 0x18)	names	stated	1	1	src/script/Script.cpp:787				commands	ptr
 IntroData	0x2c	ose priority byte (+0x14 of the block = intro data +0x2C cameraPriority) is 0, the mode records	prose	stated	1	1	docs/re/CAMERA.md:221				cameraPriority	u8
-IntroData	0x30	0; // index in the game's reward table (intro data +0x30 rewardIndex; the urn's for a born treasure); 0: none	prose	stated	2	2	src/game/Progress.hpp:87;src/game/Stream.cpp:311				rewardIndex	s32
-IntroData	0x34	x612F80 node priorities), patrol paths (intro data +0x34/+0x38/+0x88, 0x63C7A0 → 0x63AC40 → 0x62F520, order 0x637870; 280 paths surveyed	prose	observed	3	3	docs/ROADMAP.md:58;src/game/ai/EnemyData.cpp:671;tests/test_script.cpp:769	005bf0e0;00612030;006126b0;00612bd0;00612f80	5/17		boxHalfExtents	vec3
+IntroData	0x30	0; // index in the game's reward table (intro data +0x30 rewardIndex; the urn's for a born treasure); 0: none	prose	stated	2	2	src/game/Progress.hpp:87;src/game/Stream.cpp:369				rewardIndex	s32
+IntroData	0x34	x612F80 node priorities), patrol paths (intro data +0x34/+0x38/+0x88, 0x63C7A0 → 0x63AC40 → 0x62F520, order 0x637870; 280 paths surveyed	prose	observed	3	3	docs/ROADMAP.md:58;src/game/ai/EnemyData.cpp:665;tests/test_script.cpp:769	005bf0e0;00612030;006126b0;00612bd0;00612f80	5/17		boxHalfExtents	vec3
 IntroData	0x38	ACB60 WaterVolume_GetFlow): watervolume intro data +0x38 sourceMarkerId / +0x3A sinkMarkerId source / sink marker ids (the last	prose	stated	2	2	docs/GAMEPLAY.md:1869;tests/test_game.cpp:7250	006acb60	0/1		sourceMarkerId	u16
 IntroData	0x3c	initial anim graph state record index	names	stated	1	1	src/script/Script.cpp:941				initialState	s32
-IntroData	0x54	o's data holds its box: half extents at intro data +0x54 halfExtentX/+0x58 halfExtentY/+0x5C halfExtentZ (centre	prose	observed	3	3	docs/GAMEPLAY.md:1725;src/game/World.cpp:2556;tests/test_save.cpp:1545				halfExtentX	f32
+IntroData	0x54	o's data holds its box: half extents at intro data +0x54 halfExtentX/+0x58 halfExtentY/+0x5C halfExtentZ (centre	prose	observed	3	3	docs/GAMEPLAY.md:1725;src/game/World.cpp:2556;tests/test_save.cpp:1630				halfExtentX	f32
 IntroData	0x58	watervolume box half extent y	names	observed	1	1	docs/GAMEPLAY.md:1681				halfExtentY	f32
 IntroData	0x5c	intro data +0x5C sets bit 0 at generator +0x84. All 79 start disabled. The chapel entrance, for	prose	stated	2	2	docs/GAMEPLAY.md:4185;tests/test_game.cpp:2273				halfExtentZ	f32
 IntroData	0x60	watervolume box centre offset (0 in all units)	names	observed	1	1	docs/GAMEPLAY.md:1682				centreOffsetX	f32
@@ -2168,7 +2168,7 @@ IrradianceSettings	0x50	SH scale	names	observed	2	2	src/formats/Level.cpp:718;do
 IrradianceSettings	0x54	L00 offset	names	observed	2	2	src/formats/Level.cpp:718;docs/formats/LEVELS.md:195				l00Offset	f32
 Joint	0x5e	joint type byte (0xB = type 11)	names	observed	1	1	docs/GAMEPLAY.md:2339				type	u8
 Joint	0x90	GrappleRope_UpdateLength takes it off joint +0x90 x timeMult each frame), but her body follows that length softly:	prose	stated	1	1	src/game/Grapple.cpp:866					
-Joint	0x108	x4AA250: motor target speed of a joint, joint +0x108 -> `Object::Joint::speed`; a non-plate, non-hinge joint moves	prose	inference	3	3	docs/PROGRESSION.md:72;src/game/Objects.cpp:2351;src/script/Script.hpp:272	004aa250	0/1		motorSpeed	f32
+Joint	0x108	x4AA250: motor target speed of a joint, joint +0x108 -> `Object::Joint::speed`; a non-plate, non-hinge joint moves	prose	inference	3	3	docs/PROGRESSION.md:72;src/game/Objects.cpp:2390;src/script/Script.hpp:272	004aa250	0/1		motorSpeed	f32
 Joint	0x10c	per-axis friction	names	observed	1	1	docs/formats/PHYSICS.md:258				frictionX	f32
 Joint	0x114	per-axis friction	names	observed	1	1	docs/formats/PHYSICS.md:258				frictionY	f32
 Joint	0x11c	per-axis friction	names	observed	1	1	docs/formats/PHYSICS.md:258				frictionZ	f32
@@ -2226,8 +2226,8 @@ JumpQuery	0xc4	fall heights triple overriding player data	names	observed	4	4	src
 JumpQuery	0xd0	frames to lead markup velocity	names	observed	2	2	src/game/Player.cpp:2525;docs/audit/BUGS.md:1138				ownerVelocityScale	f32
 JumpQuery	0xd4	jump speed limit when positive (-1 in all lara.drm records)	names	observed	2	2	src/game/Player.cpp:187;docs/audit/BUGS.md:1134				speedLimit	f32
 JumpQuery	0xec	offset applied to player line queries sweep	names	observed	1	1	src/game/Player.cpp:2270				sweepOffset	vec3
-JumpQuery	0xc94	int attachMarkup = -2, attachSeg = 0; // +0xC94 attachedMarkup's markup / segment (-1 none); -2: her controller's ledge	mirror	stated	1	1	src/game/Game.hpp:1043				attachMarkup	s32
-JumpQuery	0xca0	vec3 attachPoint{0}; // +0xCA0, the attach point (0x771830 JumpQuery_BuildArc's attached-segment skip)	mirror	stated	1	1	src/game/Game.hpp:1044	00771830	1/1		attachPoint	vec3
+JumpQuery	0xc94	int attachMarkup = -2, attachSeg = 0; // +0xC94 attachedMarkup's markup / segment (-1 none); -2: her controller's ledge	mirror	stated	1	1	src/game/Game.hpp:1044				attachMarkup	s32
+JumpQuery	0xca0	vec3 attachPoint{0}; // +0xCA0, the attach point (0x771830 JumpQuery_BuildArc's attached-segment skip)	mirror	stated	1	1	src/game/Game.hpp:1045	00771830	1/1		attachPoint	vec3
 JumpQueryRecord	0x4	set to 1 with velocity (0,0,-0.01)	names	inference	1	1	docs/GAMEPLAY.md:2642				velocityFlag	?
 JumpQueryRecord	0x28	flags-read distance for hit from base point (410)	names	inference	1	1	docs/GAMEPLAY.md:2625				reachDistance	?
 JumpQueryRecord	0x2c	query flags, e.g. 0x99E0 ledge classes; bit 0x80 coming down	names	observed	1	1	docs/GAMEPLAY.md:2643				classFlags	u32
@@ -2266,14 +2266,14 @@ LaraCamera	0x1339	enables pivot yaw rate limit	names	observed	1	1	docs/re/CAMERA
 LaraCamera	0x134c	applied antic match	names	observed	1	1	docs/re/CAMERA.md:430				activeAntic	?
 LaraCamera	0x14c0	look-at point object (point at +0, lists at +0x10/+0x194)	names	stated	1	1	docs/re/CAMERA.md:361				lookAtPoints	?
 LaraCameraRewrite	0x90	camera position	names	observed	1	1	docs/re/CAMERA.md:48				position	vec3
-LaraCameraRewrite	0x100	The point the orbit camera turns about (LaraCameraRewrite +0x100 focusPoint, the focus tracker's) as its last update left it;	prose	stated	1	1	src/game/Game.hpp:1937				focusPoint	vec3
+LaraCameraRewrite	0x100	The point the orbit camera turns about (LaraCameraRewrite +0x100 focusPoint, the focus tracker's) as its last update left it;	prose	stated	1	1	src/game/Game.hpp:1944				focusPoint	vec3
 LaraCameraRewrite	0x150	proposed camera point	names	observed	2	2	src/game/Game.hpp:1967;docs/re/CAMERA.md:48				proposedPoint	vec3
 LaraCameraRewrite	0x1d4	orbit camera distance	names	stated	1	1	src/game/Game.hpp:1967				distance	f32
 LaraCameraRewrite	0x1d8	return speed of the distance	names	stated	1	1	src/game/Game.hpp:1967				distanceReturnSpeed	f32
 LaraCameraRewrite	0x1e0	current mode set by SetMode	names	observed	1	1	docs/re/CAMERA.md:46				mode	?
 LaraCameraRewrite	0x1e4	seconds since last look input	names	stated	1	1	src/game/Game.hpp:1977				lookIdleClock	f32
 LaraCameraRewrite	0x204	look's blend toward focus points' point	names	stated	1	1	src/game/Game.hpp:2017				focusLookBlend	f32
-LaraCameraRewrite	0x3b0	_; // orbit camera focus point (tru.exe LaraCameraRewrite +0x3B0), lagging its goal (World.cpp)	prose	stated	1	1	src/game/Game.hpp:2304				focus	vec3
+LaraCameraRewrite	0x3b0	_; // orbit camera focus point (tru.exe LaraCameraRewrite +0x3B0), lagging its goal (World.cpp)	prose	stated	1	1	src/game/Game.hpp:2311				focus	vec3
 LaraCameraRewrite	0x474	seconds since force set switch, 0.25 = done	names	stated	1	1	src/game/Game.hpp:1985				forceBlend	f32
 LaraCameraRewrite	0x4a0	her position along current markup, -1 none	names	observed	1	1	src/game/Game.hpp:1987				markupAlong	f32
 LaraCameraRewrite	0x620	orbit camera look point tracker	names	stated	2	2	src/game/Game.hpp:1957;docs/re/CAMERA.md:188				lookPoint	vec3
@@ -2316,11 +2316,11 @@ Level	0x0	`Terrain*` (24-byte section: portals, collision terrain groups)	table	
 Level	0x8	list" was wrong: the level's 0x5C list (Level +0x08 markupList) is	prose	stated	2	2	docs/GAMEPLAY.md:2992;docs/formats/COLLISION.md:171	005ce4f0;005d0610	1/2		markupList	u32
 Level	0xc	0x5C-byte markup items	names	observed	2	1	docs/formats/COLLISION.md:171;docs/formats/COLLISION.md:23				markupItems	ptr
 Level	0x2c	usic variable 2 (rain bus), unit flags (Level+0x2C: 2, 0x20000 deep drops) | Tested | Wine reads (ballcourt rain 0x199, l5_startsn	prose	inference	9	6	docs/ROADMAP.md:71;docs/ROADMAP.md:71;docs/formats/EFFECTS.md:746	00539ef0;00545950	2/2		unitFlags	u32
-Level	0x32	r.shock1(std::min<int>(c.a1, level + 0x32), c.a2 << 12);	prose	stated	1	1	src/app/game/main.cpp:2859					
+Level	0x32	r.shock1(std::min<int>(c.a1, level + 0x32), c.a2 << 12);	prose	stated	1	1	src/app/game/main.cpp:2864					
 Level	0x54	by the units' precipitation height map (Level+0x54,	prose	inference	6	6	docs/RENDERING.md:1224;docs/ROADMAP.md:71;docs/formats/EFFECTS.md:673	005346a0;00545950;00546fc0;005c30e0	1/4		precipitationHeightMap	ptr
 Level	0x60	unit's Level +0x60 navGraph holds a version-8 resource of graphs per layer (l1_ship_exterior: laye	prose	observed	7	7	docs/GAMEPLAY.md:4411;docs/ROADMAP.md:58;docs/formats/LEVELS.md:437	0041c7d0;0041c8c0;005bf0e0;00612030;006126b0	2/19		navGraph	ptr
 Level	0x68	-> end of NavPower resource	names	observed	1	1	docs/formats/LEVELS.md:437				navGraphEnd	ptr
-Level	0x70	audio/script: unit scripts (Level+0x70 DTP +0x1C0) start with their unit, so help-on-demand conditions are set: l1_sea	prose;table	observed	30	19	CHANGELOG.md:1709;docs/GAMEPLAY.md:308;docs/GAMEPLAY.md:4808	004545c0;00454bd0;00455910;00456580;00457100	8/11		renderSettings	ptr
+Level	0x70	audio/script: unit scripts (Level+0x70 DTP +0x1C0) start with their unit, so help-on-demand conditions are set: l1_sea	prose;table	observed	30	19	CHANGELOG.md:1717;docs/GAMEPLAY.md:308;docs/GAMEPLAY.md:4808	004545c0;00454bd0;00455910;00456580;00457100	8/11		renderSettings	ptr
 Level	0x74	Unit data (Level +0x74 unitData) +0xAC sfxMarkerCount count, +0xB0 sfxMarkers `sfxmarker*[]`; each loa	prose;table	observed	12	8	docs/formats/AUDIO.md:502;docs/formats/CINEMATICS.md:567;docs/formats/COLLISION.md:117	0048b770;0048bab0;0048c3f0;005b3860;005be650	3/7	005b3860 match 5b3872: mov edi,DWORD PTR [edx+0x74] — unit data pointer	unitData	ptr
 Level	0x80	works (tru = ours − Level+0x80 origin = (5610.33, −22439.56, −19571.3)), but she did not attach to the ladder	prose;table	observed	30	16	docs/GAMEPLAY.md:2707;docs/LIMITATIONS.md:82;docs/LIMITATIONS.md:88	0047d180;0050b910;005c32c0;005d10d0;005d13e0	1/5		origin	vec3
 Level	0x90	cell group data (general section)	prose;table	observed	2	2	docs/formats/LEVELS.md:39;src/formats/Level.cpp:725				cellGroupData	ptr
@@ -2541,7 +2541,7 @@ MarkUpBox	0xc	instance	names	stated	1	1	docs/RESEARCH.md:203				instance	ptr
 MarkUpBox	0x10	velocity	names	stated	1	1	docs/RESEARCH.md:203				velocity	?
 MarkUpBox	0x20	MarkUp*	names	stated	1	1	docs/RESEARCH.md:203				markup	ptr
 MarkUpBox	0x28	flags	names	stated	1	1	docs/RESEARCH.md:203				flags	?
-MarkupBox	0xc	ance as owner: one markup box per item (box +0x0C = the	prose	stated	4	4	docs/GAMEPLAY.md:2989;docs/formats/COLLISION.md:174;src/game/Objects.cpp:3854	005ce4f0;005d0610	1/2		owner	ptr
+MarkupBox	0xc	ance as owner: one markup box per item (box +0x0C = the	prose	stated	4	4	docs/GAMEPLAY.md:2989;docs/formats/COLLISION.md:174;src/game/Objects.cpp:3892	005ce4f0;005d0610	1/2		owner	ptr
 MarkupBox	0x20	markup item	names	observed	2	2	src/game/Objects.cpp:2752;docs/GAMEPLAY.md:2795				item	ptr
 MarkupBox	0x2c	introID from item +0x4A	names	observed	1	1	docs/GAMEPLAY.md:2799				introId	?
 MarkupBox	0x30	] = {}; // the flag bytes (sphere +0, box +0x30 flags, capsule +0x20 flags); head[1] & 1 = solid [I]	prose	inference	1	1	src/physics/Physics.hpp:34				flags	u8
@@ -2588,29 +2588,29 @@ MarkupItem	0x33	markup item type	names	observed	1	1	docs/GAMEPLAY.md:2793				typ
 MarkupItem	0x58	pointer to polyline	names	observed	1	1	docs/GAMEPLAY.md:2793				polyline	ptr
 MarkupProfile	0x0	bit 0 fixed velocity	names	stated	1	1	src/game/Game.hpp:606				flags0	u32
 MarkupProfile	0x4	velocity mode: 0 fixed,1 query obj,2 bone,3 own,4 stick	names	observed	1	1	src/game/Game.hpp:606				velocityMode	u32
-MarkupProfile	0x8	vec3 velocity{0}; // +0x08..+0x10: model (x, along the heading, up), a 30 Hz frame	mirror	stated	1	1	src/game/Game.hpp:660				velocity	vec3
+MarkupProfile	0x8	vec3 velocity{0}; // +0x08..+0x10: model (x, along the heading, up), a 30 Hz frame	mirror	stated	1	1	src/game/Game.hpp:661				velocity	vec3
 MarkupProfile	0x14	added to start velocity in flight check	names	observed	2	2	src/game/Game.hpp:631;src/game/chart/Ground.cpp:1056				startVelocityAdd	vec3
-MarkupProfile	0x20	float minT = 0, coneDeg = 0; // +0x20 (frames), +0x24	mirror	stated	1	1	src/game/Game.hpp:663				minT	f32
+MarkupProfile	0x20	float minT = 0, coneDeg = 0; // +0x20 (frames), +0x24	mirror	stated	1	1	src/game/Game.hpp:664				minT	f32
 MarkupProfile	0x24	cone angle in radians	names	stated	2	1	src/game/Game.hpp:611;src/game/Game.hpp:895				cone	f32
-MarkupProfile	0x28	int minDist = 0; // +0x28 (short)	mirror	stated	1	1	src/game/Game.hpp:664				minDist	f32
-MarkupProfile	0x2c	uint32_t flags = 0; // +0x2C (0x80 coming down, 0x40 the ledge class table, 0x400 no gravity)	mirror	stated	1	1	src/game/Game.hpp:680				flags	u32
-MarkupProfile	0x58	vec3 offset{0}; // +0x58 offsetUp up, +0x5C offsetForward along -model Y (her facing), +0x60 offsetSide along model X	mirror	stated	1	1	src/game/Game.hpp:656				offsetUp	f32
+MarkupProfile	0x28	int minDist = 0; // +0x28 (short)	mirror	stated	1	1	src/game/Game.hpp:665				minDist	f32
+MarkupProfile	0x2c	uint32_t flags = 0; // +0x2C (0x80 coming down, 0x40 the ledge class table, 0x400 no gravity)	mirror	stated	1	1	src/game/Game.hpp:681				flags	u32
+MarkupProfile	0x58	vec3 offset{0}; // +0x58 offsetUp up, +0x5C offsetForward along -model Y (her facing), +0x60 offsetSide along model X	mirror	stated	1	1	src/game/Game.hpp:657				offsetUp	f32
 MarkupProfile	0x5c	offset along -model Y (facing)	names	stated	1	1	src/game/Game.hpp:604				offsetForward	f32
 MarkupProfile	0x60	offset along model X	names	stated	1	1	src/game/Game.hpp:604				offsetSide	f32
-MarkupProfile	0x80	// +0x80 scoreTerms / +0x84 scoreTermCount: 0x726690 FreeClimb_ScoreCandidate_guess's 12-byte terms {kind, a, weight} summed per candidate; 0x728C30 MarkupSearch_PickClassCandidate keeps the lowest [O	mirror	stated	1	1	src/game/Game.hpp:688	00726690;00728c30	0/2			
+MarkupProfile	0x80	// +0x80 scoreTerms / +0x84 scoreTermCount: 0x726690 FreeClimb_ScoreCandidate_guess's 12-byte terms {kind, a, weight} summed per candidate; 0x728C30 MarkupSearch_PickClassCandidate keeps the lowest [O	mirror	stated	1	1	src/game/Game.hpp:689	00726690;00728c30	0/2			
 MarkupProfile	0x88	count of starts	names	stated	2	2	src/game/Game.hpp:637;src/game/chart/Ground.cpp:1062				startCount	u32
-MarkupProfile	0x8c	std::vector<Start> starts; // +0x8C (+0x88 startCount count): per target type, offsets from the base point	mirror	stated	1	1	src/game/Game.hpp:692				starts	ptr
+MarkupProfile	0x8c	std::vector<Start> starts; // +0x8C (+0x88 startCount count): per target type, offsets from the base point	mirror	stated	1	1	src/game/Game.hpp:693				starts	ptr
 MarkupProfile	0x90	query's own offset	names	stated	1	1	src/game/Game.hpp:594				queryOffset	?
-MarkupProfile	0x94	uint32_t classRecord = 0; // +0x94's offset in the player data block (0: none)	mirror	stated	2	1	src/game/Game.hpp:693;src/game/Game.hpp:696				classRecord	ptr
+MarkupProfile	0x94	uint32_t classRecord = 0; // +0x94's offset in the player data block (0: none)	mirror	stated	2	1	src/game/Game.hpp:694;src/game/Game.hpp:697				classRecord	ptr
 MarkupProfile	0x9c	pointer to result record	names	inference	1	1	src/game/chart/Ground.cpp:1109				resultRecord	ptr
-MarkupProfile	0xa0	uint32_t heading = 0; // +0xA0: the heading source (0x724F50 JumpQuery_GetHeading)	mirror	stated	1	1	src/game/Game.hpp:661	00724f50	0/1		heading	u32
-MarkupProfile	0xa4	int frames = 0; // +0xA4, else object data +0xBDE	mirror	stated	1	1	src/game/Game.hpp:681				frames	s32
-MarkupProfile	0xac	float snap[3] = {0, 0, 0}; // +0xAC / +0xB0 / +0xB4: 0x724F50 JumpQuery_GetHeading's snaps to her yaw (degrees)	mirror	stated	1	1	src/game/Game.hpp:662	00724f50	0/1		snap	f32
+MarkupProfile	0xa0	uint32_t heading = 0; // +0xA0: the heading source (0x724F50 JumpQuery_GetHeading)	mirror	stated	1	1	src/game/Game.hpp:662	00724f50	0/1		heading	u32
+MarkupProfile	0xa4	int frames = 0; // +0xA4, else object data +0xBDE	mirror	stated	1	1	src/game/Game.hpp:682				frames	s32
+MarkupProfile	0xac	float snap[3] = {0, 0, 0}; // +0xAC / +0xB0 / +0xB4: 0x724F50 JumpQuery_GetHeading's snaps to her yaw (degrees)	mirror	stated	1	1	src/game/Game.hpp:663	00724f50	0/1		snap	f32
 MarkupProfile	0xb8	flat reach choosing root	names	observed	1	1	src/game/Game.hpp:631				flatReach	f32
 MarkupProfile	0xbc	shortest flight in frames	names	observed	1	1	src/game/Game.hpp:632				minFlightFrames	?
-MarkupProfile	0xc8	int bone = 0; // +0xC8 low byte: the bone over the root (0 none)	mirror	stated	1	1	src/game/Game.hpp:655				bone	u8
-MarkupProfile	0xcc	uint32_t base = 0; // +0xCC: the query's base point source (0 her root or bone +0xC8, 1 the attach point, ...)	mirror	stated	1	1	src/game/Game.hpp:654				base	u32
-MarkupProfile	0xd0	float lead = 0; // +0xD0 > 0: the start led by that many frames of the carrier's velocity (markupSearch)	mirror	stated	1	1	src/game/Game.hpp:657				lead	f32
+MarkupProfile	0xc8	int bone = 0; // +0xC8 low byte: the bone over the root (0 none)	mirror	stated	1	1	src/game/Game.hpp:656				bone	u8
+MarkupProfile	0xcc	uint32_t base = 0; // +0xCC: the query's base point source (0 her root or bone +0xC8, 1 the attach point, ...)	mirror	stated	1	1	src/game/Game.hpp:655				base	u32
+MarkupProfile	0xd0	float lead = 0; // +0xD0 > 0: the start led by that many frames of the carrier's velocity (markupSearch)	mirror	stated	1	1	src/game/Game.hpp:658				lead	f32
 MarkupProfile	0xe8	mode (0/1 sweep every candidate)	names	observed	3	3	src/game/Game.hpp:632;src/game/Player.cpp:2262;src/game/chart/Ground.cpp:1057				flightMode	u32
 MarkupProfile	0xec	ray offset off her root and the flight	names	observed	2	2	src/game/Game.hpp:632;src/game/chart/Ground.cpp:1057				rayOffset	vec3
 MarkupProfile	0x58c	capsule record for non-horizontal pole	names	observed	1	1	src/game/Player.cpp:2090				poleVertCapsule	bytes
@@ -2681,7 +2681,7 @@ MaterialBlob	0x30	tex = blob +0x34 vertexShaders, pixel = blob +0x30 compositePS
 MaterialBlob	0x34	aderLib sections `libs` names (vertex = blob +0x34 vertexShaders, pixel = blob +0x30 compositePS); the caller	prose	stated	1	1	src/formats/Formats.hpp:73				vertexShaders	ptr
 MaterialBlob	0x38	p) in GL and Vulkan | Tested | Material blob +0x38/+0x40/+0x4C decoded from tru.exe 0x527A80/0x5066A0, 2248-material survey, Shade	prose	stated	5	4	docs/ROADMAP.md:41;src/formats/Formats.hpp:67;src/scene/Assets.hpp:45	005066a0;00527a80	1/2		blendMode	u32
 MaterialBlob	0x40	uint32_t flags = 0; // blob +0x40 flags_40 (0x04 = fogged: the VS gets fogScaleAndOffset)	prose	stated	1	1	src/scene/Assets.hpp:131				flags_40	u32
-MaterialBlob	0x44	.exe's caster rule: only materials with blob +0x44 bit 0x40000000 and blend	prose	observed	3	3	CHANGELOG.md:1645;docs/RENDERING.md:1573;src/scene/Assets.hpp:68	00505d80;0050f7c0;00511e20	2/3		flags_44	u32
+MaterialBlob	0x44	.exe's caster rule: only materials with blob +0x44 bit 0x40000000 and blend	prose	observed	3	3	CHANGELOG.md:1653;docs/RENDERING.md:1573;src/scene/Assets.hpp:68	00505d80;0050f7c0;00511e20	2/3		flags_44	u32
 MaterialBlob	0x4c	uint8_t alphaThreshold = 0; // blob +0x4C	prose	stated	1	1	src/scene/Assets.hpp:130				alphaThreshold	u8
 MaterialBlob	0x54	exture bound to sampler register `reg` (blob +0x54 textureEntries entries, PCMaterial 0x505A90 PCMaterial_SetTexturesAndPsConstant	prose	stated	1	1	src/scene/Assets.hpp:107	00505a90	1/1		textureEntries	ptr
 MaterialBlob	0x58	= the logged blob whose MaterialParams (blob +0x58 count, +0x5C ptr: c100..)	prose	stated	1	1	tools/wine-ref/py/regcap.py:12				psConstCount	u32
@@ -2771,7 +2771,7 @@ MoveSet	0x14	walk start clip	names	observed	1	1	src/game/ai/EnemyData.cpp:312			
 MoveSet	0x18	walk clip (MoveNav 0x61B0C0)	names	observed	1	1	src/game/ai/EnemyData.cpp:318				walkClip	?
 MoveSet	0x1c	walk stop clip	names	observed	1	1	src/game/ai/EnemyData.cpp:312				stopClip	?
 MoveSet	0x20	end idle clip	names	observed	1	1	src/game/ai/EnemyData.cpp:312				endIdleClip	?
-MoveSet	0x1c0	0x628A75. The larger of MoveSet +0x1C0 and +0x1C2 goes to	prose	stated	1	1	docs/puzzles/REVERSE_ENGINEERING.md:349	00628a75	0/1		arriveDistA	s16
+MoveSet	0x1c0	0x628A75. The larger of MoveSet +0x1C0 and +0x1C2 goes to	prose	stated	1	1	docs/puzzles/REVERSE_ENGINEERING.md:395	00628a75	0/1		arriveDistA	s16
 MoveSet	0x1c2	arrival distance (max of two) 0x628990	names	observed	1	1	src/game/ai/EnemyData.cpp:320				arriveDistB	s16
 MoveSweepRecord	0x32	env probe class field read by cond 0x1E5	names	observed	1	1	src/game/chart/Ground.cpp:477				envClass32	s16
 MulHeader	0x2c	file offset of packet holding loopStart	names	stated	1	1	src/audio/Audio.hpp:80				loopStartFileOffset	u32
@@ -2917,7 +2917,7 @@ NavNode	0x14c	u8[16] PathSpec link usage flags (0x6148B0, read by 0x662EC0)	name
 NeedGroup	0xc	end mode +0x38 < 4; terrain groups also need group +0x0C bit 2 clear (models 0x50F7C0, terrain 0x511E20) [O decompile]. The casters over	prose	observed	1	1	docs/RENDERING.md:1573	00505d80;0050f7c0;00511e20	3/3		flags	u32
 NeedsInstance	0x248	if air < 0, pd+0x94 (962) and air = 0 (needs instance +0x248 sound component); if prop 802 true and air < 0: air = 0. HUD = air*100/max.; up	prose	inference	1	1	docs/re/PLAYER_CHART.md:980	005d5100;0075e2f0;0075e300;0075e310;0075e320	0/5		soundComponent	ptr
 NsInstance	0x20	m_instance	names	stated	1	1	docs/RESEARCH.md:204				instance	ptr
-NtPadshockInst	0xc	k member key -> its last rumble handle (NtPadshockInst +0xC rumbleHandle)	prose	stated	1	1	src/game/Game.hpp:2467				rumbleHandle	u32
+NtPadshockInst	0xc	k member key -> its last rumble handle (NtPadshockInst +0xC rumbleHandle)	prose	stated	1	1	src/game/Game.hpp:2474				rumbleHandle	u32
 NtPadshockInst	0x10	padshock name; fields through +0x28 library, rate, scale, durations	names	observed	1	1	src/game/Feedback.cpp:221				name	ptr
 NtPlayerSensorInst	0xf	sensor enable byte (Set/Get)	names	observed	1	1	docs/formats/SCRIPTS.md:386				enabled	u8
 NtPlayerSensorInst	0x18	anchor: instance or uberobjectbase marker anchor	names	observed	1	1	docs/formats/SCRIPTS.md:387				anchor	ptr
@@ -2936,7 +2936,7 @@ ObjectBase	0x50	s, the object's +0x78 ragdollData, else ObjectBase +0x50 animNod
 ObjectBase	0x54	Animation list (ObjectBase +0x54 animCount / +0x58 animList_58 {i16 anim, i16, u32 event-list DTP, char* name})	prose	stated	1	1	src/fx/Fx.hpp:364				animCount	u32
 ObjectBase	0x58	12-byte anim entries {anim, ?, event list id, name}	names	observed	4	4	src/fx/Fx.hpp:321;src/game/Combat.cpp:285;src/game/Melee.cpp:68;src/game/ai/EnemyData.cpp:278				animList_58	ptr
 ObjectBase	0x5c	count of 0x24-byte clip table entries	names	observed	3	3	src/game/ai/EnemyData.cpp:172;docs/GAMEPLAY.md:3703;docs/formats/MESHES.md:49				clipCount	u32
-ObjectBase	0x60	rds are `{s16 type, s16 idx}`: type 1 → ObjectBase +0x60 clipTable table (count +0x5C clipCount, 0x24-byte entries),	prose	observed	3	3	docs/GAMEPLAY.md:4041;docs/ROADMAP.md:58;src/game/ai/EnemyData.cpp:173	005bf0e0;00612030;006126b0;00612bd0;00612f80	2/17		clipTable	ptr
+ObjectBase	0x60	rds are `{s16 type, s16 idx}`: type 1 → ObjectBase +0x60 clipTable table (count +0x5C clipCount, 0x24-byte entries),	prose	observed	3	3	docs/GAMEPLAY.md:4041;docs/ROADMAP.md:58;src/game/ai/EnemyData.cpp:167	005bf0e0;00612030;006126b0;00612bd0;00612f80	2/17		clipTable	ptr
 ObjectBase	0x64	Open: the cdc AnimGraph (ObjectBase +0x64 hasAnimGraph) is unused by TR8 objects (C, 0x453100 AnimComponent_InitAnimGraph	prose	stated	3	3	docs/re/ENGINE_ARCHITECTURE.md:247;docs/re/PLAYER_CHART.md:41;src/formats/AnimGraph.hpp:3	00453100	1/1		hasAnimGraph	ptr
 ObjectBase	0x68	cdc AnimGraph pointer	names	observed	3	3	src/formats/AnimGraph.hpp:3;docs/formats/ANIMGRAPH.md:16;docs/re/PLAYER_CHART.md:41				animGraph	ptr
 ObjectBase	0x70	default engagement set {id -1, ->records, count} for class-6 switches	names	observed	1	1	src/physics/Physics.cpp:193				defaultEngagementSet	bytes
@@ -2949,8 +2949,8 @@ ObjectBase	0xa8	ObjectBase +0xA8 soundSlotCount count, +0xAC soundSlots {Plex*, 
 ObjectBase	0xac	{Plex*, i16 segment, i16}[n]	names	observed	2	2	src/fx/Fx.hpp:317;docs/formats/AUDIO.md:818				soundSlots	ptr
 ObjectBase	0xb8	ance on its object's default animation (ObjectBase +0xB8, frame 0). l7_yggdrasil's	prose	stated	1	1	tests/test_cine.cpp:1439	005ba810	1/1			
 ObjectBase	0xbc	count of bone mask records	names	observed	2	1	docs/GAMEPLAY.md:5488;docs/GAMEPLAY.md:5514				maskCount	u32
-ObjectBase	0xc0	Anim section 1's bone mask (lara.drm ObjectBase +0xC0 masks mask 1, globalaniminfo id 1; Wine: section +0xD8 runs	prose	stated	1	1	src/game/Game.hpp:177				masks	ptr
-ObjectBase	0xc8	ct anim state graphs (physical class 6, ObjectBase +0xC8; `src/formats/AnimGraph.*`, docs/formats/ANIMGRAPH.md): scripted objects with a	prose	observed	48	31	CHANGELOG.md:1681;docs/GAMEPLAY.md:203;docs/GAMEPLAY.md:294	004533a0;004547d0;0048e330;0048fd70;00499b40	2/49		data	ptr
+ObjectBase	0xc0	Anim section 1's bone mask (lara.drm ObjectBase +0xC0 masks mask 1, globalaniminfo id 1; Wine: section +0xD8 runs	prose	stated	1	1	src/game/Game.hpp:178				masks	ptr
+ObjectBase	0xc8	ct anim state graphs (physical class 6, ObjectBase +0xC8; `src/formats/AnimGraph.*`, docs/formats/ANIMGRAPH.md): scripted objects with a	prose	observed	48	31	CHANGELOG.md:1689;docs/GAMEPLAY.md:203;docs/GAMEPLAY.md:294	004533a0;004547d0;0048e330;0048fd70;00499b40	2/49		data	ptr
 ObjectBase	0xd8	the script at ObjectBase +0xD8. The generator keeps its own script and receives the new script in	prose	stated	1	1	docs/GAMEPLAY.md:4203					
 ObjectBase	0xde	Generators: ObjectBase +0xDE spawnedObject u16 = spawned object (mayan_thrall_pool_generator → 600 `mayan_th	prose	observed	4	3	docs/GAMEPLAY.md:4019;docs/GAMEPLAY.md:4196;docs/ROADMAP.md:58	005bf0e0;00612030;006126b0;00612bd0;00612f80	0/17		spawnedObject	u16
 ObjectData	0x4	& 0x200000 skips query	names	stated	1	1	src/collision/Collision.hpp:67				oflags	u32
@@ -3028,7 +3028,7 @@ ObjectData	0xb70	lara wetness max	names	observed	1	1	src/game/Game.hpp:1213				w
 ObjectData	0xb78	wetness drying rate per 30 Hz frame	names	observed	1	1	src/game/Game.hpp:1213				wetnessDrying	f32
 ObjectData	0xb84	wetness soaking rate per 30 Hz frame	names	observed	1	1	src/game/Game.hpp:1213				wetnessSoaking	f32
 ObjectData	0xbde	x20 firstFrame to +0xA4 lastFrame (≤ 0: object +0xBDE jumpMaxFrames = 40); 0x70F300 JumpQuery_TestArcMarkup	prose	stated	5	4	docs/GAMEPLAY.md:2228;docs/GAMEPLAY.md:2723;src/game/Climb.cpp:32	0070f300	0/1		jumpMaxFrames	?
-ObjectData	0xc04	y, +0xB8 flatReach the flat reach (else object data +0xC04 defaultFlatReach) choosing 0x7236E0 Jump_SolveGravityFlight's	prose	stated	1	1	src/game/Game.hpp:683	007236e0	0/1		defaultFlatReach	f32
+ObjectData	0xc04	y, +0xB8 flatReach the flat reach (else object data +0xC04 defaultFlatReach) choosing 0x7236E0 Jump_SolveGravityFlight's	prose	stated	1	1	src/game/Game.hpp:684	007236e0	0/1		defaultFlatReach	f32
 ObjectData	0xc08	default shortest flight frames	names	observed	1	1	src/game/Game.hpp:632				defaultMinFlightFrames	?
 ObjectData	0xcd4	the neck [O tru.exe 0x6FD080, lara.drm object data +0xCD4 / +0xCD8]. Hanging in ledgeb_idle the hand locks (records 4 / 7, type 7; state	prose	observed	1	1	tests/selftests/ik_pose.json:5	006fd080	1/1		neckLimit	float
 ObjectData	0xde4	Markup-detection queries [O]: lara.drm object data +0xDE4 markupQueryCount = 106 queries, +0xDE8 markupQueries = (id, record) pairs (tru.	prose	observed	5	5	docs/GAMEPLAY.md:2224;src/game/Chart.hpp:564;src/game/Climb.cpp:25	006f1950;00771830	1/2		queryProfiles	u32
@@ -3037,7 +3037,7 @@ ObjectData	0xe78	et = 2·weight + 2·unbalanced time·side (objdata +0xE78 leanW
 ObjectData	0xe7c	lean target unbalanced-time multiplier (=2)	names	observed	1	1	src/game/Player.cpp:53				leanUnbalancedTimeScale	f32
 ObjectData	0xe94	race when entered without property 912 (objdata +0xE94 balanceFlags bit 0	prose	stated	2	1	docs/GAMEPLAY.md:1625;docs/GAMEPLAY.md:1632				balanceFlags	u32
 ObjectData	0xe98	30 Balance_GetTuningBlock: walk (0x193) objdata +0xE98 balanceTuningDefault = sway ±50° at 0.5..1°/frame, tolerance 10°,	prose	observed	4	4	docs/GAMEPLAY.md:1624;docs/REFERENCE_COMPARISON.md:208;docs/audit/AUDIT_A.md:508	0072a430;00742330;00742770	0/3		walkBalanceTuning	?
-ObjectData	0xf88	alance controller (0x742330 / 0x742770, objdata +0xF88 tuning) and the fall query (q64 from 47.4 aside, 0x76D4D0) decoded [O], but the	prose	observed	5	5	docs/ROADMAP.md:49;docs/audit/AUDIT_A.md:130;src/game/Game.hpp:607	004428a0;0072a430;0072a5e0;0073edc0;00742330	0/13		beamBalanceTuning	?
+ObjectData	0xf88	alance controller (0x742330 / 0x742770, objdata +0xF88 tuning) and the fall query (q64 from 47.4 aside, 0x76D4D0) decoded [O], but the	prose	observed	5	5	docs/ROADMAP.md:49;docs/audit/AUDIT_A.md:130;src/game/Game.hpp:608	004428a0;0072a430;0072a5e0;0073edc0;00742330	0/13		beamBalanceTuning	?
 ObjectData	0x18cc	chart variable table	names	stated	1	1	src/game/Chart.cpp:175				variables	ptr
 ObjectData	0xfdd4	eenEffects_CopyFeedback (screen effects object +0xFDD4 fullscreenEffects): 0x51A2E0 PCFeedbackEffect_CopyFrame copies the back buffer,	prose	stated	1	1	docs/re/RENDER_PIPELINE.md:176	00509847;00519360;0051a2e0	0/3		fullscreenEffects	ptr
 ObjectData	0x116b0	5930 Player_GetLedgeMarkupClassRecord → objdata +0x116B0 ledgeMarkupTable → +0x90 / +0x94 = objdata +0x121C0 ledgeClassTable, 18 × `{cla	prose	stated	3	3	docs/GAMEPLAY.md:213;docs/audit/BUGS.md:1209;src/game/Player.cpp:2231	005d5930;00728650	0/2		ledgeMarkupTable	ptr
@@ -3295,7 +3295,7 @@ PCRenderLight	0x10c	| +0x5D, +0x60..+0x68 | vfunc 0x48 (PCRenderLight +0x10C..+0
 PCRenderLight	0x110	= 0; // D3DRS_SLOPESCALEDEPTHBIAS (PCRenderLight +0x110)	prose	stated	1	1	src/render/OriginalShading.hpp:63				slopeBias	f32
 PCRenderLight	0x144d	DTP byte: light gets shadow map even with shadows off	names	inference	1	1	docs/re/RENDER_PIPELINE.md:190				dtpShadowAlways	u8
 PCRenderTerrain	0xc4	terrain matrix, per frame	names	observed	1	1	docs/formats/LEVELS.md:216				matrix	mat4
-PCRenderTerrain	0xc8	does (far 2 % of the depth range, PCRenderTerrain +0xC8 / 0x51D0A0): the l2_junglehub start shows the temple behind	prose	observed	5	5	CHANGELOG.md:1639;docs/RENDERING.md:1576;docs/formats/LEVELS.md:210	00510b00;0051d0a0;0056de80	1/3		farDepthRange	?
+PCRenderTerrain	0xc8	does (far 2 % of the depth range, PCRenderTerrain +0xC8 / 0x51D0A0): the l2_junglehub start shows the temple behind	prose	observed	5	5	CHANGELOG.md:1647;docs/RENDERING.md:1576;docs/formats/LEVELS.md:210	00510b00;0051d0a0;0056de80	1/3		farDepthRange	?
 PCScene	0x50	| camera | PCScene +0x50 = world (rows x, up, forward); equal to the UpdateCamera world to 1e-7 | `camer	prose	stated	1	1	docs/formats/CINEMATICS.md:1483					
 PCTexture	0x1c	veData 0x515B40 keeps flags & 0x7FFF at PCTexture +0x1C (setter 0x515D40 cdc::PCTexture::SetWrapMode rewrites the low 3 bits); binding	prose	observed	1	1	docs/formats/TEXTURES.md:30	005076e0;00515b40;00515d30;00515d40;00526670	3/6		flags	u32
 PDAMapHeader	0x30	vertices (vec4, unit frame)	names	observed	1	1	docs/formats/UI.md:129				vertices	ptr
@@ -3334,15 +3334,15 @@ PhysicalRecord	0x61	Where joint sound plays: 0 pivot, 1 body, 2 between	names	ob
 PhysicalRecord	0x64	Rigid body joint SoundPlex*	names	observed	1	1	src/physics/Physics.hpp:92				jointSound	ptr
 PhysicalRecord	0x68	bytes, sets {id, -> records, count} at physical record +0x68	prose	stated	2	2	docs/GAMEPLAY.md:3874;src/physics/Physics.hpp:121	006f3c60;00719520	0/2		engagementSets	ptr
 PhysicalRecord	0x6c	Engagement set count (anim-graph objects)	names	stated	1	1	src/physics/Physics.hpp:101				engagementSetCount	u32
-PhysicalRecord	0x70	physical record +0x70: +4 damage, +6 damage at the edge [I], +0xC radius_C radius, +0xE knock, +0x10	prose	inference	3	2	docs/GAMEPLAY.md:457;docs/GAMEPLAY.md:3780;src/script/Script.cpp:933	006f3c60	1/1		defaultEngagementSet	bytes
+PhysicalRecord	0x70	physical record +0x70: +4 damage, +6 damage at the edge [I], +0xC radius_C radius, +0xE knock, +0x10	prose	inference	3	2	docs/GAMEPLAY.md:457;docs/GAMEPLAY.md:3780;src/script/Script.cpp:948	006f3c60	1/1		defaultEngagementSet	bytes
 PhysicalRecord	0xa8	engagement sets for portables (class 50)	names	observed	2	2	src/physics/Physics.hpp:101;docs/GAMEPLAY.md:3541				portableEngagementSets	ptr
 PhysicalRecord	0xac	Portable engagement set count	names	stated	1	1	src/physics/Physics.hpp:101				portableEngagementSetCount	u32
 PhysicsBody	0x38	4E03F0 Joint_InitRope, between the rope body +0x38 and the bend,	prose	stated	1	1	docs/re/PUZZLE_BLOCKERS.md:327	004dc770;004e03f0;00699960	0/3		ropeBody	ptr
 PhysicsBody	0x9d	src/collision/Collision.hpp:63 class read at 0x4D93C0 and compared to 11 by 0x69CE70	names	observed	0	0					collisionClass	u8
-PhysicsBody	0xa0	ngine's velocities are per 30 Hz frame (body +0xA0 linearVelocity linear,	prose	stated	2	2	docs/GAMEPLAY.md:1755;tests/test_gates.cpp:4556				linearVelocity	vec3
-PhysicsBody	0xa8	PC loose submerged portable (971, body +0xA8): -1.5, -2.99256	prose	stated	1	1	src/physics/Physics.cpp:1610					
+PhysicsBody	0xa0	ngine's velocities are per 30 Hz frame (body +0xA0 linearVelocity linear,	prose	stated	2	2	docs/GAMEPLAY.md:1755;tests/test_gates.cpp:4571				linearVelocity	vec3
+PhysicsBody	0xa8	PC loose submerged portable (971, body +0xA8): -1.5, -2.99256	prose	stated	1	1	src/physics/Physics.cpp:1638					
 PhysicsBody	0x108	body +0x108 sleepTimer; our Jolt joint bodies never sleep] — is listed with its speed (hing	prose	stated	2	2	docs/formats/AUDIO.md:941;src/game/JointSound.hpp:50				sleepTimer	?
-PhysicsBody	0x154	amp(1 − dt × damping, 0, 1), damping at body +0x154 linearDamping (linear) / +0x158 angularDamping (angular) | **V** |	prose	stated	2	2	docs/re/ENGINE_ARCHITECTURE.md:204;src/physics/Physics.cpp:814	0048e690;004efb20	1/2		linearDamping	f32
+PhysicsBody	0x154	amp(1 − dt × damping, 0, 1), damping at body +0x154 linearDamping (linear) / +0x158 angularDamping (angular) | **V** |	prose	stated	2	2	docs/re/ENGINE_ARCHITECTURE.md:204;src/physics/Physics.cpp:822	0048e690;004efb20	1/2		linearDamping	f32
 PhysicsBody	0x15c	body` 4 (0x4A7070: an atom still fixed, body +0x15C bit 0; ours: not on a hinge and not loose [I]) and 59	prose	observed	4	4	docs/PROGRESSION.md:54;docs/formats/AUDIO.md:920;src/game/JointSound.hpp:48	004a6f70;004a7070;004d8fd0;004d8ff0;004d9000	3/6		flags	u32
 PhysicsBody	0x274	60 Joint_BindBodies with the instance's body +0x274) and a clear one to the world (0x4E1260 Joint_BindBodies with body 0).	prose	stated	1	1	src/game/Grapple.cpp:292	004e1260	0/1		physicsComponent	ptr
 PhysicsComponent	0x6c	list of spawned section instances	names	observed	1	1	docs/formats/PHYSICS.md:139				instances	?
@@ -3412,7 +3412,7 @@ PlayerData	0xa0	record Lara engages	names	observed	2	2	src/game/Objects.cpp:2499
 PlayerData	0xa8	-44 surface swim root offset	names	observed	2	2	docs/GAMEPLAY.md:1907;docs/re/PLAYER_CHART.md:978				surfaceSwimOffsetA	s16
 PlayerData	0xaa	-44 surface swim root offset	names	observed	2	2	docs/GAMEPLAY.md:1907;docs/re/PLAYER_CHART.md:978				surfaceSwimOffsetB	s16
 PlayerData	0xac	Depth classes** [O]: player data +0xAC wadeDepth 154, +0xAE depthClass1 391, +0xB0 depthClass2 391, +0xB2 diveDepth 94	prose	observed	3	3	docs/GAMEPLAY.md:1951;docs/re/PLAYER_CHART.md:718;tests/test_chart_jump.cpp:102	007607c0;00785fb0	0/2		wadeDepth	s16
-PlayerData	0xae	or) is swum, shallower walked: lara.drm player data +0xAE depthClass1 / +0xB0 depthClass2 = 391, the	prose	stated	1	1	src/game/Game.hpp:353				depthClass1	s16
+PlayerData	0xae	or) is swum, shallower walked: lara.drm player data +0xAE depthClass1 / +0xB0 depthClass2 = 391, the	prose	stated	1	1	src/game/Game.hpp:354				depthClass1	s16
 PlayerData	0xb0	water depth threshold for swimming (391)	names	observed	4	4	src/game/Game.hpp:311;src/game/chart/Ground.cpp:939;src/game/chart/Jump.cpp:393;docs/GAMEPLAY.md:1907				depthClass2	s16
 PlayerData	0xb2	where the water is at least diveDepth (player data +0xB2 = 948) deep.	prose	stated	2	2	src/game/Player.cpp:5755;tests/test_game.cpp:8926				diveDepth	s16
 PlayerData	0xb4	Lara's HInfo markers {in hand, stowed,...} +0xB4..+0xB7	names	inference	1	1	src/game/Combat.hpp:428				weaponMarkers	bytes
@@ -3525,15 +3525,15 @@ PlayerData	0x524	stamina frames (30)	names	inference	1	1	docs/GAMEPLAY.md:5332		
 PlayerData	0x528	stamina frames (30)	names	inference	1	1	docs/GAMEPLAY.md:5332				staminaC	?
 PlayerData	0x52c	stamina frames (300)	names	inference	1	1	docs/GAMEPLAY.md:5332				staminaD	?
 PlayerData	0x53c	winner flagged 7 waits for this to clear	names	stated	1	1	src/game/Chart.cpp:600				waitFlag	?
-PlayerData	0x584	t type of the markup's record (lara.drm player data +0x584..+0x5C0, chosen by MUD	prose	stated	3	3	docs/GAMEPLAY.md:2724;src/game/Game.hpp:665;src/game/Player.cpp:2149	005d5930;0070f300	0/2		ledgeClassRecord	bytes
+PlayerData	0x584	t type of the markup's record (lara.drm player data +0x584..+0x5C0, chosen by MUD	prose	stated	3	3	docs/GAMEPLAY.md:2724;src/game/Game.hpp:666;src/game/Player.cpp:2149	005d5930;0070f300	0/2		ledgeClassRecord	bytes
 PlayerData	0x588	>0 implies combat mode	names	observed	2	1	docs/re/PLAYER_CHART.md:773;docs/re/PLAYER_CHART.md:972				combatTimer	f32
 PlayerData	0x58c	upright pole markup-class record	names	observed	3	3	src/game/Game.hpp:620;src/game/chart/Ground.cpp:1052;docs/re/PLAYER_CHART.md:972				tuningValue58C	f32
 PlayerData	0x590	57A0 Markup_GetClassRecord: flag 0x10 = Lara data +0x590 pillarMarkupClassRecord's record; 22 / 284) and	prose	stated	1	1	src/game/chart/Ledge.cpp:593	005d57a0;005d5930	1/2		pillarMarkupClassRecord	ptr
-PlayerData	0x594	psules (0x5D57A0 Markup_GetClassRecord: Lara data +0x594 poleHClassRecord a horizontal pole, +0x58C tuningValue58C an upright one, +0x5B	prose	stated	1	1	src/game/Game.hpp:672	005d57a0	1/1		poleHClassRecord	bytes
+PlayerData	0x594	psules (0x5D57A0 Markup_GetClassRecord: Lara data +0x594 poleHClassRecord a horizontal pole, +0x58C tuningValue58C an upright one, +0x5B	prose	stated	1	1	src/game/Game.hpp:673	005d57a0	1/1		poleHClassRecord	bytes
 PlayerData	0x5b0	record with +0x74 = 2, box test	names	observed	1	1	docs/re/PLAYER_CHART.md:593				boxTestRecord	bytes
 PlayerData	0x5b8	4 = 1 (only the free-climb hold record, Lara data +0x5B8 freeClimbHoldRecord) meet the arc at the candidate	prose	stated	2	2	docs/re/PLAYER_CHART.md:606;src/game/Player.cpp:3034				freeClimbHoldRecord	bytes
-PlayerData	0x5bc	ong the segment). Here the beam record (Lara data +0x5BC beamClassRecord, MUD 0x10000):	prose	stated	2	2	src/game/Game.hpp:669;src/game/chart/Ledge.cpp:662	005d57a0	1/1		beamClassRecord	ptr
-PlayerData	0x5c8	from Lara data +0x5C8 limbLockCount (count) / +0x5CC limbLocks (records) as 0x160-byte cdc::GenericLi	prose	stated	3	2	docs/re/PLAYER_CHART.md:638;docs/re/PLAYER_CHART.md:664;src/game/Game.hpp:134	00439470;00445160;007000f0	0/3		limbLockCount	u16
+PlayerData	0x5bc	ong the segment). Here the beam record (Lara data +0x5BC beamClassRecord, MUD 0x10000):	prose	stated	2	2	src/game/Game.hpp:670;src/game/chart/Ledge.cpp:662	005d57a0	1/1		beamClassRecord	ptr
+PlayerData	0x5c8	from Lara data +0x5C8 limbLockCount (count) / +0x5CC limbLocks (records) as 0x160-byte cdc::GenericLi	prose	stated	3	2	docs/re/PLAYER_CHART.md:638;docs/re/PLAYER_CHART.md:664;src/game/Game.hpp:135	00439470;00445160;007000f0	0/3		limbLockCount	u16
 PlayerData	0x5cc	limb lock records of 0x4C bytes	names	observed	4	3	src/game/Combat.cpp:574;docs/GAMEPLAY.md:5364;docs/re/PLAYER_CHART.md:624;docs/re/PLAYER_CHART.md:650				limbLocks	ptr
 PlayerData	0x5d0	wall face normal stored by 0x7594C0 when it answers 2	names	observed	4	4	src/game/Game.hpp:746;src/game/Player.cpp:3057;src/game/WallJump.cpp:60;docs/GAMEPLAY.md:3012				wallNormal	vec3
 PlayerData	0x5e0	ray 2 hit position on wall	names	observed	1	1	docs/GAMEPLAY.md:3012				wallHitPos	vec3
@@ -3562,7 +3562,7 @@ PlayerData	0x6d8	Copy of +6CC when 0x701D80 starts the variation.	names	observed
 PlayerData	0x6dc	within Lara data +0x6DC sets bit 4 (cond 0x280 value 642); a wall across the walk sets bit 1 (640).	prose	stated	1	1	tests/test_chart_ledge.cpp:178				fallStartZ	f32
 PlayerData	0x6e0	attached markup's grab offset z or 0	names	observed	3	3	src/game/chart/Ground.cpp:867;docs/re/PLAYER_CHART.md:942;docs/re/VERIFICATION.md:140				jumpRefOffsetZ	f32
 PlayerData	0x6e2	longer than Lara data +0x6E2 holdFrames = **15 frames**. Conditions 0x96..0x99 test one action's flags direc	prose	observed	12	6	docs/GAMEPLAY.md:5530;docs/re/PLAYER_CHART.md:146;docs/re/PLAYER_CHART.md:718	007607c0;00760a30;00760a50;00760a90;00760ab0	0/8		holdFrames	s16
-PlayerData	0x6e4	Lara data +0x6E4 - +0x252 (the probe ray's height against the ledge point), +0x6E6 (how far behi	prose	stated	1	1	src/game/Game.hpp:102				velocityScale	f32
+PlayerData	0x6e4	Lara data +0x6E4 - +0x252 (the probe ray's height against the ledge point), +0x6E6 (how far behi	prose	stated	1	1	src/game/Game.hpp:103				velocityScale	f32
 PlayerData	0x6e6	ray from 90 on her side of the line to Lara data +0x6E6 = 20 behind it, at +0x6E4 - +0x252 = -298 from the ledge point (ours: `Player::	prose	inference	4	4	docs/GAMEPLAY.md:5765;src/game/Player.cpp:1214;src/game/chart/Ledge.cpp:797	004935f0;00744e90;0074f480	1/3		hangWallRayDist	s16
 PlayerData	0x6e8	ray start on her side (100)	names	observed	4	4	src/game/Player.cpp:1169;src/game/Traverse.cpp:824;docs/GAMEPLAY.md:2726;tests/test_chart_ledge.cpp:212				clearanceRayBack	s16
 PlayerData	0x6ea	ray distance over top (139)	names	observed	4	4	src/game/Player.cpp:1169;src/game/Traverse.cpp:825;docs/GAMEPLAY.md:2727;tests/test_chart_ledge.cpp:212				clearanceRayOver	s16
@@ -3611,7 +3611,7 @@ PlayerData	0x7fa	down cast s	names	stated	1	1	src/game/chart/Ledge.cpp:596				pi
 PlayerData	0x7fc	down cast local z start	names	stated	1	1	src/game/chart/Ledge.cpp:596				pillarDownCastZ	?
 PlayerData	0x800	lower markup length for blend	names	observed	4	2	src/game/Combat.cpp:1581;src/game/chart/Ground.cpp:12;src/game/chart/Ground.cpp:232;src/game/chart/Ground.cpp:610				targetPoint	vec3
 PlayerData	0x804	upper markup length for blend	names	observed	1	1	src/game/chart/Ground.cpp:610				markupLengthMax	f32
-PlayerData	0x820	est 0x7594C0 / 0x758F70 / 0x5D3BA0 with player data +0x820..+0x843, chart states S1291 / S1294..S1296, jump query q12 [O]; three real shaf	prose	observed	2	2	docs/ROADMAP.md:80;src/game/Game.hpp:397	005d3ba0;00758f70;007594c0	0/3		ledgeGrabProbes	u8
+PlayerData	0x820	est 0x7594C0 / 0x758F70 / 0x5D3BA0 with player data +0x820..+0x843, chart states S1291 / S1294..S1296, jump query q12 [O]; three real shaf	prose	observed	2	2	docs/ROADMAP.md:80;src/game/Game.hpp:398	005d3ba0;00758f70;007594c0	0/3		ledgeGrabProbes	u8
 PlayerData	0x821	frames ahead for ray (3)	names	stated	1	1	src/game/WallJump.cpp:37				rayLookaheadFrames	u8
 PlayerData	0x824	pelvis ray offset over	names	observed	2	2	src/game/Game.hpp:359;src/game/WallJump.cpp:37				wallJumpRayAbove	?
 PlayerData	0x828	pelvis ray offset under	names	observed	2	2	src/game/Game.hpp:360;src/game/WallJump.cpp:37				wallJumpRayBelow	?
@@ -3669,7 +3669,7 @@ PlayerData	0x9b4	dynamic back jump-off 53.73 sideways/up	names	stated	1	1	docs/G
 PlayerData	0x9c0	jump query state; its +0x40 taken as jump start	names	observed	2	2	src/game/Game.hpp:524;docs/GAMEPLAY.md:3010				jumpQueryState	vec3
 PlayerData	0x9c8	+0x18 stickDeflection; dead below 0.35, player data +0x9C8 ropeStickDeadZone / +0x920 air), not the camera's:	prose	observed	3	3	docs/GAMEPLAY.md:2445;docs/re/NAMES.md:71;tests/selftests/grapple_swing.json:5	00746f60	0/1		ropeStickDeadZone	f32
 PlayerData	0x9cc	rope pump axis angle from facing, 12.5 deg	names	observed	3	3	src/game/Grapple.cpp:24;docs/re/FUNCTION_DATABASE.md:510;docs/re/VERIFICATION.md:42				unk9CC	f32
-PlayerData	0x9d8	0x746F60 PlayerGrapple_UpdateFreeSwing, player data +0x9D8..+0xA3C | l3_chapel: **54.4..54.9°** on the forward side every pass, 4660..4680	prose	observed	2	2	docs/REFERENCE_COMPARISON.md:228;src/game/Game.hpp:540	00746f60	0/1		swingDriveHoldFrames	f32
+PlayerData	0x9d8	0x746F60 PlayerGrapple_UpdateFreeSwing, player data +0x9D8..+0xA3C | l3_chapel: **54.4..54.9°** on the forward side every pass, 4660..4680	prose	observed	2	2	docs/REFERENCE_COMPARISON.md:228;src/game/Game.hpp:541	00746f60	0/1		swingDriveHoldFrames	f32
 PlayerData	0x9dc	seconds stick held back on rope	names	observed	4	4	src/game/Game.hpp:494;src/game/Grapple.cpp:27;docs/GAMEPLAY.md:2411;tests/test_game.cpp:3820				swingStopFrames	f32
 PlayerData	0x9e0	rest brake force per velocity	names	observed	4	4	src/game/Grapple.cpp:43;docs/GAMEPLAY.md:2418;docs/REFERENCE_COMPARISON.md:220;tests/selftests/grapple_swing.json:36				swingOutBrake	f32
 PlayerData	0x9e4	frame x the stick; not past 40° | [O] † player data +0x9E4 ropeClimbParam0 / +0x9E8 ropeClimbParam1 / +0x9EC ropeClimbParam2 | `kFreeAscen	prose	observed	2	2	docs/REFERENCE_COMPARISON.md:231;docs/audit/BUGS.md:1654	00746f60	0/1		ropeClimbParam0	f32
@@ -3733,16 +3733,16 @@ PlayerData	0xc48	max horizontal distance for markup candidate	names	observed	1	1
 PlayerData	0xc70	speed at which clip reaches max rate, 23.7	names	observed	1	1	docs/GAMEPLAY.md:1127				pushClipRateSpeed	f32
 PlayerData	0xc74	min clip rate 0.3	names	observed	1	1	docs/GAMEPLAY.md:1126				pushClipRateMin	f32
 PlayerData	0xc78	max clip rate 1.2	names	observed	1	1	docs/GAMEPLAY.md:1126				pushClipRateMax	f32
-PlayerData	0xc7c	lyProxyImpulse | prismatic push / pull (player data +0xC7C..+0xC88 pushImpulseMax) | C |	prose	stated	2	2	docs/re/ENGINE_ARCHITECTURE.md:302;src/game/Objects.cpp:1377	0073f390;0074ac00	1/2		pushVelocity	f32
+PlayerData	0xc7c	lyProxyImpulse | prismatic push / pull (player data +0xC7C..+0xC88 pushImpulseMax) | C |	prose	stated	2	2	docs/re/ENGINE_ARCHITECTURE.md:302;src/game/Objects.cpp:1416	0073f390;0074ac00	1/2		pushVelocity	f32
 PlayerData	0xc80	push/pull momentum cap	names	observed	4	3	src/game/Game.hpp:175;src/game/Objects.cpp:1139;docs/GAMEPLAY.md:1132;docs/GAMEPLAY.md:976				pushForce	f32
 PlayerData	0xc84	push/pull impulse per step per unit mass	names	observed	3	3	src/game/Game.hpp:175;src/game/Objects.cpp:1139;docs/GAMEPLAY.md:1125				pushImpulseMassScale	f32
 PlayerData	0xc88	push/pull impulse cap	names	observed	4	4	src/game/Game.hpp:175;src/game/Objects.cpp:1139;docs/GAMEPLAY.md:1125;docs/re/ENGINE_ARCHITECTURE.md:302				pushImpulseMax	f32
-PlayerData	0xc8c	shPull_PickStickDirection with lara.drm player data +0xC8C pushForwardAngle / +0xC90 pullBackAngle = 60 / 30 degrees]:	prose	stated	1	1	src/game/Objects.cpp:1372	006f1450	0/1		pushForwardAngle	f32
+PlayerData	0xc8c	shPull_PickStickDirection with lara.drm player data +0xC8C pushForwardAngle / +0xC90 pullBackAngle = 60 / 30 degrees]:	prose	stated	1	1	src/game/Objects.cpp:1411	006f1450	0/1		pushForwardAngle	f32
 PlayerData	0xc90	action 423 slot = prop 541 pair	names	observed	4	4	src/game/Chart.hpp:560;src/game/Game.hpp:175;src/game/Objects.cpp:1134;src/game/chart/Ground.cpp:786				pullBackAngle	f32
 PlayerData	0xc94	(query state +0x280 = the candidate of player data +0xC94 attachedMarkup), by the attached markup's	prose	stated	2	2	src/game/Player.cpp:2159;tools/wine-ref/sessions/chart_beam.sh:12				attachedMarkup	ptr
 PlayerData	0xc98	grip parameter along segment (0.0001 at ends)	names	observed	4	2	src/game/Chart.hpp:213;src/game/Chart.hpp:536;src/game/ChartShadow.cpp:1258;src/game/ChartShadow.cpp:1774				gripParam	f32
 PlayerData	0xc9c	anchor binding value 25	names	inference	1	1	docs/GAMEPLAY.md:1123				pushAnchorParam	f32
-PlayerData	0xca0	_GetPointVelocity: v + w x r) more than player data +0xCA0 attachPoint = 63.21 level	prose	inference	2	2	src/game/Game.hpp:232;src/game/Player.cpp:2024	004d8ea0;004d8f70	0/2		attachPoint	vec3
+PlayerData	0xca0	_GetPointVelocity: v + w x r) more than player data +0xCA0 attachPoint = 63.21 level	prose	inference	2	2	src/game/Game.hpp:233;src/game/Player.cpp:2024	004d8ea0;004d8f70	0/2		attachPoint	vec3
 PlayerData	0xca4	detach if upward anchor velocity exceeds (15.80)	names	observed	4	4	src/game/Game.hpp:191;docs/GAMEPLAY.md:1134;docs/audit/BUGS.md:1116;docs/re/VERIFICATION.md:136				pushDetachDistZ	f32
 PlayerData	0xca8	detach tilt limit other way, 10	names	observed	4	4	src/game/ChartShadow.cpp:1251;src/game/Game.hpp:193;docs/GAMEPLAY.md:1135;docs/audit/BUGS.md:1120				pushDetachHeading0	f32
 PlayerData	0xcac	detach tilt limit other way, 25	names	observed	4	4	src/game/Game.hpp:193;docs/GAMEPLAY.md:1135;docs/audit/BUGS.md:1121;docs/re/VERIFICATION.md:135				pushDetachTiltPos	f32
@@ -3775,7 +3775,7 @@ PlayerData	0xe7c	lean target unbalanced time factor (2)	names	observed	1	1	docs/
 PlayerData	0xe84	, and its rate cap (property 0xD1, else Lara data +0xE84 leanRateCap, else 1)	prose	stated	1	1	src/game/chart/Ledge.cpp:1466				leanRateCap	f32
 PlayerData	0xe88	ess, beam controller agent+0x358, reads player data +0xE88/+0xE8C/+0xE94 bit 4; effect unknown). Recurring mechanisms: turn system (0x76AB	prose	inference	2	1	docs/re/PLAYER_CHART.md:897;docs/re/PLAYER_CHART.md:924	006eb3a0;00732c40;0075e910;0076a860;0076ab70	0/5		attachedZOffset	f32
 PlayerData	0xe8c	Read by beam balance reset	names	inference	1	1	docs/re/PLAYER_CHART.md:910				beamParamE8C	?
-PlayerData	0xe90	ay runs 316.05563 units above the root (Lara data +0xE90).	prose	stated	2	2	docs/puzzles/REVERSE_ENGINEERING.md:310;src/game/chart/Ledge.cpp:664	00493330	0/1		rayHeightOffset	f32
+PlayerData	0xe90	ay runs 316.05563 units above the root (Lara data +0xE90).	prose	stated	2	2	docs/puzzles/REVERSE_ENGINEERING.md:356;src/game/chart/Ledge.cpp:664	00493330	0/1		rayHeightOffset	f32
 PlayerData	0xe94	ts first instructions: proceeds only if lara data +0xE94 balanceFlags bit 0x4; reads lara data +0xE88 (scaled by double @0x843070 kDegTo	prose	inference	1	1	docs/re/PLAYER_CHART.md:924	00732c40;0075e910	0/2		balanceFlags	u32
 PlayerData	0xe98	default balance tuning block	names	observed	4	4	src/game/chart/Ledge.cpp:1228;docs/GAMEPLAY.md:1585;docs/REFERENCE_COMPARISON.md:203;docs/re/PLAYER_CHART.md:909				balanceTuningDefault	bytes
 PlayerData	0xe9c	wobble rate random min (degrees)	names	stated	1	1	src/game/chart/Ledge.cpp:1052				beamWobbleRateMin	?
@@ -3831,7 +3831,7 @@ PlayerData	0x18cc	ariable> variables; // pointer table at player data +0x18CC ch
 PlayerData	0x12500	One chart header (0x28 bytes, player data +0x12500 laraChart / +0x12528 upperChart): {s16 root, s16 agent, -> linked chart, u16 st	prose	stated	1	1	src/game/Chart.hpp:133				laraChart	bytes
 PlayerData	0x12508	Chart** [O lara.drm state chart, player data +0x12508 stateChart; conditions 0x8B2838 kUpperBodyChartConditionTable, actions 0x8B0A50	prose	observed	4	4	docs/GAMEPLAY.md:594;docs/re/ENGINE_ARCHITECTURE.md:172;src/game/Combat.hpp:507				stateChart	bytes
 PlayerData	0x12528	chart header for upper body/weapons (agent 1)	names	observed	2	2	src/game/Chart.hpp:133;docs/re/PLAYER_CHART.md:15				upperChart	bytes
-PlayerData	0x12530	chart (player data +0x12530 upperBodyChart_12530) in state S90 plays chart +0x488 scriptPattern (the patter	prose	stated	2	2	src/game/Game.hpp:169;src/game/World.cpp:2266				upperBodyChart_12530	bytes
+PlayerData	0x12530	chart (player data +0x12530 upperBodyChart_12530) in state S90 plays chart +0x488 scriptPattern (the patter	prose	stated	2	2	src/game/Game.hpp:170;src/game/World.cpp:2266				upperBodyChart_12530	bytes
 PlayerGear	0x134	inventory slot in hands: -1 none, 0 pistols, 1 secondary, 2 Thor's hammer	names	observed	1	1	src/game/Chart.hpp:440				gearSlot	s32
 PlayerGlobals	0xf14	Lara's upper-body chart object	names	stated	1	1	src/game/Game.hpp:2273				upperBodyChart	ptr
 PlayerInstance	0x20	root body position	names	observed	4	4	src/game/Traverse.cpp:254;src/game/World.cpp:1699;src/game/chart/Ground.cpp:326;docs/re/CAMERA.md:52				position	vec3
@@ -3903,7 +3903,7 @@ PlayerInstance	0x51c	agent per-tick callback (0x770ED0)	names	stated	1	1	docs/re
 PlayerInstance	0x53c	agent flag-7 deferral, set with critical section	names	observed	1	1	docs/re/PLAYER_CHART.md:232				criticalDeferral	?
 PlayerInstance	0x588	r+0x500)+0x134 is 3/4 or flags bits, or player+0x588>0, or input acti… | obstacle/edge class from probe table: 2 -> edge_stop transi	prose	inference	6	2	docs/re/PLAYER_CHART.md:779;docs/re/PLAYER_CHART.md:780;docs/re/PLAYER_CHART.md:787	006f2800;0075e100;00763c50;00764fd0	1/4		obstacleClass	s32
 PlayerInstance	0x58c	x588 = tuning byte 0xfad764+0x27C; 9 -> player+0x58C = byte +0x294; 10 -> player+0x58C = byte +0x295; 11 -> player+0x58C = byte +0x2	prose	inference	3	1	docs/re/PLAYER_CHART.md:986;docs/re/PLAYER_CHART.md:986;docs/re/PLAYER_CHART.md:986	0075e100	0/1		edgeClass	u8
-PlayerInstance	0x5d0	player +0x5D0 wallNormal: the wall face's normal 0x7594C0 WallJump_Probe stores when it answe	prose	stated	3	3	src/game/Game.hpp:869;src/game/Player.cpp:3733;src/game/WallJump.cpp:60	00724f50;007594c0	2/2		wallNormal	vec3
+PlayerInstance	0x5d0	player +0x5D0 wallNormal: the wall face's normal 0x7594C0 WallJump_Probe stores when it answe	prose	stated	3	3	src/game/Game.hpp:870;src/game/Player.cpp:3733;src/game/WallJump.cpp:60	00724f50;007594c0	2/2		wallNormal	vec3
 PlayerInstance	0x5f0	ownhill vector; else from ground normal player+0x5F0 groundNormal (if xy != 0) or player+0x600 groundNormalAlt: (n x Z) x n -> norma	prose	inference	4	2	docs/re/PLAYER_CHART.md:766;docs/re/PLAYER_CHART.md:949;docs/re/PLAYER_CHART.md:973	0070dee0;00730790;007308b0;0075b7f0;0075c550	2/10		steepNormal	vec3
 PlayerInstance	0x600	ayer+0x5F0 groundNormal (if xy != 0) or player+0x600 groundNormalAlt: (n x Z) x n -> normalized downslope; else zero (z = owner+0x38	prose	stated	3	3	docs/re/PLAYER_CHART.md:766;src/game/ChartShadow.cpp:361;src/game/chart/Ground.cpp:598	005dce20;0071b910;007308b0;00755a00;00761660	1/6		supportNormal	vec3
 PlayerInstance	0x610	explicit handle, player +0x610 carrierInstance (+0x618 carrierSegment segment), her markup box (owner +0x0C, s	prose	observed	8	5	docs/GAMEPLAY.md:3004;docs/re/PLAYER_CHART.md:794;docs/re/PLAYER_CHART.md:946	004d8f70;005be2f0;006e6fe0;006e8fc0;006eb0f0	0/13		carrierHandle	ptr
@@ -3933,7 +3933,7 @@ PlayerInstance	0x858	854)->+0x114 target: b = t==0 \|\| t == player+0x858 \|\| 0
 PlayerInstance	0x85c	GetValueInt, kind 1000 -> variable). If player+0x85C (u32 ms timestamp) + n*33.333 ms < 0xe7f154 g_GameTimeMs (u32 game time ms): pl	prose	inference	3	2	docs/re/PLAYER_CHART.md:891;docs/re/PLAYER_CHART.md:891;src/game/chart/Ledge.cpp:449	00438cc0;00444ba0;006f1030;00766420;007820e0	1/5		timestampMs	u32
 PlayerInstance	0x8c0	er+0x800): player+0x244 = instance yaw; player+0x8C0..+0x8CC = player+0x800 vector (desired move/target direction); 0x6ed910 PlayerT	prose	inference	2	1	docs/re/PLAYER_CHART.md:967;docs/re/PLAYER_CHART.md:967	006ed910;0075b330;0075b970;0075ba90;0076a860	0/6		moveTargetDir	vec3
 PlayerInstance	0x8dc	ight 0x6acfd0 WaterVolume_GetWaveOffset(player+0x8DC water object, Lara pos) if player+0x8DC); k = d >= lara.drm+0xB2 diveDepth (948	prose	inference	10	3	docs/re/PLAYER_CHART.md:852;docs/re/PLAYER_CHART.md:852;docs/re/PLAYER_CHART.md:854	005b36f0;005c3aa0;006acfd0;006fe7e0;00756ed0	4/12		waterVolume	ptr
-PlayerInstance	0x8e0	: Lara's z fits the player's water top (player +0x8E0 waterTop, −18895.8 there) + the 0x69DA80 Water_GetWaveHeight	prose	stated	3	3	docs/GAMEPLAY.md:1844;src/game/Game.hpp:360;tools/wine-ref/src/ref.c:239	0069da80	0/1		waterTop	f32
+PlayerInstance	0x8e0	: Lara's z fits the player's water top (player +0x8E0 waterTop, −18895.8 there) + the 0x69DA80 Water_GetWaveHeight	prose	stated	3	3	docs/GAMEPLAY.md:1844;src/game/Game.hpp:361;tools/wine-ref/src/ref.c:239	0069da80	0/1		waterTop	f32
 PlayerInstance	0x8ec	x10 (≤ 948 under); dry 0x400; stored at player +0x8EC waterClass (query 9, SCCondFunction_InWater 0x7824F0 tests 0x400 / 0x4800 / 0x3	prose	observed	5	3	docs/GAMEPLAY.md:281;docs/re/PLAYER_CHART.md:227;docs/re/PLAYER_CHART.md:872	004d0d50;005d3860;005d77e0;00700530;0072c3c0	2/10		waterFlags	u32
 PlayerInstance	0x910	| Like 0x323 but class 805 also needs -(player+0x910 waterHeight) >= pd+0xB2; if player+0x918 & 0x400 -> 800. Compare: id 0x324 -> e	prose	inference	6	5	docs/re/PLAYER_CHART.md:855;docs/re/PLAYER_CHART.md:856;src/game/Chart.hpp:465	00764550;00782b40	0/2		unknown910	?
 PlayerInstance	0x914	e | O | Cached per update class k: d = -player+0x914 waterSurfaceDepth (+ wave height 0x6acfd0 WaterVolume_GetWaveOffset(player+0x8D	prose	inference	5	3	docs/re/PLAYER_CHART.md:852;docs/re/PLAYER_CHART.md:854;docs/re/PLAYER_CHART.md:856	006acfd0;00764340;00764550;00782b40	0/4		waterDepth	f32
@@ -3958,7 +3958,7 @@ PlayerInstance	0xa80	| If rec.kind == 0x295 (661): true iff player+0xA80 == valu
 PlayerInstance	0xa84	heights are the jump query in effect's (player +0xA84, 0x702E90 FallDamage_GetThresholds: its record's +0xC4) when it has them: **191	prose	observed	14	8	docs/GAMEPLAY.md:285;docs/GAMEPLAY.md:3184;docs/puzzles/EARLY_CAMPAIGN.md:102	006f1790;006f1950;00702e90;00702f10;00702fc0	4/17		jumpQuery	ptr
 PlayerInstance	0xa90	C g_GameTimerMs ms (516: jump start/end player +0xA90/+0xA98).	prose	inference	3	2	docs/re/PLAYER_CHART.md:897;docs/re/PLAYER_CHART.md:957;src/game/chart/Ledge.cpp:1574	006eb3a0;0072fdc0;0072fdf0;00732c40;0075e910	0/7		jumpStartTime	u64
 PlayerInstance	0xa98	r), +0xA94 = 0 (u64 start time).; exit: player+0xA98 jumpEndTime = 0xe7f15c, +0xA9C = 0 (u64 end time). Elapsed (A98-A90) is used el	prose	inference	1	1	docs/re/PLAYER_CHART.md:957	0072fdc0;0072fdf0	0/2		jumpEndTime	u64
-PlayerInstance	0xac0	The aimed jump's result flags (player +0xAC0 jumpTargetFlags, the query's +0x9C record; bit 2 close) and target type (+0xA80	prose	stated	3	2	src/game/Game.hpp:595;src/game/Game.hpp:1021;src/game/Player.cpp:2894				jumpResultBits	u32
+PlayerInstance	0xac0	The aimed jump's result flags (player +0xAC0 jumpTargetFlags, the query's +0x9C record; bit 2 close) and target type (+0xA80	prose	stated	3	2	src/game/Game.hpp:596;src/game/Game.hpp:1022;src/game/Player.cpp:2894				jumpResultBits	u32
 PlayerInstance	0xae8	tachedMarkupType) is 8, 9 or 10, A.z -= player+0xAE8 jumpTargetZOffset resp. player+0xE88 attachedZOffset (typ… | 8 | Game.hpp, Obje	prose	inference	1	1	docs/re/PLAYER_CHART.md:907	0072f140;00749b80	1/2		jumpTargetZOffset	float
 PlayerInstance	0xb00	under Wine reading player+0xB00 moveQueryId / +0xC90 jumpQueryId, the query ids of state props 541 / 546, and t	prose	inference	8	6	docs/GAMEPLAY.md:2236;docs/re/PLAYER_CHART.md:940;src/game/Chart.hpp:567	006c0800;007296c0;0072fbf0;0075ea50;0075eb50	2/9		moveQueryId	?
 PlayerInstance	0xb10	980 grappleOverhangParams (id 0x2BA) or player+0xB10 secondarySearch (id 0x2BB). True iff bit `value` of the u16 bit array at base+0	prose	inference	4	2	docs/re/PLAYER_CHART.md:840;docs/re/PLAYER_CHART.md:940;docs/re/PLAYER_CHART.md:955	006fd900;007296c0;0072fbf0;0075ea50;0075eb50	0/10		jumpQueryResult	?
@@ -4006,11 +4006,11 @@ PlayerInstance	0x11c8	send on entry, 1 also every frame while player +0x11C8 sta
 PlayerInstance	0x11cc	player+0x610 carrierInstance) != 0 \|\| player+0x11CC floorMovedThisTick (byte). value 0: !g; 1: g; 2: !g && sc+0x8C == 1; other: deb	prose	stated	1	1	docs/re/PLAYER_CHART.md:794	00763030	1/1		groundOverrideA	?
 PlayerInstance	0x11ce	roller_UpdateThunk | slide | I | enter: player+0x11CE slideActive = 1. 0x70dee0 Player_SetVelocityFrame(inst,0,0): switch velocity/ac	prose	inference	1	1	docs/re/PLAYER_CHART.md:949	0070dee0;00730790;0075c550;0075c620;0076bf40	2/6		slideActive	u8
 PlayerInstance	0x11cf	If player+0x11D0 slideKind > 0 and byte player+0x11CF onSlopeSlide != 0 (on sliding slope): if c >= 0 set c = -4. Else if c < 0 set c	prose	stated	2	2	docs/re/PLAYER_CHART.md:790;docs/re/VERIFICATION.md:83	005dd3e4;005dd405;00763670	0/3		slideFlag	u8
-PlayerInstance	0x11d0	r c = agent+0x3C4 slopeSlideCounter. If player+0x11D0 slideKind > 0 and byte player+0x11CF onSlopeSlide != 0 (on sliding slope): if c	prose	stated	5	5	docs/re/PLAYER_CHART.md:790;src/game/Chart.hpp:286;src/game/Game.hpp:877	00763670	0/1		slopeSlideKind	?
+PlayerInstance	0x11d0	r c = agent+0x3C4 slopeSlideCounter. If player+0x11D0 slideKind > 0 and byte player+0x11CF onSlopeSlide != 0 (on sliding slope): if c	prose	stated	5	5	docs/re/PLAYER_CHART.md:790;src/game/Chart.hpp:286;src/game/Game.hpp:878	00763670	0/1		slopeSlideKind	?
 PlayerInstance	0x11d4	airs | 0x7635F0 | ground | O | s = byte player+0x11D4 onStairs. value 0 -> !s, 1 -> s, other -> debug, false. XOR negate. | 1 on stai	prose	stated	5	5	docs/re/PLAYER_CHART.md:801;src/game/Chart.hpp:314;src/game/ChartShadow.cpp:357	005d3af0;005dce20;007635f0	1/3		onStairs	u8
 PlayerInstance	0x11d5	y 0x70b830 Player_LocalToWorldVector if player+0x11D5 velocityRotated) + carrier velocity (Player_GetCarrierVelocity). value 410..413	prose	inference	2	1	docs/re/PLAYER_CHART.md:765;docs/re/PLAYER_CHART.md:949	0049efc0;0070b830;0070dee0;00730790;0075c550	1/9		velocityRotated	u8
 PlayerInstance	0x11d8	ground check override (not modelled)	names	inference	1	1	src/game/ChartShadow.cpp:347				groundOverrideB	?
-PlayerInstance	0x1240	vt 54) stores a float in player +0x1240 pullStrength [U: its reader].	prose	stated	3	3	docs/GAMEPLAY.md:3922;src/script/Script.cpp:2662;src/script/Script.hpp:601	006ee920;0074ac00;00777da0;0079a270	2/4		pullStrength	?
+PlayerInstance	0x1240	vt 54) stores a float in player +0x1240 pullStrength [U: its reader].	prose	stated	3	3	docs/GAMEPLAY.md:3922;src/script/Script.cpp:2677;src/script/Script.hpp:601	006ee920;0074ac00;00777da0;0079a270	2/4		pullStrength	?
 PlayerInstance	0x1260	+0xC94 → +0xEA0 (510), alignment target player +0x1260 / +0x1270 (239, 1012), jump-target search scheduled by properties 479/480 (423)	prose	inference	6	3	docs/re/PLAYER_CHART.md:897;docs/re/PLAYER_CHART.md:915;docs/re/PLAYER_CHART.md:920	00438970;004467c0;006eb3a0;0070b9e0;0072c230	1/23		hangRootTarget	vec3
 PlayerInstance	0x1270	0x75f470 PSCAF_AlignToTarget_StartAlign(player+0x1270 targetRotation target rotation, player+0x1260 alignTarget target position). Dur	prose	inference	3	2	docs/re/PLAYER_CHART.md:915;docs/re/PLAYER_CHART.md:987;src/game/chart/Ground.cpp:671	00438970;0070b9e0;00733690;00733f60;0074bf90	1/10		hangRootQuat	vec4
 PlayerInstance	0x1298	(+0x90 segmentMatrices)+0x40 matrix and player+0x1298 orientationMode orientation mode). Returns dot(fwd, cam) < 0. value and negate	prose	inference	1	1	docs/re/PLAYER_CHART.md:868	00703730;0070ae20;0070b3b0;007566b0;00765550	1/5		orientationMode	s32
@@ -4105,7 +4105,7 @@ PortableBase	0x40	horizontal launch speed far aim	names	observed	1	1	src/game/Co
 PortableBase	0x44	throw params with combat target	names	stated	1	1	src/game/Combat.hpp:506				combatThrow	?
 PortableData	0xe	marker from portable data +0xE. This is marker 5 on segment 71 for the valve.	prose	stated	1	1	docs/puzzles/REVERSE_ENGINEERING.md:68				handMarker	?
 PortableData	0x18	agement context +0x854), 0x5DE / 0x5DF (portable data +0x18), 0x7D3 / 0x7D7 / 0x7D8	prose	stated	1	1	src/game/chart/Jump.cpp:12				encumbers	u8
-PortableData	0x1a	B5F84 skips the marker query (0x173) if portable data +0x1A is clear.	prose	stated	1	1	src/game/Objects.cpp:3732	006b5f84	0/1			
+PortableData	0x1a	B5F84 skips the marker query (0x173) if portable data +0x1A is clear.	prose	stated	1	1	src/game/Objects.cpp:3770	006b5f84	0/1			
 PortableData	0x1c	portable data +0x1C / +0x20 (on land) and +0x24 / +0x28 (states with property 2200: swimming), 8-by	prose	stated	3	3	docs/GAMEPLAY.md:709;docs/audit/BUGS.md:1466;src/game/Combat.hpp:527					
 PortableData	0x34	throw near distance	names	observed	2	2	src/game/Melee.cpp:215;docs/GAMEPLAY.md:672				nearDistance	f32
 PortableData	0x38	throw aim distance	names	observed	2	2	src/game/Melee.cpp:215;docs/GAMEPLAY.md:672				aimDistance	f32
@@ -4225,7 +4225,7 @@ RayHit	0x10	hit point	names	observed	1	1	src/game/Chart.hpp:449				point	vec3
 RayHit	0x20	hit normal	names	observed	1	1	src/game/Chart.hpp:449				normal	vec3
 ReadsInstance	0x20	root (0x7784F0 WeaponBase_FireAtTarget reads instance +0x20)	prose	stated	1	1	src/game/Combat.cpp:1384	007784f0	1/1		position	vec3
 ReadsInstance	0x90	every frame (0x540B80 Fx_UpdateEmitters reads instance +0x90 segmentMatrices + 0x40 × segment), so they follow her onto the deck; ours did n	prose	stated	1	1	docs/GAMEPLAY.md:2106	00540b80	1/1		segmentMatrices	ptr
-ReadsInstance	0x186	al (0x6F06B0 Lara_UpdateSurfaceMaterial reads instance +0x186 material_186): the floor face's, 2 with the feet under a water surface	prose	stated	1	1	src/app/game/main.cpp:1765	006f06b0	1/1		material	u8
+ReadsInstance	0x186	al (0x6F06B0 Lara_UpdateSurfaceMaterial reads instance +0x186 material_186): the floor face's, 2 with the feet under a water surface	prose	stated	1	1	src/app/game/main.cpp:1767	006f06b0	1/1		material	u8
 ReadsRecord	0x8b	eLight_UpdateDistanceSwitch, which then reads record +0x8B instead of +0x8A for	prose	stated	3	3	docs/formats/CINEMATICS.md:1140;src/app/game/Cinematic.cpp:421;tests/test_shaders.cpp:553	005cc190;005cf190	1/2			
 record Lights	0x0	matrix rows X, Y, Z (= the way a spot points), position; same frame as the intros	table	observed	1	1	docs/formats/LEVELS.md:136	005c6530	1/1		matrix	mat4
 record Lights	0x10	matrix rows X, Y, Z (= the way a spot points), position; same frame as the intros	table	observed	1	1	docs/formats/LEVELS.md:136	005c6530	0/1		axisY	vec3
@@ -4481,7 +4481,7 @@ SceneEntity	0x13c	irradiance cache of scene entity	names	observed	1	1	tests/test
 SceneLight	0x4	our l3_chamberrockhall's light 2 (Wine, SceneLight +0x04/+0x1F0 → that unit's cell 2;	prose	stated	1	1	docs/formats/LEVELS.md:166				unit	ptr
 SceneLight	0x14	wMask = 0; // round(ch6) | 0x83000000 (SceneLight +0x14 receiverMask_14), round(ch7) | 0x83000000 (+0x18 shadowMask_18)	prose	stated	1	1	src/cine/Cine.hpp:138				receiverMask_14	u32
 SceneLight	0x18	shadow mask, round(ch7) | 0x83000000	names	stated	2	2	src/cine/Cine.hpp:137;docs/formats/CINEMATICS.md:149				shadowMask_18	u32
-SceneLight	0x64	time (Wine, l3_main_bedroom start) [O]: SceneLight +0x64 enabled (0x5CEC60 STREAM_PreStreamIn creates every light disabled, vfunc	prose	observed	3	3	docs/formats/LEVELS.md:168;src/render/OriginalShading.cpp:547;tests/test_save.cpp:862	005cec60	0/1		enabled	f32
+SceneLight	0x64	time (Wine, l3_main_bedroom start) [O]: SceneLight +0x64 enabled (0x5CEC60 STREAM_PreStreamIn creates every light disabled, vfunc	prose	observed	3	3	docs/formats/LEVELS.md:168;src/render/OriginalShading.cpp:547;tests/test_save.cpp:922	005cec60	0/1		enabled	f32
 SceneLight	0xf4	PSSM split count (4)	names	observed	2	2	docs/formats/LIGHTING.md:32;docs/formats/SHADERS.md:135				splitCount	u32
 SceneLight	0x154	Light mask (SceneLight +0x154): the light reaches receivers with (mask & MeshData::lightMask) != 0 (tru.exe	prose	stated	1	1	src/scene/Assets.hpp:159				lightMask	u32
 SceneLight	0x158	shadow mask from record bytes	names	observed	2	2	docs/formats/LEVELS.md:169;docs/formats/LIGHTING.md:23				shadowMask_158	u32
@@ -4574,7 +4574,7 @@ Section type 8	0x34	SArray prototypes, 0x1C bytes each, +6 = i16 vtIndex	table	o
 Section type 8	0x38	SArray functions, 0x1C bytes each	table	observed	1	1	docs/formats/SCRIPTS.md:44				functions	bytes
 Section type 8	0x44	vtables pointer	table	observed	1	1	docs/formats/SCRIPTS.md:45				vtables	ptr
 Section type 8	0x48	SArray dependencies (refs to other script types)	table	observed	1	1	docs/formats/SCRIPTS.md:46				dependencies	bytes
-SectionInstance	0x20	(2026-11-15, section instance +0x20 / +0x30 sampled every 100 ms for 30 / 20 s): ms_uo_yacht floats (0x6AD070 Water	prose	stated	1	1	tests/test_save.cpp:2183	006ad070	0/1			
+SectionInstance	0x20	(2026-11-15, section instance +0x20 / +0x30 sampled every 100 ms for 30 / 20 s): ms_uo_yacht floats (0x6AD070 Water	prose	stated	1	1	tests/test_save.cpp:2268	006ad070	0/1			
 SectionInstance	0x234	x4D86A0 UberSection_ExecuteStateAction: section instance +0x234 = the action's low byte): l1_ship_sinking_hall pipe 1190	prose	stated	1	1	tests/test_gates.cpp:1249	004d86a0	1/1		stateActionByte	u8
 SectionRecord	0x52	berObjectSection_TR8_OnHitMessage) when section record +0x52 flags bit 0 is set:	prose	observed	1	1	docs/GAMEPLAY.md:413	006d4690	1/1		flags	u8
 SectionState	0x14	outgoing transition count	names	stated	1	1	tests/test_formats.cpp:1184				transitionCount	u32
@@ -4608,12 +4608,12 @@ SensorShape	0x10	query point base z offset (-25 cm)	names	observed	3	3	src/game/
 SensorShape	0x14	value 100 observed	names	stated	2	2	src/game/Objects.cpp:2443;docs/GAMEPLAY.md:3610				unk14	f32
 SensorShape	0x20	step = half of this (225 cm)	names	observed	3	3	src/game/Game.hpp:1373;src/game/Objects.cpp:2441;docs/GAMEPLAY.md:3609				height	f32
 SensorShape	0x51	shape active flag	names	observed	1	1	docs/GAMEPLAY.md:3608				active	u8
-SetInstance	0x1c	Uber state action 0x1A set instance +0x1C flags_1C bit 2 on it (0x19 clears it): no grapple target (0x6ECCA0 Grapple_IsVa	prose	stated	1	1	src/game/Game.hpp:1667	006ecca0	1/1		flags_1C	u32
+SetInstance	0x1c	Uber state action 0x1A set instance +0x1C flags_1C bit 2 on it (0x19 clears it): no grapple target (0x6ECCA0 Grapple_IsVa	prose	stated	1	1	src/game/Game.hpp:1674	006ecca0	1/1		flags_1C	u32
 SetsController	0x40	s: 0x445a50 LeanController_SetTarget(0) sets controller+0x40 = 0 (lean off).; update: maxDeg = prop 217 (0xD9), gain = prop 218 (0xDA), rate	prose	inference	1	1	docs/re/PLAYER_CHART.md:912	00445a50;0075cda0;0075cdb0;0075cf30	1/4		leanTarget	float
 SetsController	0xf4	im requests [O]: request +0x20 bit 0x80 sets controller +0xF4 0x200 (tru.exe 0x4428A0), which reflects the root motion (x, quat y / z negated	prose	observed	2	2	docs/ROADMAP.md:49;docs/formats/ANIMATION.md:216	00441fb0;004428a0;0073edc0;00742330;00742770	4/12		flags	u32
 SetsInstance	0x14	ame: 0x4561C0 Cinematic_IntroduceActors sets instance +0x14 bit 0x200000 on	prose	stated	2	2	src/cine/Cine.hpp:263;src/fx/Fx.cpp:1223	004561c0;0045ab00;0052cad0;005cac30	3/4			
-SetsInstance	0x18	0x5BCC30 sets instance +0x18 bit 0x20000000. The pair filter 0x48D780 rejects even	prose	stated	1	1	src/script/Script.cpp:782	0048d780;005bcc30	1/2			
-SetsInstance	0x1c	A3FD0 InstanceScript_SetFlag100: clears/sets instance +0x1C flags_1C flag 0x100), 18 (bool, 0x4A3F50 InstanceScript_ToggleComponent2D8: tog	prose	stated	1	1	src/script/Script.cpp:2553	004a3f50;004a3fd0	1/2		flags_1C	u32
+SetsInstance	0x18	0x5BCC30 sets instance +0x18 bit 0x20000000. The pair filter 0x48D780 rejects even	prose	stated	1	1	src/script/Script.cpp:797	0048d780;005bcc30	1/2			
+SetsInstance	0x1c	A3FD0 InstanceScript_SetFlag100: clears/sets instance +0x1C flags_1C flag 0x100), 18 (bool, 0x4A3F50 InstanceScript_ToggleComponent2D8: tog	prose	stated	1	1	src/script/Script.cpp:2568	004a3f50;004a3fd0	1/2		flags_1C	u32
 SfxMarker	0x20	uint32_t id = 0; // +0x20	mirror	stated	1	1	src/audio/SoundPlex.hpp:100				id	u32
 SfxMarker	0x24	runtime handles	names	observed	1	1	docs/formats/AUDIO.md:494				runtimeHandles	?
 SfxMarker	0x28	Plex** sounds	names	observed	1	1	docs/formats/AUDIO.md:495				sounds	ptr
@@ -4849,11 +4849,11 @@ TriggerShapeData	0x38	box half extent Y (unused for planes)	names	observed	1	1	d
 TriggerShapeData	0x3c	box half extent Z / plane half depth	names	observed	1	1	docs/formats/SCRIPTS.md:86				halfExtentZ	f32
 TriggerShapeData	0x40	sphere radius	names	observed	1	1	docs/formats/SCRIPTS.md:87				radius	f32
 TriggerShapeData	0x44	0 = plane crossing counts both directions	names	observed	1	1	docs/formats/SCRIPTS.md:93				oneSided	?
-Tuning	0xac	float wadeDepth = 154.0f; // +0xAC: water this deep up to swimDepth is waded (class 0x100), shallower walked (0x200)	mirror	stated	1	1	src/game/Game.hpp:356				wadeDepth	s16
-Tuning	0xb2	float diveDepth = 948.0f; // +0xB2: the surface dive needs water this deep (depth class 0x325, tru.exe 0x764340 PSCCF_WaterDepthClass)	mirror	stated	1	1	src/game/Game.hpp:357	00764340	0/1		diveDepth	s16
-Tuning	0x240	// +0x240 turnRate = 0.25, Player::swim); accel / decel are fitted to the Wine ramps through that lag (units/s^2): from rest	mirror	stated	1	1	src/game/Game.hpp:346				turnRate	float
-Tuning	0x288	// +0x288: radius +0x65C 79.01, cylinder +0x660 189.63, centre 315.4 above the feet), so its top is 489.2; on the	mirror	stated	1	1	src/game/Game.hpp:283				capsuleRadius	float
-Tuning	0xc42	// +0xC42 waterProbeCentreZ above the feet; overlapping a water volume puts Lara in it.	mirror	stated	1	1	src/game/Game.hpp:340				waterProbeCentreZ	s16
+Tuning	0xac	float wadeDepth = 154.0f; // +0xAC: water this deep up to swimDepth is waded (class 0x100), shallower walked (0x200)	mirror	stated	1	1	src/game/Game.hpp:357				wadeDepth	s16
+Tuning	0xb2	float diveDepth = 948.0f; // +0xB2: the surface dive needs water this deep (depth class 0x325, tru.exe 0x764340 PSCCF_WaterDepthClass)	mirror	stated	1	1	src/game/Game.hpp:358	00764340	0/1		diveDepth	s16
+Tuning	0x240	// +0x240 turnRate = 0.25, Player::swim); accel / decel are fitted to the Wine ramps through that lag (units/s^2): from rest	mirror	stated	1	1	src/game/Game.hpp:347				turnRate	float
+Tuning	0x288	// +0x288: radius +0x65C 79.01, cylinder +0x660 189.63, centre 315.4 above the feet), so its top is 489.2; on the	mirror	stated	1	1	src/game/Game.hpp:284				capsuleRadius	float
+Tuning	0xc42	// +0xC42 waterProbeCentreZ above the feet; overlapping a water volume puts Lara in it.	mirror	stated	1	1	src/game/Game.hpp:341				waterProbeCentreZ	s16
 UberAngularPair	0x0	src/formats/Uber.cpp joint type 5 parameter record applied in 0x4D27F0	names	observed	0	0					kind	u32
 UberAngularPair	0x4	src/formats/Uber.cpp 0x4D27F0	names	observed	0	0					axis1LowerDegrees	f32
 UberAngularPair	0x8	src/formats/Uber.cpp 0x4D27F0	names	observed	0	0					axis1UpperDegrees	f32
@@ -5027,7 +5027,7 @@ UnitData	0x44	NavPower link (unit data +0x44 navLinkCount count, +0x48 navLinks 
 UnitData	0x48	pointer to NavPower link record pointers	names	observed	4	3	src/formats/Formats.hpp:244;src/formats/Level.cpp:304;src/formats/Level.cpp:562;docs/formats/LEVELS.md:448				navLinks	ptr
 UnitData	0x4c	Under-water fog near	names	observed	2	2	src/formats/Level.cpp:564;docs/GAMEPLAY.md:3921				plannerNodeCount	f32
 UnitData	0x50	Pointer to 0x60-byte planner nodes	names	observed	1	1	docs/GAMEPLAY.md:3921				plannerNodes	ptr
-UnitData	0x68	Reveal cameras: unit camera splines (unit data +0x68/+0x6C) decoded and played like tru.exe's AutoSplineCamera — Hermite camera trac	prose	stated	2	2	CHANGELOG.md:1721;src/formats/Formats.hpp:199				cameraSplineCount	u32
+UnitData	0x68	Reveal cameras: unit camera splines (unit data +0x68/+0x6C) decoded and played like tru.exe's AutoSplineCamera — Hermite camera trac	prose	stated	2	2	CHANGELOG.md:1729;src/formats/Formats.hpp:199				cameraSplineCount	u32
 UnitData	0x6c	-> 0x60-byte camera spline records	names	observed	4	3	src/formats/Formats.hpp:185;src/formats/Level.cpp:351;src/formats/Level.cpp:567;CHANGELOG.md:1318				cameraSplines	ptr
 UnitData	0x84	Under-water screen filter 0	names	observed	1	1	src/formats/Level.cpp:565				waterFilter0	u32
 UnitData	0x88	Under-water screen filter 1	names	observed	1	1	src/formats/Level.cpp:565				waterFilter1	u32
@@ -5045,7 +5045,7 @@ UnitData	0x124	pointer to 0x70-byte FX point set records	names	observed	4	4	src/
 UnitData	0x130	de when the unit has no camera records (unit data +0x130 count 0, MonitorDrawable +0x38C).	prose	stated	2	1	src/formats/Formats.hpp:139;src/formats/Formats.hpp:282					
 UnitData	0x134	ra mode: index into the camera records (unit data +0x134, 0x60 each); -1 on every mirror |	prose	observed	1	1	docs/formats/CINEMATICS.md:569					
 UnitData	0x140	Unit data +0x140 count, +0x144 array. NavPower receives a box in the unit frame.	prose	stated	1	1	src/formats/Formats.hpp:273					
-UnitData	0x160	er"): tru.exe's full-screen water pass (unit data +0x160 records, 0x6D8C20 drawing the unit's water material: deep-to-surface blue by vi	prose	stated	3	3	CHANGELOG.md:1674;src/formats/Level.cpp:639;src/scene/Assets.hpp:235	005c78a0;005c7ca0;005d4ab0;006d8c20;006da130	1/5		waterRecords	u32
+UnitData	0x160	er"): tru.exe's full-screen water pass (unit data +0x160 records, 0x6D8C20 drawing the unit's water material: deep-to-surface blue by vi	prose	stated	3	3	CHANGELOG.md:1682;src/formats/Level.cpp:639;src/scene/Assets.hpp:235	005c78a0;005c7ca0;005d4ab0;006d8c20;006da130	1/5		waterRecords	u32
 UnitData	0x164	0x100-byte full-screen water records	names	observed	4	3	src/formats/Level.cpp:573;src/formats/Level.cpp:579;src/scene/Assets.hpp:204;docs/RENDERING.md:806				underwaterRecords	ptr
 UnitData	0x1c0	unit scripts	names	stated	1	1	CHANGELOG.md:1306				unitScripts	?
 UnitData	0x1dc	number of cinematics	names	stated	1	1	src/cine/Cine.cpp:370				cinematicCount	u32
@@ -5187,7 +5187,7 @@ VoiceLineRecord	0x4	always 0	names	stated	1	1	docs/formats/AUDIO.md:446				unk04
 VoiceLineRecord	0x6	volume percent (80/90/100)	names	inference	1	1	docs/formats/AUDIO.md:447				volume	u16
 VoiceLineRecord	0x8	8 zero bytes	names	stated	1	1	docs/formats/AUDIO.md:448				pad08	bytes
 VoiceLineRecord	0x10	NUL-terminated stream path without extension	names	stated	1	1	docs/formats/AUDIO.md:449				streamPath	bytes
-VolumeData	0x4e	e open seas have tru.exe's waves (water volume data +0x4E bit 1: four long swells, 0x69DA80 / 0x69DFB0): the sea	prose	stated	1	1	CHANGELOG.md:1667	0069da80;0069dfb0	0/2		waveFlags	u8
+VolumeData	0x4e	e open seas have tru.exe's waves (water volume data +0x4E bit 1: four long swells, 0x69DA80 / 0x69DFB0): the sea	prose	stated	1	1	CHANGELOG.md:1675	0069da80;0069dfb0	0/2		waveFlags	u8
 WaterComponent	0x50	water volume bottom from markup box	names	observed	1	1	docs/GAMEPLAY.md:1684				bottom	f32
 WaterComponent	0x54	water volume top	names	observed	1	1	docs/GAMEPLAY.md:1684				top	f32
 WaterComponent	0x58	water surface height, set to top	names	observed	1	1	docs/GAMEPLAY.md:1684				surface	f32
@@ -5234,7 +5234,7 @@ WaterRecord	0xa4	dark value 1	names	stated	1	1	src/formats/Level.cpp:611				dark
 WaterRecord	0xa8	extinction 0	names	stated	1	1	src/formats/Level.cpp:612				extinction0	f32
 WaterRecord	0xac	extinction 1	names	stated	1	1	src/formats/Level.cpp:612				extinction1	f32
 WaterRecord	0xb8	must be 0 to draw rays	names	stated	1	1	src/formats/Level.cpp:599				disabled	u8
-WaterRecord	0xba	> 0x6AC340 WaterVolume_HandleMessage: water record +0xBA amount, +0xBC time left, run down by 0x6C10D0 WaterVolume_Process; 0x6AD070 Wat	prose	inference	4	4	docs/GAMEPLAY.md:575;src/game/Objects.cpp:2138;src/script/Script.cpp:2565	004a59f0;006ac340;006ad070;006c10d0	3/4		damageAmount	?
+WaterRecord	0xba	> 0x6AC340 WaterVolume_HandleMessage: water record +0xBA amount, +0xBC time left, run down by 0x6C10D0 WaterVolume_Process; 0x6AD070 Wat	prose	inference	4	4	docs/GAMEPLAY.md:575;src/game/Objects.cpp:2177;src/script/Script.cpp:2580	004a59f0;006ac340;006ad070;006c10d0	3/4		damageAmount	?
 WaterRecord	0xbc	damage time, counts down per frame	names	observed	3	3	src/game/Objects.cpp:1778;docs/GAMEPLAY.md:552;tests/test_game.cpp:10902				damageTimeLeft	?
 WaterRecord	0xc8	DtpData resource ref (mask grid)	names	stated	1	1	src/formats/Level.cpp:600				dtpData	u32
 WaterRecord	0xd0	intro marker for depthZ[0]	names	stated	1	1	src/formats/Level.cpp:599				depthMarker0	s32
@@ -5283,7 +5283,7 @@ WeaponData	0xdc	bjectlist 42), ammo `pr_thorbolt` (71): weapon data +0xDC weapon
 WeaponData	0xe0	weapon stats block S read by fire 0x6C9E50	names	observed	1	1	docs/GAMEPLAY.md:4278				stats	bytes
 WeaponData	0xe4	weapon slot (stats block +0x04)	names	stated	1	1	src/game/Combat.cpp:607				slot	u8
 WeaponData	0xe5	pellets per shot	names	stated	1	1	src/game/Combat.cpp:608				pellets	s8
-WeaponData	0xe6	ind(library->dataU16(weapon, 0xE6)); // weapon data +0xE6 ammoObject: ammo object (game::loadWeapon)	prose	stated	1	1	src/app/game/main.cpp:1660				ammoObject	u16
+WeaponData	0xe6	ind(library->dataU16(weapon, 0xE6)); // weapon data +0xE6 ammoObject: ammo object (game::loadWeapon)	prose	stated	1	1	src/app/game/main.cpp:1662				ammoObject	u16
 WeaponData	0xeb	clip size	names	stated	1	1	src/game/Combat.cpp:608				clip	s8
 WeaponData	0xf4	shot origin: <0 marker, >=0 segment	names	observed	2	2	src/game/Combat.cpp:614;docs/formats/EFFECTS.md:149				shotOrigin_F4	s16
 WeaponData	0xf8	max range	names	stated	1	1	src/game/Combat.cpp:610				maxRange	f32
@@ -5356,15 +5356,15 @@ WeatherParticle	0x19	twinkle byte	names	stated	1	1	src/fx/Weather.hpp:86				twin
 WeatherParticle	0x1a	variant	names	stated	1	1	src/fx/Weather.hpp:86				variant	u8
 WeightedList	0xc	entry count (0x60F450)	names	observed	2	2	src/game/ai/EnemyData.cpp:325;docs/GAMEPLAY.md:3979				count	u32
 WeightedList	0x10	entries 0xC each {clip,u32 weight,s16,s16}	names	observed	2	2	src/game/ai/EnemyData.cpp:326;docs/GAMEPLAY.md:3980				entries	bytes
-Wetness	0x0	std::array<float, kRegions> region{}; // +0x00	mirror	stated	1	1	src/game/Game.hpp:1388				regionWetness	bytes
+Wetness	0x0	std::array<float, kRegions> region{}; // +0x00	mirror	stated	1	1	src/game/Game.hpp:1393				regionWetness	bytes
 Wetness	0x1c	dirt of seven body regions	names	observed	1	1	docs/GAMEPLAY.md:2036				regionDirt	bytes
-Wetness	0x38	uint8_t water = 0; // +0x38: regions in water (message 0x641 -> 0x6ED050 Wetness_SetRegionMask; swimming 0x7F [O Wine])	mirror	stated	1	1	src/game/Game.hpp:1390	006ed050	0/1		inWaterMask	u32
+Wetness	0x38	uint8_t water = 0; // +0x38: regions in water (message 0x641 -> 0x6ED050 Wetness_SetRegionMask; swimming 0x7F [O Wine])	mirror	stated	1	1	src/game/Game.hpp:1395	006ed050	0/1		inWaterMask	u32
 Wetness	0x3c	region mask: in mud	names	observed	1	1	docs/GAMEPLAY.md:2036				inMudMask	u32
 Wetness	0x40	region mask: soaking slowly	names	observed	1	1	docs/GAMEPLAY.md:2036				soakSlowMask	u32
 Wetness	0x44	src/game/World.cpp 0x709D10 scales the rain percent by 0.01 before 0x6FF200	names	observed	0	0					rainSoak	f32
 Wetness	0x48	src/game/World.cpp 0x709D10 skips 0x52E180 when this byte is set by 0x6ED5B0	names	observed	0	0					suppressRainSoak	u8
 Wetness	0x50	dirt colour (PS InstanceParams 0 = c132)	names	observed	1	1	docs/GAMEPLAY.md:2037				dirtColour	vec4
-Wetness	0x60	std::array<float, kBones> bone{}; // +0x60 + 16 bone (.x)	mirror	stated	1	1	src/game/Game.hpp:1389				boneWetDirt	vec4
+Wetness	0x60	std::array<float, kBones> bone{}; // +0x60 + 16 bone (.x)	mirror	stated	1	1	src/game/Game.hpp:1394				boneWetDirt	vec4
 Wheel	0x8	s scaled to peak 1.5 front / 1.7 rear | wheel +0x08 [V-data]; its meaning [I] |	prose	observed	2	2	docs/GAMEPLAY.md:3577;docs/formats/PHYSICS.md:609	004e1a40	1/1		gripScale	float
 Wheel	0xc	er 1.25 s; held at rest (below 2 mph) | wheel +0x0C, record +0x30 / +0x04 [V-data]; units [I] |	prose	observed	3	2	docs/GAMEPLAY.md:3578;docs/GAMEPLAY.md:3642;docs/REFERENCE_COMPARISON.md:366				brakeTorque	float
 Wheel	0x10	bit 25, no hop): hand brake torque from wheel +0x10 (front 2.8, rear 0.5, as the brakes' units), biting over 0.5 s, no drive | +0x1	prose	observed	1	1	docs/GAMEPLAY.md:3582	00792900	1/1		handBrakeTorque	float

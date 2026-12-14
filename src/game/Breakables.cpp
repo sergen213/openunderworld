@@ -104,10 +104,10 @@ void World::bindBreakables() {
             auto data = breakableData_.find(in.object);
             if (data == breakableData_.end()) {
                 std::shared_ptr<const BreakableData> loaded;
-                if (const auto* bf = script_.bigfile())
-                    if (auto bytes = bf->read("pc-w\\" + in.object + ".drm")) try {
-                            if (auto b = loadBreakable(cdc::parseDrm(std::move(*bytes)))) loaded = std::make_shared<const BreakableData>(std::move(*b));
-                        } catch (const cdc::FormatError& e) { warnings.push_back(in.object + ": " + e.what()); }
+                try {
+                    if (const auto* drm = objectDrm(in.object))
+                        if (auto b = loadBreakable(*drm)) loaded = std::make_shared<const BreakableData>(std::move(*b));
+                } catch (const cdc::FormatError& e) { warnings.push_back(in.object + ": " + e.what()); }
                 data = breakableData_.emplace(in.object, std::move(loaded)).first;
             }
             if (!data->second) continue;

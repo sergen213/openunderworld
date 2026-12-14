@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
+#include <future>
 #include <set>
 #include <zlib.h>
 
@@ -626,6 +628,45 @@ TEST(Stream, AsyncLoadsMatchSync) {
     EXPECT_TRUE(async.warnings.empty());
 }
 
+TEST(Stream, PrepareBeyondPortalWithoutJoiningOrSavingIt) {
+    const auto loader = [](const std::string& name) {
+        auto u = syntheticUnit(name == "back" || name == "next" ? "a" : name);
+        u.name = name;
+        if (name == "a") u.portals.push_back(portal("back", 12, 1, -2000, -1000, 0));
+        if (name == "back") u.portals = {portal("a", 1, 12, 2000, -1000, 0)};
+        if (name == "c") u.portals.push_back(portal("next", 32, 41, 4000, 0, 0));
+        if (name == "next") u.portals = {portal("c", 41, 32, -2000, -1000, 0)};
+        return u;
+    };
+    std::promise<void> started, ahead;
+    std::atomic<int> calls = 0;
+    game::World w(loader, "a", syntheticAnims(), game::Spawn{{1500, 0, 0}, 0});
+    w.setAsyncStreaming([&](const std::string& name) {
+        if (name == "c" && ++calls == 1) started.set_value();
+        if (name == "next") ahead.set_value();
+        return loader(name);
+    });
+    w.tick({});
+    ASSERT_EQ(started.get_future().wait_for(std::chrono::seconds(3)), std::future_status::ready);
+    EXPECT_FALSE(w.streaming());
+    EXPECT_EQ(w.units().size(), 3u);
+    const auto slot = save::capture(w);
+    EXPECT_FALSE(slot.runtime.at("stream").contains("pending"));
+    EXPECT_EQ(slot.runtime.at("stream").at("loaded").size(), 3u);
+    for (int i = 0; i < 100 && w.currentUnit().data.name == "a"; ++i) w.tick(forward());
+    ASSERT_EQ(w.currentUnit().data.name, "b");
+    ASSERT_TRUE(w.streaming());
+    w.finishStreaming();
+    EXPECT_EQ(w.units().size(), 3u);
+    EXPECT_EQ(calls.load(), 1);
+    ASSERT_EQ(w.units().back().data.name, "c");
+    EXPECT_TRUE(w.units().back().data.terrain);
+    w.tick({});
+    // "back" is now closer than "next", but its route leads back through a.
+    EXPECT_EQ(ahead.get_future().wait_for(std::chrono::seconds(3)), std::future_status::ready);
+    EXPECT_FALSE(w.streaming());
+}
+
 TEST(Stream, SaveBeforeNeighbourJoinsPreservesFrameAndDeadline) {
     game::World w(syntheticUnit, "a", syntheticAnims(), game::Spawn{{1500, 0, 0}, 0});
     w.setAsyncStreaming(syntheticUnit);
@@ -807,6 +848,25 @@ TEST(Save, CombatAndRevealRoundTrip) {
 namespace {
 const char* gameDir() { return std::getenv("OU_GAME_DIR"); }
 } // namespace
+
+TEST(StreamReal, KrakenRoomSharesDecodedObjectsUntilUnload) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    std::weak_ptr<const cdc::Drm> gate;
+    {
+        game::UnitData room;
+        const auto scene = formats::loadLevelScene(bf, "pc-w\\l1_kraken_entrance.drm", &room.objectResources);
+        ASSERT_FALSE(scene.meshes.empty());
+        for (const auto* name : {"ms_ani_entrance_gate", "ms_pt_weight_c", "ms_rb_grapple_snake_head", "fx_water_spout_med_krak_entrance_ist"}) {
+            const auto resource = bf.objectDrm(name);
+            ASSERT_TRUE(resource) << name;
+            EXPECT_NE(std::ranges::find(room.objectResources, resource), room.objectResources.end()) << name;
+        }
+        gate = bf.objectDrm("ms_ani_entrance_gate");
+        EXPECT_FALSE(gate.expired());
+    }
+    EXPECT_TRUE(gate.expired());
+}
 
 TEST(StreamReal, PoolPortalPairs) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1379,12 +1439,18 @@ TEST(StreamReal, CalendarWalkAndInsertionSurviveLiveSave) {
     ASSERT_TRUE(w.player().state().clip.starts_with("engagement_")) << w.player().state().clip;
     const auto walking = savedLive(w);
     ASSERT_EQ(w.insertedIn(6498), 0);
+    EXPECT_EQ(w.uberHiddenGroups(6506, 0), 1u);
+    EXPECT_EQ(w.uberHiddenGroups(5477, 5), 2u);
+    EXPECT_EQ(w.uberHiddenGroups(5477, -1), 0u);
     for (int i = 0; i < 60; ++i) w.tick({});
     ASSERT_TRUE(w.player().state().clip.starts_with("hosted:")) << w.player().state().clip;
     const auto inserting = savedLive(w);
     ASSERT_EQ(w.insertedIn(6498), 0);
     for (int i = 0; i < 180 && !w.insertedIn(6498); ++i) w.tick({});
     ASSERT_EQ(w.insertedIn(6498), 6506);
+    ASSERT_TRUE(w.script().find(6498)->hidden); // same tick as the socket reveals the headdress
+    ASSERT_EQ(w.uberHiddenGroups(6506, 0), 0u);
+    const auto atInsert = savedLive(w);
     const auto tick = w.ticks();
     const auto at = w.player().state();
     game::World loaded(load, "l4_ballcourt", anims, item);
@@ -1394,6 +1460,7 @@ TEST(StreamReal, CalendarWalkAndInsertionSurviveLiveSave) {
         SCOPED_TRACE(slot->player.clip);
         save::apply(*slot, loaded);
         ASSERT_LT(loaded.ticks(), tick);
+        EXPECT_EQ(loaded.uberHiddenGroups(6506, 0), 1u);
         const auto untilEvent = tick - loaded.ticks();
         ASSERT_LE(untilEvent, 240u);
         for (uint64_t i = 1; i < untilEvent && !loaded.insertedIn(6498); ++i) loaded.tick({});
@@ -1401,6 +1468,8 @@ TEST(StreamReal, CalendarWalkAndInsertionSurviveLiveSave) {
         loaded.tick({});
         EXPECT_EQ(loaded.ticks(), tick);
         EXPECT_EQ(loaded.insertedIn(6498), 6506);
+        EXPECT_TRUE(loaded.script().find(6498)->hidden);
+        EXPECT_EQ(loaded.uberHiddenGroups(6506, 0), 0u);
         EXPECT_EQ(loaded.player().state().clip, at.clip);
         EXPECT_EQ(loaded.player().state().clipTime, at.clipTime);
         EXPECT_LT(glm::distance(loaded.player().state().pos, at.pos), 0.1f);
@@ -1410,6 +1479,22 @@ TEST(StreamReal, CalendarWalkAndInsertionSurviveLiveSave) {
         EXPECT_EQ(loaded.heldPortable(), 0);
         EXPECT_TRUE(loaded.stowedPortables().empty());
     }
+    for (const auto* slot : {&walking, &atInsert}) {
+        auto old = *slot;
+        const bool inserted = old.ticks == tick;
+        for (auto& mechanism : old.objects.at("uber")) mechanism.erase("hiddenGroups");
+        if (inserted) old.script.at("6498")["hidden"] = false;
+        save::apply(old, loaded);
+        EXPECT_EQ(loaded.uberHiddenGroups(5477, 5), 2u);
+        EXPECT_EQ(loaded.uberHiddenGroups(6506, 0), inserted ? 0u : 1u);
+        if (inserted) { EXPECT_TRUE(loaded.script().find(6498)->hidden); }
+    }
+    auto corrupt = atInsert.objects;
+    auto& groups = corrupt.at("uber").at("6506").at("hiddenGroups");
+    groups.at(0) = uint64_t{1} << 32;
+    EXPECT_THROW(loaded.restoreObjects(corrupt), std::runtime_error);
+    groups.clear();
+    EXPECT_THROW(loaded.restoreObjects(corrupt), std::runtime_error);
 }
 
 // Units loaded by the background streamer are the ones a synchronous load gives: same units, offsets and collision.

@@ -157,6 +157,52 @@ mass units. The [physics checks](PHYSICS_VALIDATION.md#submerged-handle) record
 the measured integration order and distinguish the airborne part of the drop from
 the contact with the seabed.
 
+### Two handles at one socket
+
+The pickup and the mounted handle use separate meshes. Intros 970 and 971 use
+model 5897. Group 8 on each lower disc (232 and 233) contains the mounted handle.
+Each has 2,070 indices, material 5886, texture 1348 and a bounding box of
+155.9 × 263.2 × 155.5 units. Leaving the pickup visible after the group change
+produced a second shaft extending out through the swimmer.
+
+Ghidra shows `Portable_MessageHandler` (`0x6B5890`) sending stimulus `0x20`.
+The valve moves from authored state 4 to state 3 (array index 2, flags `0x2001`).
+Zword confirms the load of the state flags at `0x6B5F3D`, tests of `0x1000`
+and bit 0 at `0x6B5F41` and `0x6B5F48`, and the branch past the attachment path.
+In `AnimGraph_EnterState` (`0x6A5660`), bit 0 sets bit 1 at instance offset `0x18`.
+
+At `0x6A5C6A` and `0x6A5C6D`, the PC stores the transition destination (+0x14)
+in the graph's +8 slot. The handler checks that slot first, then +4 if it is null.
+`portableMeshRetired` checks the insert destination during a clip and the current state
+after entry. The hidden object still emits its authored audio events.
+The socket script controls group 8. The engine keeps the insertion relationship
+for subsequent turns and for saves. A removable pole entering state flags
+`0x2008` keeps its own mesh. The symbol groups below change independently.
+
+### Draw groups on individual moving parts
+
+Ghidra traces section state entry through `0x4D7440`, `0x4D5C60` and virtual slot 2.
+The TR8 override at `0x6D5EC0` delegates action 8 to `0x4D86A0`. Zword confirms
+the pointer load at `0x4D87E6`, instance load from section +0x74 at `0x4D87E9`,
+dereference at `0x4D87EC` and full mask write to instance +0x23C at `0x4D87EF`.
+The state record can clear the mask. Later states without the action retain it.
+Scanning 821 object-list records yielded 204 composite mechanisms and 122 of
+these actions on 31 objects. This count is a data survey. Only the checks below
+establish behavior for particular actions.
+
+| Mechanism | State change | Expected result |
+|---|---|---|
+| Jaguar 5477, section 5 | 3 → 4 → 5 | Mask 2 → 0 → 0. Group 2 uses texture 5168 and 1,560 + 372 indices, matching the portable's 1,932. |
+| Headdress 6506, section 0 | 1 → 3 → 2 | Mask 1 → 0 → 0. The handle returns with the headdress visible. |
+| Shiva 2059 and 2060, section 0 | 0, then 1 → 3 → 1 | Mask 2 while empty. Insertion clears it, including on return to the lowered position. |
+
+`formats::loadUberObject` resolves the pointer. `World::uberAction` applies the mask.
+`World::uberHiddenGroups` maps an untagged intro mesh to its first section on model 0.
+Other parts use their section tags. Both renderers filter the original submeshes again
+when the mask changes. `RealData.LevelBallcourtStreamGroupsAndImfs` counts the visible
+indices. `ProgressionReal.UberReceptaclesTakeTheirPortables` checks the two arms and
+both calendars, including rejection of the wrong item.
+
 ### Why every disk could show the same symbol
 
 The model includes coincident surfaces with different symbols. Two inspected assets (5884 and 5909)

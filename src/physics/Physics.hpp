@@ -411,7 +411,14 @@ public:
     void setRopeBends(std::span<const RopeBend> bends);
     // What loose bodies land on: resident unit terrain (static meshes, built once a loose body exists) and the moving
     // object collision (kinematic, following each Dynamic::transform; pass without the loose bodies' own).
-    struct Terrain { std::string name; const collision::CollisionMesh* mesh = nullptr; vec3 offset{0}; };
+    struct PreparedTerrain;
+    static std::shared_ptr<const PreparedTerrain> prepareTerrain(const collision::CollisionMesh& mesh, vec3 offset);
+    struct Terrain {
+        std::string name;
+        const collision::CollisionMesh* mesh = nullptr;
+        vec3 offset{0};
+        std::shared_ptr<const PreparedTerrain> prepared{};
+    };
     void setTerrain(std::span<const Terrain> units);
     void setColliders(std::span<const collision::Dynamic> dynamics);
     // Pressure plates: each plate's joint (setJoints key, a prismatic joint whose motor lifts it) is built with `meshes`

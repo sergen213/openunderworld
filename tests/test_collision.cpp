@@ -304,6 +304,13 @@ TEST(Collision, CapsuleOverlaps) {
     collision::addBox(*box, glm::mat4(1), {100, 100, 100});
     box->build();
     d.dynamics.push_back({7, box, glm::translate(glm::mat4(1), vec3(-100, 0, 80))});
+    // Water's wall mask keeps the nearest-face result, including a tie at z=15 and a moving box in front.
+    for (float z : {10.f, 15.f, 20.f, 30.f, 80.f, 200.f})
+        for (float radius : {10.f, 25.f, 150.f}) {
+            const vec3 p(-100, 0, z);
+            const auto h = d.closestPoint(p, radius);
+            EXPECT_EQ(d.terrainIsClosest(p, radius), h && h->dynamic < 0) << z << " " << radius;
+        }
     o = d.overlapCapsule({-30, 0, 60}, {-30, 0, 100}, 25);
     ASSERT_FALSE(o.empty());
     for (const auto& h : o) {

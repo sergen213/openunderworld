@@ -422,6 +422,33 @@ TEST(Physics, LooseBodiesLandStackAndTumble) {
     EXPECT_FALSE(s.loose(1));
 }
 
+TEST(Physics, StreamedTerrainUsesTheFinalPortalOffset) {
+    collision::CollisionMesh level;
+    collision::addBox(level, glm::translate(glm::mat4(1), {0, 0, -50}), {600, 600, 100});
+    level.build();
+    const auto prepared = physics::Scene::prepareTerrain(level, {0, 0, 170});
+    auto resident = std::move(level);
+    physics::Scene s;
+    const physics::Scene::Segment ray{{0, 0, 500}, {0, 0, -500}};
+    std::optional<physics::Scene::SegmentHit> hit;
+    for (float height : {170.f, -200.f, 170.f}) {
+        const physics::Scene::Terrain t{"floor", &resident, {0, 0, height}, prepared};
+        s.setTerrain({&t, 1});
+        s.castSegments({&ray, 1}, {&hit, 1});
+        ASSERT_TRUE(hit);
+        EXPECT_EQ(hit->mesh, &resident);
+        EXPECT_NEAR(hit->point.z, height, 0.5f);
+        EXPECT_EQ(s.bodyCount(), 0u);
+    }
+    // Removing an earlier room moves this one. A fresh query must use its new address and active masks.
+    auto moved = std::move(resident);
+    for (auto& face : moved.faces) face.mask = 0;
+    const physics::Scene::Terrain t{"floor", &moved, {0, 0, 170}, prepared};
+    s.setTerrain({&t, 1});
+    s.castSegments({&ray, 1}, {&hit, 1});
+    EXPECT_FALSE(hit);
+}
+
 // Scene::castSegments (the weather's splash segment, the Enhanced shelter test): Jolt rays on the terrain and collider
 // shapes stop at the nearest queryable face (a roof over a floor shelters the floor), report its face (material), skip
 // faces outside the mask, hit a moved collider where its transform puts it, and add no body to the scene.

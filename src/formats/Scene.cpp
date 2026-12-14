@@ -17,12 +17,12 @@
 namespace ou::formats {
 namespace {
 
-using Drms = std::deque<std::pair<std::string, cdc::Drm>>; // deque: references stay valid on growth
+using Drms = std::deque<std::pair<std::string, std::shared_ptr<const cdc::Drm>>>; // deque: references stay valid on growth
 
 const cdc::Drm* loadInto(Drms& drms, const cdc::BigfileSet& bigfile, const std::string& path) {
     auto bytes = bigfile.read(path);
     if (!bytes) return nullptr;
-    return &drms.emplace_back(path, cdc::parseDrm(std::move(*bytes))).second;
+    return drms.emplace_back(path, std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*bytes)))).second.get();
 }
 
 void warnUnusedSections(scene::SceneData& sc, const std::string& path, const cdc::Drm& drm) {
@@ -38,7 +38,7 @@ void warnUnusedSections(scene::SceneData& sc, const std::string& path, const cdc
 
 const cdc::Section* findSection(const Drms& drms, cdc::SectionType type, uint32_t id, const std::string** from = nullptr) {
     for (const auto& [path, drm] : drms)
-        for (const auto& s : drm.sections)
+        for (const auto& s : drm->sections)
             if (s.type == type && s.id == id) {
                 if (from) *from = &path;
                 return &s;
@@ -263,7 +263,7 @@ scene::SceneData loadDrmScene(const cdc::BigfileSet& bigfile, std::string_view d
     Drms drms;
     if (!loadInto(drms, bigfile, std::string(drmPath))) throw cdc::FormatError("not in bigfile: " + std::string(drmPath));
     if (withDependencies) {
-        const auto deps = drms.front().second.dependencies;
+        const auto deps = drms.front().second->dependencies;
         for (const auto& d : deps) {
             const std::string path = "pc-w\\" + d + ".drm";
             try {
@@ -273,7 +273,8 @@ scene::SceneData loadDrmScene(const cdc::BigfileSet& bigfile, std::string_view d
             }
         }
     }
-    for (const auto& [path, drm] : drms) {
+    for (const auto& [path, data] : drms) {
+        const auto& drm = *data;
         // Skinned models: link each mesh to the skeleton deforming its render model (docs/formats/ANIMATION.md).
         const size_t base = sc.skeletons.size();
         for (auto& s : anim::decodeSkeletons(drm, sc.warnings)) sc.skeletons.push_back(std::move(s));
@@ -291,7 +292,8 @@ scene::SceneData loadDrmScene(const cdc::BigfileSet& bigfile, std::string_view d
     return sc;
 }
 
-scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view unitPath) {
+scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view unitPath,
+                                std::vector<std::shared_ptr<const cdc::Drm>>* objectResources) {
     scene::SceneData sc;
     Drms drms;
     const std::string unitName(unitPath);
@@ -380,7 +382,12 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
                 o.name = n->second;
                 const std::string path = "pc-w\\" + o.name + ".drm";
                 try {
-                    const auto* d = loadInto(drms, bigfile, path);
+                    const auto resource = bigfile.objectDrm(o.name);
+                    if (resource) {
+                        drms.emplace_back(path, resource);
+                        if (objectResources) objectResources->push_back(resource);
+                    }
+                    const auto* d = resource.get();
                     if (!d) {
                         o.problem = path + " not in bigfile";
                     } else if (objectFlags(*d) & (kObjectHiddenAtBirth | kObjectNoInstanceDraw)) {

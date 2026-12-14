@@ -81,6 +81,38 @@ can be newer than that checkpoint.
 
 ## Streaming and scripted checkpoints
 
+### Handles and pending rooms
+
+On loading an older save, `applyState` derives removal of a portable from its
+restored graph state. A false visibility flag in an old save used to show the loose
+valve over the socket's own handle. The old insertion pairs and disc states stay
+intact. `ProgressionReal.EyeKeySwimAlignmentAndAnimationEvents` covers the transfer.
+
+The streaming worker may prepare one room beyond the loaded neighbours. This
+room stays out of `runtime.stream.loaded`, `runtime.stream.pending`, script dispatch
+and collision. Crossing the portal promotes the prepared work to the normal
+request. The original join deadline still applies. See
+`Stream.PrepareBeyondPortalWithoutJoiningOrSavingIt` and
+`Stream.SaveBeforeNeighbourJoinsPreservesFrameAndDeadline`.
+
+### Mounted parts and loose items
+
+Each active mechanism saves `objects.uber[uid].hiddenGroups` in section order.
+A zero persists even if the entry action of an earlier state hid a group.
+The loader checks the array length and each unsigned 32-bit value before applying it.
+For older saves, it reads the initial assignment, the insertion record when still
+occupied, and the last entered state's assignment. During a transition the source
+state is the last one entered. Older saves lack a complete history of previous
+assignments, so this reconstruction needs separate checks on other mechanisms.
+
+`StreamReal.CalendarWalkAndInsertionSurviveLiveSave` checks a live save during
+approach, during insertion, the exact handoff tick, legacy visibility and malformed
+masks. `ch13_ballcourt_calendar_solve` checks the stowed pickup, the headless
+statue, the mounted head and the reload with the rings separated. Both calendar
+routes use an explicit level fixture between the pickup and calendar rooms.
+
+### Pool crossing
+
 The pool crossing establishes an origin of (−20475.40625, −2872.170898, 12591.376953) for
 `l4_ragnarok_room`. Previously the camera target jumped from 433.53 to 24,386.34 units from Lara on load.
 The player had been rebased while the camera and physics still used the previous frame. A new live save or

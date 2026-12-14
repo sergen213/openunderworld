@@ -130,7 +130,7 @@
     1895,
     1895,
     1,
-    "re:286;game:77;formats:75"
+    "re:279;formats:75;game:74"
    ],
    [
     "00fadb58",
@@ -138,7 +138,7 @@
     728,
     728,
     1,
-    "game:510;re:87;script:21"
+    "game:508;re:85;script:25"
    ],
    [
     "00e7f094",
@@ -146,7 +146,7 @@
     644,
     642,
     2,
-    "game:449;re:68;formats:25"
+    "game:451;re:66;formats:24"
    ],
    [
     "008bd7e8",
@@ -154,7 +154,7 @@
     453,
     452,
     4,
-    "lib:fmod:118;re:79;game:63"
+    "lib:fmod:118;re:79;game:65"
    ],
    [
     "00ecfaec",
@@ -162,7 +162,7 @@
     223,
     185,
     2,
-    "game:101;formats:35;re:22"
+    "game:99;formats:35;re:22"
    ],
    [
     "008b929c",
@@ -186,7 +186,7 @@
     187,
     185,
     2,
-    "game:82;formats:34;re:16"
+    "game:80;formats:34;re:16"
    ],
    [
     "00e7ee50",
@@ -194,7 +194,7 @@
     173,
     173,
     1,
-    "re:47;game:42;script:31"
+    "re:45;game:42;script:33"
    ],
    [
     "00cda0c4",
@@ -202,7 +202,7 @@
     164,
     163,
     164,
-    "game:51;re:22;formats:12"
+    "game:51;re:21;formats:12"
    ],
    [
     "0105bbec",
@@ -218,7 +218,7 @@
     155,
     154,
     0,
-    "game:78;re:51;script:9"
+    "game:78;re:47;script:15"
    ],
    [
     "00ad75e4",
@@ -234,7 +234,7 @@
     119,
     119,
     1,
-    "game:89;re:18;formats:2"
+    "game:88;re:18;formats:2"
    ],
    [
     "00c59264",
@@ -242,7 +242,7 @@
     116,
     116,
     1,
-    "game:48;re:24;script:12"
+    "game:48;re:22;script:15"
    ],
    [
     "00cc4f70",
@@ -250,7 +250,7 @@
     114,
     111,
     3,
-    "re:48;script:15;formats:5"
+    "re:43;script:25;formats:4"
    ],
    [
     "00ecfb00",
@@ -258,7 +258,7 @@
     109,
     81,
     1,
-    "game:62;re:16;script:9"
+    "game:61;re:15;script:10"
    ],
    [
     "00fadfb0",
@@ -266,7 +266,7 @@
     107,
     107,
     3,
-    "game:85;re:11;formats:3"
+    "game:84;re:11;formats:3"
    ],
    [
     "008c0f34",
@@ -282,7 +282,7 @@
     90,
     90,
     2,
-    "game:51;re:12;formats:11"
+    "game:51;formats:11;re:10"
    ],
    [
     "008a9c78",
@@ -290,7 +290,7 @@
     89,
     0,
     0,
-    "game:79;render:4;re:2"
+    "game:78;render:4;re:2"
    ],
    [
     "00a1407c",
@@ -314,7 +314,7 @@
     71,
     68,
     4,
-    "re:36;script:10;formats:3"
+    "re:31;script:16;formats:2"
    ],
    [
     "00e92180",
@@ -322,7 +322,7 @@
     70,
     31,
     1,
-    "game:36;re:7;cine:4"
+    "game:33;re:7;cine:4"
    ],
    [
     "00ecfb20",
@@ -346,7 +346,7 @@
     56,
     0,
     0,
-    "game:24;formats:5;fx:4"
+    "game:24;formats:6;fx:4"
    ],
    [
     "00a038a0",
@@ -370,7 +370,7 @@
     47,
     1,
     47,
-    "re:26;formats:3;script:3"
+    "re:21;script:9;formats:2"
    ],
    [
     "00cc4f5c",
@@ -378,7 +378,7 @@
     46,
     45,
     2,
-    "re:21;game:8;script:5"
+    "re:20;script:10;game:7"
    ],
    [
     "008bf428",
@@ -402,7 +402,7 @@
     40,
     39,
     2,
-    "game:16;re:12;formats:6"
+    "game:16;re:11;formats:6"
    ],
    [
     "00dbac1c",
@@ -410,7 +410,7 @@
     38,
     37,
     3,
-    "game:16;re:12;formats:4"
+    "game:16;re:11;formats:4"
    ],
    [
     "00ffffff",
@@ -442,32 +442,32 @@
     35,
     33,
     4,
-    "game:17;re:11;fx:2"
+    "game:17;re:9;script:3"
    ]
   ]
  },
  "structures": {
   "by_confidence": {
    "inference": 414,
-   "observed": 2854,
+   "observed": 2855,
    "reference": 1,
-   "stated": 2094,
+   "stated": 2093,
    "unknown": 41
   },
   "by_source": {
    "check": 1,
    "code-ref": 86,
-   "mirror": 350,
-   "names": 3789,
+   "mirror": 349,
+   "names": 3790,
    "prose": 741,
    "table": 479
   },
   "checks": 20,
   "checks_match": 18,
-  "disp_found_in_a_cited_func": 498,
+  "disp_found_in_a_cited_func": 497,
   "fields": 5404,
   "named_fields": 5251,
-  "names_only_rows": 3789,
+  "names_only_rows": 3790,
   "structs": 783,
   "top_structs": {
    "AnimNode": 22,
@@ -511,6 +511,6 @@
    "WeaponData": 24,
    "record Lights": 27
   },
-  "with_cited_funcs": 736
+  "with_cited_funcs": 735
  }
 }

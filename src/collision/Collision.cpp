@@ -405,6 +405,18 @@ std::optional<Hit> CollisionMesh::closestPoint(vec3 p, float maxDist, uint8_t ma
     });
 }
 
+bool CollisionMesh::terrainIsClosest(vec3 p, float maxDist, uint8_t mask) const {
+    const auto terrain = closestFaces(p, maxDist, mask);
+    if (!terrain) return false;
+    for (const auto& d : dynamics) {
+        if (!d.shape) continue;
+        const vec3 local = vec3(glm::inverse(d.transform) * glm::vec4(p, 1));
+        const auto hit = d.shape->closestFaces(local, terrain->t, mask);
+        if (hit && hit->t < terrain->t) return false;
+    }
+    return true;
+}
+
 std::vector<Hit> CollisionMesh::overlapCapsule(vec3 a, vec3 b, float radius, uint8_t mask) const {
     std::vector<Hit> out;
     overlapFaces(a, b, radius, mask, out);
