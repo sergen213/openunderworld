@@ -6,6 +6,17 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-14
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- Fixed Lara's position while fitting the Mediterranean handles. Dive keeps the handle in her grip. Fire releases it underwater and she can pick it up again, including after aiming.
+- Running jumps can clear the stone step from the tight corner by the Mediterranean pool. The airborne collision shape now follows the player chart.
+- Both thralls now descend into the Croft Manor study after the tape sequence. Enemy paths use the navigation layer stored in the game data.
+- Restored moving gate collisions before the first frame after loading. Saves also retain the grip on inserted poles and more of the movement state during jumps. Older saves remain readable.
+- Improved beam somersaults, pole turns and transitions between ledges and handholds. Corrected underwater switch refusals and the order of scripted events on the Arctic dive.
+- Added a second eye-door solution and a route from the ice to the four stone sockets. The puzzle inspector now records repeated events, input, loose bodies and the conditions blocking a mechanism. Full campaign parity remains unverified.
+
 ## [0.77.0] - 2026-12-14
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

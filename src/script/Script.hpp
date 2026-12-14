@@ -98,7 +98,7 @@ inline constexpr uint32_t kElementBit = 0x40000000u, kMaxElements = 256;
 constexpr uint32_t elementOffset(uint32_t array, uint32_t index) { return kElementBit | array << 16 | index << 8; }
 constexpr bool isElement(uint32_t offset) { return (offset & kElementBit) != 0; }
 
-// A messagechannel member's value: its channel, identified by name (0x4A3680 NtMessageChannel::NtMessageChannel registers channels by name, 0x5D0700 MessageChannel_FindByName;
+// A messagechannel member's value: its channel, identified by name (0x4A3680 NtMessageChannel::NtMessageChannel registers channels by name, 0x5D0700 MessageChannel_SubscribeByName;
 // equality 0x4A2E90 MessageChannel_Equals compares the registered channel). FNV-1a of the name.
 constexpr uint32_t channelId(std::string_view name) {
     uint32_t h = 2166136261u;
@@ -282,6 +282,8 @@ struct Object {
         std::vector<anim::Clip> clips;  // by animation-list index
         std::vector<std::string> names; // animation-list names (clip effect lists), same index
         uint32_t laraClip = 0;          // the graph object's paired lara_engage animation
+        struct SwimUse { uint32_t id; int startFrame; };
+        std::map<uint16_t, SwimUse> swimUses; // indexed by the transition's key-3 pattern
     };
     struct Graph {
         std::shared_ptr<const GraphSet> set;
@@ -291,6 +293,9 @@ struct Object {
         int clip = -1;              // playing animation-list index, -1 = bind pose
         double t = 0;               // seconds into it
         bool loop = false;
+        // Remember the accepted request through the end of this tick. An instant
+        // transition (eye wheel) may have already entered the next graph state.
+        uint16_t usedSwimPattern = UINT16_MAX;
         // Anim component +0x18.. / +0x14 lastPostedTotal / +0x98 hitDamage (0x699D60 AnimGraph_AddStimulusTotal, 0x6B4390 AnimGraph_PostUpdateStimuli): per stimulus bit the total posted since the
         // state's entry, the last posted total (the windows, AnimGraphTransition::window), and the hits' damage of
         // this update (message 0x11C), posted as stimulus 0x800 on the next update. ponytail: not saved (no route
@@ -612,6 +617,8 @@ public:
     void call(int32_t uid, int16_t vt, std::vector<uint32_t> args = {}) { calls_.push_back({uid, vt, std::move(args)}); }
     // Research (ProgressionReal.GateSweep): every script-to-script virtual call as (thread source uid, callee uid, vt).
     std::function<void(int32_t source, int32_t target, int16_t vt)> onCall;
+    // A cinematic may run many script ticks before its caller can sample events().
+    std::function<void(const Event&)> onEvent;
     // The player's stream unit (stream unit id, Portal::toStreamId) for the unit scripts (gamebase callbacks): on a level
     // load (tru.exe 0x5D2310 STREAM_OnLevelUnitLoaded -> 0x4B0150 UnitScripts_NotifyLevelLoadUnit) vt 13(unit); moving into a new stream unit (STREAM_MoveIntoNewStreamUnit
     // 0x5C1BF0 STREAM_MoveIntoNewStreamUnit -> 0x4B01E0 UnitScripts_NotifyMoveIntoUnit) vt 11(unit) and vt 12(previous). Unit scripts created later get the current state (0x4B0050 UnitScripts_SendCurrentUnitToNew).
@@ -902,6 +909,7 @@ private:
     void startUnitScript(const std::string& unit);
     nlohmann::json stash_ = nlohmann::json::object(); // state of objects not currently loaded
     std::vector<Event> events_;
+    void recordEvent(Event event);
     std::optional<std::pair<uint32_t, std::optional<uint32_t>>> playerUnit_; // setPlayerUnit
     void notifyPlayerUnit(int32_t uid);
     std::optional<std::pair<int32_t, int32_t>> teleport_;

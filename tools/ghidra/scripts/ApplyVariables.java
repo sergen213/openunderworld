@@ -38,7 +38,8 @@ public class ApplyVariables extends GhidraScript {
                         Objects.toString(s.getPCAddress(), "-").equals(f[2]))) { kept++; continue; }
                     var matches = symbols.stream().filter(s -> s.getStorage().toString().equals(f[1]) &&
                         Objects.toString(s.getPCAddress(), "-").equals(f[2])).toList();
-                    if (matches.size() != 1 || !matches.get(0).getName().equals(f[3])) {
+                    if (matches.size() != 1 || matches.get(0).getStorage().isAutoStorage() ||
+                        !matches.get(0).getName().equals(f[3])) {
                         println("Unchanged " + fn.getName() + " " + f[4] + " (storage or name differs)");
                         skipped++;
                         continue;

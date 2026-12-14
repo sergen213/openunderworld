@@ -1,5 +1,5 @@
 [
-  {"step": "swim_to_the_stone_ramp", "plan": ["hold jump 1.45", "wait .85", "run 111 1.87", "run 92 .63", "wait .65"], "duration": 120,
+  {"step": "swim_to_the_stone_ramp", "plan": ["hold jump 1.45", "wait .85", "run 111 1.87", "run 87 .55", "wait .65"], "duration": 120,
    "expect": [{"probe": "player.swimming", "eq": false},
               {"probe": "player.state", "eq": "idle"},
               {"probe": "step.teleports", "eq": 0},
@@ -179,7 +179,7 @@
               {"probe": "object.743.uberjoint.3", "near": 663.72, "tol": 2}]},
   {"step": "world_of_mist", "duration": 90, "until": {"probe": "world.checkpoint", "eq": 696},
    "expect": [{"calls": ["702:64", "696:57", "696:62", "696:61"]},
-              {"probe": "step.events", "has": ["cinematicend:696>696", "checkpoint:696>696", "autosave:696>696"]},
+              {"probe": "step.events", "has": ["activate:702>696", "cinematicend:696>696", "checkpoint:696>696", "autosave:696>696"]},
               {"probe": "step.teleports", "eq": 2, "note": "The scene places Lara at the start and end markers."},
               {"probe": "object.743.uber.2", "eq": 5},
               {"probe": "player.pos.y", "near": -30960, "tol": 10},

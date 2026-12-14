@@ -197,6 +197,66 @@ bool Player::tryClimb(bool fromAir) {
     return true;
 }
 
+// The wall may continue above an unbraced lip. Up alone runs q84 in S434,
+// not the q10 jump. In l2_puzzleroom the PC stays on 715 in S520 for
+// 47 ticks before T702 switches the attachment to hold 740. The reverse
+// path from a hold uses S587 / q81 and enters the settle on the new lip.
+bool Player::hangHold(float up, bool jumpPressed, float dt) {
+    const bool settling = s_.clip == "ledgeb_reach_settle_up" || s_.clip == "ledgeu_reach_settle_down" ||
+                          s_.clip == "ledgeb_reach_settle_down";
+    if (settling) {
+        // R1055 can settle into the back lean on held Down after 12 chart
+        // frames (743 -> 706, Wine tick 39 S536 -> tick 63 S436).
+        if (clipDone() || (anims_.settleReleased(s_.clip, s_.clipTime) && (jumpPressed || std::abs(up) > 0.5f))) {
+            placeOnLedge();
+            play(hangClip("ledgeb_idle"), true);
+            return false;
+        }
+        advanceClip(dt);
+        const auto [to, yaw] = attachPose(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide);
+        const float blend = clipBlend({}, s_.clip).blendSeconds;
+        const float f = blend > 0 ? std::clamp(float(s_.clipTime - s_.clipStart) / blend, 0.f, 1.f) : 1.f;
+        s_.pos = glm::mix(s_.climbFrom, to, f);
+        s_.yaw = lerpYaw(s_.climbYawFrom, yaw, f);
+        return true;
+    }
+    const bool reaching = s_.clip == "ledgeu_reach_up" || s_.clip == "ledgeb_reach_up";
+    if (reaching && !clipDone()) {
+        advanceClip(dt);
+        return true;
+    }
+    if (!reaching && (jumpPressed || up <= 0.5f || s_.state != State::Hang ||
+                      (!clipDone() && (s_.clip.contains("attach") || s_.clip.contains("reach"))))) return false;
+    const auto* p = anims_.traversalQuery(84);
+    if (!p) return false;
+    const auto hit = markupSearch(*p, false, s_.yaw, true);
+    const int i = hit.target.markup;
+    if (!hit.known || i < 0 || !isHold(col_.markup[size_t(i)])) {
+        if (reaching) play(hangClip("ledgeb_idle"), true);
+        return false;
+    }
+    const auto& hold = col_.markup[size_t(i)];
+    const auto reach = hangFree() ? "ledgeu_reach_up" : "ledgeb_reach_up";
+    const auto settle = stanceClip(holdStance(hold.type), "settle_up");
+    if (!anims_.find(reach) || !anims_.find(settle)) return false;
+    if (!reaching) {
+        play(reach, false);
+        advanceClip(dt);
+        return true;
+    }
+    s_.climbNormal = holdNormal(hold, -forward());
+    s_.climbHold = i, s_.climbStance = holdStance(hold.type);
+    s_.climbFrom = s_.pos, s_.climbTo = holdAnchor(hold);
+    s_.climbYawFrom = s_.yaw, s_.climbYawTo = yawOf(xy(-s_.climbNormal));
+    s_.climbWarp = true;
+    s_.ledge = -1;
+    s_.state = State::Climb;
+    s_.vel = vec3(0);
+    s_.flight = 0;
+    play(settle, false);
+    return true;
+}
+
 // The jump up from a ledge hang onto a free-climb hold (l1_ship_sinking_hall: from the grating's edge, ledge 250, to
 // the valve wheels; both escape shafts need it). The hang's up-jump query q10 lifts the attach point
 // 75.85^2 / (2 x 5.72443) = 502.5 over the ledge [O lara.drm]; a hold on her wall counts as met when its root point
@@ -287,6 +347,61 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         const anim::Clip* a = anims_.find("DICE_attach_M");
         return a ? rootAt(*a, a->durationSeconds()) : vec3(0);
     };
+    // S575..578 test for a nearby ledge independently of the leap on Jump.
+    // In the PC run, held Right from 739 reaches the edge of the handholds
+    // in S577 and stays there. A q29 leap instead lands badly on 706.
+    const auto ledgeReach = [&](size_t direction) -> JumpTarget {
+        constexpr std::array<int, 4> queries = {80, 83, 81, 82};
+        const auto* p = anims_.traversalQuery(queries[direction]);
+        if (!p) return {};
+        const auto& m = col_.markup[size_t(s_.climbHold)];
+        if (!isHold(m)) return {};
+        // q80 / 81 start at the higher / lower hand. q82 / 83 use points 1 / 2.
+        const SearchAttach at{s_.climbHold, 1, holdAnchor(m)};
+        const auto hit = markupSearch(*p, false, s_.yaw, true, {}, -1, {}, at);
+        const auto& j = hit.target;
+        if (!hit.known || j.markup < 0 || col_.markup[size_t(j.markup)].type != 1) return {};
+        return j;
+    };
+    // T824 allows a jump during the reach. Without it S586 transfers via
+    // S614 to S538 as the reach finishes (cc_dice_up_hold, ticks 100..122).
+    const bool reachingUp = s_.climbWarp && s_.clip == stanceClip(s_.climbStance, "reach_up");
+    if (reachingUp && jumpPressed) s_.climbWarp = false;
+    if (s_.climbWarp && (reachingUp || s_.clip == stanceClip(s_.climbStance, "reach_down"))) {
+        advanceClip(dt);
+        if (!clipDone()) return;
+        s_.climbWarp = false;
+        const auto j = ledgeReach(reachingUp ? 0 : 2);
+        if (j.markup < 0) {
+            play(stanceClip(s_.climbStance, "idle"), true);
+            return;
+        }
+        s_.climbFrom = s_.pos, s_.climbYawFrom = s_.yaw;
+        s_.ledge = j.markup, s_.ledgeSeg = j.seg, s_.ledgeSide = j.side, s_.ledgeT = j.t;
+        s_.climbHold = -1;
+        s_.state = State::Hang;
+        s_.vel = vec3(0);
+        s_.polePara = false;
+        if (reachingUp) {
+            play("ledgeb_reach_settle_up", false);
+            hangHold(0, false, dt);
+        } else play(hangFree() ? "ledgeu_reach_settle_down" : "ledgeb_reach_settle_down", false);
+        return;
+    }
+    if (s_.climbWarp && s_.clip == stanceClip(s_.climbStance, "settle_up")) {
+        // PC R515 follows the ten-tick blend into the L hold, then T805
+        // permits another move at frame 15. Each stance supplies its own
+        // blend length and release event (0x14).
+        advanceClip(dt);
+        const float blend = clipBlend({}, s_.clip).blendSeconds;
+        const float f = blend > 0 ? std::clamp(float(s_.clipTime - s_.clipStart) / blend, 0.f, 1.f) : 1.f;
+        s_.pos = glm::mix(s_.climbFrom, s_.climbTo, f);
+        s_.yaw = lerpYaw(s_.climbYawFrom, s_.climbYawTo, f);
+        if (!clipDone() && (!anims_.settleReleased(s_.clip, s_.clipTime) ||
+                            (glm::length(stick) <= 0.3f && !jumpPressed && !dropPressed))) return;
+        s_.climbWarp = false;
+        play(stanceClip(s_.climbStance, "idle"), true);
+    }
     if (s_.flight > 0) { // a DICE jump: the launch clip, the flight to the catch point, then the air attach onto the hold
         advanceClip(dt);
         const anim::Clip* c = anims_.find(s_.clip);
@@ -516,7 +631,7 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
 
     // Jump (tru.exe player chart, hold idle S571 / lean S583..S587 on the jump button): the stick's quadrant picks the
     // jump query — up q31, right q29, left q28, neutral or down q30. The lean goes on by itself: S583's T702 takes her to
-    // S614 (on to the target by its markup flags) once the lean clip is done (cond 0xC9) while the quadrant's jump query
+    // S614 (on to the target by its markup flags) once the lean clip is done (cond 0xC9) while the reach query
     // still has a target that is not a beam (cond 0x262 1, not 625) [O chart]. tru.exe under Wine (l1_ship_sinking_hall,
     // Left held on hold 209): the lean, then 0.66..0.72 s after it began the transfer onto bar 238 without the jump button
     // [O-runtime; ours waits for the antic clip's end, 0.80 s].
@@ -524,7 +639,7 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
     const bool leanDone = !antic.empty() && s_.clip == antic && clipDone();
     if ((jumpPressed || leanDone) && held && verb != 2) {
         const std::string launch(stanceClip(stance, "jump_" + std::string(kSide[verb])));
-        const Target j = jumpTarget(verb);
+        const Target j = jumpPressed ? jumpTarget(verb) : Target{-1, ledgeReach(verb)};
         if (j.hold >= 0) {
             jumpTo(j.hold, j.frames, launch);
             return;
@@ -589,7 +704,14 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         // up + right held.
         const vec2 sd = glm::normalize(dir);
         int32_t best = anims_.holdMove ? stickHold(sd) : -1;
-        if (best < 0 && !antic.empty() && jumpTarget(verb).any()) { // a far hold or ledge that way: lean toward it
+        if (best < 0 && verb == 0 && ledgeReach(0).markup >= 0 && anims_.find("ledgeb_reach_settle_up")) {
+            s_.climbWarp = true;
+            play(stanceClip(stance, "reach_up"), false);
+            return;
+        }
+        // The second query can still offer a jump even when the ledge is
+        // beyond the hand's reach. Keep that lean while waiting for Jump.
+        if (best < 0 && !antic.empty() && (ledgeReach(verb).markup >= 0 || jumpTarget(verb).any())) {
             if (s_.clip != antic) play(antic, false);
             return;
         }
@@ -620,7 +742,12 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
             play(bestClip, false);
             return;
         }
-        if (verb == 2) { // no hold below: a floor within the step-off clip's drop = step down onto it
+        if (verb == 2) { // a ledge below, then a floor within the step-off clip's drop
+            if (ledgeReach(2).markup >= 0) {
+                s_.climbWarp = true;
+                play(stanceClip(stance, "reach_down"), false);
+                return;
+            }
             const auto name = stanceClip(stance, "step_off_ground");
             const anim::Clip* c = name.empty() ? nullptr : anims_.find(name);
             if (c) {

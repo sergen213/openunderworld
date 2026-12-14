@@ -565,7 +565,7 @@ void World::restoreObjects(const nlohmann::json& j) {
     restoredColliders_ = true;   // ... and pose their colliders as the saved world had them
 }
 
-bool World::uberHolds(int32_t uid, const std::vector<formats::UberCondition>& conditions) const {
+bool World::uberHolds(int32_t uid, std::span<const formats::UberCondition> conditions) const {
     const auto rt = uberRuntime_.find(uid);
     if (rt == uberRuntime_.end() || conditions.empty()) return false;
     for (const auto& c : conditions) { // 0x4D1360 UberObject_ConditionListHolds
@@ -1227,7 +1227,13 @@ void World::useSwitchClip(const script::Object& o) {
         // captured at the press, while its marker was still engaged (S1409).
         if (s.water >= 0 && pendingUse_.uid == o.uid && pendingUse_.what == PendingUse::Use) {
             const auto p = std::exchange(pendingUse_, {});
-            player_.swimUse(own, {p.pos, p.yaw}, p.settle, 0);
+            // Use the same transition the graph actually accepted. Both a locked
+            // and a free wheel animate, with different player clips.
+            const auto& uses = o.graph->set->swimUses;
+            if (const auto use = uses.find(o.graph->usedSwimPattern); use != uses.end())
+                player_.swimUse("use:" + std::to_string(use->second.id), {p.pos, p.yaw}, p.settle, use->second.startFrame);
+            else if (o.laraClip)
+                player_.swimUse(own, {p.pos, p.yaw}, p.settle, 0);
         }
         return;
     }
@@ -2745,22 +2751,27 @@ void World::poseUberModels() {
     }
 }
 
-// After a load (save::apply, once the scripts and the objects are restored): the objects' markup as their restored
-// state places it -- a save names her object ledge "@uid" + item, and the items exist only once their objects stand --
-// and her saved attachment to one put back. No such item: she falls, as when a unit with her ledge streams out.
-void World::restoreObjectMarkup(const std::string& owner, int item) {
-    if (!units_.empty() && scriptUnits_ != unitsVersion_) { // the loaded units' scripted objects, as the first tick would
-        const auto refs = unitRefs();
-        script_.setUnits(refs);
-        enemies_.setUnits(refs);
-        scriptUnits_ = unitsVersion_;
-    }
-    for (const auto& o : std::vector<script::Object>(script_.objects())) prepareUber(o); // applies the restored uber state
-    poseUberModels();
+void World::syncScriptUnits() {
+    if (units_.empty() || scriptUnits_ == unitsVersion_) return;
+    carryAlong();
+    const auto refs = unitRefs();
+    script_.setUnits(refs);
+    enemies_.setUnits(refs);
+    scriptUnits_ = unitsVersion_;
+}
+
+// The first collision query after a load can precede the next player tick. Rebuild without advancing any timers.
+void World::rebuildRestoredObjects(const std::string& owner, int item) {
+    syncScriptUnits();
+    syncObjects();
     tickObjectMarkup();
+    poseInserted(true);
+    if (owner.empty()) return;
+    // Object handholds are saved as "@uid" + item. Missing attachment points drop Lara into free fall.
     PlayerState s = player_.state();
     s.ledge = markupIndex(owner, item);
-    if (s.ledge < 0 && (s.state == State::Hang || s.state == State::Shimmy || s.state == State::ClimbUp || s.state == State::PoleHang))
+    if (s.ledge < 0 && (s.state == State::Hang || s.state == State::Shimmy || s.state == State::ClimbUp || s.state == State::PoleHang ||
+                       s.state == State::Perch || s.state == State::HangJump || s.state == State::Beam))
         s.state = State::Fall;
     player_.restore(s);
 }
@@ -3815,7 +3826,7 @@ void World::tickInserted(float dt) {
     }
 }
 
-void World::poseInserted() {
+void World::poseInserted(bool markupOnly) {
     for (auto& [uid, in] : inserted_) {
         auto* pole = const_cast<script::Object*>(script_.find(uid)); // World owns object motion
         const auto* rec = script_.find(in.receptacle);
@@ -3823,8 +3834,10 @@ void World::poseInserted() {
         if (!pp || !rec) continue; // streamed out: kept
         const auto frame = attachFrame(*rec, in.section, in.relative);
         if (!frame) continue;
-        pole->offset = vec3(0), pole->loose = false;
-        script_.setBody(pole->uid, glm::inverse(introModel(*pole)) * *frame);
+        if (!markupOnly) {
+            pole->offset = vec3(0), pole->loose = false;
+            script_.setBody(pole->uid, glm::inverse(introModel(*pole)) * *frame);
+        }
         const vec3 ext = pp->boxMax - pp->boxMin;
         const int axis = ext.x >= ext.y && ext.x >= ext.z ? 0 : ext.y >= ext.z ? 1 : 2;
         if (ext[axis] < 3 * ext[(axis + 1) % 3] || ext[axis] < 3 * ext[(axis + 2) % 3]) continue; // not a pole
@@ -4697,7 +4710,7 @@ int32_t World::engagedUse(bool pressed) {
         if (const auto pose = usePose(*o, *e.record); pose && player_.approach(*pose)) {
             pendingUse_ = {e.uid, pose->pos, pose->yaw, settleSeconds(*e.record)};
             return player_.approachDone() ? e.uid : 0;
-        } else if (pose && o->graph && o->laraClip && player_.state().water >= 0 &&
+        } else if (pose && o->graph && (o->laraClip || !o->graph->set->swimUses.empty()) && player_.state().water >= 0 &&
                    script_.graphAccepts(e.uid, formats::kStimulusUse)) {
             pendingUse_ = {e.uid, pose->pos, pose->yaw, settleSeconds(*e.record)};
         }

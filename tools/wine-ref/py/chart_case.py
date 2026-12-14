@@ -13,19 +13,28 @@ tru = ours + offset; tru yaw = ours + 90 deg (docs/REFERENCE_COMPARISON.md "Coor
 import json, math, sys
 
 MASK = {0x26: 1, 0x57: 1, 0x28: 2, 0x53: 2, 0x25: 4, 0x41: 4, 0x27: 8, 0x44: 8, 0x20: 0x10, 0x45: 0x20, 0x11: 0x40,
-        0xA2: 0x40, 0xA0: 0x80, 0x10: 0x80, 0xA4: 0x100, 0x12: 0x100, 0x51: 0x200}
+        0xA2: 0x40, 0xA0: 0x80, 0x10: 0x80, 0xA4: 0x100, 0x12: 0x100, 0x51: 0x200,
+        0x01: 0x400, 0x48: 0x400, 0x02: 0x800, 0x47: 0x800}
 
 
 def script(keys):
+    """Return the action mask at each key edge, including overlaps between aliases.
+
+    >>> script(['48:3:8', '2:6:12']) == script(['1:3:8', '47:6:12'])
+    True
+    >>> script(['48:3:8', '1:5:9', '47:6:12', '2:7:8'])
+    [[0, 0], [3, 1024], [5, 1024], [6, 3072], [7, 3072], [8, 3072], [9, 2048], [12, 0]]
+    """
     ev = []
     for k in keys:
         vk, dn, up = k.split(':')
         m = MASK.get(int(vk, 16), 0)
         ev += [(int(dn), m, 1), (int(up), m, 0)]
     ev.sort()
-    mask, out = 0, [[0, 0]]
+    mask, out, held = 0, [[0, 0]], {}
     for t, m, d in ev:
-        mask = mask | m if d else mask & ~m
+        held[m] = held.get(m, 0) + (1 if d else -1)
+        mask = mask | m if held[m] > 0 else mask & ~m
         if out[-1][0] == t:
             out[-1][1] = mask
         else:

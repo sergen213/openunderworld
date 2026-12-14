@@ -378,7 +378,10 @@ height under the root", which is the sweep mover's scheme (capsule bottom lifted
   and 0x4954C0 then (up to twice) collects contacts at the body (Physics_CollectContactRecords, at most 20, planes n, offset d - 2.0),
   solves the displacement against them by 100 projected Gauss-Seidel passes (a static plane's impulse is unbounded, a dynamic one's is
   capped at 500), re-checks the move with COLLIDE_RayQuery segments (pulled back by half the shape's bounding radius, up to 20 times),
-  and clips the velocity by the contacts whose depth is <= 0. The instance position is the target (0x5B64F0 copies it each frame).
+  and clips the velocity by the contacts whose depth is <= 0. At 0x5B64F0 the target comes from the selected segment
+  when +0x72F is set and +0x734 is valid. Otherwise object flag 0x400000 selects the instance origin. With that flag
+  clear, +0x70 in the matrix array supplies segment 1's translation. This last path moves Lara's proxy during submerged
+  insertions. See [the eye door contact trace](../puzzles/REVERSE_ENGINEERING.md#comparing-the-eight-action-windows).
 - The capsule is not constant. Wine, chart trace of hang_jump_right / hang_jump_back / hang_grab (instance +0x288: +0x65C radius,
   +0x660 cylinder, +0x670 offset; steady values, 60 Hz ticks): standing 79.01 / 189.63 / (0, 0, 0); hang S435 / S445 / S450 / S457
   40 / 316.1 / (0, +31.6, -47.4); the hang catch S535 30 / 268.6 / (0, 0, +20); the hang leap S256 / S260 / S294 / S507

@@ -122,11 +122,40 @@ and `use:2671`. Compare positions after subtracting the room origin.
 | Insert 971 on the left, 970 on the right | 151 each | 45.51 and 45.50 |
 | Turn top, left, right, right | 145 each | 0.05, 0.05, 0.05, 0.44 |
 
-The pickups began from different directions. Test matched starting poses separately.
-For the right-hand insertion the PC starts at tick 98. The PC root reaches X 10753.06
-at tick 132, moves back as Y and Z settle and reaches X 10734.81 by tick 150. Both
-native insertions end 45.5 units farther forward. Their Y and Z differences are below
-0.03 units. The cause of that correction is still under investigation.
+The pickups began from different directions. Compare those separately. The two insertion
+errors above belong to 0.77.0. On the PC, S1303 starts at tick 98 in the right-hand recording.
+The root reaches X 10753.06 at tick 132 and recedes to 10734.81 as the hips move forward.
+The old swimming sphere missed that contact.
+
+At `0x5B64F0`, when the alternate target flag is clear and there is no explicit bone,
+the target comes from the segment 1 transform at instance +0x90 → +0x70. The Windows
+proxy radius was 79.0139. The cylindrical section shrank from 207.9996 to 189.6334.
+At ticks 137 and 147 the contact count was one and segment 1 stayed at X 10833.40.
+The wheel face at X 10910.42 minus the radius with two units of clearance gives 10833.406.
+`Player::swimUseTick` sweeps the upright capsule with that animated offset and retains
+tangential motion. Ordinary swimming continues to use its own collision shape.
+
+The matched-start comparison used two Windows approaches per socket. Each included
+151 S1303 ticks and one exit sample. Over 608 samples, the largest absolute component
+differences were 0.078 X, 0.444 Y, 0.037 Z and 0.002° yaw, rounded up. The native exit
+X was 10734.766 at both sockets. The handoff occurred at +89 on all four runs.
+These are isolated pose comparisons. They do not measure camera or finger alignment.
+
+### Releasing and recovering a submerged handle
+
+On the PC, aiming with G or the right mouse button entered S185 and retained 971.
+Fire alone and fire while already aiming released it. Repeating the pickup restored
+the same instance. At the pickup event the held UID became 971, the link became 1
+and the rigid body pointer at +0x274 became zero in the same sample, at ticks 55, 102
+and 58 of the three recovery recordings. `World::tickPortablePickup` processes 0x4E
+before Jolt builds its list of loose bodies for this reason.
+
+`Portable_MessageHandler` at `0x6B5890` handles 0x156(0). It releases the attachment,
+derives owner velocity from the current and previous transforms and applies a linear
+impulse of 300 in the yaw direction. The PC body's two primitives contribute 50 and 25
+mass units. The [physics checks](PHYSICS_VALIDATION.md#submerged-handle) record
+the measured integration order and distinguish the airborne part of the drop from
+the contact with the seabed.
 
 ### Why every disk could show the same symbol
 
@@ -175,6 +204,48 @@ root was near (2503, 4586, 2035) in local coordinates. The native fixture reache
 also reaches the bar from the water with treasure 10. It checks the hang, fling and three drops.
 The clearance and hand poses still need a matched PC comparison.
 
+### Jump from the pool corner
+
+In the GOG build, resume checkpoint 672 in `l1_kraken_entrance`. In a private
+[Wine capture session](../../tools/wine-ref/README.md), source
+`sessions/chart_lib.sh` after loading the unit. Measure the local origin before pinning
+the four diagnostic starts. Do not include the pins in a progression recording.
+
+```sh
+UNIT=l1_kraken_entrance
+cmeasure "$UNIT" || exit 1
+export SPAWNSYNC=1 GOD=0 ANIM=1
+export VARS=pr:q:65c:f,ph:q:660:f,poffy:q:674:f,poffz:q:678:f,pcz:q:648:f,query:pd:a84
+HOLD=30 GSETTLE=65 RESET=0
+for x in 1421 1445 1468 1492
+do
+    cground pool_corner "jump$x" "$(tru "$x" 7277 -388 94)" 134 -0.642788,0.766044 "Up the low step" 26:2:89 20:9:21
+done
+```
+
+The reference offset was (558.18, −2202.97, −882.69). The first settled root
+was (1421, 7272.53, −388.44), S40. At sample 9 the PC entered S280. At 14 it
+entered S294, request 153. Its parents are S288 and S287. Property 1301 on
+S287 specifies an upright capsule with radius 30, cylinder length 268.647
+and offset (0, −47.4083, 20). Ghidra and Zword agree on the radius and
+cylinder updates in `PlayerProxy_Resize` (0x490E60). The current values at
+proxy +0x65C and +0x660 move toward +0x6B0 and +0x6B4. Per 30 Hz frame the
+limits are 20 for radius, 40 for cylinder length and 20 for offset distance.
+
+| PC sample | State | Radius | Cylinder | Root Z | Offset Z |
+|---:|---:|---:|---:|---:|---:|
+| 12 | 280 | 79 | 189.6 | −382 | 0 |
+| 14 | 294 | 69 | 209.6 | −381 | 3.9 |
+| 16 | 294 | 49 | 249.6 | −333 | 11.7 |
+| 18 | 294 | 30 | 268.6 | −299 | 19.4 |
+| 22 | 294 | 30 | 268.6 | −248 | 20 |
+| 24 | 1033 | 40 | 248.6 | −219 | 10 |
+
+The horizontal velocity stays near (−1224, 1550) through sample 22 while the
+wall diverts the actual travel. S1284 follows at 28. The normal controller
+uses the chart's shape and resize rate for free running jumps. Its root
+trajectory, stick filtering and landing transition still need a closer match.
+
 ### Serpent gate
 
 The following numbers are native observations of the GOG data. In `l1_kraken_entrance` inspect
@@ -192,10 +263,109 @@ while the door itself is still solid.
 
 Five 220 ms Interact presses spaced 350 ms apart release the head in the native test.
 Four 100 ms presses failed. `World::tick` accumulates held time for a scripted pull before
-`Runtime::grapplePulled` calls the handler. The one-second threshold is inferred. Measure
-short taps and a held press separately on the PC before using this as timing evidence.
+`Runtime::grapplePulled` calls the handler. The one-second threshold in 0.78.0
+disagrees with the PC measurements below.
+
+#### GOG PC pull recordings
+
+These are isolated reference measurements. Resume checkpoint 673, position the
+capture rig in the switch room at unit-local (−954.54, −1866.51, 24) facing
+−121.219 degrees and settle on the floor. Record at 60 Hz. Press Grapple on
+ticks 8–14. Sample the main chart, upper chart, grapple flags at `0xFAE3C0`
+and the two integer counters at `0xFAE3C8` and `0xFAE3CC`. Read world Z from
+each instance at +0x28. In these loads, sections 0, 1 and 2 had runtime IDs
+1073741956–1073741958. Resolve the children anew on another load. Parent 751
+stays fixed, so tracking its position alone misses the entire movement.
+
+| Interact ticks, inclusive | First tick back off the rope | First tick plate 752 was over 45 units down |
+|---|---:|---:|
+| 120–277 | Still attached at 335 | Never |
+| 120–132, 141–153 | 168 | 242 |
+| Six ticks each starting 120, 132, 144 and 156 | 167 | 240 |
+| Thirteen ticks each starting 120, 141, 162, 183 and 204 | 168 | 241 |
+
+A single hold enters S423 at 120 and returns to S723 at 133. Bit 0x400
+remains set until release. The head drops about 15.2 units and rises again.
+In the two-stroke trial the second stroke ends 14 ticks before detachment.
+The head continues downward with Interact up. Neither a press count nor an
+accumulated hold duration predicts that travel.
+
+Action 711 at `0x8B171C` points to entry `0x72E920`, exit `0x72E9B0`
+and update `0x73CB40`. The update reads player tuning at +0x8A4 through
++0x8B0. Force goes from 379.267 to 126.422 over 12 ticks on a cosine curve.
+The slow counter resets when a body exceeds 3.16056 units per 30 Hz frame.
+The chart stops a blocked pull on slow tick 13. Joint 0 leaves its watched
+range at 31.6056 units. The section drops link 3, then releases the slider
+after 0.9 seconds. Script 5395 slot 54 dispatches event 0 to the override
+in 5368 slot 55. This order matters for sound and detachment.
+
+## Beam clearance in Niflheim and the chapel
+
+The two Forward + Crouch transitions issue request 161. Recording only the animation
+misses whether the player stays on the beam. At PC `0x76289F` the test rounds the
+lookahead at +0xF4. The chart checks T1687 first (700 units, S938 stays attached),
+then T1686 (30 units, S942 clears the attachment with action 407). In
+`0x7327F0` lookahead stops at a significant corner. `0x5C9170` uses the horizontal
+cross product threshold 0.5. S873 property 561 caps the lookahead at 790.1391.
+The obstruction ray runs 316.05563 units above the root (Lara data +0xE90).
+
+The PC chapel recording `b20_sprint_crouch` enters S942 on tick 275, already
+half a clip frame in. World Y moves from 4451.82 to 4448.43 and reaches 4431.48
+at tick 280. The wall near Y 4118 affects the end of the move. S941, S1032
+and S881 follow at 344, 346 and 362. `Player::beam` shares `advanceOnBeam`
+with walking for S938. `Game.BeamSomersaultKeepsGripOnlyWithClearance` and
+`GameReal.ChapelBeamSomersaultUsesTheForwardTrack` are fixtures. Obtain an
+uninterrupted S938 PC recording before claiming timing parity on the long path.
+
+## Study navigation layers
+
+After the tape sequence in `l3_secretchamber`, script actors 4684 and 4685 start
+at Z 158. With the study loaded alone the native patrol graph had four jump links.
+Streaming in `l3_chamberrockhall` selected its layer 0 instead. Both actors lost
+their areas and walked in place above the pit. The selector compared body radius
+to the sizes used when building navigation data. The study graph has radius 250
+and the hall graph 192. All 17 sampled enemy types had the same radius, 94.82.
+
+In Ghidra follow `EnemyAI_Construct` at 0x634020. Zword confirms the call at
+0x63415D with the address of AI +0x1C50. In `EnemyNav_Init` (0x647AE0) that
+field starts at zero. At 0x647B69 the code reads the layer number from instance
++0x50 → EnemyData +0x28. The closest-area query at 0x647B7C uses the spawn point.
+On success 0x647BA6 stores the layer. This is a separate record from the death
+record, whose +0x28 is the regeneration interval. The engine now reads the
+layer in `loadEnemyType` and selects it in `Enemies::navFor`. It falls back to
+layer 0 if the preferred layer is missing. The original's closest-area checks
+for a spawn far from its graph still need separate comparisons.
+
+| Actor from the GOG data | Layer |
+|---|---:|
+| Small spider / giant tarantula | 1 / 2 |
+| Mercenary / poacher | 3 |
+| Panther / tiger / panther thrall | 4 |
+| Naga | 6 |
+| Mayan or Viking thrall / yeti thrall | 11 / 12 |
+
+For the movement decision, `EnemyBehavior_PatrolMove::CanRun` (0x628990)
+reads the current point via 0x621BC0 and applies the guard-zone clamp at
+0x628A75. The larger of MoveSet +0x1C0 and +0x1C2 goes to
+`Enemy_OutsideArrivalTolerance` (0x6498D0). This function measures local
+XY separation and calls 0x6497C0, which checks height against EnemyData
++0x3C. The earlier name implied that this was a path query. The path lookup
+is separate at 0x662EC0. See [the restore test](CHECKPOINT_VALIDATION.md#croft-manor)
+for the observed descent. Pursuit limits on the stairs and pillars remain open.
 
 ## Shared runtime records
+
+### Message delivery on the Arctic dive
+
+Two native replays of the end of scene 9071 delivered messages to the same
+two listeners in opposite orders. Their map keys included program addresses.
+The PC subscriber function at `0x5D0700` appends list entries at `0x5D0796`
+and `0x5D07BC`. Dispatch at `0x5D0670` reads the head at `0x5D06A5`.
+`Runtime::deliverMessage` visits auxiliary scripts in creation order using
+their decreasing, saved UIDs. The native check in `ch19_thin_ice_dive` expects
+`9071:61 → -28:24 → -11:24 → -23:24 → -11:27`. The negative identifiers
+are native script instances. PC list operations support the ordering rule.
+Relative subscription order across different classes of listener still needs a trace.
 
 ### Effects at the water surface
 
@@ -239,6 +409,70 @@ These are relative native observations. The PC onset still needs a matching reco
 The [early routes](EARLY_CAMPAIGN.md), [checkpoint tests](CHECKPOINT_VALIDATION.md) and
 [later routes](LATE_CAMPAIGN.md) record the level-specific controllers, contact windows, function references
 and remaining comparison gaps. No executable, asset dump, save or extracted clip is part of the release.
+
+## Mexico window lever
+
+The [window route](https://tombraiders.net/stella/walks/TR8walk/details/unnamed2.html)
+loads the post as Lara steps backwards out of the opening. The script in
+`l4_trailstart` separates hooking the ring from starting the mechanism.
+
+| Event | Original dispatch | Result |
+|---|---|---|
+| Hook reaches the target | `0x6CBF20` message 0x103, `0x6A35E0`, `0x799840` | Post 6695 (16028, parent 16052) receives vt 46. Field +12 becomes 1 before vt 57 and state 1. |
+| Leave volume 6696 | Type 16029 vt 71, words 8–18 | Check field +12 on the post referenced at +36. Only a true value reaches 16052 fn 7, vt 59, command 0. |
+| Enter 6696 | Type 16029 vt 70, word 8 | Call 16052 fn 8, vt 60, command 1. |
+| Hook comes off | State 1, fn 9, words 7–30 | `larabase` 26 (`0x777C30`) no longer matches the attached instance. Clear +12, send command 1 and call vt 58. |
+
+In `ca_ei_lever_grapple_post` section 0 starts in 2 after initialization.
+Command 0 enters 1 and drives joint 0 at 158.028 with force 474.083.
+The X rail travels 1,264.22 game units. Joint 1 carries the gate on a Z rail
+with 948.167 units of travel. The 0.75 link moves it into section 1's watched
+interval [158.028, 1,580.28). Command 1 changes section 0 from 1 to 3, with
+the motor off. After 1.5 seconds it brakes in 2 unless command 0 restarts it.
+
+The 0.78.0 fixture at (61161, −42611, 4948) exercises the motor from below
+and misses the exit condition. I discarded an initial PC measurement at
+(63705, −42767, 6530) because Y changed by over 3,600 units before input.
+
+### PC window exit and gate travel
+
+Isolated GOG observation at 60 Hz after loading `l4_trailstart` on foot.
+Settle inside the room and check the start for unwanted motion. Local feet
+(63640, −42767, 6512.85), yaw 180°, camera following −X. The input intervals
+are half-open. Press Grapple [8, 15), Back [100, 156), Drop [710, 718).
+The earlier run with Back held until 265 also started the motor on 136.
+
+The root of 6695 stayed still. Capture all three child instances of
+`ca_ei_lever_grapple_post`. In these loads the post is X of 1073742005,
+the gate Z of 1073742006 and the ring X of 1073742007. Identify the models
+again on another load. Values are displacements from the first sample.
+
+| Tick | Post X | Gate Z | Observation |
+|---:|---:|---:|---|
+| 101 | −0.04 | −0.03 | T1441 enters S731, request 111. She backs up facing the post. |
+| 136 | 0.37 | 0.28 | T1406 enters S336, request 197. The gate begins to rise. |
+| 183 | 118.73 | 88.66 | T462 enters S312 after 47 samples. Feet are near (64242, −42770, 5827). |
+| 219 | 213.54 | 159.82 | First sampled gate displacement above 158.028. |
+| 480 | 900.96 | 675.39 | S341, feet near Z 5090. |
+| 709 | 1265.99 | 949.44 | Still roped, feet near Z 4688. |
+| 710 | 1266.00 | 949.44 | Release. Lara lands outside on tick 742. |
+| 803 | 1266.17 | 949.63 | Near the upper limit as the return begins. |
+| 962 | 201.40 | 151.06 | Back below the watched threshold. |
+| 979 | −5.93 | −4.44 | First sample through zero. Gate settles to −0.21 by 1360. |
+
+Maximum absolute link error over the 1,361 samples was 0.382 units or less.
+The gate moved during the ledge animation. This route never used Interact.
+The open interval above the watched threshold is not a measurement of player
+clearance. This capture ends outside and does not verify the sideways swing.
+
+In `0x72D4F0`, the condition for T1406, the instance stored at
+`0x72D539` comes from the chart agent at +8. After the caller removes the
+two query arguments, `0x72D5A0` loads that **player instance** for
+`0x4D9C20` (+0x20). The second base, returned by `0x699300`, supplies the
+rope pivot via `0x4D8D90` (+0x80). With a jump target, the function tests
+the horizontal projection of the pivot relative to the player's position
+plus 316.05 along the horizontal markup normal (`0x5C3CC0`). A negative projection
+stores the target point (+0x9F0) and direction for the transition.
 
 ## Xibalba and the Andaman Sea
 

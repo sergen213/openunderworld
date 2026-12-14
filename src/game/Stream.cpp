@@ -775,6 +775,7 @@ void World::restoreCheckpointSave(const nlohmann::json& save) {
     restoreObjects(save.at("objects"));
     const nlohmann::json& runtime = save.at("runtime");
     restoreWorldRuntime(runtime);
+    rebuildRestoredObjects();
     // The scripts were saved knowing her unit: only another unit is news to them (World::tick), not a level load.
     playerUnit_ = runtime.at("playerUnit").get<std::string>();
     syncMaxHealth(); // the relics among `collected`
@@ -872,7 +873,7 @@ void World::unitsChanged(const std::optional<std::pair<std::string, int>>& ledge
 void World::rebuildCollision() {
     col_.clearParts();
     col_.markup.clear();
-    for (auto& [uid, in] : inserted_) in.markup = -1; // tickInserted adds the inserted poles' markups again
+    for (auto& [uid, in] : inserted_) in.markup = -1; // pole grips are rebuilt after object markup
     objectMarkup_.clear();                            // tickObjectMarkup below: after every unit's
     for (auto& u : units_) {
         // SAVE_BufferUnit / SAVE_RestoreUnit (0x5563D0 / 0x5560E0). Reapply before the renderer and collision share the group.
@@ -904,6 +905,7 @@ void World::rebuildCollision() {
     }
     col_.finishParts();
     tickObjectMarkup(); // the colliders (col_.dynamics) survive the rebuild
+    poseInserted(true); // a grip must already exist when joinStreams remaps Lara's attachment
 }
 
 void World::crossPortals(vec3 from, vec3 to) {
@@ -1148,12 +1150,7 @@ void World::cinematicStreamEvent(int32_t uid, uint32_t id) {
 }
 
 void World::beginCinematic(const std::string& stream) {
-    if (!units_.empty() && scriptUnits_ != unitsVersion_) { // the loaded units' scripted objects, as the first tick would
-        const auto refs = unitRefs();
-        script_.setUnits(refs);
-        enemies_.setUnits(refs);
-        scriptUnits_ = unitsVersion_;
-    }
+    syncScriptUnits();
     for (const auto& [uid, end] : cinematicEnds_)
         if (end.stream == stream) {
             script_.cinematicEvent(uid, 0);
@@ -1334,17 +1331,24 @@ void World::recentre(const std::string& unit) {
 }
 
 std::optional<std::pair<std::string, int>> World::markupOwner(int index) const {
+    if (index < 0) return std::nullopt;
     for (const auto& u : units_)
         if (index >= int(u.markupBase) && index < int(u.markupBase + u.data.col.markup.size()))
             return std::pair{u.data.name, index - int(u.markupBase)};
     for (const auto& [key, i] : objectMarkup_)
         if (i == index) return std::pair{"@" + std::to_string(key.first), key.second};
+    // Class 50 portables don't use model markup. Their long axis becomes item zero only while inserted.
+    for (const auto& [uid, in] : inserted_)
+        if (in.markup == index) return std::pair{"@" + std::to_string(uid), 0};
     return std::nullopt;
 }
 
 int World::markupIndex(const std::string& unit, int local) const {
     if (unit.starts_with('@')) {
-        const auto it = objectMarkup_.find({std::atoi(unit.c_str() + 1), local});
+        const int uid = std::atoi(unit.c_str() + 1);
+        if (const auto pole = inserted_.find(uid); local == 0 && pole != inserted_.end() && pole->second.markup >= 0)
+            return pole->second.markup;
+        const auto it = objectMarkup_.find({uid, local});
         return it == objectMarkup_.end() ? -1 : it->second;
     }
     for (const auto& u : units_)

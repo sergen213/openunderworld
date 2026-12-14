@@ -2516,6 +2516,41 @@ TEST(AiReal, Survey) {
     }
 }
 
+TEST(AiReal, StudyThrallsDescendWithTheExitHallLoaded) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto study = game::loadUnitData(bf, "l3_secretchamber");
+    auto entry = game::loadUnitData(bf, "l3_stairhall");
+    auto exit = game::loadUnitData(bf, "l3_chamberrockhall");
+    study.col.build();
+    game::ai::Enemies es;
+    es.setBigfile(&bf);
+    // The exit brings layer 0 (radius 192). Selecting by body radius loses both routes on layer 4.
+    es.setUnits({{entry.name, entry.drm, {-1, -1, 0}}, {study.name, study.drm, {}}, {exit.name, exit.drm, {0, 1, -1}}});
+    const game::ai::Target lara{{-28343, 1894, -1773}};
+    for (const int uid : {4684, 4685}) {
+        SCOPED_TRACE(uid);
+        es.birth(uid);
+        auto it = std::ranges::find_if(es.all(), [uid](const auto& e) { return e->uid() == uid; });
+        ASSERT_NE(it, es.all().end());
+        auto& e = **it;
+        ASSERT_EQ(e.type().navLayer, 4u);
+        e.nav = es.navFor(e.type());
+        ASSERT_NE(e.nav, nullptr);
+        ASSERT_EQ(e.nav->links(), 4u);
+        ASSERT_GE(e.nav->locate(e.position()), 0);
+        ASSERT_GT(e.position().z, 150);
+        int jumps = 0;
+        for (int i = 0; i < int(20 / kDt) && e.position().z > -1750; ++i) {
+            const auto previous = e.state().leap;
+            e.tick(study.col, lara, {}, kDt);
+            if (!previous && e.state().leap) ++jumps;
+        }
+        EXPECT_EQ(jumps, 2);
+        EXPECT_LE(e.position().z, -1750) << e.state().clip;
+    }
+}
+
 // NavPower links (unit data +0x44 / +0x48): l4_ballcourt has 4 strips (drops of ~1058 from the court terrace), each
 // type 0, usage 0xFFFF; the panther's usage (node +0x14C) is bit 2, the poacher's bit 1. On the panther's layer the
 // first strip joins the terrace to the ground below: chasing Lara down there, a panther runs to the edge and jumps
@@ -2543,6 +2578,8 @@ TEST(AiReal, BallcourtPantherJumpsDownALink) {
     EXPECT_FALSE(l0.fromB);
     const auto panther = game::ai::loadEnemyType(bf, "cat_panther");
     const auto poacher = game::ai::loadEnemyType(bf, "poacher");
+    EXPECT_EQ(panther->navLayer, 4u);
+    EXPECT_EQ(poacher->navLayer, 3u);
     EXPECT_EQ(panther->linkUsage, 4);
     EXPECT_EQ(poacher->linkUsage, 2);
     EXPECT_EQ(panther->jumpDown.start, "jump_down_start");
@@ -2557,6 +2594,9 @@ TEST(AiReal, BallcourtPantherJumpsDownALink) {
     es.setUnits({{u.name, u.drm, vec3(0)}});
     const game::ai::NavMesh* nav = es.navFor(*panther);
     ASSERT_NE(nav, nullptr);
+    EXPECT_FLOAT_EQ(nav->radius, 250.0f);
+    ASSERT_NE(es.navFor(*poacher), nullptr);
+    EXPECT_FLOAT_EQ(es.navFor(*poacher)->radius, 100.0f);
     std::fprintf(stderr, "l4_ballcourt: panther layer radius %.0f, %zu areas, %zu links snapped\n", nav->radius, nav->size(), nav->links());
     ASSERT_GE(nav->links(), 1u);
     const vec3 a = (l0.a[0] + l0.a[1]) * 0.5f, b = (l0.b[0] + l0.b[1]) * 0.5f;

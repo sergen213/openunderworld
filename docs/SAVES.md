@@ -116,6 +116,8 @@ Additional optional v3 fields carry puzzle state across a load.
   ending's committed save starts Treasure Hunt at `l1_seatop` using that target and the ending's ReachedLevel.
 - `player.controller.interaction` in a live save retains walk-up alignment, pending use, handle, insert/remove
   timing, the associated clip resources and interaction button state. References use authored record indices.
+- The live controller also keeps the jump target flags and class, the stop at a beam end, a queued fast
+  climb and the remaining ladder take-off delay. Older version 3 saves default these fields to zero or false.
 
 Ledge and water indices are stored as (unit, index within that unit), not as indices into the merged collision mesh.
 That index depends on which units happen to be loaded and in what order.
@@ -192,6 +194,14 @@ starts after the highest surviving ID. Actor records preserve any pending birth 
 Each generated child's script has a distinct ID with bit `0x10000000` set, so it can coexist with
 the generator that created it. The loader rebuilds those scripts from their object data before the
 next simulation tick. A posted message stays in the script queue even when its sender leaves the room.
+
+`runtime.calls` preserves the ordered calls waiting for the next simulation tick. Each entry stores
+the recipient, method and arguments. For example, reloading just after the Yggdrasil manager queues
+its disable and removal methods must deliver both once, in order. A missing array means an empty queue.
+
+On the first tick after a load, the world reconstructs the original Jolt bodies and constraints
+before applying the physics recording. Saving again before that tick copies the pending recording
+intact. Recording the partially rebuilt scene instead lost the six joints in the Yggdrasil fixture.
 
 A state in a shifted room records the optional `frame` translation. Positions on disk remain in the
 unit's local frame. The engine uses double precision for the coordinate conversion and retains the

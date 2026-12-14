@@ -1537,6 +1537,7 @@ void World::tickCombat(const Actions& a, float dt) {
     const bool bike = s.state == State::Vehicle, rope = onRope(s.state), oneHand = bike || rope;
     const auto allowed = [&](Weapon wpn) {
         if (c.headShot >= 0) return true; // the move's clip holds the gun (State::Use)
+        if (held_ && s.water >= 0) return false; // PC S185 keeps section 1 on the carry loop until release
         return bike ? ridingBike() && bikeWeapon(wpn) : rope ? bikeWeapon(wpn) : canShoot(s, wpn);
     };
     if (weaponPressed && c.headShot < 0) {

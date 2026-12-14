@@ -101,7 +101,7 @@ EnemyBehavior_PatrolAttack	.?AVEnemyBehavior_PatrolAttack@@	008ad6dc	0085758c		1
 EnemyBehavior_PatrolIncr	.?AVEnemyBehavior_PatrolIncr@@	008ad638	0085744c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_PatrolLookTurn	.?AVEnemyBehavior_PatrolLookTurn@@	008ad688	008574ec		18	5	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_PatrolMove	.?AVEnemyBehavior_PatrolMove@@	008ad660	0085749c		18	6	0	1	EnemyBehavior	EnemyBehavior									yes
-EnemyBehavior_Puppet	.?AVEnemyBehavior_Puppet@@	008ad200	00856c2c		18	2	0	1	EnemyBehavior	EnemyBehavior									yes
+EnemyBehavior_Puppet	.?AVEnemyBehavior_Puppet@@	008ad200	00856c2c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_RangedCombat	.?AVEnemyBehavior_RangedCombat@@	008ad08c	0085690c		18	3	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_ReactGrenadeAttach	.?AVEnemyBehavior_ReactGrenadeAttach@@	008af504	0085aa5c		18	2	0	1	EnemyBehavior	EnemyBehavior									yes
 EnemyBehavior_ReactToAdrenaline	.?AVEnemyBehavior_ReactToAdrenaline@@	008adc08	0085822c		18	2	0	1	EnemyBehavior	EnemyBehavior				0x1a	006196c0				yes
@@ -205,7 +205,7 @@ EnemyState_PanicDive	.?AVEnemyState_PanicDive@@	008af770	0085b044		17	1	0	1	Enem
 EnemyState_PanicIdle	.?AVEnemyState_PanicIdle@@	008af700	0085af4c		17	1	0	1	EnemyState	EnemyState									yes
 EnemyState_PanicRemoveAttachedGrenade	.?AVEnemyState_PanicRemoveAttachedGrenade@@	008af794	0085b08c		17	2	0	1	EnemyState	EnemyState									yes
 EnemyState_PanicTurn	.?AVEnemyState_PanicTurn@@	008af724	0085afa4		17	1	0	1	EnemyState	EnemyState									yes
-EnemyState_Puppet	.?AVEnemyState_Puppet@@	008ae1f0	008595c4		17	2	0	1	EnemyState	EnemyState									yes
+EnemyState_Puppet	.?AVEnemyState_Puppet@@	008ae1f0	008595c4		17	3	0	1	EnemyState	EnemyState									yes
 EnemyState_Regenerate	.?AVEnemyState_Regenerate@@	008af7f4	0085b134		17	3	0	1	EnemyState	EnemyState									yes
 EnemyState_RegenerateDeath	.?AVEnemyState_RegenerateDeath@@	008af7c8	0085b0d4		17	5	0	1	EnemyState	EnemyState									yes
 EnemyState_Reload	.?AVEnemyState_Reload@@	008adfc8	008590e4		17	2	0	1	EnemyState	EnemyState									yes
@@ -308,7 +308,7 @@ JobHarness_JobClothSimulate	.?AVJobHarness_JobClothSimulate@@	0088f79c	00843ce8	
 JobHarness_JobInflate	.?AVJobHarness_JobInflate@@	008a7194	0084d754		1	0	0	1	cdc::JobHarness	cdc::JobHarness									yes
 JobHarness_JobMemCopy	.?AVJobHarness_JobMemCopy@@	008a71bc	0084d788		1	0	0	1	cdc::JobHarness	cdc::JobHarness									yes
 JobHarness_JobOcclTreeIntersections	.?AVJobHarness_JobOcclTreeIntersections@@	008a71f8	0084da6c		1	0	0	1	cdc::JobHarness	cdc::JobHarness									yes
-JobHarness_fxParticleDraw	.?AVJobHarness_fxParticleDraw@@	008a6e50	0084c458		1	0	0	1	cdc::JobHarness	cdc::JobHarness									yes
+JobHarness_fxParticleDraw	.?AVJobHarness_fxParticleDraw@@	008a6e50	0084c458		1	1	0	1	cdc::JobHarness	cdc::JobHarness									yes
 JobHarness_fxParticleUpdate	.?AVJobHarness_fxParticleUpdate@@	008a6e84	0084c4b0		1	0	0	1	cdc::JobHarness	cdc::JobHarness									yes
 JumpState	.?AVJumpState@@	008b0774	0085e258		5	1	0	3	TopLevelPlayerState	StateObj							00769bb0		yes
 LadderRungAlignAnimTarget	.?AVLadderRungAlignAnimTarget@@	008b0964	0085ec5c		2	1	0	1	cdc::AnimTarget	cdc::AnimTarget	0x10	medium	74dc81:574940:inline				0074c830		yes
@@ -323,7 +323,7 @@ MarkupManager	.?AVMarkupManager@@	008aa8e8	00853f54		11	1	0	0		MarkupManager				
 MaterialSection	.?AVMaterialSection@@	008a6fdc	0084c8d4		22	4	0	1	ResolveSection	ResolveSection							005505e0		yes
 ModelParticleDrawable	.?AVModelParticleDrawable@@	008aa904	00853ffc		14	3	0	1	cdc::IDrawable	cdc::IDrawable	0x18	medium	543136:574940:ctor	0x18	005c5300	005c53c0	005c53c0		yes
 ModelViewCamera	.?AVModelViewCamera@@	008ac4c8	0085614c		28	2	0	3	BaseDebugCamera	ICamera				0xd8	006053a0		005e36c0		yes
-MonitorDrawable	.?AUMonitorDrawable@@	008afdb4	0085d468		12	5	1	3	cdc::InstanceDrawable	cdc::IDrawable				0x374	006d0c20	006d1910	006d1f90		yes
+MonitorDrawable	.?AUMonitorDrawable@@	008afdb4	0085d468		12	6	1	3	cdc::InstanceDrawable	cdc::IDrawable				0x374	006d0c20	006d1910	006d1f90		yes
 MoveToPositionState	.?AVMoveToPositionState@@	008b04f8	0085e060		5	0	0	3	TopLevelPlayerState	StateObj							00769bb0		yes
 MultiFileSystem	.?AVMultiFileSystem@@	0088f950	008440ec		15	0	0	1	cdc::FileSystem	cdc::FileSystem				0x580	004737f0	00473920	00473920		yes
 MusicReceiver	.?AVMusicReceiver@@	008a92d0	00850860		5	0	0	2	cdc::FileAllocatedReceiver	cdc::FileReceiver							00583d00		yes
@@ -475,7 +475,7 @@ NtSightSensor	.?AVNtSightSensor@@	008b3fe4	008600bc		2	0	0	1	ScriptInstanceSenso
 NtSightSensorInst	.?AVNtSightSensorInst@@	008b4000	008600c8		4	0	0	2	ScriptInstanceSensorInst	cdc::RCObject				0x38	00779aa0	00779ea0	00779ea0		yes
 NtSightSensor_ScriptType	.?AVNtSightSensor_ScriptType@@	008b813c	008631cc		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtSoundEndType_ScriptType	.?AVNtSoundEndType_ScriptType@@	008b8188	00863250		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
-NtSoundGroup_ScriptType	.?AVNtSoundGroup_ScriptType@@	008b81b0	00863298		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
+NtSoundGroup_ScriptType	.?AVNtSoundGroup_ScriptType@@	008b81b0	00863298		13	3	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
 NtSoundInst	.?AVNtSoundInst@@	00890c94	00846f94		2	0	0	1	cdc::RCObject	cdc::RCObject						004acee0	004ae640		yes
 NtSoundThread	.?AVNtSoundThread@@	00890ab8	00846330		8	2	0	2	cdc::ScriptThread	cdc::RCObject						004aa780	004aa780		yes
 NtSound_ScriptType	.?AVNtSound_ScriptType@@	008b8164	00863210		13	2	0	2	cdc::NativeScriptType	cdc::RCObject							007ad960		yes
@@ -745,8 +745,8 @@ cdc::BaseInstanceAnchor	.?AVBaseInstanceAnchor@cdc@@	008aa5fc	00853738		7	0	0	1	
 cdc::BaseInstanceBoneAnchor	.?AVBaseInstanceBoneAnchor@cdc@@	00890b2c	0084644c		7	0	0	1	cdc::IAnchor	cdc::	0xc	high	4ab2e5:574940:inline;5b1c35:574940:inline				004a5b20		yes
 cdc::CapturedModel	.?AVCapturedModel@cdc@@	00891210	00848cd0		7	2	0	1	cdc::RenderResource	cdc::				0xc8	004f5780	004f4af0	004f5800		yes
 cdc::CenterOfMassAnchor	.?AVCenterOfMassAnchor@cdc@@	00890a90	00845dc4		7	1	0	1	cdc::IAnchor	cdc::	0xc	high	4a7624:574940:inline;5b1c85:574940:inline				004a5b20		yes
-cdc::CinematicHandler	.?AVCinematicHandler@cdc@@	0088f70c	0084399c		7	0	0	1	cdc::MediaStreamHandler	cdc::						00454280	00454280		yes
-cdc::CinematicHandlerImpl	.?AVCinematicHandlerImpl@cdc@@	0088f730	008439d0		7	1	0	2	cdc::CinematicHandler	cdc::				0x114	004542c0	00456fd0	00457970		yes
+cdc::CinematicHandler	.?AVCinematicHandler@cdc@@	0088f70c	0084399c		7	1	0	1	cdc::MediaStreamHandler	cdc::						00454280	00454280		yes
+cdc::CinematicHandlerImpl	.?AVCinematicHandlerImpl@cdc@@	0088f730	008439d0		7	2	0	2	cdc::CinematicHandler	cdc::				0x114	004542c0	00456fd0	00457970		yes
 cdc::CommonMaterial	.?AVCommonMaterial@cdc@@	008a2388	0084902c		4	0	0	1	cdc::IMaterial	cdc::							00505870		yes
 cdc::CommonRenderModelInstance	.?AVCommonRenderModelInstance@cdc@@	008911e4	00848c5c		28	3	0	2	cdc::RenderModelInstance	cdc::				0x24	004f4580		004f55b0;0050e330		yes
 cdc::CullingAllocator	.?AVCullingAllocator@cdc@@	008a7440								cdc::									base-only
@@ -826,7 +826,7 @@ cdc::MemBlockHeap	.?AVMemBlockHeap@cdc@@	008a9e40	008518dc		3	0	0	1	cdc::Heap	cd
 cdc::MemHeapAllocator	.?AVMemHeapAllocator@cdc@@	008a9e60	008518ec		28	0	0	3	cdc::GameHeapAllocator	cdc::				0x2c	00599b10		00599b90		yes
 cdc::ModelMarkerAnchor	.?AVModelMarkerAnchor@cdc@@	008aa8c4	00853f34		7	2	0	1	cdc::IAnchor	cdc::	0x14	high	4ab325:574940:ctor;4ab365:574940:ctor;5be215:574940:inline	0x14	005be1a0		004a5b20		yes
 cdc::MultiplexStream	.?AVMultiplexStream@cdc@@	008a9240								cdc::									base-only
-cdc::MultiplexStreamImpl	.?AVMultiplexStreamImpl@cdc@@	008a9350	0085094c		10	0	0	2	cdc::MultiplexStream	cdc::				0x7a8	00585750	005858d0	00588b80		yes
+cdc::MultiplexStreamImpl	.?AVMultiplexStreamImpl@cdc@@	008a9350	0085094c		10	1	0	2	cdc::MultiplexStream	cdc::				0x7a8	00585750	005858d0	00588b80		yes
 cdc::NativeBuiltIn	.?AVNativeBuiltIn@cdc@@	008a7878	0084e15c		3	0	0	0		cdc::									yes
 cdc::NativeBuiltInImpl	.?AVNativeBuiltInImpl@cdc@@	008a7a20	0084e5d4		3	0	0	1	cdc::NativeBuiltIn	cdc::	0x14	medium	57ec9f:574940:ctor	0x14	0057bf90	0057c660	0057c660		yes
 cdc::NativeScriptType	.?AVNativeScriptType@cdc@@	008a7854	0084e124		13	3	0	1	cdc::RCObject	cdc::				0x21	00574b20;00574b60	00574bb0;005760c0	005760c0		yes
@@ -846,7 +846,7 @@ cdc::PCDepthSurface	.?AVPCDepthSurface@cdc@@	008a2ce4	0084a5ec	0084a5d4@4	1	0	1	
 cdc::PCDeviceBaseTexture	.?AVPCDeviceBaseTexture@cdc@@	008a2c0c	0084a748		13	0	0	1	cdc::PCInternalResource	cdc::						00520f20	00520f20		yes
 cdc::PCDeviceCubeTexture	.?AVPCDeviceCubeTexture@cdc@@	008a328c	0084a788		13	0	0	2	cdc::PCDeviceBaseTexture	cdc::				0x5c	00520fa0	00521070	00521380		yes
 cdc::PCDeviceCubeTexture::PCCubeMapSurface	.?AVPCCubeMapSurface@PCDeviceCubeTexture@cdc@@	008a3254	0084a780		1	0	0	1	cdc::PCSurface	cdc::									yes
-cdc::PCDeviceManager	.?AVPCDeviceManager@cdc@@	008a32b8	0084b54c		4	0	0	0		cdc::	0x29c	medium	523a17:574940:ctor	0x29c	005236e0;00523810				yes
+cdc::PCDeviceManager	.?AVPCDeviceManager@cdc@@	008a32b8	0084b54c		4	1	0	0		cdc::	0x29c	medium	523a17:574940:ctor	0x29c	005236e0;00523810				yes
 cdc::PCDeviceTexture	.?AVPCDeviceTexture@cdc@@	008a2be8	0084b67c	0084b674@16	14	1	1	3	cdc::PCDeviceBaseTexture;cdc::PCSurface	cdc::	0x48	high	52545e:574940:ctor;525561:574940:ctor	0x48	00523d70	00524590	00524770		yes
 cdc::PCDynamicTexture	.?AVPCDynamicTexture@cdc@@	008a32e0	0084b63c		13	1	0	2	cdc::PCDeviceBaseTexture	cdc::				0x28	00523d10	005242d0	005242d0		yes
 cdc::PCDynamicVertexBuffer	.?AVPCDynamicVertexBuffer@cdc@@	008a3354	0084b734		5	0	0	1	cdc::PCVertexBuffer	cdc::				0x18	00524800		005247e0		yes
@@ -876,7 +876,7 @@ cdc::PCRenderDepthSurface	.?AVPCRenderDepthSurface@cdc@@	008a27c4	0084985c		1	0	
 cdc::PCRenderDevice	.?AVPCRenderDevice@cdc@@	008a2570	008492cc	008493e8@4	70	11	1	2	cdc::RenderDevice;cdc::PCInternalResource	cdc::				0xfdfc	005088a0	005092c0	00509ac0		yes
 cdc::PCRenderEffect	.?AVPCRenderEffect@cdc@@	008a2a34	00849c04		1	0	0	0		cdc::						00516dd0;0051ae20	00516dd0		yes
 cdc::PCRenderImage	.?AVPCRenderImage@cdc@@	008a25b4	00849474		11	3	0	2	cdc::IRenderImage	cdc::				0xc	00509e30		00509e50		yes
-cdc::PCRenderLight	.?AVPCRenderLight@cdc@@	008a2640	00849594	0084958c@4	27	5	1	3	cdc::IRenderLight;cdc::PCExternalResource	cdc::				0x118	0050b120	0050b1e0	0050a3a0;0050b1e0		yes
+cdc::PCRenderLight	.?AVPCRenderLight@cdc@@	008a2640	00849594	0084958c@4	27	8	1	3	cdc::IRenderLight;cdc::PCExternalResource	cdc::				0x118	0050b120	0050b1e0	0050a3a0;0050b1e0		yes
 cdc::PCRenderModel	.?AVPCRenderModel@cdc@@	008a2684	00849704	008496fc@4	15	2	1	3	cdc::RenderMesh;cdc::PCExternalResource	cdc::				0x48	0050ea80	0050e370	0050eb00		yes
 cdc::PCRenderModelInstance	.?AVPCRenderModelInstance@cdc@@	008a271c	00849764	008497d8@36	28	4	1	4	cdc::CommonRenderModelInstance;cdc::PCExternalResource	cdc::				0x39	0050e8c0	0050f6d0	004f55b0;0050e960;0050f6d0		yes
 cdc::PCRenderSurface	.?AVPCRenderSurface@cdc@@	008a27ec								cdc::									base-only

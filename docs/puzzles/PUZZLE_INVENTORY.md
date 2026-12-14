@@ -13,6 +13,12 @@ on the command line is different from the 01–21 section index.
 
 ## Prologue and Mediterranean Sea
 
+The eye door has two recorded solutions. In the [four-turn route](../../tests/selftests/ch02_avalon_eyes_and_treasures.json)
+fit both handles and turn top, left, right, right. In the [seven-turn route](../../tests/selftests/ch02_avalon_handle_recovery.json)
+fit the right handle first, turn right twice and top once, then fit the left handle.
+Turn left, top, left, left. The left disk finishes in a different orientation.
+Both routes check the display and the passage into the next unit.
+
 | Section and detailed rows | Required chain | Optional routes, failure and recovery |
 |---|---|---|
 | [C01 · No Illusions](../matrix/01_prologue.md) · 01–16 | Escape the fire, use the handle, crawl under debris, grapple the obstruction, traverse the broken ledge, move the chest, cross the collapsing floor, swing and descend to the hall scene. | Check the health pickup, fire and fall deaths, dropping from the rope, releasing the chest and restarting on either side of the collapse. The hall starts the flashback. |

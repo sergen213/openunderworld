@@ -286,6 +286,8 @@ json controllerJson(const game::World& w, const game::PlayerState& p) {
             {"airBrake", {vec2j(p.jumpVel0), p.jumpStick0}},
             {"aim", {markupRef(w, p.aimMarkup), p.aimSeg, p.aimT, p.aimSide, p.aimLeft, p.aimPerch}},
             {"jumpQuery", p.jumpQuery},
+            {"aimFlags", p.aimFlags}, {"aimClass", p.aimClass},
+            {"beamStopped", p.beamStopped}, {"fastAgain", p.fastAgain}, {"takeOffWait", p.takeOffWait},
             {"climb", {markupRef(w, p.climbHold), p.climbStance, p.climbWarp, vec(p.climbNormal), vec(p.climbFrom),
                        vec(p.climbTo), p.climbYawFrom, p.climbYawTo}},
             {"grapple", {p.grappleUid, vec(p.grappleAnchor), p.ropeLength, int(p.grappleKind), bends, p.ropeMax}},
@@ -340,6 +342,11 @@ void applyController(const json& c, const game::World& w, game::PlayerState& p) 
         p.aimPerch = am->at(5);
     }
     p.jumpQuery = c.value("jumpQuery", uint8_t(0)); // older saves: none (the player data's fall heights)
+    p.aimFlags = c.value("aimFlags", uint16_t(0));
+    p.aimClass = c.value("aimClass", int8_t(0));
+    p.beamStopped = c.value("beamStopped", false);
+    p.fastAgain = c.value("fastAgain", false);
+    p.takeOffWait = c.value("takeOffWait", 0.0f);
     const auto& cl = c.at("climb");
     p.climbHold = ref(cl.at(0)), p.climbStance = cl.at(1), p.climbWarp = cl.at(2), p.climbNormal = vec(cl.at(3));
     p.climbFrom = vec(cl.at(4)), p.climbTo = vec(cl.at(5)), p.climbYawFrom = cl.at(6), p.climbYawTo = cl.at(7);
@@ -476,7 +483,7 @@ static void restoreWorld(const SaveGame& save, game::World& world) {
             if (unit.empty()) return -1;
             const int i = world.markupIndex(unit, index);
             // An object's markup ("@uid", World::tickObjectMarkup) exists once the object stands as saved: a ledge on it
-            // is resolved at the end (World::restoreObjectMarkup).
+            // is resolved at the end (World::rebuildRestoredObjects).
             if (i < 0 && unit.starts_with('@')) return -1;
             if (i < 0) throw SaveError(std::string(what) + " " + std::to_string(index) + " of " + unit + " is not loaded");
             return i;
@@ -536,10 +543,10 @@ static void restoreWorld(const SaveGame& save, game::World& world) {
     world.mapReveal = save.reveal;
     try {
         world.restoreObjects(save.objects);
+        world.rebuildRestoredObjects(objectLedge ? save.ledgeUnit : std::string{}, save.ledgeIndex);
     } catch (const std::runtime_error& e) {
         throw SaveError(e.what());
     }
-    if (objectLedge) world.restoreObjectMarkup(save.ledgeUnit, save.ledgeIndex);
     // Last, after every restore above that replaces her state (each forgets the camera): the swim turn's view yaw of
     // the tick before, so the first tick turns her with the camera as the uninterrupted game does.
     if (!airborne && save.cameraSeenYaw) world.seeCamera(*save.cameraSeenYaw);

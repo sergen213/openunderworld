@@ -53,7 +53,7 @@ EnemyBehavior_AtCoverStepOutOfCover	0085a62c	16	3	0	EnemyBehavior
 EnemyBehavior_Attack	0085804c	17	3	0	EnemyBehavior
 EnemyBehavior_Circle	00856d6c	18	4	0	EnemyBehavior
 EnemyBehavior_CircleTurn	0085aaac	18	3	0	EnemyBehavior
-EnemyBehavior_Close	00856b3c	18	2	1	EnemyBehavior
+EnemyBehavior_Close	00856b3c	18	3	1	EnemyBehavior
 EnemyBehavior_CloseCombat	008580ec	17	3	1	EnemyBehavior
 EnemyBehavior_CloseInCover	0085818c	16	3	0	EnemyBehavior
 EnemyBehavior_Combat	0085686c	15	3	1	EnemyBehavior
@@ -78,7 +78,7 @@ EnemyBehavior_JumpOver	0085712c	16	3	0	EnemyBehavior
 EnemyBehavior_JumpOverJump	008571cc	15	3	0	EnemyBehavior
 EnemyBehavior_JumpOverTurn	0085717c	14	3	0	EnemyBehavior
 EnemyBehavior_Jump_Turn	0085726c	15	3	0	EnemyBehavior
-EnemyBehavior_Melee	00856b8c	17	3	0	EnemyBehavior
+EnemyBehavior_Melee	00856b8c	17	4	0	EnemyBehavior
 EnemyBehavior_MoveAway	0085a8ac	15	3	0	EnemyBehavior
 EnemyBehavior_MoveBy	0085a80c	15	3	0	EnemyBehavior
 EnemyBehavior_MoveByCombat	0085aa04	18	2	0	EnemyBehavior
@@ -331,7 +331,7 @@ NsCoreBase	008457dc	9	0	0	cdc::ScriptObject;cdc::GCObject
 NsCoreBase_ScriptType	00861eec	10	4	0	cdc::NativeScriptType;cdc::RCObject
 NsDLCSystem	008600dc	9	0	0	NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsDLCSystem_ScriptType	00862574	10	3	0	cdc::NativeScriptType;cdc::RCObject
-NsDispatcherBase	00846418	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
+NsDispatcherBase	00846418	11	3	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsDispatcherBase_ScriptType	0086252c	10	4	0	cdc::NativeScriptType;cdc::RCObject
 NsEnemyBase	0085fed8	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsEnemyBase_ScriptType	008625f8	10	4	0	cdc::NativeScriptType;cdc::RCObject
@@ -344,7 +344,7 @@ NsGameGlobalsBase_ScriptType	008626c8	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsGeneratorBase	0085ffb0	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsGeneratorBase_ScriptType	00862754	10	4	0	cdc::NativeScriptType;cdc::RCObject
 NsInstance	00845988	11	1	0	NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
-NsInstance_ScriptType	008628ec	10	3	0	cdc::NativeScriptType;cdc::RCObject
+NsInstance_ScriptType	008628ec	10	4	0	cdc::NativeScriptType;cdc::RCObject
 NsLaraBase	0085ffe4	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsLaraBase_ScriptType	00862a38	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsOLBase	008473ec	9	0	0	NsCoreBase;cdc::ScriptObject;cdc::GCObject
@@ -362,7 +362,7 @@ NsScreenshotSystem_ScriptType	00863cc8	10	3	0	cdc::NativeScriptType;cdc::RCObjec
 NsTriggerPlaneBase	008464ec	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsTriggerPlaneBase_ScriptType	00863474	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsTriggerVolumeBase	00846520	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
-NsTriggerVolumeBase_ScriptType	008634c0	10	3	0	cdc::NativeScriptType;cdc::RCObject
+NsTriggerVolumeBase_ScriptType	008634c0	10	4	0	cdc::NativeScriptType;cdc::RCObject
 NsUIScreen	00847724	37	2	1	NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsUIScreen_ScriptType	00864794	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsUberObjectBase	00846554	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
@@ -377,7 +377,7 @@ NtAchievement_ScriptType	008620e0	11	3	0	cdc::NativeScriptType;cdc::RCObject
 NtAnchor_ScriptType	0086217c	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtAnchoredCamera	0085fddc	1	0	0	BaseScriptCamera
 NtAnchoredCamera_ScriptType	00861b58	11	2	0	cdc::NativeScriptType;cdc::RCObject
-NtAnimatedSequence	00845a5c	6	2	0	cdc::ScriptSequence;cdc::GCObject
+NtAnimatedSequence	00845a5c	6	3	0	cdc::ScriptSequence;cdc::GCObject
 NtAnimatedThread	008465f8	7	2	0	cdc::ScriptThread;cdc::RCObject
 NtAnimated_ScriptType	008621bc	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtAnimation_ScriptType	00862200	12	2	0	cdc::NativeScriptType;cdc::RCObject
@@ -392,7 +392,7 @@ NtCameraSettings_ScriptType	00862348	12	2	0	cdc::NativeScriptType;cdc::RCObject
 NtCameraShake_ScriptType	00862390	12	3	0	cdc::NativeScriptType;cdc::RCObject
 NtCameraSplineEvent_ScriptType	00861cdc	12	2	0	cdc::NativeScriptType;cdc::RCObject
 NtCameraSpline_ScriptType	00861c94	12	2	0	cdc::NativeScriptType;cdc::RCObject
-NtCamera_ScriptType	008622c4	11	2	0	cdc::NativeScriptType;cdc::RCObject
+NtCamera_ScriptType	008622c4	11	3	0	cdc::NativeScriptType;cdc::RCObject
 NtCell_ScriptType	008623d4	12	2	0	cdc::NativeScriptType;cdc::RCObject
 NtCineSequence	00845b50	6	2	1	cdc::ScriptSequence;cdc::GCObject
 NtCinematicEvent_ScriptType	008624a0	13	2	0	cdc::NativeScriptType;cdc::RCObject
@@ -403,7 +403,7 @@ NtClock_ScriptType	00861e94	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtCombatCamera	0085fdec	1	0	0	BaseScriptCamera
 NtCombatCamera_ScriptType	00861d28	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtCueingSoundSequence	00847494	6	2	0	cdc::ScriptSequence;cdc::GCObject
-NtDamageType_ScriptType	008624e8	13	3	0	cdc::NativeScriptType;cdc::RCObject
+NtDamageType_ScriptType	008624e8	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtEffectSequence	008468f0	6	2	0	cdc::ScriptSequence;cdc::GCObject
 NtEffect_ScriptType	008625b8	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtExplorationCamera	0085fdf4	1	0	0	BaseScriptCamera
@@ -415,7 +415,7 @@ NtGlobalEffect_ScriptType	0086279c	9	3	0	cdc::NativeScriptType;cdc::RCObject
 NtGlobalsRef_ScriptType	008627e4	9	3	0	cdc::NativeScriptType;cdc::RCObject
 NtHUDScreenMgr_ScriptType	00863bf4	11	3	0	cdc::NativeScriptType;cdc::RCObject
 NtHealth_ScriptType	00862828	11	2	0	cdc::NativeScriptType;cdc::RCObject
-NtInputAction_ScriptType	008628a8	13	3	0	cdc::NativeScriptType;cdc::RCObject
+NtInputAction_ScriptType	008628a8	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtInput_ScriptType	00862868	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtInstanceRef_ScriptType	00862930	12	2	0	cdc::NativeScriptType;cdc::RCObject
 NtInvSlot_ScriptType	00862974	13	2	0	cdc::NativeScriptType;cdc::RCObject
@@ -462,7 +462,7 @@ NtScreenshot_ScriptType	00863c84	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtSightSensor	008600bc	2	0	0	ScriptInstanceSensor
 NtSightSensorInst	008600c8	4	0	0	ScriptInstanceSensorInst;cdc::RCObject
 NtSightSensor_ScriptType	008631cc	13	2	0	cdc::NativeScriptType;cdc::RCObject
-NtSoundEndType_ScriptType	00863250	13	3	0	cdc::NativeScriptType;cdc::RCObject
+NtSoundEndType_ScriptType	00863250	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtSoundGroup_ScriptType	00863298	13	3	0	cdc::NativeScriptType;cdc::RCObject
 NtSoundInst	00846f94	2	0	0	cdc::RCObject
 NtSoundThread	00846330	6	2	0	cdc::ScriptThread;cdc::RCObject
@@ -786,7 +786,7 @@ cdc::MSFileSourceDisk	008441f8	8	0	0	cdc::MSFileSource
 cdc::MSFileSystem	0084425c	15	2	1	cdc::FileSystem
 cdc::MSFileSystem::File	008441e8	3	0	0	cdc::File
 cdc::MSFileSystem::Request	0084421c	9	1	0	cdc::FileRequest
-cdc::MarkerAnchor	00845968	6	1	0	cdc::IAnchor
+cdc::MarkerAnchor	00845968	6	3	0	cdc::IAnchor
 cdc::MediaStream	00843960	2	0	0	
 cdc::MemBlockHeap	008518dc	3	0	0	cdc::Heap
 cdc::MemHeapAllocator	008518ec	27	0	0	cdc::GameHeapAllocator;cdc::HeapAllocator;cdc::Allocator

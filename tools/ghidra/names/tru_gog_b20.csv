@@ -34,7 +34,7 @@ address,name,confidence,evidence
 0x582C00,Audio_SetFadeFlag,medium,docs/re/PLAYER_CHART.md:979 sets 0xCCDEA4 g_AudioFadeFlag = 1; zword decompile: g_ccdea4 = 1
 0x5866B0,MusStem_CmdFadeToLevel,medium,"docs/formats/AUDIO.md:319,356 music opcode 0x62: stem a0 fade to a2 over a1 beats, calls 0x586650 MusStem_SetFade every frame"
 0x586720,MusStem_CmdFadeToLevelQuarterBeats_guess,low,docs/formats/AUDIO.md:319 music opcode 0x66: same fade with a1/32 beats; sibling of 0x5866B0
-0x5B64F0,Instance_UpdatePhysProxyTarget,medium,decompile (decomp_all.c 380789): from the instance matrix/position sets the Havok proxy (+0x288) target rotation (PhysProxy_SetTargetRotation) and position (PhysProxy_SetTargetPosition_guess) then PhysProxy_Update; docs/formats/PHYSICS.md:381 the instance position is the target copied each frame
+0x5B64F0,Instance_UpdatePhysProxyTarget,high,0x5B655C chooses the selected segment or flag 0x400000 chooses instance +20. Otherwise the proxy targets segment 1 at matrices +70. Wine S1303 confirms segment 1 translation with follow position off.
 0x6187C0,Enemy_ProcessMessage_Thunk,medium,docs/GAMEPLAY.md:3893 object family 14 message 0x6164D0 Enemy_ProcessMessage is reached via 0x6187C0
 0x63C530,Enemy_Init_Thunk,medium,docs/GAMEPLAY.md:3893 object family 14 init 0x63C190 Enemy_Init is reached via 0x63C530
 0x63CCA0,INSTANCE_MakeNotifyPayload_E9_guess,low,"docs/re/PLAYER_CHART.md:983 INSTANCE_Post(inst, 0xE9, func_0x0063cca0(Lara instance, ..)); zword decompile: allocates a 0x40 block and stores an instance and a byte"
@@ -65,7 +65,7 @@ address,name,confidence,evidence
 0x6ECAF0,PlayerSense_SetTypeEnables,high,"decompile: for i=1..4 sets this+0x5C+i = 0 when arg==i or 4, = 1 when arg==0 (sense type enable bytes); no limb role anywhere"
 0x6ED050,Wetness_SetRegionMask,medium,"decompile: jump table on arg-1 (<=0x10) sets the +0x38 water / +0x3C mud / +0x40 slow-soak masks, else clears all three; broader than ""in water"""
 0x6EFD60,Player_FootLocksAllowed,medium,decompile: returns 1 unless a type-1 lock has no carrier instance (+0x610); returns true = allowed
-0x6F1270,Player_SetProxyShapeFromBlock,medium,"decompile: needs instance+0x288 proxy, applies a 10-float block via 0x48CD60 PhysProxy_SetCapsuleSize and 0x48CD80 PhysProxy_SetShapeOffset; property handler 0x766C50 -> 0x6F1270; blocks equal Wine capsule radius 79.01 / cylinder 189.63, so character proxy shape not hair. Callers in comments use the old name with this address (Chart.hpp:172, ChartShadow.cpp:1684, Game.hpp:905)"
+0x6F1270,Player_SetProxyShapeFromBlock,high,0x766C50 selects the main capsule or an attachment. 0x6F1304 through 0x6F13ED apply dimensions and local pose and bone binding on the proxy at +288.
 0x6FEDE0,PlayerSense_ActivateShape,medium,"zword decompile: finds the sensor shape record (+0x6C, 0x60 bytes, id at +4) and sets its active byte +0x51, clearing the other shapes of the same category; UI.md section 11.6 names it for property 0x579"
 0x7145D0,Player_HasStandingClearance,medium,disasm: calls 0x7144B0 line query and returns !(hit flag 0x44); true = standing height clear; drop _guess
 0x7162C0,PlayerAnim_BlendWeightsCallback,medium,"docs/re/PLAYER_CHART.md:405 Lara blendCallback +0xDC = 0x7162C0, dispatch table 0x7163EC on type-0x15; tests/test_anim.cpp:713"

@@ -28,7 +28,7 @@
 //   our unit frame), v = world velocity in units/s (Instance +0x2A0 is local: x left, y -forward; x 30), yaw =
 //   Instance +0x38 - 90 deg in degrees (our frame), var_lvx / var_lvy the raw local +0x2A0 x / y (units per 30 Hz frame);
 //   inputs = hex mask of the keys held while this frame was simulated (1 Fwd 2 Back 4 Left 8 Right 0x10 Jump 0x20
-//   Interact 0x40 Crouch 0x80 Sprint 0x100 Walk 0x200 Grapple). Extra columns: t30 (chart +0x508, state time in 30 Hz
+//   Interact 0x40 Crouch 0x80 Sprint 0x100 Walk 0x200 Grapple 0x400 Fire 0x800 Aim). Extra columns: t30 (chart +0x508, state time in 30 Hz
 //   frames, as ChartCore's), var_frame (gameTracker +0x24), var_tr (index of the last transition taken, +0x518), var_q
 //   (queued transition +0x514, -1 none), var_ub (upper-body chart state), var_an (Instance +0xC18 anim word),
 //   var_tpx/tpy/tpz/tyaw (raw tru position / yaw in radians), var_ms (wall ms), and VARS=name:base:hexoff[:f],...
@@ -362,6 +362,8 @@ static unsigned maskOf(int vk) {
     case 0xA0: case 0x10: return 0x80;   // LShift: sprint
     case 0xA4: case 0x12: return 0x100;  // LAlt: walk
     case 0x51: return 0x200;             // Q: grapple
+    case 1: case 0x48: return 0x400;     // Left mouse / H: fire
+    case 2: case 0x47: return 0x800;     // Right mouse / G: aim
     }
     return 0;
 }
@@ -602,7 +604,7 @@ int main(int argc, char** argv) {
                            : bc == 'k' ? (L ? rd32(L + 0x80) : 0) : bc == 'w' ? (L ? rd32(L + 0x84) : 0) : bc == 's' ? sc : bc == 'S' ? rd32(0xFADFB0)
                            : bc == 'm' ? rd32(0xE80534) : bc == 'D' ? (pd ? rd32(pd + vars[i].inner) : 0) : bc == 'q' ? (p ? rd32(p + 0x288) : 0) : bc == 'b' ? (p ? rd32(p + 0x90) : 0) : 0; // q: the player's Havok proxy *(p+0x288); b: the segment matrices *(p+0x90) (0x40 each, translation at +0x30: bone i's z is b:<i*0x40+0x38>:f)
                 DWORD v = bc == 'a' ? rd32(vars[i].off) : base ? rd32(base + vars[i].off) : 0; // a: absolute address
-                if (vars[i].isF) { float fv; memcpy(&fv, &v, 4); printf("\tvar_%s=%g", vars[i].name, fv); }
+                if (vars[i].isF) { float fv; memcpy(&fv, &v, 4); printf("\tvar_%s=%.9g", vars[i].name, fv); }
                 else printf("\tvar_%s=%lx", vars[i].name, v);
             }
             if (cam && camUntil != -1000) printf("\tvar_campin=%d", camOn);
@@ -640,9 +642,11 @@ int main(int argc, char** argv) {
         }
         // keys for the next frame (tick t + 1): a key is down over [down, up)
         int changed = 0;
+        mask = 0; // Keyboard and mouse can hold the same action. Releasing one leaves the other down.
         for (int i = 0; i < ne; ++i) {
-            if (st[i] == 0 && t + 1 >= dn[i]) { sendKey(vk[i], 0); mask |= maskOf(vk[i]); st[i] = 1; changed = 1; }
-            if (st[i] == 1 && t + 1 >= up[i]) { sendKey(vk[i], 1); mask &= ~maskOf(vk[i]); st[i] = 2; changed = 1; }
+            if (st[i] == 0 && t + 1 >= dn[i]) { sendKey(vk[i], 0); st[i] = 1; changed = 1; }
+            if (st[i] == 1 && t + 1 >= up[i]) { sendKey(vk[i], 1); st[i] = 2; changed = 1; }
+            if (st[i] == 1) mask |= maskOf(vk[i]);
         }
         if (padN) { // analogue stick for the next frame (tick t + 1): written at the frame end, before 0x483520 StickRateFilter_Update runs
             float x = 0, y = 0; int on = 0;

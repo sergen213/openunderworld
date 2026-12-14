@@ -89,8 +89,10 @@ bool sameClip(std::string_view a, std::string_view b) {
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return std::tolower(x) == std::tolower(y); });
 }
 
+} // namespace
+
 // The contract's input bitmask: 1 Fwd, 2 Back, 4 Left, 8 Right, 0x10 Jump, 0x20 Interact, 0x40 Crouch, 0x80 Sprint,
-// 0x100 Walk, 0x200 Grapple (the stick against the camera, 0.3 dead zone).
+// 0x100 Walk, 0x200 Grapple, 0x400 Fire, 0x800 Aim (the stick against the camera, 0.3 dead zone).
 unsigned inputMask(const Actions& a) {
     unsigned m = 0;
     if (a.move.y > 0.3f) m |= 1;
@@ -103,10 +105,10 @@ unsigned inputMask(const Actions& a) {
     if (a.sprint) m |= 0x80;
     if (a.walk) m |= 0x100;
     if (a.grapple) m |= 0x200;
+    if (a.fire) m |= 0x400;
+    if (a.aim) m |= 0x800;
     return m;
 }
-
-} // namespace
 
 // The chart's view of World / Player: input actions timed here from the same Actions the world got.
 struct Shadow::Impl : ChartContext, PlayerDriver {
@@ -1684,8 +1686,8 @@ bool Shadow::Impl::driveTick(World& world, Player& player, glm::vec2 move, const
     // property 1301 in force (0x515: the state chain's capsule block, 0x766C50 PSCPF_ProxyShapeBlock_Apply -> 0x6F1270 Player_SetProxyShapeFromBlock); ids no state sets keep their last value
     if (const Property* pp = rt->property(1301))
         if (const auto b = ch->proxyBlock(*pp))
-            d.proxy = Player::DriveStep::ProxyTarget::block(b->radius, b->cylinder, vec3(b->offset[0], b->offset[1], b->offset[2]),
-                                                            vec3(b->euler[0], b->euler[1], b->euler[2]));
+            d.proxy = ProxyTarget::block(b->radius, b->cylinder, vec3(b->offset[0], b->offset[1], b->offset[2]),
+                                         vec3(b->euler[0], b->euler[1], b->euler[2]));
     if (const Request* p = rt->pattern()) {
         // The clip's mirror: the agent's bit (+0xF4 0x20, transition flags 2 / 5), reflected again by a mirrored request
         // (pattern +0x20 flags bit 0x80); bool props 201 / 202 of the shimmy states (S432 left 201, S431 right 202) set / clear

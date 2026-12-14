@@ -144,6 +144,26 @@ Review any skipped row against a fresh decompilation. Renaming a parameter can a
 sibling parameters, so compare the complete signature and calling convention on a project copy first.
 The PC GOG project stores the durable names. The Zword disassembly serves as an independent check.
 
+### Puzzle pass on 2026-12-14
+
+The GOG project accepted 76 function names and 3 labels with no duplicate suffixes.
+The structure pass applied 796 fields across 19 types and left 49 overlapping fields alone.
+Of 107 reviewed parameters and locals, 58 already had the recorded name and 49 changed.
+After saving and reopening the project, a second pass kept all 107 and skipped none.
+The [study navigation pass](../puzzles/REVERSE_ENGINEERING.md#study-navigation-layers)
+then named six functions and applied 58 fields across EnemyAI and EnemyData without
+overlap. Ghidra changed 23 variables and kept 108. Reopening the project retained
+all 131 reviewed names. In particular `EnemyNav_Init` now distinguishes the two
+area handles and the spawn point. At +0x28 the enemy record carries `navLayer`,
+while the separate death record carries `regenTime`.
+This covers the reviewed rows only. Check the storage and definition site again before
+applying a name to a different executable.
+
+For the eye door, follow `boneIndex`, `followPosition` and `followRotation` from
+`0x48CDE0` to the segment lookup at `0x5B64F0`. The
+[insertion measurements](../puzzles/REVERSE_ENGINEERING.md#comparing-the-eight-action-windows)
+show how the selected segment affects the hands and root at the wheel.
+
 ## Counts (2026-12-04)
 
 | Category | Named | Left unnamed | Why left |

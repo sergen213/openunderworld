@@ -14,8 +14,8 @@ Treasure Hunt is tracked separately below. **No entire chapter has original pari
 | PC section | Not investigated | Reverse-engineered | Partially implemented | Implemented but unverified | Functionally verified | Regression tested |
 |---|---|---|---|---|---|---|
 | [01 · No Illusions](../matrix/01_prologue.md) | — | — | 01, 15–16 | 13 | 03, 06, 08–12, 14 | 02, 04–05, 07 |
-| [02 · The Path to Avalon](../matrix/02_path_to_avalon.md) | — | — | 05, 12 | 01–04, 06, 08, 18, 20, 27, 31 | 07, 10–11, 14–17, 19, 21–26, 28–30, 32 | 09, 13 |
-| [03 · Niflheim](../matrix/03_niflheim.md) | — | — | 07, 31, 35 | 01–06, 08–30, 32–34 | — | — |
+| [02 · The Path to Avalon](../matrix/02_path_to_avalon.md) | — | — | 05 | 01–04, 06, 08, 18, 20, 27, 31 | 07, 10, 14–17, 19, 21–26, 28–30, 32 | 09, 11–13 |
+| [03 · Niflheim](../matrix/03_niflheim.md) | — | — | 07, 31, 35 | 02–06, 08–30, 32–34 | 01 | — |
 | [04 · The Norse Connection](../matrix/04_norse_connection.md) | — | — | — | 01–24 | — | — |
 | [05 · God of Thunder](../matrix/05_god_of_thunder.md) | — | — | — | 01–20 | — | — |
 | [06 · Realm of the Dead](../matrix/06_realm_of_the_dead.md) | — | — | 06–08 | 01–05, 09–14 | — | — |
@@ -23,7 +23,7 @@ Treasure Hunt is tracked separately below. **No entire chapter has original pari
 | [08 · Bhogavati](../matrix/08_bhogavati.md) | — | — | 10, 14, 16, 42, 53, 60, 64 | 01–09, 11–13, 15, 17–41, 43–52, 54–59, 61–63 | — | — |
 | [09 · The Ancient World](../matrix/09_ancient_world.md) | — | — | 04 | 01–03, 05–18 | — | — |
 | [10 · A Puppet No Longer](../matrix/10_puppet_no_longer.md) | — | 06 | — | 01–05, 07–12 | — | — |
-| [11 · Protected by the Dead](../matrix/11_protected_by_the_dead.md) | 27 | — | 01, 05, 09, 11, 24–25, 28–29 | 04, 06–08, 10, 12–23, 26, 30–36 | 02–03 | — |
+| [11 · Protected by the Dead](../matrix/11_protected_by_the_dead.md) | — | — | 01, 05, 09, 11, 24, 27–29 | 04, 06–08, 10, 12–23, 26, 30–36 | 02–03, 25 | — |
 | [12 · The Unnamed Days](../matrix/12_unnamed_days.md) | — | — | 01–02, 07–08, 15–16 | 03–06, 09–14, 17–19 | — | — |
 | [13 · Xibalba](../matrix/13_xibalba.md) | — | — | 01, 05, 11, 22, 33, 38–39 | 02–04, 06–10, 12–21, 23–32, 34–37, 40–44 | — | — |
 | [14 · The Midgard Serpent](../matrix/14_midgard_serpent.md) | — | — | 02, 04–05, 07–10, 12, 21, 35–36, 40, 42–43, 48, 52 | 01, 03, 06, 11, 13–20, 22–34, 37–39, 41, 44–47, 49–51, 53–57 | — | — |
@@ -51,8 +51,9 @@ Historical verification of a single PC state, speed or rule does not qualify.
 
 | Input evidence | What was checked | Boundary |
 |---|---|---|
+| [Handle recovery](../../tests/selftests/ch02_avalon_handle_recovery.json) | Pedestal first, three turns before fitting 971, aim, drop, recover, descend, four more turns, reveal callbacks and crossing | Starts on the yacht and stops at checkpoint 779. The drop in flight is saved separately in an isolated test. |
 | [Prologue](../../tests/selftests/ch01_prologue_to_avalon.json) | Slab, switch, crawl, grapple door, pickup, pit, chest, collapse, rope swing and drop | The level-end callback fires. The movie and its sound mix still need comparison. |
-| [Manor into Niflheim](TEST_RESULTS.md#continuous-input-from-the-manor) | Prologue, yacht, ten treasures, shelf, return jump, exit pole, serpent head, plates, switch and walk to checkpoint 633 | One start and four in-engine scenes. The alternative three-pole route and audio output still need comparison. |
+| [Manor into Niflheim](TEST_RESULTS.md#into-the-niflheim-alcove) | Prologue, yacht, ten treasures, shelf, return jump, exit pole, serpent head, plates, switch, checkpoint 633, block climbs and treasure 11 | One start and four in-engine scenes. The alternative three-pole route and audio output still need comparison. |
 | [Yacht to pool](../../tests/selftests/ch02_avalon_eyes_and_treasures.json) | Two handles, four turns, individual glyph masks, crossing, rewards 1–9, low ledge and vault | Stops in the second pool. See [PC measurements](REVERSE_ENGINEERING.md). |
 | [Thai coast](../../tests/selftests/ch07_thailand_route.json) | Boat, cliff, pole, grapple crossing, wall kicks and beams to the approach | The route does not clear the Bhogavati courtyard or visit every treasure. |
 | [Crypt](../../tests/selftests/ch11_crypt_to_chapel.json) | Urns, pole, scaffold, reload, beam, swing and return | Local entry. The route reaches reward 5, with reward 3 still separate. |

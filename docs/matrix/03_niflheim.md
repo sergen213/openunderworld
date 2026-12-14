@@ -31,7 +31,7 @@ Screenshot base: https://tombraiders.net/stella/walks/TR8walk/screenshots/
 ### Requirements
 | ID | Where in the chapter (own words, in route order) | Mechanic(s) exercised | Our unit / object uid / gate if identifiable | Status | Evidence | Visual reference |
 |---|---|---|---|---|---|---|
-| C03-01 | Up the stairs, over block ledges, jump to a small stone ledge on the right, turn left and jump the pit into a jar alcove (treasure 11); a step behind the ledge lets her retry after a fall | stairs, hurdles, standing jumps between ledges, jar smash | l1_krakenstairs_a | IMPLEMENTED BUT UNVERIFIED | stairs: `GameReal.StairsWalkAndRunUpAndDown`; jars: file 02 C02-22 | screenshots/niflheim1.jpg |
+| C03-01 | Climb the blocks and jump from the stone ledge across the pit to the jar alcove for treasure 11. A step behind the ledge allows a retry. | stairs, block climbs, running jumps, jar smash | l1_krakenstairs_a | FUNCTIONALLY VERIFIED | [Manor through checkpoint 633](../puzzles/TEST_RESULTS.md#into-the-niflheim-alcove), ledges 180 and 181, kick 635, pickup 536871547. Retry still open. | screenshots/niflheim1.jpg |
 | C03-02 | Duck under a low rock opening, drop into a shallow pit, crawl a curved low tunnel to a second pit, climb rock ledges (health potion on the second), pull up at the stair foot | crouch / crawl, drop, ledge climbs, health pickup | l1_krakenstairs_a / _b | IMPLEMENTED BUT UNVERIFIED | mechanic test `Game.CrouchUnderSlabAndRoll` | — |
 | C03-03 | Jar by the pit rim holds treasure 12; narrow wall ledges over the pit give a way back to the first pit | jar, ledge shimmy | l1_krakenstairs | IMPLEMENTED BUT UNVERIFIED | jars: file 02 C02-22 | screenshots/niflheim2.jpg |
 | C03-04 | Stair top: left alcove health potion, right alcove jars with treasure 13 | pickups, jar | l1_krakenstairs_b | IMPLEMENTED BUT UNVERIFIED | jars: file 02 C02-22 | — |
@@ -93,5 +93,5 @@ Screenshot base: https://tombraiders.net/stella/walks/TR8walk/screenshots/
 | `kraken_kill` (existing) | l1_kraken_room switch ledge | switch 30, both chain links by manual aim, the platform drops | C03-20, C03-21 |
 
 Open after this pass:
-- Not played by input: the stair halls (C03-01 .. C03-04), the pit hold jumps and the slide into the lower hall as a leg (C03-08, C03-09), the way back up to switch 57 (C03-12, C03-13) and its working use, the walkways and statue jumps (C03-15, C03-19), the pool and exit switch 498 (C03-24 .. C03-28), the climb wall and the beam of l1_baldrsstairs (C03-29 .. C03-33).
+- Not played by input: the stair halls (C03-02 .. C03-04), the pit hold jumps and the slide into the lower hall as a leg (C03-08, C03-09), the way back up to switch 57 (C03-12, C03-13) and its working use, the walkways and statue jumps (C03-15, C03-19), the pool and exit switch 498 (C03-24 .. C03-28), the climb wall and the beam of l1_baldrsstairs (C03-29 .. C03-33).
 - In `ch03_gear_room_west` she gets down by running off the switch ledge (2055 fall, 599 damage); gear 36's ring is not offered for about 15 s after the jammed try of switch 55 (the try's states switch the target off): whether the original does the same is not checked [U].

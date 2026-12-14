@@ -390,6 +390,7 @@ namespace {
 
 constexpr float kM = 1.0f / kUnitsPerMetre;
 constexpr float kFrame = 30.0f;  // tru.exe joint units are per 30 Hz frame
+constexpr float kLooseDamping = 0.01f * kFrame;
 constexpr float kJoint3Friction = 0.2f; // a three-axis joint body on the floor: Jolt's default, as it was made before
 constexpr float kSolver = 60.0f; // [I] motor impulse bounds are per 1/60 s solver step (PHYSICS.md "Uber joints")
 enum : JPH::ObjectLayer { kLayerJoint, kLayerSolid, kLayerLoose, kLayerVehicle, kLayerPlate, kLayerLara, kLayerHeavy, kLayerRope, kLayers };
@@ -819,7 +820,7 @@ struct Scene::Impl {
         // the template constructor 0x4DD820 PhysicsBodyTemplate_Init writes 0.01 to +0x100 templateLinearDamping / +0x104 templateAngularDamping, which no path copies to +0x154 / +0x158;
         // their tru.exe damping is unmeasured, BUGS OU-PHY-003]: the tomb's thrown weights land shorter than under
         // Jolt's default (replay baldrs_plates_gate re-recorded).
-        if (layer == kLayerLoose) s.mMotionQuality = JPH::EMotionQuality::LinearCast, s.mLinearDamping = s.mAngularDamping = 0.01f * kFrame;
+        if (layer == kLayerLoose) s.mMotionQuality = JPH::EMotionQuality::LinearCast, s.mLinearDamping = s.mAngularDamping = kLooseDamping;
         else s.mLinearDamping = 0, s.mAngularDamping = angularDamping;
         return add(s, key, JPH::EActivation::Activate);
     }
@@ -1591,12 +1592,31 @@ Submerged boxUnder(const mat4& f, vec3 size, float h) {
 // The engine's velocities are per 30 Hz frame and the drag force / torque is integrated over frames [O: Wine, the
 // yacht body's +0xA0 linearVelocity vertical speed is its centre's rise per 1/30 s], so per second either drag is kFrame x the
 // coefficient: Jolt's metres / seconds take 15 and 0.3.
-void Scene::Impl::buoyancy(float) {
-    if (water.empty()) return;
+void Scene::Impl::buoyancy(float dt) {
+    const auto waterAt = [&](vec3 c) -> const Water* {
+        for (const Water& wv : water) {
+            const vec3 d = c - wv.centre;
+            const glm::vec2 local(wv.yaw.x * d.x + wv.yaw.y * d.y, -wv.yaw.y * d.x + wv.yaw.x * d.y);
+            if (std::abs(local.x) <= wv.half.x && std::abs(local.y) <= wv.half.y && std::abs(d.z) <= wv.half.z) return &wv;
+        }
+        return nullptr;
+    };
+    const auto surfaceAt = [](const Water& in, vec3 c) { return in.surface + (in.waves ? in.waves(in.user, glm::vec2(c), in.seconds) : 0.0f); };
     constexpr float kDensity = 4.56e-5f, kLinearDrag = 0.5f * kFrame, kAngularDrag = 0.01f * kFrame;
     const float g = sys.GetGravity().Length();
     const auto shaped = [](const Prim& p) { return p.solid() && !(p.kind == PrimKind::Sphere && p.head[2] == 2); }; // 0x48E710 Physics_CreatePrimShape
     for (auto& l : loose) {
+        if (l.physics && l.physics->physClass == 50) {
+            // PC loose submerged portable (971, body +0xA8): -1.5, -2.99256
+            // per half frame, even with zero buoyancy on both primitives.
+            const vec3 c = G(bi->GetCenterOfMassPosition(l.body)) * kUnitsPerMetre;
+            const Water* in = waterAt(c);
+            // PC damps the old velocity. Jolt also damps the new gravity increment.
+            const float retained = 1.0f - kLooseDamping * dt;
+            const bool submerged = in && c.z < surfaceAt(*in, c);
+            bi->SetGravityFactor(l.body, submerged && retained > 0 ? 3.0f / (kJointGravity * retained) : 1.0f);
+        }
+        if (water.empty()) continue;
         const bool settle = std::exchange(l.settle, false);
         if (!l.physics || std::ranges::none_of(l.physics->prims, [](const Prim& p) { return p.buoyancy > 0; })) continue;
         const auto shapes = std::ranges::count_if(l.physics->prims, shaped);
@@ -1614,15 +1634,6 @@ void Scene::Impl::buoyancy(float) {
             const mat4 seg = p.segment < int(l.physics->segments.size()) ? l.physics->segments[size_t(p.segment)] : mat4(1);
             return model * seg * glm::translate(mat4(1), p.pos) * glm::mat4_cast(p.rot);
         };
-        const auto waterAt = [&](vec3 c) -> const Water* {
-            for (const Water& wv : water) {
-                const vec3 d = c - wv.centre;
-                const glm::vec2 local(wv.yaw.x * d.x + wv.yaw.y * d.y, -wv.yaw.y * d.x + wv.yaw.x * d.y);
-                if (std::abs(local.x) <= wv.half.x && std::abs(local.y) <= wv.half.y && std::abs(d.z) <= wv.half.z) return &wv;
-            }
-            return nullptr;
-        };
-        const auto surfaceAt = [](const Water& in, vec3 c) { return in.surface + (in.waves ? in.waves(in.user, glm::vec2(c), in.seconds) : 0.0f); };
         if (settle) {
             // A floating body made without a recorded state (a unit load, an old save) starts at its buoyant rest
             // under its pose's orientation, instead of dropping from its intro pose and ringing for seconds: tru.exe's

@@ -438,7 +438,7 @@ address,name,confidence,evidence
 0x48f8e0,Rope_ReleaseJoints,medium,decompile: removes joints/bodies and clears state fields
 0x48fb90,Rope_GetTrimmedSegmentEnds,medium,decompile: gets both ends, normalizes direction, offsets by +0x38/+0x34; caller MarkUp_GetSegmentEnds
 0x48fd30,Array_UninitCopy40Bytes,medium,decompile: copies range of 40-byte elements into dest
-0x491610,HairPhysics_SetVec6E0,medium,decompile: copies vec4 to +0x6e0; callers Player_SetHairPhysicsParams
+0x491610,PhysProxy_SetTargetShapeRotation,high,0x6F13C8 passes the normalized quaternion from the capsule block. 0x49161C stores it at +6E0 as the target for the rotation at +690.
 0x493b20,Instance_RemoveJointSound,medium,decompile: calls JointSoundManager_RemoveJoint on +0x13c then clears it
 0x494650,PhysJoint_RangeWatchArray_Reserve,medium,decompile: grows capacity array of 0x28-byte elems, alloc/copy/free; caller PhysJoint_AddRangeWatch
 0x4946d0,Matrix_BuildWithTranslation,medium,decompile: cdc_Matrix_Build then sets row 0x30 translation w=1
@@ -1925,7 +1925,7 @@ address,name,confidence,evidence
 0x618f70,Enemy_PlayStunnedSound,low,string: stunned; caller EnemyState_Stunned
 0x618fa0,Enemy_PlayGrenadeAttachReactSound,low,string: grenade attach react; caller EnemyBehavior_ReactGrenadeAttach
 0x618fd0,Enemy_PlayMeleeEvadeSound,low,string: melee evade via FUN_00618bc0
-0x621bc0,Enemy_GetPatrolPoint_guess,medium,decompile: bounds-checked indexed copy of point data at +0x708 count; callers are patrol behaviors
+0x621bc0,Enemy_GetPatrolPoint,high,Checks index against path count at +0x708 and copies position facing and metadata. Called from 0x628A1B in PatrolMove.
 0x621c90,Enemy_OffsetPatrolPoints_guess,medium,decompile: adds vector to two point arrays for count at +0x708
 0x6224c0,EnemyAI_SetAttackingFlag,medium,decompile: sets 0x800000 in flags+8; called from attack state Enter
 0x6224d0,EnemyAI_ClearAttackingFlag,medium,decompile: clears 0x800000 in flags+8; called from attack state Exit

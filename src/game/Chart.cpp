@@ -42,9 +42,10 @@ Variable tuning(const Charts& c, const Property& p) {
 
 std::optional<Charts::ProxyBlock> Charts::proxyBlock(const Property& p) const {
     if (p.target < 0 || size_t(p.target) + 40 > bytes.size()) return {};
-    float f[10];
-    std::memcpy(f, bytes.data() + p.target, sizeof f);
-    return ProxyBlock{{f[0], f[1], f[2]}, {f[3], f[4], f[5]}, f[6], f[7]};
+    const auto* data = bytes.data() + p.target;
+    float f[8];
+    std::memcpy(f, data, sizeof f);
+    return ProxyBlock{{f[0], f[1], f[2]}, {f[3], f[4], f[5]}, f[6], f[7], data[0x20], data[0x24] != 0, data[0x25] != 0};
 }
 
 bool Transition::hasFlag(int16_t f) const { return std::ranges::find(flags, f) != flags.end(); }
@@ -984,7 +985,9 @@ int dump(const cdc::BigfileSet& bigfile, std::optional<int> only, bool coverage,
         for (const auto& p : s.props) {
             out << " " << p.id << ":" << p.type << "=" << (p.target >= 0 ? "->" + hex(int(p.target)) : std::to_string(int32_t(p.raw)));
             if (const auto b = p.id == 1301 ? charts->proxyBlock(p) : std::nullopt) {
-                std::snprintf(buf, sizeof buf, "{r %g cyl %g off %g,%g,%g rot %g,%g,%g}", b->radius, b->cylinder, b->offset[0], b->offset[1], b->offset[2], b->euler[0], b->euler[1], b->euler[2]);
+                std::snprintf(buf, sizeof buf, "{r %g cyl %g off %g,%g,%g rot %g,%g,%g bone %d position %d rotation %d}",
+                              b->radius, b->cylinder, b->offset[0], b->offset[1], b->offset[2], b->euler[0], b->euler[1], b->euler[2],
+                              int(b->bone), int(b->followPosition), int(b->followRotation));
                 out << buf;
             }
         }

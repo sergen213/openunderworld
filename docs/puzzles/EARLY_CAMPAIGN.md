@@ -30,11 +30,38 @@ Both mirror sliders use the current parent hinge frame for pushing and carrying.
 
 The `BhogavatiCageAndBothBeams` fixture picks up both real gems, streams them into the chamber, operates the scales and mirrors and inserts both stones. It checks 2057 sections [2,2,2,2,3], state 1 on 2056, disabled terrain groups 7 and 12, a single 2071 activation, checkpoint calls 2074 then 2067, and captured checkpoint reload. The companion save fixtures cover mid-animation reload and one-time fanout. Actor placement in those fixtures isolates interactions. It supplies no evidence of traversal between the setups.
 
+In the scale test, actor 2052 can follow Lara to the pan. The return motor on 2066
+reached state 3 and the cage held the arm at −12.52°. Lara died during the idle wait
+and the checkpoint restored the original position before the assertion. With the
+authored navigation layer, the first 600 ticks of defensive input expired during
+the encounter. The return motor started at fixture tick 2,481, the arm still held at
+−12.52° at 3,000, and the death reset the room at 3,223. After 120 ticks to settle,
+the fixture now responds to the encounter for the rest of the same 2,000 ticks.
+It checks for death and respawns. The cage, timer, enemies and hinge limits are unchanged.
+
 ### The Remnants
 
 The chapter route in [ch07_thailand_route.json](../../tests/selftests/ch07_thailand_route.json) starts on the yacht with chapter 2 and cinematics enabled. It reaches checkpoint 3831 from the water, follows the rock holds, ledges and retaining wall to 3832, jumps off the slide to pole 864, swings onto lower hold 942, moves to 917, climbs the opposed cliff ledges and crosses the path through 3833, 3834, 3755 and 3754. The grounded throw attaches 3820. A running jump, brief rope climb and release reach the far landing. Follow the right side around to 3756, roll and crawl through the root barrier to 3680, take the stairs and turn left into the alcove beyond 865. Two wall rebounds lead onto 865. A lateral jump to 866, an upward jump to 867 and a jump back to 868 reach the facade. The 29-step version passed 93 assertions over 10,293 fixed ticks in an OpenGL process with synchronous loads and final-draw mode. The simulation hash was `eed119462e866909`. This run measures simulation only.
 
 Private PC observations below use the supplied Windows executable, a separate Wine prefix and `tools/wine-ref` chart traces. They are local input fixtures, with initial placement and camera specified for comparison. They do not demonstrate campaign access. Timings count 60 Hz chart ticks from the beginning of each take. Coordinates are native unit coordinates. Set the PC chart offset from checkpoints in the same loaded unit.
+
+The [column and railing](https://tombraiders.net/stella/walks/TR8walk/06remnants.html)
+use two different actions. Jump left across the gap to the next patch of rock.
+Once on hold 894, keep climbing up to reach ledge 934. In the reference fixture
+`cc_dice_up_hold` from [the cliff session](../../tools/wine-ref/sessions/chart_l2_cliffclimb.sh),
+Lara is already on hold 894 at (−24470.16, −3018.07, 2322.45), facing 36.853°.
+Up starts S586 at tick 100. S614 at 121 transfers to S538 at 122.
+The upper reach uses request 501 and the braced settle uses 1052.
+The latter blends across 12 ticks. At 133 the PC root is at
+(−24625.36, −3091.20, 2397.00), facing 32.223°. S435 begins at 150.
+In `cc_dice_up_jump`, Jump eight ticks into the same reach takes T824 to S605.
+
+`Player::climb` tests q80 for the hand transfer and q31 for the jump.
+`GameReal.CliffclimbReachesRailingWithoutJump` checks both paths and the
+idle hand anchor at the lip. At the end of the blend the native rig places
+the root about 20 units farther along X to put the grip on the ledge.
+The recording supports the state order and the start of the transfer.
+Exact pose, wrist and camera parity remain open.
 
 | Fixture | Initial condition and input | Original PC outcome and outstanding comparison |
 |---|---|---|
@@ -107,3 +134,51 @@ The following Wine room fixture used the original `l2_hubhall` data. The first p
 The q102 search previously accepted only standing targets at the open end. A horizontal gap to a handhold also permits the forward takeoff. A nearby overhead ledge needs the vertical takeoff. A private query probe at 99 units from the end returned 791 from 641 and 1076 from 1031 in **both** q102 and q104. At 767, q102 returned 764 some 961 units ahead while q104 only returned 767. `Player::beamLanding` uses that distinction as an inference. The first attempt to accept every handhold changed the sprint stop on chapel beam 1031 by 56 units and the walking stop on 641 by 53 units. Both routes are regression tests.
 
 The PC handhold drops used player +0xA84 = 44 and +0x77C initially read 11.8922 and 11.0412 frames at 30 Hz after the first simulation tick. The second fall started with positive vertical speed. The native contact window uses the spacing between the two handholds and gravity. The PC target timing and attach blend remain under investigation.
+
+Additional isolated PC samples record the apparent attach offset at player +0xA50 and the remaining duration at +0x77C. In the jump from 767, S296 tick 111 read (1.698,258.414,480.058), 8.541 frames and velocity (105.9,2207.9,1466.7). Reaching S533 took 17 more ticks on PC and 22 in the native fixture. The drop from 645 recorded (0,−142.536,284.131) with initial vertical velocity −86.2. The drop from 755 recorded (0.009,−153.950,379.229) with initial vertical velocity +614. The second hall's drop from 757 to 758 read (0,−142.518,284.149), 12.1581 frames and 24 ticks to S533.
+
+### Passage to Bhogavati
+
+On beam 753 the drop point matters. In the PC room an early approach near local Y 23211 caught edge 646. From around 23780 Lara caught 770 or fell. The retail script for trigger volume 3109 (type 10557) calls the unit reference's vt26 on entry, disabling markup 644, 645, 646 and 649 with native markup function 0. Exit uses vt25 to enable them again. A late drop in the full native chapter also fell. A static single-room traversal fixture omitted those trigger callbacks and accepted that same drop. The chapter replay drops on the near side and checks edge 646, the low opening and checkpoint 3097.
+
+The second hall descends through the remaining handholds. After clearing enemies at the bottom, Lara climbs the rubble at 768 and uses the side wall to reach 756. The route crosses beams 759, 760, 761, 774 and 765, swings from pole 3102, climbs via 772 and beam 771 and catches 649 at the temple steps. The stairs trigger `090_tha_ruins`. The native run logged the cinematic end at world tick 37739 and checkpoint and autosave events from 2936 at 37752.
+
+`tests/selftests/ch07_thailand_route.json` now runs from the chapter opening on the yacht through that cinematic using player input only. A shared build replay passed 96 of 96 steps, 302 assertions and 32983 input ticks with simulation digest `fb208ec9f13c4e63`. The replay explicitly starts chapter 2, with cinematics enabled, synchronous loading, OpenGL, final-frame rendering and audio disabled. It establishes a continuous route through The Remnants. Optional pickups, alternate approaches, audiovisual alignment, a reload from 2936 and equivalent continuous PC playback remain separate checks.
+
+### Bhogavati west ledge and rough handholds
+
+In the private PC build under Wine, the hero was placed once at local (−23630,38920,3980) facing the banded wall. Forward and Jump caught the lower lip 704. Right and Jump reached 715. Right held through the corner gave attachment class 1 at player +0xED4, the unbraced hang. The following intervals are sequential input captures with no relocation between them. They are an isolated PC interaction recording.
+
+| Input at the ledge | Original chart evidence | Effect |
+|---|---|---|
+| Camera −X, Up ticks 2–97 | S434 at tick 3, T703 → S520 at 4 with +0xA84 = 0x54. T702 → S614 at 51, T842 → S599 at 52, S600 at 82 and S592 at 83. | From 715 she reaches 740, in stance L, then moves to 738. R1060 is the free upward reach, R515 the settle. No jump press is required. |
+| Up and Right 8–112 | S592 at 9, S571 at 120 | 738 via 744 to 741, ending near (−21329,40523,4912). |
+| Right 8–114 | S592 at 9, S571 at 62, then S577. Player +0xA84 = 0x53. | She holds 739, with no leap across the opening. |
+| Down and Right 8–115 | S592 at 9, S571 at 109 | 739 via 742 to 743, at (−21334,41078,4598). |
+| Down 8–115 | T801 → S587 at 9, +0xA84 = 0x51. S614 at 38, S536 at 39 and S436 at 63. | She returns to ledge 706 near (−21184,40998,4034). R536 is the right stance downward reach and R1055 its settle into a free hang. |
+
+The class tables in `lara.drm` separate the queries. q84 (class +0x1E4C) starts on the hanging segment. q81 (+0x1D0C) starts at the lower hand of the hold triangle. Both run 10 chart frames, offset −63.2111, vertical speed ±19.2794 per chart frame. Using q10 here selects 738 before the intervening 740. On 739, q83 has no target where the old controller tried a q29 jump onto the far end of 706. On the sinking ship, q82 from hold 209 does select bar 238. The controller now checks the short reach separately from a jump button press.
+
+`Player::hangHold` and `Player::climb` use the requested reach and settle clips and their blend lengths. The critical interval is now read per clip from the animation commands consumed by `0x716F30 Player_HandleAnimEvent`. Command 0x13 at frame zero precedes 0x14 by 15 frames for `DICE_L_settle_up`, 12 for `DICE_B_Settle_up` and 12 for `ledgeu_reach_settle_down`. Interpolation of the player root remains an approximation. The isolated traversal trial reached 706, traversed 708 and 707 and used the alcove rebound to reach 473. This does not establish pose, hand IK or camera parity.
+
+## The Ancient World — door and carved panel
+
+An isolated Windows session under Wine loaded `l2_maproom`. The positions below subtract the room offset (14287.25, −32215.92, 13540.04) obtained from checkpoint 2591. A direct placement attempt returned the player to the closed door. The useful trace starts facing that door with the gauntlet already equipped. It follows the original Interact and movement inputs through the doorway and across the bridge. A campaign run from the preceding room remains unverified.
+
+1. At door 2661, Interact at tick 8 started S1401 (R205), then S1402 at 41 and S1403 at 56 with Left held. Continued sidestepping moved the root from X −20219.28 after engagement to −19552.86 on release. Interact at tick 82 of the release capture gave S1406 (R206) and S39 at 131.
+2. In the PC data, the first entrance to volume 2726 invokes dispatcher 2714 vt64 through vt72. Its 3D sound uses marker 2746 and sound field +156. The native test checks the volume sequence, call and `script:2714:156` sound event. The former fallback event disappeared when the original handler began running successfully. This verifies dispatch only.
+3. Walk off the south edge of platform 673, facing −Y. Wait for the braced hang, face the camera toward +Y and send Ctrl for ticks 18–23 of each 119-tick capture. Consecutive captures retain the preceding position and state.
+
+| Drop | Markup or surface | Windows root Z at rest | Native root Z at rest | Windows ticks from Ctrl to S533 / S445 | Native ticks to attach / idle |
+|---|---|---:|---:|---:|---:|
+| Start | 673 | −9349.97 | −9352.2 | — | — |
+| 1 | 674 | −9982.07 | −9984.3 | 24 / 55 | 30 / 61 |
+| 2 | 675 | −10219.11 | −10221.3 | 21 / 52 | 18 / 49 |
+| 3 | 676 | −10851.21 | −10853.4 | 24 / 55 | 30 / 61 |
+| 4 | 677 | −11088.25 | −11090.5 | 21 / 52 | 18 / 49 |
+| 5 | 678 | −11720.35 | −11722.6 | 24 / 55 | 30 / 61 |
+| 6 | Ring ledge | −12006.14 | −12006.7 | S1279 at +19 | Grounded |
+
+The previous fixtures skipped the short catches 675 and 677. Both 237.04-unit intervals are real. The guard on q44 now permits those catches. A terrain-only reproduction incorrectly classified 678 as free because the moving assembly was absent. The integrated world gives the braced attachment on all five catches. Native timing still deviates by +6 ticks for the 632.1-unit drops and −3 ticks for the shorter ones. The root settles about 2.2 units lower.
+
+At the ring ledge, the Windows trace enters S1392, S1401, S1402. With a fresh Right press, S1403 continues until the stop. Facing changes from 90° to 133.1°, and Interact leaves through S1406. The native joint stop is 0.716 rad. Player yaw and joint travel are different quantities, so the remaining angle discrepancy needs direct PC joint measurement. The first native run passed 4/4 steps in `ch09_maproom_gauntlet_door`, 9/9 in `ch09_maproom_hub_panel` and 10/10 in `ch09_maproom_hub_turn`. The latter two are checkpoint fixtures with the gauntlet. Collecting treasure 27, the return and full exit alignment remain open.

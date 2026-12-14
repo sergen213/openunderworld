@@ -1676,9 +1676,24 @@ TEST(ProgressionReal, ArcticSeaDrawbridgeWheelLockedUntilFreed) {
     w.script().onCall = [&](int32_t, int32_t to, int16_t vt) { calls.emplace_back(to, vt); };
     const auto called = [&](int32_t to, int16_t vt) { return std::ranges::find(calls, std::pair{to, vt}) != calls.end(); };
     uint64_t tick = 0;
+    std::vector<std::string> uses;
+    int refusalTicks = 0;
     const auto play = [&](const std::string& plan, float seconds) {
         auto ap = app::Autopilot::parse(plan);
-        for (int i = 0; i < int(seconds * 60) && !ap.done() && !ap.failed(); ++i, ++tick) w.tick(ap.step(tick, w));
+        for (int i = 0; i < int(seconds * 60) && !ap.done() && !ap.failed(); ++i, ++tick) {
+            w.tick(ap.step(tick, w));
+            const auto& s = w.player().state();
+            if (s.clip == "use:3263" && ++refusalTicks == 10) {
+                // PC wheel 9103. S1409 seats her on the tenth update, then the clip lowers her.
+                EXPECT_NEAR(glm::distance(s.pos, vec3(5671.37f, -35950.56f, -23838.60f)), 0, 0.1f);
+                EXPECT_NEAR(glm::degrees(s.yaw), -87.656f, 0.01f);
+            }
+            if (s.clip.starts_with("use:") && (uses.empty() || uses.back() != s.clip)) {
+                EXPECT_EQ(s.state, game::State::Use);
+                EXPECT_GE(s.water, 0);
+                uses.emplace_back(s.clip);
+            }
+        }
         EXPECT_TRUE(ap.done() && !ap.failed()) << plan << ": " << ap.failure();
     };
     // (the constructor's calls 9095 / 9096 vt 62, 9098 / 9103 vt 63 ran when the World was made: self-test
@@ -1688,12 +1703,16 @@ TEST(ProgressionReal, ArcticSeaDrawbridgeWheelLockedUntilFreed) {
     const auto up = *w.uberState(9116);
     calls.clear();
     play("swim 5680 -35950 -24100 150\npress\nwait 8\n", 40);
+    EXPECT_EQ(uses, (std::vector<std::string>{"use:3263"}));
+    EXPECT_EQ(refusalTicks, 121);
+    EXPECT_NEAR(glm::distance(w.player().state().pos, vec3(5671.77f, -35952.04f, -23966.07f)), 0, 0.1f);
     EXPECT_TRUE(called(9114, 55) && called(9115, 55)) << "the failed try rattles both chains";
     EXPECT_FALSE(called(9116, 55));
     EXPECT_EQ(*w.uberState(9116), up) << "the drawbridge stays up";
     w.script().call(9103, 62); // the unit's vt 24 at four stones and four swords
     calls.clear();
     play("wait 1\npress\nwait 8\n", 12);
+    EXPECT_EQ(uses, (std::vector<std::string>{"use:3263", "use:2671"}));
     EXPECT_TRUE(called(9116, 55)) << "freed, the wheel lowers the bridge";
     EXPECT_TRUE(called(9114, 56) && called(9115, 56));
     EXPECT_NE(*w.uberState(9116), up);
@@ -1832,11 +1851,13 @@ TEST(ProgressionReal, AndamanCrateReleasesCollisionAfterTheScriptedDelay) {
         return h && h->dynamic >= 0 && col.dynamics[size_t(h->dynamic)].id == 7861;
     };
     ASSERT_TRUE(blocked());
+    const auto intact = save::serialize(save::capture(w));
     ASSERT_TRUE(w.script().graphHit(7861, 13, 1000));
     for (int i = 0; i < 5; ++i) w.tick({});
     EXPECT_TRUE(blocked());
     ASSERT_TRUE(w.script().find(7861));
     EXPECT_FALSE(w.script().find(7861)->hidden);
+    const auto pending = save::serialize(save::capture(w));
     for (int i = 0; i < 3; ++i) w.tick({});
     EXPECT_TRUE(w.script().find(7861)->hidden);
     EXPECT_FALSE(blocked());
@@ -1861,6 +1882,19 @@ TEST(ProgressionReal, AndamanCrateReleasesCollisionAfterTheScriptedDelay) {
         EXPECT_EQ(nodes[i].height, 0);
     }
     EXPECT_EQ(nodes[178].angle, data.plannerNodes[0][178].angle);
+
+    const auto broken = save::serialize(save::capture(w));
+    save::apply(save::parse(intact), w);
+    EXPECT_TRUE(blocked());
+    EXPECT_TRUE(w.enemies().serialize().at("disabledCover").empty());
+    save::apply(save::parse(broken), w);
+    EXPECT_FALSE(blocked());
+    EXPECT_EQ(w.enemies().serialize().at("disabledCover"), nlohmann::json(expected));
+    save::apply(save::parse(pending), w);
+    EXPECT_TRUE(blocked());
+    for (int i = 0; i < 3; ++i) w.tick({});
+    EXPECT_FALSE(blocked());
+    EXPECT_EQ(w.enemies().serialize().at("disabledCover"), nlohmann::json(expected));
 }
 
 // l4_ballcourt Xibalba exit switch 5469 reopens the temple (docs/formats/ANIMGRAPH.md): its vt 55 calls the temple
@@ -2374,7 +2408,18 @@ TEST(ProgressionReal, BhogavatiCageAndBothBeams) {
     runInput(w, 80);
     ASSERT_EQ(w.player().state().state, game::State::PoleHang);
     runInput(w, 30, drop);
-    runInput(w, 2000);
+    // 2052 can reach the pan late. A death here restores the original cage position.
+    constexpr int settleTicks = 120;
+    runInput(w, settleTicks);
+    ASSERT_EQ(w.player().state().state, game::State::Idle);
+    game::Actions defend;
+    defend.aim = true;
+    for (int i = settleTicks; i < 2000; ++i) {
+        defend.fire = w.combat().target != nullptr;
+        w.tick(defend);
+    }
+    ASSERT_FALSE(w.health().dead());
+    ASSERT_EQ(w.respawns(), 0u);
     ASSERT_EQ((*w.uberState(2066))[0], 3u) << "the return motor is on, the cage supports the load";
     const float blocked = glm::degrees(w.uberJoint(2066, 0)->x);
     EXPECT_LT(blocked, -5.0f);
@@ -2420,6 +2465,7 @@ TEST(ProgressionReal, BhogavatiCageAndBothBeams) {
     EXPECT_EQ(w.insertedIn(2388), 2060);
     EXPECT_EQ(w.insertedIn(2398), 2059);
     EXPECT_EQ(reveals, 1) << "checkpoint load must not play the completion again";
+    EXPECT_EQ(w.respawns(), 0u);
 }
 
 // l5_valaskjalf_entryb pole-hole lever 7189 (ar_uo_phole_lever) and pole 7190 (ar_pt_pole_a): carried to the lever and
@@ -4419,14 +4465,24 @@ TEST(ProgressionReal, EyeKeySwimAlignmentAndAnimationEvents) {
     w.tick({});
     EXPECT_EQ(w.upperClip(), "");
     EXPECT_FLOAT_EQ(w.flinch().weight, 0);
-    runInput(w, 32);
+    // Wine insert970, S1303 ticks 98–248. The root turns back on X before the align event at 137.
+    runInput(w, 27);
+    EXPECT_NEAR(w.player().state().pos.x, 10753.06f, 1);
+    runInput(w, 5);
+    EXPECT_NEAR(w.player().state().pos.x, 10737.72f, 1);
     EXPECT_NEAR(w.player().state().pos.y, -2191.73f, 1);
     EXPECT_NEAR(w.player().state().pos.z, -2258.87f, 1);
     EXPECT_NEAR(w.player().state().yaw, 0, 0.001f);
+    ASSERT_TRUE(w.boneWorld(1));
+    EXPECT_NEAR(w.boneWorld(1)->x, 10833.40f, 0.1f);
     const auto inserting = save::serialize(save::capture(w));
     ASSERT_NO_THROW(save::apply(save::parse(inserting), *loaded));
     for (auto* a : {&w, loaded.get()}) {
-        runInput(*a, 49);
+        runInput(*a, 10);
+        EXPECT_NEAR(a->player().state().pos.x, 10734.81f, 1);
+        ASSERT_TRUE(a->boneWorld(1));
+        EXPECT_NEAR(a->boneWorld(1)->x, 10833.40f, 0.1f);
+        runInput(*a, 39);
         EXPECT_EQ(a->heldPortable(), 970);
         EXPECT_EQ(a->insertedIn(970), 0);
         a->tick({});
@@ -4436,6 +4492,7 @@ TEST(ProgressionReal, EyeKeySwimAlignmentAndAnimationEvents) {
         finishMove(*a);
         EXPECT_EQ(a->player().state().state, game::State::SwimUnder);
         EXPECT_EQ(graphStateId(*a, 232), 2);
+        EXPECT_NEAR(a->player().state().pos.x, 10734.81f, 1);
         EXPECT_NEAR(a->player().state().pos.y, -2247.38f, 1);
         EXPECT_EQ(a->script().find(232)->hiddenGroups, 0x4eu);
     }
@@ -4465,6 +4522,91 @@ TEST(ProgressionReal, EyeKeySwimAlignmentAndAnimationEvents) {
         EXPECT_EQ(a->script().find(232)->graph->transition, -1);
         EXPECT_EQ(a->script().find(232)->hiddenGroups, 0x6cu);
     }
+}
+
+// Isolated Windows starts at collect971 tick 15 and insert971 tick 11.
+// Drop and recover the same portable through input, including a fresh load in flight.
+TEST(ProgressionReal, EyeKeySwimDropRecoveryAndLeftInsertion) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w(game::UnitLoader([&](const std::string& n) { return game::loadUnitData(bf, n); }),
+                  "l1_seafloor", game::loadLaraAnims(bf), game::Spawn{{-15855.49f, 140.54f, -3520.50f}, glm::radians(44.088f)});
+    w.script().setBigfile(&bf);
+    game::Actions use, aim;
+    use.interact = true;
+    aim.aim = true;
+    runInput(w, 25);
+    ASSERT_EQ(w.engaged().uid, 971);
+    w.tick(use);
+    runInput(w, 232);
+    runInput(w, 23, aim);
+    ASSERT_EQ(w.heldPortable(), 971);
+    ASSERT_EQ(w.upperClip(), "hosted:2673");
+    const auto grip = w.objectOrigin(971);
+    ASSERT_TRUE(grip);
+    const auto& s = w.player().state();
+    EXPECT_NEAR(grip->z - s.pos.z, 80, 6);
+    const vec3 forward(std::cos(s.yaw), std::sin(s.yaw), 0);
+    aim.fire = true;
+    w.tick(aim);
+    EXPECT_EQ(w.heldPortable(), 0);
+    EXPECT_EQ(w.insertedIn(971), 0);
+    const auto falling = w.physics().looseMotion(971);
+    ASSERT_TRUE(falling);
+    // PC body +0xA0, mouseLeft971 / aimAndRelease971. Mass 75, impulse 300.
+    EXPECT_NEAR(glm::dot(falling->vel, forward) / 30, 3.98f, 0.001f);
+    EXPECT_NEAR(falling->vel.z / 30, -1.50003f, 0.001f);
+    ASSERT_TRUE(w.objectOrigin(971));
+    EXPECT_LT(glm::distance(*w.objectOrigin(971), *grip + falling->vel / 60.0f), 0.02f);
+    runInput(w, 6, aim);
+    const auto flight = save::serialize(save::capture(w));
+    auto fresh = receptacleWorld(bf, "l1_seafloor");
+    ASSERT_NO_THROW(save::apply(save::parse(flight), *fresh));
+    for (auto* a : {&w, fresh.get()}) {
+        runInput(*a, 13, aim);
+        const auto midway = a->physics().looseMotion(971);
+        ASSERT_TRUE(midway);
+        EXPECT_NEAR(midway->vel.z / 30, -28.61741f, 0.002f);
+        runInput(*a, 81);
+        ASSERT_EQ(a->engaged().uid, 971);
+        ASSERT_TRUE(a->objectOrigin(971));
+        EXPECT_NEAR(a->objectOrigin(971)->z, -3964.3f, 3);
+        a->tick(use);
+        ASSERT_EQ(a->player().state().clip, "hosted:2672");
+        runInput(*a, 37);
+        EXPECT_EQ(a->heldPortable(), 0);
+        a->tick({});
+        ASSERT_EQ(a->heldPortable(), 971);
+        EXPECT_FALSE(a->physics().loose(971));
+        runInput(*a, 60);
+        EXPECT_FALSE(a->physics().loose(971));
+        EXPECT_EQ(a->upperClip(), "hosted:2673");
+        ASSERT_TRUE(a->objectOrigin(971));
+    }
+    EXPECT_LT(glm::distance(*fresh->objectOrigin(971), *w.objectOrigin(971)), 0.1f);
+    auto carrying = s;
+    carrying.pos = {10313.45f, -394.43f, -2174.48f};
+    carrying.yaw = glm::radians(13.906f);
+    w.restore(carrying, carrying.yaw, 0);
+    w.script().playerJumped();
+    w.tick({});
+    ASSERT_EQ(w.engaged().uid, 233);
+    w.tick(use);
+    ASSERT_EQ(s.clip, "hosted:2675");
+    runInput(w, 39);
+    EXPECT_NEAR(s.pos.x, 10737.72f, 0.1f);
+    runInput(w, 49);
+    EXPECT_EQ(w.heldPortable(), 971);
+    EXPECT_EQ(w.insertedIn(971), 0);
+    w.tick({});
+    EXPECT_EQ(w.heldPortable(), 0);
+    EXPECT_EQ(w.insertedIn(971), 233);
+    runInput(w, 62);
+    EXPECT_EQ(s.state, game::State::SwimUnder);
+    EXPECT_NEAR(s.pos.x, 10734.80f, 0.1f);
+    EXPECT_NEAR(s.pos.y, -395.55f, 0.1f);
+    EXPECT_NEAR(s.pos.z, -2253.10f, 0.1f);
+    EXPECT_EQ(graphStateId(w, 233), 2);
 }
 
 // l1_seafloor eye door (C02-09 / 11 / 13; ms_ani_eye_puzzle_piece 232 right / 233 left, ms_ani_eye_puzzle_piece_center

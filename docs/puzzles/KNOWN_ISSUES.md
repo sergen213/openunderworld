@@ -9,18 +9,28 @@ earlier gap.
 
 | Section | Reproduction or evidence gap | Next check |
 |---|---|---|
-| C01–02 | The [continuous run](TEST_RESULTS.md#continuous-input-from-the-manor) reaches checkpoint 633 with ten treasures. It plays the in-engine scenes with audio output disabled. The 0.77.0 tick log misses the initial activation of 696 during playback. | Compare PC handoffs, camera and sound mix. Check event capture across nested script ticks. |
-| C02-12 | Ctrl descends with the held item. The PC guide also describes firing to let go. The ground release path in `World::meleeInput` does not prove the underwater case. | Record an underwater firing attempt with 970 held and a repeat after picking it up again. |
-| C02-09–13 | Both insertions last 151 ticks but the native player ends about 45.5 units farther along X. Y and Z agree within 0.03. At the right socket the PC starts moving back at tick 133 of the recording while the alignment target is still ahead. | Check the proxy shape against the door during S1303. Repeat both approaches and verify the grip through transfer. |
-| C02-24–27 | On the return from shelf 187, approaching the edge of the sloping stone around (36860, −20040) can leave the player below the incline. The centre route around (37000, −20200) reaches the corner. | Compare the side of the ramp and the swim climb-out against the PC. Test the alternative three-pole climb separately. |
-| C02-29–32 | The native pull accepts five 220 ms presses. Four 100 ms taps did not release 751. One second of accumulated input remains an estimate. | Measure the PC tug and detachment events, then compare plate contacts and block placement at each presentation rate. |
+| C01–03 | The [continuous run](TEST_RESULTS.md#into-the-niflheim-alcove) passes checkpoint 633 and collects treasure 11. It plays the in-engine scenes with audio output disabled and records the activation of 696 during playback. | Compare PC handoffs, camera and sound mix. Continue through the low tunnel to the second pit. |
+| C02-12 | Fire releases 971. Aiming alone retains it. The drop and fresh restore checks cover the fall and retrieval. Horizontal travel after contact depends on the starting pose. | Compare the same moving release on the slope and beside the pedestal with 970. |
+| C02-09–13 | The 45.5-unit X error in 0.77.0 came from using the swim sphere during insertion. Four matched starts now agree to 0.05 on exit X. Pickup entrances still differ between the route recordings. | Match the starting swim velocity, grip and camera through pickup and the two insertion approaches. |
+| C02-24–27 | The [corner jump](REVERSE_ENGINEERING.md#jump-from-the-pool-corner) clears the step from four PC starts. Its landing and timing still differ. On the return from shelf 187, approaching the side around (36860, −20040) can leave the player below the incline. The centre route around (37000, −20200) reaches the corner. | Compare the side approach and swim climb-out from the same settled position. Test the alternative three-pole climb separately. |
+| C02-29–32 | In 0.78.0 a held Interact releases 751 and four short taps fail. The [PC recordings](REVERSE_ENGINEERING.md#gog-pc-pull-recordings) show the opposite. Two 13-tick strokes also work on PC. | Replace the one-second threshold with the measured stroke and let the linked rail drive the release event. Compare pad contacts and reloads. |
 | C03–06 | The gear rooms, Kraken sequence, tomb, ship deck, timed corridor and sinking ship have separate tests. | Link entry, grapple, breakage, reward and return through the yacht. Verify the optional beam move C03-31. |
 | C07–10 | The coastal route reaches the Bhogavati approach. The west-wall recording reaches 717. The next corner to 473 is still open. The C09 panel route has a 3–6 tick catch discrepancy. The C10 track at 2664 needs another high-end traversal test. | Check corner eligibility against the PC grip and facing. Compare the same frame on both statue arms before crossing the hub. |
 | C11 | The crypt and the two pole mounts have separate coverage. The gallery continuation, shadow puzzle, relic and escape have not been joined. | Check reward 3 and save on the upper scaffolding, then reach both pressure pads. Verify the alternative thrall route C11-27. |
+| C12-07–08 | The 0.78.0 porch fixture can drive post 6695 by holding Interact below the window. The original [trigger script](REVERSE_ENGINEERING.md#mexico-window-lever) checks the attached rope on leaving volume 6696. | Verify that pulling from below fails. Record the exit from the sill, gate travel, sideways swing, release and landing inside. |
 | C12–15 | The Mexico gate return, timed calendar-to-bike run, every permutation of trial objects, wind-up screw 5611 and return from the belt room still need a continuous comparison. | Restore on opposite sides of each timed gate and verify its timer, collision and bike pose. |
 | C16–17 | The tunnel ride and door are covered. The tower, steam hit and optional vaults have no complete replay from the ride. | Compare contact timing while riding the tower, including a missed catch at the steam jet. |
 | C18 | The chapter route reaches the triple stack. It has not continued through checkpoint 7666 to the engine hall. | Check the first aid kit, upper-deck return, backtracking and reinforcement triggers. |
 | C19–21 | The towers, underwater mechanisms, rune sequence, moving platforms and ending handlers have individual tests. The upper reward routes, relic and destruction order lack a single ice-to-ending run. | Track the bridge and towers from the dive. Replay platform pickups and the final support after restoring each stage. |
+
+## Study after the tape
+
+OU-CMB-005 was originally reported as missing thralls. Actors 4684 and 4685 were
+present above the study. The hall's navigation data left them at the edge.
+Both now [descend after a save and reload](CHECKPOINT_VALIDATION.md#croft-manor).
+With the player stationary after the tape, 4684 pursues and 4685 stops across
+the room. Compare the second actor's detection, the stairs and the narrow
+pillar alternative against the PC before closing C11-26 and C11-27.
 
 ## Arctic Sea message order
 

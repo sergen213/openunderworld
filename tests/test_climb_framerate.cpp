@@ -523,7 +523,7 @@ CliffRoute cliffRoute(const Rate& rate, bool pulseE) {
         } else {
             const float y = world.camera().yaw;
             c.dir = vec2(std::cos(y), std::sin(y));
-            c.jump = s.clip == "DICE_B_antic_Up";
+            c.jump = s.clip == "DICE_B_Reach_up";
         }
         return c;
     };

@@ -56,7 +56,7 @@
                 {"probe": "step.pickups", "has": ["treasure:851"]},
                 {"probe": "step.pickup_frames", "has": ["851@34"]},
                 {"probe": "world.treasures", "eq": 2}]},
-    {"step": "tower_ledge_treasure", "plan": ["swim 2470 12030 -40090 375", "swim 1855 11804 -40100 355", "swim 300 11990 -40550 365", "swim -3300 11140 -39610 310", "swim -3920 10335 -38890 310", "swim -4344 6362 -37952 390", "swim -281 2060 -33650 440", "swim 3060 1300 -27430 360", "swim 3746 689 -27300 219", "wait .4", "press", "wait 3.5"], "duration": 120,
+    {"step": "tower_ledge_treasure", "plan": ["swim 2470 12030 -40090 375", "swim 1855 11804 -40100 355", "wait .45", "swim 1625 12150 -40155 310", "swim 300 11990 -40550 365", "swim -3300 11140 -39610 310", "swim -3920 10335 -38890 310", "swim -4344 6362 -37952 390", "swim -281 2060 -33650 440", "swim 3060 1300 -27430 360", "swim 3746 689 -27300 219", "wait .4", "press", "wait 3.5"], "duration": 120,
      "expect": [{"probe": "player.dead", "eq": false},
                 {"probe": "step.teleports", "eq": 0},
                 {"clips": ["hosted:2412"]},

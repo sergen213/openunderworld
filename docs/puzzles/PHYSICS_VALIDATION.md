@@ -20,6 +20,46 @@ These observations do not measure every mass, material pair, damping constant or
 In particular the player's load on a pan and the pendulum correction are still estimates.
 Keep original tuning fields separate from live player fields at numerically equal offsets.
 
+## Jump onto the stone ramp
+
+`GameReal.KrakenPoolRunningJumpClearsTheRampFromTheCorner` replays the
+[four PC starts](REVERSE_ENGINEERING.md#jump-from-the-pool-corner) with the
+loaded stick rate. A pass requires a running jump, no fall into the pool and a
+standing finish at X below 1340, Y within 100 of 7160 and Z within 20 of −205.
+These bounds identify the upper surface. Use the PC samples to judge the trajectory.
+The original standing sweep left the two closest starts at Z −388.
+
+`Player::airMove` slides the airborne proxy against the wall without consuming
+the horizontal launch velocity. The foot probe still determines when the root
+lands. Elapsed jump time and the query already travel with a live save.
+Keep the player mask on both airborne and swimming sweeps. The general mask
+also collides with invisible object 4365 in the manor, blocking the earlier
+back jump off the molding. Test both rooms after changing these queries.
+
+## Submerged handle
+
+In two PC drops of 971, the body at instance +0x274 had mass 75, damping 0.01
+per 30 Hz frame and zero primitive buoyancy. Horizontal speed began at 300 / 75
+per frame. After one 60 Hz tick it was 3.98. Body +0xA8 gave the following vertical
+velocities in game units per 30 Hz frame.
+
+| Tick after release | PC | Native check |
+|---:|---:|---|
+| 1 | −1.50003 | Within 0.001, same origin as the last grip plus one velocity step |
+| 2 | −2.99256 | Reproduced by multiplying the previous velocity by 0.995 and subtracting 1.5 |
+| 20 | −28.61741 | Within 0.002, including after restoring in flight |
+
+Jolt damps the new gravity increment along with the previous velocity. The submerged
+class-50 body compensates for that single increment in `Scene::Impl::buoyancy`.
+Its gravity factor returns to one outside the water. This preserves the separate yacht
+buoyancy, plate weights and motors. The value 3 comes from the PC trace and the
+launch calculation at `0x6B53A0`. Other portable shapes need separate measurements.
+
+`ProgressionReal.EyeKeySwimDropRecoveryAndLeftInsertion` checks the first movement,
+settling near Z −3964.3, re-engagement, pickup and left-socket insertion. The drop starts
+from an isolated pickup. The initial hand pose and seabed contact differ between runs.
+The post-contact horizontal trajectory has no parity grade.
+
 ## Checks and tolerances
 
 | Evidence | Assertion | Scope |

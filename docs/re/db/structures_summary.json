@@ -108,7 +108,7 @@
    ".data(bss)": 4645,
    ".rdata": 5372
   },
-  "data_named": 305,
+  "data_named": 308,
   "data_written": 4258,
   "funcdetail_globals_used": true,
   "ghidra_only": 1170,
@@ -130,7 +130,7 @@
     1895,
     1895,
     1,
-    "re:292;game:75;formats:73"
+    "re:286;game:77;formats:75"
    ],
    [
     "00fadb58",
@@ -138,7 +138,7 @@
     728,
     728,
     1,
-    "game:497;re:108;script:23"
+    "game:510;re:87;script:21"
    ],
    [
     "00e7f094",
@@ -146,7 +146,7 @@
     644,
     642,
     2,
-    "game:446;re:79;script:27"
+    "game:449;re:68;formats:25"
    ],
    [
     "008bd7e8",
@@ -154,7 +154,7 @@
     453,
     452,
     4,
-    "lib:fmod:118;re:86;game:62"
+    "lib:fmod:118;re:79;game:63"
    ],
    [
     "00ecfaec",
@@ -162,7 +162,7 @@
     223,
     185,
     2,
-    "game:100;formats:35;re:24"
+    "game:101;formats:35;re:22"
    ],
    [
     "008b929c",
@@ -178,7 +178,7 @@
     191,
     188,
     8,
-    "game:115;re:41;formats:7"
+    "game:119;re:31;fx:10"
    ],
    [
     "00ecfaf0",
@@ -186,7 +186,7 @@
     187,
     185,
     2,
-    "game:82;formats:34;re:17"
+    "game:82;formats:34;re:16"
    ],
    [
     "00e7ee50",
@@ -194,7 +194,7 @@
     173,
     173,
     1,
-    "re:47;game:43;script:31"
+    "re:47;game:42;script:31"
    ],
    [
     "00cda0c4",
@@ -218,7 +218,7 @@
     155,
     154,
     0,
-    "game:78;re:51;script:13"
+    "game:78;re:51;script:9"
    ],
    [
     "00ad75e4",
@@ -226,7 +226,7 @@
     154,
     154,
     2,
-    "re:63;formats:23;render:16"
+    "re:57;formats:24;render:21"
    ],
    [
     "00fad764",
@@ -234,7 +234,7 @@
     119,
     119,
     1,
-    "game:89;re:19;formats:2"
+    "game:89;re:18;formats:2"
    ],
    [
     "00c59264",
@@ -242,7 +242,7 @@
     116,
     116,
     1,
-    "game:45;re:27;script:12"
+    "game:48;re:24;script:12"
    ],
    [
     "00cc4f70",
@@ -250,7 +250,7 @@
     114,
     111,
     3,
-    "re:48;script:15;game:5"
+    "re:48;script:15;formats:5"
    ],
    [
     "00ecfb00",
@@ -258,7 +258,7 @@
     109,
     81,
     1,
-    "game:67;re:15;script:13"
+    "game:62;re:16;script:9"
    ],
    [
     "00fadfb0",
@@ -266,7 +266,7 @@
     107,
     107,
     3,
-    "game:85;re:12;formats:2"
+    "game:85;re:11;formats:3"
    ],
    [
     "008c0f34",
@@ -282,7 +282,7 @@
     90,
     90,
     2,
-    "game:52;re:12;formats:10"
+    "game:51;re:12;formats:11"
    ],
    [
     "008a9c78",
@@ -290,7 +290,7 @@
     89,
     0,
     0,
-    "game:80;render:4;formats:1"
+    "game:79;render:4;re:2"
    ],
    [
     "00a1407c",
@@ -298,7 +298,7 @@
     85,
     84,
     2,
-    "re:31;formats:11;game:11"
+    "re:24;formats:13;game:13"
    ],
    [
     "00a02b68",
@@ -306,7 +306,7 @@
     73,
     73,
     2,
-    "game:29;re:26;formats:4"
+    "game:32;re:21;formats:9"
    ],
    [
     "00cc4f6c",
@@ -314,7 +314,7 @@
     71,
     68,
     4,
-    "re:35;script:10;formats:3"
+    "re:36;script:10;formats:3"
    ],
    [
     "00e92180",
@@ -322,7 +322,7 @@
     70,
     31,
     1,
-    "game:37;re:6;script:5"
+    "game:36;re:7;cine:4"
    ],
    [
     "00ecfb20",
@@ -330,7 +330,7 @@
     69,
     34,
     1,
-    "game:49;script:8;re:7"
+    "game:45;re:9;script:5"
    ],
    [
     "009eee34",
@@ -346,7 +346,7 @@
     56,
     0,
     0,
-    "game:24;re:5;formats:4"
+    "game:24;formats:5;fx:4"
    ],
    [
     "00a038a0",
@@ -354,7 +354,7 @@
     51,
     13,
     0,
-    "formats:17;game:9;re:9"
+    "cine:14;formats:8;game:8"
    ],
    [
     "00e7f143",
@@ -362,7 +362,7 @@
     48,
     43,
     8,
-    "game:25;re:15;formats:2"
+    "game:31;re:10;formats:2"
    ],
    [
     "00cc4f7d",
@@ -370,7 +370,7 @@
     47,
     1,
     47,
-    "re:25;formats:3;script:3"
+    "re:26;formats:3;script:3"
    ],
    [
     "00cc4f5c",
@@ -378,7 +378,7 @@
     46,
     45,
     2,
-    "re:21;game:7;script:5"
+    "re:21;game:8;script:5"
    ],
    [
     "008bf428",
@@ -386,7 +386,7 @@
     44,
     44,
     0,
-    "lib:bfx:32;re:3;formats:2"
+    "lib:bfx:31;re:3;formats:2"
    ],
    [
     "008c0f1c",
@@ -402,7 +402,7 @@
     40,
     39,
     2,
-    "re:20;game:11;script:4"
+    "game:16;re:12;formats:6"
    ],
    [
     "00dbac1c",
@@ -410,7 +410,7 @@
     38,
     37,
     3,
-    "re:19;game:10;script:4"
+    "game:16;re:12;formats:4"
    ],
    [
     "00ffffff",
@@ -418,7 +418,7 @@
     38,
     0,
     0,
-    "fx:17;re:6;game:3"
+    "fx:19;re:5;game:3"
    ],
    [
     "00cd10f0",
@@ -426,7 +426,7 @@
     37,
     36,
     0,
-    "re:20;game:6;audio:5"
+    "re:19;game:7;audio:5"
    ],
    [
     "00ad7d08",
@@ -434,7 +434,7 @@
     36,
     3,
     0,
-    "fx:13;re:9;game:8"
+    "fx:14;game:9;re:7"
    ],
    [
     "00d98d54",
@@ -442,75 +442,75 @@
     35,
     33,
     4,
-    "re:17;game:12;fx:2"
+    "game:17;re:11;fx:2"
    ]
   ]
  },
  "structures": {
   "by_confidence": {
-   "inference": 417,
-   "observed": 2782,
+   "inference": 414,
+   "observed": 2854,
    "reference": 1,
-   "stated": 2030,
+   "stated": 2094,
    "unknown": 41
   },
   "by_source": {
    "check": 1,
    "code-ref": 86,
-   "mirror": 331,
-   "names": 3729,
-   "prose": 689,
-   "table": 472
+   "mirror": 350,
+   "names": 3789,
+   "prose": 741,
+   "table": 479
   },
   "checks": 20,
   "checks_match": 18,
-  "disp_found_in_a_cited_func": 470,
-  "fields": 5271,
-  "named_fields": 5172,
-  "names_only_rows": 3729,
-  "structs": 765,
+  "disp_found_in_a_cited_func": 498,
+  "fields": 5404,
+  "named_fields": 5251,
+  "names_only_rows": 3789,
+  "structs": 783,
   "top_structs": {
    "AnimNode": 22,
    "BalanceWobble": 23,
    "BikeRecord": 46,
-   "Camera": 43,
+   "Camera": 45,
    "CameraManager": 88,
    "DTP": 19,
    "EnemyData": 48,
+   "Engagement": 26,
    "Game-state block": 40,
+   "GameState": 19,
    "GameTracker": 80,
    "GenericFXObject": 25,
    "GlowDef": 28,
    "GlowRecord": 22,
    "Header": 23,
-   "Instance": 78,
-   "Intro": 37,
+   "Instance": 84,
+   "Intro": 39,
    "JumpQuery": 27,
    "LightDTP": 19,
-   "LightningDef": 27,
+   "LightningDef": 28,
    "Markup": 30,
    "MarkupProfile": 30,
-   "Material blob": 19,
-   "Mesh": 19,
-   "MusicPlayerSlot": 19,
-   "ObjectBase": 30,
-   "ObjectData": 91,
+   "ObjectBase": 32,
+   "ObjectData": 93,
+   "Particle": 22,
    "Particle emitter definition": 54,
-   "ParticleDef": 44,
-   "PlayerData": 446,
-   "PlayerInstance": 179,
+   "ParticleDef": 47,
+   "PlayerData": 449,
+   "PlayerInstance": 180,
    "PlayerSM": 63,
    "RagdollBone": 20,
    "RenderSettings": 39,
    "SaveGameState": 23,
    "UnderWaterRayRecord": 21,
-   "UnitData": 48,
+   "UnitData": 51,
    "VehicleData": 27,
    "VehicleRecord": 29,
    "WaterRecord": 21,
    "WeaponData": 24,
    "record Lights": 27
   },
-  "with_cited_funcs": 689
+  "with_cited_funcs": 736
  }
 }

@@ -241,7 +241,7 @@ address,name,confidence,evidence
 0x673dd0,EnemyBehavior_MoveByMelee::SetStateTo2_guess,low,sets state field 0x84 to 2
 0x673e10,EnemyBehavior_MoveByMelee::CanStart_guess,low,checks target distance against range and reachability; sibling slot is named CanStart
 0x673f70,EnemyBehavior_MoveAway::Exit_guess,low,sets state to 6 unless it is already 4 5 or 6
-0x674050,EnemyBehavior_MoveBy::IsGoalUnreachable_guess,low,returns the inverse of NavMesh_CanReachPoint to goal
+0x674050,EnemyBehavior_MoveBy::IsAtGoal_guess,medium,For an ordinary goal in +0x40 returns the inverse of Enemy_OutsideArrivalTolerance. A special case checks combat slots.
 0x674140,EnemyBehavior_ReactGrenadeAttach::CanStart,medium,returns 1 if pending flag and attached instance handle valid else clears flag
 0x6741c0,EnemyBehavior_ReactGrenadeAttach::Enter,medium,slot +0x24 only calls Enemy_PlayGrenadeAttachReactSound
 0x6742b0,EnemyBehavior_Sidestep::CanStart_guess,low,checks the target instance query; sibling slot is named CanStart

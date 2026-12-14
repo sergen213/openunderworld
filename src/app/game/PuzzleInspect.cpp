@@ -1,7 +1,9 @@
 #include "app/game/PuzzleInspect.hpp"
 
+#include "game/Chart.hpp"
 #include "script/Vm.hpp"
 #include <algorithm>
+#include <bit>
 #include <utility>
 
 namespace ou::app {
@@ -35,6 +37,11 @@ PuzzleInspect::PuzzleInspect(game::World& w, std::vector<int32_t> ids, const std
         if (previousCall_) previousCall_(from, to, vt);
         if (watches(from) || watches(to)) calls_.push_back({{"from", from}, {"to", to}, {"vt", vt}});
     };
+    previousEvent_ = [this](const script::Event& e) {
+        if (previousEvent_) previousEvent_(e);
+        if (watches(e.source) || watches(e.target))
+            events_.push_back({{"kind", script::eventName(e.kind)}, {"from", e.source}, {"to", e.target}, {"script_tick", e.tick}});
+    };
     previousEngagement_ = [this](int32_t id, int section, const physics::Engagement& e, vec3 p, const char* result) {
         if (previousEngagement_) previousEngagement_(id, section, e, p, result);
         if (!watches(id)) return;
@@ -44,11 +51,13 @@ PuzzleInspect::PuzzleInspect(game::World& w, std::vector<int32_t> ids, const std
         if (engagements_.empty() || engagements_.back() != record) engagements_.push_back(std::move(record));
     };
     previousCall_.swap(w.script().onCall);
+    previousEvent_.swap(w.script().onEvent);
     previousEngagement_.swap(w.onEngagement);
 }
 
 PuzzleInspect::~PuzzleInspect() {
     previousCall_.swap(world_.script().onCall);
+    previousEvent_.swap(world_.script().onEvent);
     previousEngagement_.swap(world_.onEngagement);
 }
 
@@ -67,6 +76,11 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
                 {"treasures", w.found[size_t(game::PickupKind::Treasure)]}, {"health_packs", w.found[size_t(game::PickupKind::HealthPack)]},
                 {"relics", w.found[size_t(game::PickupKind::Relic)]},
                 {"attached", s.grappleUid}, {"rope", s.ropeLength}, {"pulled", w.lastPulled()}, {"active_bodies", w.physics().activeBodyCount()}};
+    row["input_mask"] = game::chart::inputMask(a);
+    if (!w.units().empty()) row["unit_origin"] = xyz(w.currentUnit().offset);
+    row["move"] = {a.move.x, a.move.y};
+    row["yaw"] = s.yaw;
+    row["pitch"] = s.pitch;
     row["clip_seconds"] = s.clipTime;
     for (const auto& pk : w.pickedUp())
         row["pickups"].push_back({{"uid", pk.id}, {"kind", game::pickupKindName(pk.kind)}, {"clip_frame", s.clipTime * 30}});
@@ -92,9 +106,7 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
     }
     row["engagements"] = std::exchange(engagements_, json::array());
     row["calls"] = std::exchange(calls_, json::array());
-    for (const auto& e : rt.events())
-        if (watches(e.source) || watches(e.target))
-            row["events"].push_back({{"kind", script::eventName(e.kind)}, {"from", e.source}, {"to", e.target}});
+    if (!events_.empty()) row["events"] = std::exchange(events_, json::array());
     for (const auto& [key, count] : rt.failures())
         if (watches(key.first)) row["failures"].push_back({{"uid", key.first}, {"reason", key.second}, {"total", count}});
     for (const auto& clip : w.objectClips())
@@ -126,6 +138,9 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
                     {"dead", o->dead}, {"inside", o->inside}, {"first_in", o->firstIn}, {"holds", o->holds}, {"links", o->links},
                     {"inserted_in", w.insertedIn(id)}, {"set", o->engagement}, {"clip_seconds", o->t}, {"reset_seconds", o->resetAfter}});
         obj["hidden_groups"] = o->hiddenGroups;
+        obj["loose"] = o->loose;
+        if (const auto body = w.physics().looseMotion(id))
+            obj["motion"] = {{"com", xyz(body->com)}, {"velocity", xyz(body->vel)}, {"angular_velocity", xyz(body->spin)}};
         if (const auto phase = w.breakablePhase(id)) obj["broken"] = *phase == game::World::BreakPhase::Broken;
         obj["interaction_disabled"] = o->interactionDisabled;
         if (o->script) obj["script_fields"] = o->script->fields;
@@ -186,15 +201,30 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
         if (!states) continue;
         for (size_t k = 0; k < std::min(states->size(), data->sections.size()); ++k) {
             const auto state = states->at(k);
+            const auto* live = w.uberSectionState(id, k);
+            if (live) {
+                json timing = {{"section", k}, {"state", live->state}, {"transition", live->transition},
+                               {"elapsed_seconds", live->time}, {"removed", live->removed}};
+                if (live->transition >= 0) timing["duration_seconds"] = live->length;
+                if (data->sections[k].takesDamage) timing["health"] = live->health;
+                obj["section_details"].push_back(std::move(timing));
+            }
             for (const auto& t : data->sections[k].transitions) {
                 if (t.from != state) continue;
                 json edge = {{"section", k}, {"to", t.to}, {"trigger", t.trigger}, {"param", t.param}, {"joint", t.joint}, {"anim", t.anim}};
+                if (t.trigger == 1) edge["delay_seconds"] = std::bit_cast<float>(t.param);
+                if (t.trigger == 18) edge["health_threshold"] = std::bit_cast<float>(t.param);
+                if (t.trigger == 9) edge["conditions_met"] = w.uberHolds(id, t.conditions);
                 if (t.range >= 0 && size_t(t.range) < data->params.size()) {
                     const auto& range = data->params[size_t(t.range)];
                     edge["range"] = {range.a, range.b};
                 }
-                for (const auto& c : t.conditions)
-                    edge["requires"].push_back({{"section", c.section}, {"kind", c.kind}, {"value", c.value}});
+                for (const auto& c : t.conditions) {
+                    const auto* other = w.uberSectionState(id, size_t(c.section));
+                    edge["requires"].push_back({{"section", c.section}, {"kind", c.kind}, {"value", c.value},
+                                                {"actual", other ? json(other->state) : json(nullptr)},
+                                                {"met", w.uberHolds(id, {&c, 1})}});
+                }
                 obj["outgoing"].push_back(std::move(edge));
             }
             if (o->name != "sa_uo_light_beams" || (state != 2 && state != 3)) continue;

@@ -263,7 +263,7 @@ Measured with `rootTranslation` (segment 0 translation; 3000 anim units/s). Mode
 | Terminal fall speed | none | [O] no clamp of zVel found; we do not clamp |
 | Walk / run speed | root motion: 348 / 1274 units/s | [O] clips above; [O] "ART WARNING: Walk-onto-slope animation covers no distance!" (0x73FE10 Player_AnimTargetWalkOntoSlope) shows ground locomotion is animation-driven; [O] physics mode 3 (ground) is not integrated by 0x715340 Physics_UpdateInstanceMode_guess |
 | Jump take-offs | standing, no stick: **1441.2** up (apex 201.6, 0.56 s air), leaving the ground when `ng_standing_jump` ends (its whole 10 frames, 0.33 s: the request starts it at start − blend = 0); stick held at the press (or pushed during the standing take-off: chart S248's T280): **1499.1** up + **1200** along the stick, 8 frames after the press, running on 128 under `ng_run_start`'s root motion meanwhile; running: **1275.9** up + **1974.9** forward (apex 158, 0.50 s air) after `ng_running_jump_forwards` (2 frames); the stick behind her (> 1.75 rad from her heading): she turns round and takes the running jump; to a side: the standing stick jump that way (units/s) | [O-runtime] tru.exe under Wine, `wmem trace` of Instance +0x20 position / +0x2A0 velocity (Lara-local, units per 30 Hz frame: 48.04 / 49.97 + 40.00 / 42.53 + 65.83; take-off 359 / 290 / 109 ms after the press, back + jump 121 ms; horizontal speed constant in the air), l3_main_bedroom start, traces openunderworld-work/screens/stairs `j_*.txt`; docs/REFERENCE_COMPARISON.md M13. [I] the stick jump's run-up taken as the run start's root motion (`Tuning::stickJumpFrames`) and the 1.75 rad back threshold (our turn-in-place threshold); free leaps (back off a ledge, pole fling without a target, slide jump) reuse these speeds [I]. Off a balance beam the stick jump has no run-up [I] |
-| Capsule | radius **79.01**, top **489.2** (height 512) | [O-runtime] tru.exe under Wine, Lara's Havok proxy (instance +0x288 havokProxy) while standing: radius +0x65C = 79.0139, cylinder +0x660 = 189.633 (targets +0x6B0 targetRadius / +0x6B4 targetCylinder equal: steady), centre 315.4 above the feet (proxy +0x648 vs Instance +0x28 posZ), so the capsule spans 141.6..489.2; swimming it is 80 / 228. 0x490E60 PlayerProxy_Resize steps radius / cylinder towards those targets by ≤ 20 / 40 per frame; 0x7018E0 PlayerProxy_Create creates it (`FUN_0049a410(inst, 100.0, …, 28.82, …)`); [U] which data sets the per-state targets. Height [O] player data +0x10 = 512.01 (used as Lara's height: ×0.5 centre, ×0.75 head, capsule test `FUN_007144b0(pos, height, …)`), TRLAU-menu-hook `GeneralAttributes.height` [I name]. Ours: on the ground the capsule's bottom is the step height (110), not 141.6, so the 121-unit hearth stops her one radius short (tru.exe: 38..72 short, pushed to and fro, trace t2); what stops tru.exe there [U] (the proxy's bottom clears it). Walls climbed / hung on keep the root 100 out (`wallOffset`) [I] |
+| Capsule | radius **79.01**, top **489.2** (height 512) | [O-runtime] tru.exe under Wine, Lara's Havok proxy (instance +0x288 havokProxy) while standing: radius +0x65C = 79.0139, cylinder +0x660 = 189.633 (targets +0x6B0 targetRadius / +0x6B4 targetCylinder equal: steady), centre 315.4 above the feet (proxy +0x648 vs Instance +0x28 posZ), so the capsule spans 141.6..489.2; swimming it is 80 / 228. 0x490E60 PlayerProxy_Resize steps radius / cylinder towards those targets by ≤ 20 / 40 per frame; 0x7018E0 PlayerProxy_Create creates it (`FUN_0049a410(inst, 100.0, …, 28.82, …)`); Property 1301 supplies the target through `0x766C50` and `0x6F1270`. [O] At the [Mediterranean step](puzzles/REVERSE_ENGINEERING.md#jump-from-the-pool-corner) S294 inherits the S287 block (30 / 268.647, 47.408 forward and 20 up). [I] The controller applies this during free running jumps. Other jumps retain their existing collision rules. Height [O] player data +0x10 = 512.01 (used as Lara's height: ×0.5 centre, ×0.75 head, capsule test `FUN_007144b0(pos, height, …)`), TRLAU-menu-hook `GeneralAttributes.height` [I name]. Ours: on the ground the capsule's bottom is the step height (110), not 141.6, so the 121-unit hearth stops her one radius short (tru.exe: 38..72 short, pushed to and fro, trace t2); what stops tru.exe there [U] (the proxy's bottom clears it). Walls climbed / hung on keep the root 100 out (`wallOffset`) [I] |
 | Step up / down | **110 / 110** units: the root takes the floor height under it within ±110 (capsule slide starts 110 above the feet), so 97..100-unit stair risers are climbed and descended walking or running without a fall | [O-runtime] tru.exe under Wine (`wmem trace`/`tp`, l3_main_bedroom, unit offset ours + (9622, 333, −2977)): running up the manor staircase (risers 97..100, treads 186) her z jumps by each riser exactly as the root crosses the riser line, at unchanged run speed; the 121-unit hearth edge beside the start stops her ~56 units short. [I] 110 is between the two. [O-runtime] Lara's Havok proxy (instance+0x288) capsule: radius 79.01 (+0x65C), cylinder 189.63 (+0x660), centre 315.4 above the feet (+0x640): its bottom is 141.6 up, so the 121 block is not the capsule; which probe stops her is [U]. Our capsule stays radius 100 [I]. Regression: `GameReal.StairsWalkAndRunUpAndDown` (every riser of seven units' staircases, the bedroom flight up and down, the hearth) [O-runtime] l3_main_hall's staircase (GrappleJolt13-wine mh_swing_birth, ticks 300-470): risers 103 / 79 / 132 / 115 are taken at a run, the root hopping up a tick each, so on terrain flagged 0x100 (onStairs, the hall's treads and risers) ours steps up to 150 (`Player::groundMove`, kStairStep) [I: the limit]; unflagged ground keeps 110. |
 | Walkable slope | by face: unflagged faces of normal z ≥ cos 52° = 0.6157 are stood on; faces with client flag 0x0004 / 0x0040 are slid down between 52° and 28° (normal z 0.6157..0.8829) and stood on when flatter; 0x0020 faces are never too steep, 0x0100 faces are stood on however steep. A too-steep face is still stood on when one of four probes 60 units around the root finds a standable face within 20 units of its height (bumps, seams) | [O] tru.exe ground check 0x5DCE20 Instance_GroundCheck with lara.drm player data shorts +0x100C slideMinAngle = 28, +0x100E maxWalkAngle = 52 and the face's client flags; [O-runtime] Wine ramp series in l2_junglehub (section "Slopes and slides"). [I] the four-probe exception (ours) |
 | Slide | on a slide-flagged face: along the fall line at 35..45 units per 30 Hz frame (1050..1350 units/s) by the slope angle 29°..51°, approached at 2250 (up) / 4500 (down) units/s²; on a too-steep floor (normal z 0.3..0.6157): accelerated by gravity along the slope (g·sinθ), no friction, no cap; the descent rate is carried into a fall | [O] slide controller 0x73FF50 Player_SlideAlignAnimTarget_guess with the props of chart group S814 (0x204 / 0x205 / 0x1FE / 0x1FF); [O-runtime] Wine: +1.25 units per frame each 60 Hz tick, steady 35.0 .. 43.8 per frame on twelve 0x0004 faces of 28.4° .. 48.3° in l2_junglehub (the 29°..51° range is their fit); l3_main_bedroom roof, normal z 0.45, trace slide1.txt: speed 51.0 → 69.0 → 91.3 units per 30 Hz frame over 0.25 s = ~4.7k units/s² against g·sin 63.3° = 4601, no cap up to 2738 units/s. [I] the 0.3 lower bound |
@@ -715,9 +715,11 @@ Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal)
   no put-down / throw / swing clips (`obj_store`). Loaded on first use as `hosted:<animation id>`
   (`World::portableDef`). The weights' walk is lara.drm's `portable_encumbered_idle` / `_idle_to_walk` / `_walk` /
   `_walk_to_idle` (chart S1316..S1322; the `_turn45` / `_turn90` clips are not used).
-- **Messages** [O 0x6B5890 Portable_MessageHandler]: 0x156 = let go: the body takes her velocity, with parameter 0 plus 300 [I unit: units/s]
-  along her heading; 0x1AF = thrown: velocity from 0x6B53A0 Portable_Throw, and it is a weapon for **1500 ms**; 0x1A9 / 0x188 stow /
-  unstow (not done).
+- **Messages** [O 0x6B5890 Portable_MessageHandler]. Message 0x156 releases the portable
+  with the velocity derived from the owner's last two transforms. Parameter 0 also
+  applies an impulse of 300 along her heading. Divide by mass for velocity per 30 Hz
+  frame. Message 0x1AF throws it with velocity from 0x6B53A0 Portable_Throw and a
+  **1500 ms** hit window. Messages 0x1A9 / 0x188 stow and unstow the item.
 - **The throw** [O 0x6B53A0 Portable_Throw -> 0x6A7510 Portable_ComputeThrowVelocity -> 0x6A6F40 Physics_SolveBallisticLaunch]: from 0.7 of her height over her feet (0x6EFC40 Lara_GetThrowOriginHeight) at the point
   `aim distance` along her heading (with a combat target: the target), stopped at the first thing in the way (0x6F2530 Lara_RaycastThrowAim);
   the horizontal speed is the data's (the near one when that point is closer than `near`), the flight time the distance
@@ -734,14 +736,19 @@ Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal)
   receptacle she engages (chart input 99); Crouch (input 101) puts it down; Grenade (input 102) throws it; Interact
   elsewhere swings it (input 32). Before 0.42 ours set it down on Interact: the tests and the `baldrs_plates_gate`
   replay that did so now press Crouch.
-- **Ours**: Interact picks up (the clip, then in her hands), inserts into an engaged receptacle or else swings it (it
+- **On land** Interact picks up (the clip, then in her hands), inserts into an engaged receptacle or else swings it (it
   stays in her hands); **Crouch puts it down** (the clip; without the data at once), **Grenade throws it** (no grenade
   leaves), Jump or a gun key lets go of it with the shove; a weight walks only. The body leaves her hands as a loose
   rigid body (`releaseHeld`: from her hands, moved out along her heading until it clears her proxy capsule) and from then
   on is Jolt's: it collides with the level, the plates and other bodies. While thrown, the first enemy it reaches takes
   the swung-portable record (100, class 2) and goes down [I: the thrown body's own hit numbers are not decoded]. Carried,
-  it sits between her hands (weights, hosted clips) or 60 ahead / 80 up of her root (poles, keys [I]). Swimming: put
-  down at once, no clips [I].
+  it sits between her hands (weights, hosted clips) or 60 ahead / 80 up of her root (poles, keys [I]).
+- **Under water** Ctrl descends and Jump ascends with the handle. Aim retains the grip.
+  Fire releases the portable at the last animated marker, including when aim is already
+  held. The item falls under Jolt until retrieved. On the pickup event 0x4E, the loose
+  body leaves the simulation and the hand takes it. See the
+  [PC observations](puzzles/REVERSE_ENGINEERING.md#releasing-and-recovering-a-submerged-handle)
+  for the measured impulse and [insertion comparison](puzzles/REVERSE_ENGINEERING.md#comparing-the-eight-action-windows).
 - **Collision while carried** [I: tru.exe keeps the object on her hand markers; what keeps it out of walls there is not
   traced, U]: the object's thickness is the smallest half extent of its collision box (`PortableDef::thick`; the carved
   weight's and the poles' from their Havok shapes). A sphere of that radius (at most her own radius less 5, so it
@@ -1409,7 +1416,7 @@ Open (the fight is not yet playable from the entry to the credits by input alone
   | button | original name | key | pad | ours |
   |---|---|---|---|---|
   | 19 / 18 / 17 / 16 | Up / Down / Left / Right | W S A D, arrows | left stick | forward / back / left / right |
-  | 2 | Crouch/Roll (drop, dive) | Left Ctrl | B | drop (carrying a portable: puts it down; target lock + stick: evasive roll) |
+  | 2 | Crouch/Roll (drop, dive) | Left Ctrl | B | Put down a portable on land, descend with it under water, roll with target lock and stick |
   | 3 | Jump | Space | A | jump |
   | 1 | Grapple | Q | X | grapple |
   | 0 | Interact | E | Y | interact (nothing to interact with / a melee target: the kick, "Close combat") |
@@ -1642,10 +1649,11 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     room under it, inside the ledge capsule round q64's arc within 10 frames and 200 of her [I: q64's class record
     0x31C40 not decoded; the wall-side test would refuse a fall from the top]; `bbeam_fall_<side>` carries her onto
     its hang (`warpStep`), then `ledgeb_idle`. No ledge: the `_no_ledge` clip's root motion (stopping on a floor met),
-    then the fall with its last speed (0.2 s before a beam can catch her). Crouch on the beam plays `bbeam_drop_right_no_ledge` to her right (stick along her
-    facing: `bbeam_somersault_forward`) with their root motion, then the fall [O-runtime, Wine l3_chapel beam 1031 `s19_crouch_*`: S902 request 166 /
-    S942 request 161]; a ledge beside the beam (S900 / S902 catch), stick back (`bbeam_turn180_to_Somersault`, S939) and the beam sprint
-    (`bbeam_unbalance_sprint_left` / `_right` blend with `bbeam_sprint`, 683 units/s, S932) are not ported. Saved in `player.controller.balance`.
+    then the fall with its last speed (0.2 s before a beam can catch her). Crouch drops her sideways to a nearby ledge when the catch is possible
+    (Wine l3_chapel beam 1031, S902 request 166), otherwise into the free fall. Forward + Crouch uses `bbeam_somersault_forward` (request 161).
+    With 700 units clear she keeps the beam (S938). From 30 to 699 she leaves it (S942, Wine `b20_sprint_crouch`). The chart rounds the
+    clearance first. A blocking wall or less space rejects the move. The backward turn (S939), the blend of the off-balance sprint clips
+    with `bbeam_sprint` and PC confirmation of the S938 trajectory remain open. Saved in `player.controller.balance`.
   `Game.BeamOffBalanceEscalatesToFallAndCatchesLedge`, `Game.BeamOffBalanceCounterStickRecovers`,
   `Game.BeamFallWithoutLedgeDrops`, `Game.BeamFallIndependentOfRenderRate`, `GameReal.BeamFallsCatchScaffoldLedge` (l3_chapel
   beam 1031 off both sides onto loop 1009; l4_temple beam 1079 to her right onto ledge 1085, 31.6 off its line).
@@ -1699,8 +1707,10 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   (`hpole_perch_Jump_forward` / `_back`, q33 / q34, aimed as the fling), along it sideways
   (`hpole_perch_Jump_left` / `_right`, q69 / q70: 45 out + 70 up a frame after the clip's quarter turn), alone straight
   up (`hpole_perch_Jump_up`: its 34-tick clip first, then about 1240 up a second, apex 147 over the top; Wine `tr_pole_top_jump_up` [O-runtime], q35's 53.73 is not what flies), Ctrl back down onto the hang (`hpole_perch_fall_to_hpole`) [O]; falling
-  through a pole's top within 40 of its axis lands her on it [I]; the 45° stick bands are [I]; the top run along it
-  (`hpole_perch_to_top_run`, balance-beam states) and the chart's clearance check are not ported. A jump (from the
+  through a pole's top within 40 of its axis lands her on it [I]; the 45° stick bands are [I]. The two
+  `hpole_perch_to_top_run` turns check the first segment's pitch (0x7642C0). The PC
+  `b20_top_run` turn hands over after 41 ticks. A jump queued during the turn can interrupt it
+  at tick 20 (`b20_top_jump_right`). Full chart clearance remains unverified. A jump (from the
   floor or a run) with a pole's hang **330** out and **0–250** up of her root [I] flies her straight there, no gravity,
   in **11 frames at 60 Hz** (0.183 s; Wine on 1336: a standing jump 315 out at 1718 units/s, a running one 208 out at
   1135, both 11 frames) [O]. Drop lets go
@@ -2237,12 +2247,16 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   to cancel), a hold's box = half its points' extent in its own plane + the record's +0x6C (30 moves, 25 jumps; its
   reader not traced); moves take the first box touched from frame 0 (tru.exe steps down to the adjacent hold, which
   this 2D model overlaps at frame 0; its 3D sweep starts at the chest), jumps from frame 1; a jump up only to holds
-  above (its arc falls back past the holds below; 0x6FC6B0 Markup_TestApproachSide's direction test not traced). The lean (antic) plays when
-  no move but a jump target lies straight that way; the chart enters its lean states from the move states on a move
-  query result whose markup lacks flag 0x10000 and whose direction class (cond 0x19E, 0x786490 PSCCF_MoveDirSpherical_786490) matches — not
-  reproduced exactly.
-- DICE jumps to far holds: the lean `DICE_<s>_antic_<dir>` plays (lara.drm request flag b16 = 2) until jump is
-  pressed or, with the stick held, until its clip is done: S583's T702 (cond 0xC9, the jump target's flags any but a
+  above (its arc falls back past the holds below, 0x6FC6B0 Markup_TestApproachSide's direction test not traced).
+  The chart checks the target flags and the direction class (cond 0x19E, 0x786490 PSCCF_MoveDirSpherical_786490).
+  The native direction test is approximate.
+- With no next hold above, q80 can find a ledge within reach. Holding Up plays `DICE_B_Reach_up`
+  and transfers to `ledgeb_reach_settle_up` after 22 ticks at 60 Hz. Jump during the reach
+  can take q31 instead. When only q31 finds the ledge, she leans and waits for Jump.
+  See the [two PC takes on the Thailand railing](puzzles/EARLY_CAMPAIGN.md) and `GameReal.ClimbAttachClimbUpTopOut`
+  for the separate jump-only test wall.
+- DICE side reach to a ledge: the lean `DICE_<s>_antic_<dir>` plays (lara.drm request flag b16 = 2) until jump is
+  pressed or, with the stick held, until its clip is done. S583's T702 (cond 0xC9, the move target's flags any but a
   beam, cond 0x262) goes on to S614 and the target by itself [O chart]. tru.exe under Wine (l1_ship_sinking_hall hold
   209, Left held, no Jump): the lean, then 0.66..0.72 s after it began a straight 0.18 s transfer onto bar 238's inset
   end; from hold 219 Left first moved her to 209, then the same [O-runtime]. Ours ends the lean on the clip's end
@@ -2489,7 +2503,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   slack coming down until it is taut; before, the throw stopped her in the air for the 1 s throw clip and the rope
   kept the length at the press (`ch10_maproom_wall_run`).
 - Swing law [O tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing, player data +0x8D8..+0xA3C; all per 30 Hz frame]. The original swings a rigid body
-  ("[GrappleRope] User Body", 0x6A4570 Rope_CreateBody: sphere radius 30, mass +0x8D8 ropeBodyMass = 55, damping +0x8DC waterVolume = 0.022) held by a rope joint
+  ("[GrappleRope] User Body", 0x6A4570 Rope_CreateBody: sphere radius 30, mass +0x8D8 ropeBodyMass = 55, damping +0x8DC ropeBodyDamping = 0.022) held by a rope joint
   (0x699960 RopeBend_CreateJoint -> 0x4E03F0 Joint_InitRope: at most the current length) to a body fixed at the pivot; ours does the same on Jolt
   (`physics::stepRopeSwing`: the sphere on a DistanceConstraint 0 .. length to a static pivot body, rebuilt from the state each
   tick so replays and saves repeat). Hanging, the body falls at +0x8D4 ropeGravity = **8.5 units / frame^2 = 7650 units/s^2**:
@@ -2505,7 +2519,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     for 150 frames (+0x9DC swingStopFrames) stops it. Interact held never drives.
   - Driven, a force along her facing pushes her **the way she is moving** (forward while she swings forward or hangs
     still, backward while she swings back): mass x stick x the table value by the rope's free length (0 -> 948.2 ->
-    2844.5 -> longest, +0x8E4 ropeShortLength / +0x8E8 swimSpeed): forward 3.003..3.161 / 3.003..3.161 / 4.267..4.425, backward 3.003 / 3.319..3.477
+    2844.5 -> longest, +0x8E4 ropeShortLength / +0x8E8 ropeLongLength): forward 3.003..3.161 / 3.003..3.161 / 4.267..4.425, backward 3.003 / 3.319..3.477
     / 4.425..4.741 units per frame^2 (+0xA10..+0xA3C; gravity is 5.72). So holding Forward builds the swing every pass;
     there is no phase to hit — the phase is taken from her motion.
   - Past 45 deg from straight down (+0xA04 swingMaxAngle), going outward: no drive, and a brake force of 2.5 x her velocity (+0xA08 swingOverBrake).
@@ -4013,6 +4027,7 @@ positions). Placed enemy intros, generators (→ spawned object) and the tilted 
 | +0x04 | class: 1 bats/sharks, 3 cats, 4 soldiers, 7 spiders, 8 thralls | [O] values; meaning [I] |
 | +0x0C | byte: behaviour-tree vtable choice (0x8ACF90..A8): 0 soldiers, 1 cats, 2 bats + sharks (flyer: EnemyState_FlyerMove RTTI), 3 thralls | [O] 0x63C190 Enemy_Init, values |
 | +0x20 | component list head (next +0x1C); each field below is read from the first node where it is non-null | [O] getters 0x614400..0x614940 |
+| +0x28 | u32 navigation layer | [O] `0x647AE0 EnemyNav_Init` looks for a nearby area with this layer and stores the result at AI +0x1C50. See [the study](puzzles/REVERSE_ENGINEERING.md#study-navigation-layers). |
 | +0x2C | 94.8 (0.3 m) on all types | [O] value; [I] body radius |
 | +0x3C, +0xA0 | 1264 (4 m), 60° | [O] used as a vertical tolerance (0x6497C0 Enemy_CheckVerticalTolerance, 0x67B610 Enemy_CheckTargetVerticalRange) and a tilt limit (0x620500 Enemy_TryTiltLimitedAction_guess) |
 | node +0x20 | weapon `{u16 +2 object, s16 +8, f +0x10}`: poacher/long_range 114 `wp_akrifle`, −75, 100 | [O] 0x614400 EnemyData_GetWeaponRecord → 0x614950 EnemyWeapon_Attach attaches it |
@@ -4075,7 +4090,7 @@ Hit class / type come from Lara's ammo record +0x20 hitClass / +0x24 hitType (0x
 | viking_thrall, mayan_thrall | `death` → `death_reanimate` (5.4 s) | 450 (15 s) | {any, 1}, {1}, {2}, {10} | bullets, blows, [I] grenades knock down; Mjolnir kills |
 | yeti_thrall | `death_standing` → `regenerate_01` | 210 (7 s) | {any, 1}, {1}, {2} | as above, but grenades kill [I] |
 | panther_thrall | type-2 ref (ours: role `death_static`) → `death_thrall_regen` | 400 (13.3 s) | {any, 1}, {1}, {2} | as viking |
-| others | none (+0x28 deathRegenTime = 150 unused) | | | die |
+| others | none (death record +0x28 = 150 unused) | | | die |
 
 Normal hit points [O]: cat_panther / panther_thrall 700, tiger / poacher / giant_albino_tarantula / viking_thrall /
 shark_blueshark 500, merc 450, mayan_thrall 350, shark_greenland 800, yeti_thrall 1100, bat / small spiders 2.
@@ -4377,11 +4392,28 @@ and generator spawns (the generator intro's own type-13 data) now patrol too; fl
 
 ### Navigation, flank, investigate, sidestep, taunt
 
+In a staged PC run in `l2_junglehub`, 3641 activated 2570 vt66 and spawned 2573–2575
+before Lara reached the court. Actors 2574 and 2575 sensed her (flags 0x80F7) and stayed in
+`SearchToLastKnownPos` during the crawl and gallery hang. On the final approach the target
+first occupied area 113 at tick 25. The cats first moved at ticks 57 and 55 respectively.
+The close behavior tests reach separately from visibility [O, 0x6364D4 → 0x611391 → 0x660640].
+The ground branch of 0x64A5B0 uses closest-point projection, a cylinder and an area reachability test.
+
+The native acquisition check [I] uses the existing navigation layer and height tolerance for an
+idle or searching cat beyond contact range. It turns toward Lara and waits while she is off that
+layer, then acquires her when she reaches a valid polygon. Adjacent contact, scripted movement and
+existing pursuits keep their own rules. `AiReal.JunglehubHuntersSearchUntilLaraEntersTheirNavLayer`
+checks both sides of this transition and a reload in the gallery. The PC cylinder and full path
+test remain unresolved. Requiring a native route all the way from area 123 would incorrectly
+prevent 2575 from leaving its post.
+
 Nav graph [O] (LEVELS.md "Nav graphs"): tru.exe links NavPower (`<bfx_replay NavPower_version>`, bfx::NavGraph); each
 unit's Level +0x60 navGraph holds a version-8 resource of graphs per layer (l1_ship_exterior: layer 3, agent radius 100,
 height 700, 398 convex areas, 710 shared edges; l4_ballcourt layers 4 (radius 250) and 3 (100); l2_norsehub 6 (250) and
 1 (70)). Ours (`ai::NavMesh`, Nav.cpp; `Enemies::navFor`): the loaded units' graphs merged per layer (unit-name
-order), each ground enemy on the smallest layer built for at least its radius [I: tru.exe reads AI +0x1C50]; A*
+order), each ground enemy on its data's layer at +0x28. The original starts with layer 0 and
+accepts the preferred layer on a successful closest-area lookup. The native fallback checks
+whether the layer is loaded [I]. A*
 over the areas through their shared edges, funnel for the corners; chase, return, patrol, search, cover, flank and
 investigate steer to the next corner every tick (no stored path: saves continue bit for bit). Off the mesh or
 without a route: straight, as before. Flyers have none (NavPower VolumeGraph, bfx::Fish / Surfer3D, not decoded).

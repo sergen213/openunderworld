@@ -6,5 +6,6 @@ address,struct,how,evidence
 0xfadb58,PlayerData,ptr,player data pointer; only writer is player init 0x721F80 (docs/re/STRUCTURES.md globals)
 0xe7f094,PlayerInstance,ptr,gameTracker+0x0C = Lara's instance (docs/GAMEPLAY.md; writers 0x5D3DF0 / 0x5D40C0)
 0xe804f0,CameraManager,value,static CameraManager object: 0x837000 does mov ecx 0xE804F0; call 0x5F3A70 (ctor); getter 0x5E7770
+0xfad764,PlayerTuning,ptr,Player tuning pointer. Distinct from g_PlayerData at 0xFADB58.
 # Layout inheritance (address -): the structure also gets every field of the named one it lacks.
 -,PlayerInstance,extends:Instance,Lara's instance is a game Instance; PlayerInstance rows are the offsets the repo cites on Lara's instance

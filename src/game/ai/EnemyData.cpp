@@ -126,6 +126,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
     if (read<uint32_t>(ed, o) != kEnemyDataMagic) throw cdc::FormatError(name + ": enemy data magic mismatch");
     t->enemyClass = int32_t(read<uint32_t>(ed, o + 4));
     t->behaviour = read<uint8_t>(ed, o + 0xC);
+    t->navLayer = read<uint32_t>(ed, o + 0x28);
     t->tuning.radius = read<float>(ed, o + 0x2C);
     // Component list (+0x20 componentListHead, next +0x1C): each field is read from the first node where it is non-null (getters
     // 0x614400..0x614940).
@@ -310,7 +311,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
 
     // Patrol (list node +0x48) and search (+0xD8) parameters (Enemy.hpp PatrolStyle / SearchStyle). MoveNav sets
     // (0x61B0C0 EnemyBehavior_PatrolMove::SelectMoveNav): the walk clip at +0x18 (+0x14 startClip start, +0x1C stopClip stop, +0x20 endIdleClip end idle in every set read), the arrival
-    // distance s16 max(+0x1C0, +0x1C2) (0x628990 EnemyBehavior_PatrolMove::Method4). Weighted lists (0x60F450 AnimList_PickWeighted): count +0x0C, entries at +0x10.
+    // distance s16 max(+0x1C0, +0x1C2) (0x628990 EnemyBehavior_PatrolMove::CanRun). Weighted lists (0x60F450 AnimList_PickWeighted): count +0x0C, entries at +0x10.
     constexpr float kCount = 1.0f / 30.0f; // [I] record counts are 30 Hz frames (as Enemy.cpp)
     const auto moveSet = [&](const cdc::Pointer& p, std::string& walk, float& arrive) {
         const cdc::Section& s = drm->sections[p.section];

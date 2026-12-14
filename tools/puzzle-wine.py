@@ -14,6 +14,14 @@ class Sample(NamedTuple):
     yaw: float | None
     weight: float | None
     held: int | None
+    grip: tuple = ()
+
+
+def grip_distances(key, bones):
+    """Use positions from one frame of one engine. The two room origins need not coincide."""
+    if len(key) != 3:
+        raise ValueError("missing grip coordinates")
+    return tuple(math.dist(key, bones[bone]) for bone in ("55", "71"))
 
 
 def windows(samples, labels):
@@ -24,7 +32,7 @@ def windows(samples, labels):
             raise ValueError(f"missing entry sample before {sample.tick}")
         if (active or sample.label in labels) and sample.tick != last + 1:
             raise ValueError(f"missing tick after {last}")
-        for value in (*sample.position, sample.yaw, sample.weight):
+        for value in (*sample.position, sample.yaw, sample.weight, *sample.grip):
             if value is not None and not math.isfinite(value):
                 raise ValueError(f"nonfinite measurement at {sample.tick}")
         last = sample.tick
@@ -56,7 +64,12 @@ def pc_samples(path):
             if uid is not None and bool(uid) != bool(int(extra["var_carried"], 16)):
                 raise ValueError(f"{path} inconsistent held UID at {row[0]}")
             weight = float(extra["var_l1a4"]) if "var_l1a4" in extra else None
-            yield Sample(int(row[0]), row[1], tuple(map(float, row[5:8])), float(row[11]), weight, uid)
+            grip = ()
+            if uid and "var_keyx" in extra and "var_b55x" in extra:
+                def point(label):
+                    return [float(extra["var_" + label + axis]) for axis in "xyz"]
+                grip = grip_distances(point("key"), {"55": point("b55"), "71": point("b71")})
+            yield Sample(int(row[0]), row[1], tuple(map(float, row[5:8])), float(row[11]), weight, uid, grip)
 
 
 def native_samples(stream, origin):
@@ -67,7 +80,12 @@ def native_samples(stream, origin):
             raise ValueError("missing room coordinates, supply --origin for an older single-room trace")
         position = tuple(x - d for x, d in zip(row["player"], shift))
         yaw = math.degrees(row["yaw"]) if "yaw" in row else None
-        yield Sample(row["tick"], row["clip"], position, yaw, row["upper_weight"], row["held"])
+        grip = ()
+        if row["held"] and "contact_bones" in row:
+            key = row.get("objects", {}).get(str(row["held"]), {}).get("position")
+            if key is not None:
+                grip = grip_distances(key, row["contact_bones"])
+        yield Sample(row["tick"], row["clip"], position, yaw, row["upper_weight"], row["held"], grip)
 
 
 def measure(pair, native):
@@ -80,9 +98,19 @@ def measure(pair, native):
     angles = [abs(math.remainder(a.yaw - b.yaw, 360)) for a, b in zip(pc[:count], actual[:size]) if b.yaw is not None]
     result = dict(capture=filename, state=int(state), clip=clip, pc_tick=pc[0].tick, native_tick=actual[0].tick,
                   pc_duration=count, native_duration=size, duration_delta=size - count,
+                  max_position_delta_tick=positions.index(max(positions)),
                   max_position_error=max(positions), exit_position_error=math.dist(pc[count].position, actual[size].position),
                   exit_delta=[b - a for a, b in zip(pc[count].position, actual[size].position)],
                   max_yaw_error_deg=max(angles, default=None))
+    held = [(i, a, b) for i, (a, b) in enumerate(zip(pc[:count], actual[:size])) if a.grip and a.held == b.held]
+    if held:
+        if any(not b.grip for _, _, b in held):
+            raise ValueError("missing native contact bones or carried object, check --report-objects")
+        result["grip"] = {"samples": len(held)}
+        for j, bone in enumerate(("55", "71")):
+            i, a, b = max(held, key=lambda row: abs(row[1].grip[j] - row[2].grip[j]))
+            result["grip"][bone] = dict(delta_tick=i, max_error=abs(a.grip[j] - b.grip[j]),
+                                        pc=a.grip[j], native=b.grip[j])
     for key in ("held", "weight"):
         if all(getattr(a, key) is None for a in pc):
             result[key] = None

@@ -6,6 +6,11 @@ Our units: l1_seatop → l1_seafloor → l1_norse_hallway_a → l1_kraken_entran
 Checkpoints (uid, unit, position, respawn test) and objectives (help-on-demand lines): docs/CHECKPOINTS.md "Chapter 1" (generated from the game data, P4-1).
 
 See the [current status matrix](../puzzles/PUZZLE_PARITY_MATRIX.md) and [input results](../puzzles/TEST_RESULTS.md).
+For C02-09 through C02-13, the [four-turn route](../../tests/selftests/ch02_avalon_eyes_and_treasures.json)
+and [seven-turn route](../../tests/selftests/ch02_avalon_handle_recovery.json) now start on the yacht.
+Both pass through the door. The latter drops and retrieves 971 using gameplay input.
+The older C02-12 description of Ctrl and Fire no longer applies.
+
 The rows below record the original 0.41.0 review. A generic test in another room left an action
 `IMPLEMENTED BUT UNVERIFIED` here. [O]/[I]/[U] as in the repo docs.
 Screenshot base: https://tombraiders.net/stella/walks/TR8walk/screenshots/

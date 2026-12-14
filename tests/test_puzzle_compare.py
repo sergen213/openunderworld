@@ -18,7 +18,8 @@ class PuzzleComparison(unittest.TestCase):
         names = [step["step"] for step in route["steps"]]
         self.assertEqual(names[names.index("c01_level_end") + 1], "c02_on_deck")
         self.assertEqual(names[names.index("c02_pool_treasure") + 1], "c02_swim_to_the_stone_ramp")
-        self.assertEqual(names[-1], "c02_beyond_the_gate")
+        self.assertEqual(names[names.index("c02_beyond_the_gate") + 1], "c03_kraken_stairs")
+        self.assertIn("c03_alcove_treasure", names)
         self.assertEqual(len(names), len(set(names)))
         with tempfile.TemporaryDirectory() as work:
             files = Path(work) / "selftests"
@@ -27,6 +28,8 @@ class PuzzleComparison(unittest.TestCase):
             tail.parent.mkdir()
             continuation = (root / "tests/routes/avalon_exit.json").read_text()
             tail.write_text(continuation)
+            stairs = tail.with_name("niflheim.json")
+            stairs.write_bytes((root / "tests/routes/niflheim.json").read_bytes())
             for name in ("ch01_prologue_to_avalon.json", "ch02_avalon_eyes_and_treasures.json"):
                 (files / name).write_bytes((root / "tests/selftests" / name).read_bytes())
             second = files / "ch02_avalon_eyes_and_treasures.json"
@@ -50,6 +53,10 @@ class PuzzleComparison(unittest.TestCase):
             del leg["steps"][-1]["until"]
             first.write_text(json.dumps(leg))
             with self.assertRaisesRegex(ValueError, "transition"):
+                campaign(files)
+            first.write_bytes((root / "tests/selftests/ch01_prologue_to_avalon.json").read_bytes())
+            stairs.write_text('[{"step":"placed","fixtures":[{"teleport":[0,1,2,3]}]}]')
+            with self.assertRaisesRegex(ValueError, "without fixtures"):
                 campaign(files)
 
     def compare(self, before, after, suffix=".json", success=False):
@@ -117,6 +124,17 @@ class WineComparison(unittest.TestCase):
             window = check(records, True)["windows"][0]
             self.assertEqual((window["exit_delta"], window["max_yaw_error_deg"]), ([5, 0, 0], 0))
             self.assertTrue(window["held"]["matched"])
+            original = pc.read_text()
+            pc.write_text(original.replace("var_held=3ca", "var_held=3ca var_keyx=20 var_keyy=10 var_keyz=1 "
+                                           "var_b55x=23 var_b55y=14 var_b55z=1 var_b71x=20 var_b71y=11 var_b71z=1"))
+            self.assertIn("error", check(records, False))
+            records[2].update(objects={"970": {"position": [0, 0, 0]}},
+                              contact_bones={"55": [3, 4, 0], "71": [0, 0, 2]})
+            grip = check(records, True)["windows"][0]["grip"]
+            self.assertEqual(grip["samples"], 1)
+            self.assertEqual(grip["55"]["max_error"], 0)
+            self.assertEqual(grip["71"], dict(delta_tick=0, max_error=1, pc=1, native=2))
+            pc.write_text(original)
             self.assertIn("error", check(records[:-1], False))
             self.assertIn("error", check(records[2:], False))
             self.assertIn("error", check(records[:3] + records[4:], False))

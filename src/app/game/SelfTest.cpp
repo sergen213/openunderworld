@@ -595,13 +595,14 @@ bool SelfTest::probeKnown(std::string_view name) {
     if (p[0] == "object") {
         if (p.size() == 3) return f == "exists" || f == "name" || f == "graph" || f == "joint" || f == "interactive" ||
                                   f == "hidden" || f == "hidden_groups" || f == "dead" || f == "broken" || f == "in" ||
-                                  f == "stowed" || f == "unit";
+                                  f == "stowed" || f == "unit" || f == "loose_body";
         if (p.size() == 5 && f == "rigidjoint") {
             const auto joint = integer(p[3]), axis = integer(p[4]);
             return joint && *joint >= 0 && *joint <= 0xFFFF && axis && *axis >= 1 && *axis <= 3;
         }
         if (p.size() == 5) return f == "uberslide" && integer(p[3]) && axisName(p[4]);
-        return p.size() == 4 && ((f == "pos" || f == "body" || f == "lara" || f == "feature") ? axisName(p[3]) : (f == "uber" || f == "uberjoint") && integer(p[3]));
+        return p.size() == 4 && ((f == "pos" || f == "body" || f == "lara" || f == "feature" || f == "velocity")
+                                    ? axisName(p[3]) : (f == "uber" || f == "uberjoint") && integer(p[3]));
     }
     if (p[0] == "enemy") {
         if (p.size() == 3) return f == "exists" || f == "health" || f == "mode" || f == "alive" || f == "distance" || f == "clip" || f == "type";
@@ -940,6 +941,11 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "interactive") return !o->dead && !o->hidden && !o->interactionDisabled; // instance 16, independent of reach
         if (f == "hidden") return o->hidden;
         if (f == "hidden_groups") return num(o->hiddenGroups);
+        if (f == "loose_body") return w.physics().looseMotion(*id).has_value();
+        if (f == "velocity") {
+            const auto body = w.physics().looseMotion(*id);
+            return body ? component(body->vel, p[3]) : Value();
+        }
         if (f == "dead") return o->dead;
         if (f == "broken") { // a class-30 breakable broken (World::breakablePhase), null for other objects
             const auto phase = w.breakablePhase(*id);
@@ -1078,6 +1084,11 @@ void SelfTest::attach(game::World& w) {
         if (prev) prev(from, to, vt);
         m_.note(m_.calls, std::to_string(to) + ":" + std::to_string(vt));
     };
+    w.script().onEvent = [this, prev = w.script().onEvent](const script::Event& e) {
+        if (prev) prev(e);
+        if (started_ && !done())
+            m_.note(m_.events, std::string(script::eventName(e.kind)) + ":" + std::to_string(e.source) + ">" + std::to_string(e.target));
+    };
     for (const auto& f : fixtures_) applyFixture(w, f, {});
     if (!trace) return;
     // --self-test-trace: what a scenario can aim at in the loaded units (world frame), for writing steps.
@@ -1202,8 +1213,6 @@ void SelfTest::observe(game::World& w) {
     ++stepTick_, ++totalTicks_;
     m_.tick(st.pos, game::stateName(st.state), st.clip, airborne(st.state), w.health().value());
     if (roped(st.state)) m_.rope(st.ropeLength);
-    for (const auto& e : w.script().events())
-        m_.note(m_.events, std::string(script::eventName(e.kind)) + ":" + std::to_string(e.source) + ">" + std::to_string(e.target));
     for (const auto& pk : w.pickedUp()) {
         const auto id = std::to_string(pk.id);
         m_.note(m_.pickups, std::string(game::pickupKindName(pk.kind)) + ":" + id);

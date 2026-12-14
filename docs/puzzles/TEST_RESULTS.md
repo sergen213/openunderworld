@@ -1,6 +1,227 @@
 # Puzzle test results
 
+## 0.78.0 release testing · 2026-12-14 UTC
+
+The revised pre-tag AppImage passed **119 of 119** puzzle scenarios in 839.5 seconds
+of recorded execution time. It peaked at 5,219 MiB, with at least 19,545 MiB
+available on the host. No cases were skipped. There were no unresolved script
+calls. The SHA-256 below identifies the test binary built before tagging.
+
+`14d57149b45dc131d90eb349414b3aebe35ee741aa476043107e0c1d2892f52d`
+
+| Starting point | Passed | Steps | Checks | Simulation ticks |
+|---|---:|---:|---:|---:|
+| Chapter start (`chapter_input`) | 15 | 337 | 1,492 | 149,578 |
+| Unit entry (`local_input`) | 10 | 55 | 256 | 22,708 |
+| Staged setup (`fixture`) | 94 | 511 | 2,108 | 175,935 |
+| Total | 119 | 903 | 3,856 | 348,221 |
+
+The staged cases include isolated placements, inventory and checkpoint tests.
+These results cover the [recordings](../../tests/selftests). A continuous
+campaign and Treasure Hunt remain open in the [matrix](PUZZLE_PARITY_MATRIX.md).
+
+The same package passed **154 of 154** scenarios under `--self-test` in
+992.6 seconds, with 1,075 steps, 4,442 checks, 368,682 simulation ticks and
+no script failures. Peak memory was 3,370 MiB. The lowest available memory
+sample was 19,626 MiB. Of these scenarios, 16 start at a chapter, 11 at
+a unit entry and 127 use staged setups. The 119 common scenarios match
+across reports in [puzzle-compare.py](../../tools/puzzle-compare.py),
+including all step data, entry conditions, ticks and simulation hashes.
+The general suite includes 509 frames drawn by the engine test. All other
+cases in these two suite reports skip gameplay drawing.
+
+### Mediterranean disc rendering
+
+The 0.78.0 pre-tag AppImage displayed mixed eyes and dashes in three 1024×720
+captures on an RX 7900 XTX. I checked the actual images in OpenGL, Vulkan
+with RT off and Vulkan with RT full. The latter reported 1,201 BLAS,
+ray-traced shadows and water reflections. The 90-tick inspector logs were
+byte-identical (SHA-256 prefix `6ba15e62aef13d03`). The group peaked at
+1,631 MiB and left at least 20,693 MiB available.
+
+The first diagnostic mistakenly required the visible clue on the initial
+tick. With this load the masks for 231, 232 and 233 start at 7e / fe / fe.
+On tick 61 the script calls 231:61 and the masks change to 34 / ce / b6.
+All three runs match both phases. This is a fixed-camera rendering fixture.
+Repeat with `--renderer vulkan --rt off` and `--renderer vulkan --rt full`
+and give each capture its own output paths.
+
+```sh
+ou-game --game-dir "$OU_GAME_DIR" --level 'pc-w\l1_seafloor.drm' \
+  --renderer opengl --rt off --preset enhanced --width 1024 --height 720 \
+  --no-vsync --no-overlay --sync-loads --no-audio --no-movies \
+  --spawn 6900,-2500,-3390,0 --camera 7800,-1267,-2000,11172,-1267,-2000,0,0,1,60 \
+  --frames 90 --render-hz 60 --report-objects 231,232,233 \
+  --screenshot discs.ppm --puzzle-log discs.jsonl
+```
+
+### Yacht to the eye door at different frame rates
+
+All ten pre-tag AppImage runs passed the 220 checks in the 45-step
+`ch02_avalon_eyes_and_treasures` route. Each ended at tick 28,889 with
+simulation digest `24999c96e8976fbf`. The six fixed OpenGL schedules
+(30, 60, 120, 144, 165 and 240 Hz) and the variable schedule used
+`--draw-last`. The variable run had 15,408 frame iterations and 1,926
+reported drops. These seven runs test scheduling.
+
+Three runs drew gameplay at 480 × 270 with VSync disabled. Uncapped OpenGL
+drew 58,480 frames and reported seven drops. Both 30 Hz Vulkan runs drew
+14,444 frames with zero drops. RT was off in one and active at full in the
+other. The inspector logs for 231, 232, 233, 970 and 971 matched the
+144 Hz log byte for byte. SHA-256 was
+`98951ff7abf0431ea8d9f77f48a565ac939e931c99c1e291261be8fd76b90580`.
+All ten matched on 42 emitter samples and 26,771 sound events in order,
+including 53 disc cues. Audio output was disabled. Running these in
+sequence peaked at 2,712 MiB and left at least 17,109 MiB available.
+
+Against [the Windows recordings](REVERSE_ENGINEERING.md), both pickups
+lasted 78 ticks, both insertions 151 and all four turns 145. Transfers
+occurred at offsets 38 and 89. The carry layer reached full weight in two
+ticks and faded over eight on insertion. Across 2,951 full-weight samples,
+the key origin stayed 46.993–47.004 units from segment 55 and
+37.167–37.174 from 71, inside the measured Windows ranges.
+
+The recordings have different approaches. Exit position differences were
+166.479 and 138.577 units for pickups 971 and 970, 0.044 and 0.050 for
+their insertions and at most 0.455 for turns. The largest within-window
+differences were 516.487 units (insertion of 970) and 121.13° (left turn).
+Matching event timing and grip distances leaves those paths, finger poses,
+camera motion and audible playback unverified.
+
+### Selected routes
+
+These runs used GOG data, the OpenGL backend and synchronous loads. In self-test
+mode `--draw-last` skips gameplay drawing entirely. The three restores in the serpent
+room start at a local spawn. The trip from the ice uses chapter selection.
+Neither establishes a campaign save from the previous chapter.
+
+| Scenario | Steps | Checks | Simulation ticks | Simulation hash |
+|---|---:|---:|---:|---|
+| `ch02_avalon_eyes_and_treasures` | 45 | 220 | 28,889 | `24999c96e8976fbf` |
+| `ch02_avalon_handle_recovery` | 33 | 201 | 14,000 | `82d7ca747e579541` |
+| `ch02_serpent_door` | 17 | 60 | 4,644 | `07463643188e2fe2` |
+| `ch11_study_gauntlet` | 12 | 75 | 1,805 | `009f4d247a661229` |
+| `ch19_thin_ice_dive` | 3 | 16 | 5,046 | `e4e52d012e1cd03b` |
+| `ch19_arctic_sea_from_ice` | 60 | 395 | 43,946 | `90e058ca54b053ef` |
+| `ch19_arctic_sea_gears` | 11 | 88 | 10,866 | `df4ba389ed2dd365` |
+| `ch19_arctic_sea_stone_niche` | 4 | 18 | 2,615 | `69e4b386239fc17f` |
+
+The handle recovery starts on the yacht without fixtures. Handle 970 attaches at tick
+3,535. Handle 971 attaches at 7,397, falls at 7,560 and reattaches at 7,755. No held
+UID retains a loose body on that tick. On the last turn the PC and native hidden groups
+are 2a / 5c / 56. The route checks the reveal, enters the flooded hallway and reaches
+checkpoint 779. The [other route](../../tests/selftests/ch02_avalon_eyes_and_treasures.json)
+ends with left mask 74. Expecting 74 on both solutions caused the first comparison to fail.
+
+The eight reruns passed 1,073 checks in 185 steps without script failures. The
+group peaked at 1,807 MiB, with 21,362 MiB available at the lowest sample.
+The study row includes the midair restore and both descents.
+The 60-step run ends with four treasures,
+both restored gears, the three raised swords and stones 9270–9273 in sockets 9120–9123.
+The rest of Helheim remains open.
+
+### Into the Niflheim alcove
+
+The joined route passed 129 steps and 569 expectations in 48,648 gameplay ticks
+(`2a6a71075868c6bb`, OpenGL, 60 Hz, zero gameplay frames drawn). It started in the manor,
+used no fixtures and raised no script faults. Two runs produced the same digest.
+The second peaked at 2,787 MiB with 20,839 MiB available at the lowest sample.
+The engine moved the player at the chapter change, yacht scene and serpent reveal.
+All walking, swimming, climbing and puzzle steps used normal input.
+Two earlier attempts stopped at the submerged arch and the edge of the stone ramp.
+The current recording pauses before the turn at the arch and approaches the ramp
+from farther right. See the independent corner tests below.
+
+The event log records 702 activating 696 at script tick 52,798, the end of the
+scene at 54,536, then the checkpoint and autosave at 54,549. This resolves the
+missing activation in the 0.77.0 log. At tick 54,690 the route crossed checkpoint
+633. In [the jar alcove](../../tests/routes/niflheim.json), the kick moved urn
+635 through section state 2 to 1. Pickup 536871547 occurred on frame 32 of
+`hosted:2409`, raising the count to 11. No relocation occurred on the stairs.
+The route checks the pickup frame explicitly.
+
+### Running jump at the pool
+
+The four [PC captures](REVERSE_ENGINEERING.md#jump-from-the-pool-corner) and native
+replays began within 0.09 game units after settling. In 135 samples the movement mask
+differed on ticks 2 and 89, the edges of Forward. The jump press and release agreed.
+All four native replays reached the raised surface with the S287 block.
+
+| Start X | PC finish (local XYZ) | Previous native Z | New native finish | Final distance to PC |
+|---:|---|---:|---|---:|
+| 1421 | 1245, 7188, −210 | −388 | 1166, 7183, −204 | 79.16 |
+| 1445 | 1179, 7148, −204 | −388 | 1166, 7183, −204 | 37.50 |
+| 1468 | 1140, 7125, −199 | −200 | 1163, 7182, −203 | 61.34 |
+| 1492 | 1185, 7152, −204 | −200 | 1165, 7183, −204 | 36.90 |
+
+The values use full precision before rounding the XYZ columns. The native first
+airborne clip began on sample 15 and the running landing on 30. At X 1421 the PC
+entered S294 on 14 and S1033 on 24. These are local collision tests with a fixed
+camera. They leave the trajectory and timing discrepancies open.
+
+### Thailand column and side wall
+
+The first 0.78.0 AppImage candidate passed 118 of 119 puzzle cases. The old
+recording held Left across the gap and relied on an automatic leap. The revised
+[route](../../tests/selftests/ch07_thailand_route.json) presses Jump there. On the
+next patch of rock, holding Up now reaches the railing in the same 22 ticks
+as the PC fixture. The test checks four clips in order and still requires
+ledge 934. See [the PC observations](EARLY_CAMPAIGN.md#the-remnants).
+
+The first full replay with the new movement reached step 86. Lara approached
+the corner at 40° and jumped off the wrong wall. Turning toward the intended
+wall before the run led to a 53° takeoff, the north wall and ledge 756.
+The native replay from the yacht through the approach to Bhogavati passed all
+96 steps and 303 checks, with no script failures. The report recorded 32,960
+simulation ticks and hash `30c62dd89984266e`. There are no placement or
+inventory fixtures in this route. It starts at chapter selection.
+
+### Focused checks after 0.77.0
+
+The combined rerun passed all 90 gameplay, 7 save, 44 chart,
+18 gate and 29 physics tests. Thirteen additional movement checks passed in the
+pool and jump group. The first pass skipped the opt-in switch
+survey and failed the Bhogavati cage test. The survey passed with `OU_SWITCH_SURVEY=1`.
+The [cage fixture](EARLY_CAMPAIGN.md#bhogavati) also caught a later respawn once
+the actors used their authored navigation layers. The second trace showed that
+the pan was still supported before death. Keeping the same wait and responding to
+the encounter throughout it passed the 18 gate cases and two isolated repetitions.
+Each cage run checked both beams, one reveal, checkpoint order and the reload.
+These are subsystem results. They do not cover the walk between the two scales.
+
+The enemy tests passed 49 cases and the opt-in `AiReal.Survey` separately with
+`OU_AI_SURVEY=1`. In the study fixture both actors completed two jumps while
+the hall was loaded. In a second recording without a restore, 4684 began
+pursuit and 4685 remained idle at the opposite end of the room. The
+[study route](../../tests/selftests/ch11_study_gauntlet.json) checks the
+descent with a live restore instead.
+
+### Retreat from the study
+
+Three local native diagnostics used the [study input](../../tests/selftests/ch11_study_gauntlet.json)
+from the stair hall. After `in_the_study` or the delay below, use
+`go -24400 1900 220`, `go -20620 1900 190`, `wait 0.6` and sample once
+per second. All three reached the stairs at about (−20806, 1900, −2845)
+without a player placement during the return. Checkpoint 4622 stayed active.
+
+| Departure | Movement | Observed result |
+|---|---|---|
+| End of step 7, world tick 1,154 | 723 ticks including the remaining lock on movement | Both thralls stayed upstairs through 12 more seconds. Spider 4721 reached the stairs. |
+| End of step 12 after the midair save and load, world tick 1,709 | 420 ticks | Thrall 4684 followed to (−21246, 1907, −2592). It and spider 4721 hit Lara. The survival check failed on the eleventh second. |
+| End of step 7 followed by 9.25 seconds of standing still, world tick 1,709 | 420 ticks | The return and ten one-second observations matched the reload run in every expectation, measurement and end state. |
+
+This establishes a timing difference. The two later departures agree with
+each other. A [PC comparison](https://tombraiders.net/stella/walks/TR8walk/details/manor7.html)
+with the same delays is still needed before imposing a boundary on pursuit.
+These diagnostics are separate from the packaged suite.
+
 ## 0.77.0 release testing · 2026-12-14 UTC
+
+The published stable AppImage is 100,309,496 bytes. Its SHA-256 is
+`328492090ce2eaed8d1a4839ec12f62d7e65195907ce16e6a00b717cf4434194`.
+The 0.76.1 launcher detected the signed latest manifest, installed 0.77.0 and
+reported it current. A comparison with the signed build and original backup
+matched both files byte for byte. The launcher self-test also passed.
 
 The fifth candidate passed all **117 puzzle scenarios** on the GOG data in 13 minutes
 35 seconds. The test process group peaked at 5,499 MiB and the host kept at least 18,928 MiB

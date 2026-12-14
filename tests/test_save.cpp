@@ -692,6 +692,39 @@ TEST(Stream, SaveMoveLoadLandsOnSameState) {
     EXPECT_EQ(w.player().state().pos, saved.pos - savedOffset);
 }
 
+TEST(Stream, TraversalQueryAndInputStateRoundTrip) {
+    game::World w(syntheticUnit, "a", syntheticAnims(), game::Spawn{{1500, 0, 0}, 0});
+    for (int i = 0; i < 30; ++i) w.tick({});
+    // Controller serialization fixture. The q104 straight arrival and the ladder
+    // delay affect subsequent simulation even when all player matrices still match.
+    auto p = w.player().state();
+    p.jumpQuery = 104;
+    p.aimFlags = 0x204;
+    p.aimClass = -1;
+    p.beamStopped = true;
+    p.fastAgain = true;
+    p.takeOffWait = 4.0f / 60;
+    w.restore(p, 0, 0);
+    auto slot = save::capture(w);
+    save::apply(save::parse(save::serialize(slot)), w);
+    const auto& live = w.player().state();
+    EXPECT_EQ(live.jumpQuery, 104);
+    EXPECT_EQ(live.aimFlags, p.aimFlags);
+    EXPECT_EQ(live.aimClass, p.aimClass);
+    EXPECT_TRUE(live.beamStopped);
+    EXPECT_TRUE(live.fastAgain);
+    EXPECT_EQ(live.takeOffWait, p.takeOffWait);
+    const auto resumed = w.stateParts(true);
+    for (const char* key : {"aimFlags", "aimClass", "beamStopped", "fastAgain", "takeOffWait"}) slot.controller.erase(key);
+    save::apply(save::parse(save::serialize(slot)), w);
+    EXPECT_NE(w.stateParts(true), resumed);
+    EXPECT_EQ(live.aimFlags, 0);
+    EXPECT_EQ(live.aimClass, 0);
+    EXPECT_FALSE(live.beamStopped);
+    EXPECT_FALSE(live.fastAgain);
+    EXPECT_EQ(live.takeOffWait, 0.0f);
+}
+
 TEST(Stream, DetachedLedgeControllerSurvivesReload) {
     game::World w(syntheticUnit, "a", syntheticAnims(), game::Spawn{{1500, 0, 0}, 0});
     for (int i = 0; i < 30; ++i) w.tick({});
@@ -1196,6 +1229,74 @@ TEST(StreamReal, NorsehubGemPickupAndCheckpoint) {
         save::apply(manual, restored);
         for (int i = 0; i < 12; ++i) restored.tick({});
         check();
+    }
+}
+
+TEST(StreamReal, InsertedPoleAttachmentSurvivesSaveAndClimb) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto load = [&](const std::string& n) { return game::loadUnitData(bf, n); };
+    const auto anims = game::loadLaraAnims(bf);
+    struct Case { const char* unit; int pole, hole; game::Spawn spot; };
+    for (const auto& c : {
+             Case{"l2_puzzleroom", 2967, 2969, {{-18625.463f, 40570.852f, 5537.301f}, -2.3561945f}},
+             Case{"l3_chapel", 4823, 4824, {{-7210, 6100, -5057}, 0}},
+         }) {
+        SCOPED_TRACE(c.unit);
+        game::World w(load, c.unit, anims, c.spot);
+        w.script().setBigfile(&bf);
+        w.onCinematic = [](const std::string&, bool) {};
+        for (int i = 0; i < 50; ++i) w.tick({});
+        ASSERT_EQ(w.insertedIn(c.pole), c.hole);
+        const std::string owner = "@" + std::to_string(c.pole);
+        const int grip = w.markupIndex(owner, 0);
+        ASSERT_GE(grip, 0);
+        const auto& axis = w.collision().markup.at(size_t(grip));
+        ASSERT_EQ(axis.type, 6);
+        ASSERT_EQ(axis.points.size(), 2u);
+        EXPECT_FALSE(w.markupOwner(-1));
+        // Start on an actual mounted bar. The player drives the climb and the save carries
+        // its pole identity across a fresh load, even if the merged markup array changes.
+        game::PlayerState h;
+        h.state = game::State::PoleHang;
+        h.ledge = grip;
+        h.ledgeT = glm::distance(axis.points[0], axis.points[1]) * 0.5f;
+        h.ledgeSide = -1;
+        h.clip = "HPole_idleHangPerp";
+        w.restore(h, 0, -0.25f);
+        for (int i = 0; i < 10; ++i) w.tick({});
+        ASSERT_EQ(w.player().state().state, game::State::PoleHang);
+        const auto verify = [&](int ticks) {
+            const auto slot = savedLive(w);
+            ASSERT_EQ(slot.ledgeUnit, owner);
+            ASSERT_EQ(slot.ledgeIndex, 0);
+            game::World loaded(load, c.unit, anims, c.spot);
+            loaded.script().setBigfile(&bf);
+            loaded.onCinematic = w.onCinematic;
+            save::apply(slot, loaded);
+            for (int i = 0; i <= ticks; ++i) {
+                const auto& a = w.player().state();
+                const auto& b = loaded.player().state();
+                ASSERT_EQ(loaded.insertedIn(c.pole), c.hole) << i;
+                ASSERT_GE(b.ledge, 0) << i;
+                ASSERT_EQ(loaded.markupIndex(owner, 0), b.ledge) << i;
+                ASSERT_EQ(b.state, a.state) << i;
+                ASSERT_EQ(b.clip, a.clip) << i;
+                ASSERT_EQ(b.clipTime, a.clipTime) << i;
+                ASSERT_EQ(b.ledgeT, a.ledgeT) << i;
+                ASSERT_LT(glm::distance(b.pos, a.pos), 0.01f) << i;
+                if (i < ticks) w.tick({}), loaded.tick({});
+            }
+        };
+        verify(12);
+        game::Actions jump;
+        jump.jump = true;
+        w.tick(jump);
+        for (int i = 0; i < 20; ++i) w.tick({});
+        ASSERT_EQ(w.player().state().clip, "hpole_to_perch");
+        verify(145);
+        EXPECT_EQ(w.player().state().state, game::State::Perch);
+        EXPECT_EQ(w.player().state().clip, "hpole_perch_ready");
     }
 }
 

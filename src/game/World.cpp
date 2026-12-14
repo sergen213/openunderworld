@@ -1,6 +1,7 @@
 // World: collision + Lara + follow camera on a fixed tick; Lara's clip set; level spawn.
 #include "game/Game.hpp"
 #include "game/Chart.hpp"
+#include "game/ObjData.hpp"
 
 #include "cdc/Cdc.hpp"
 #include "formats/Formats.hpp"
@@ -176,6 +177,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"hpole_perch_Jump_up", 10, 0}, {"hpole_perch_Jump_right", 10, 0}, {"hpole_perch_Jump_left", 10, 0}, // start 0: Wine plays Jump_up whole (34 ticks, tr_pole_top_jump_up) [O]; the sideways two alike [I]
         {"hpole_perch_Jump_forward_Antic", 15, 15}, {"hpole_perch_Jump_forward", 5, 5}, {"hpole_perch_Jump_back_Antic", 15, 15},
         {"hpole_perch_Jump_back", 10, 10},
+        {"hpole_perch_to_top_run", 3, 3}, {"hpole_perch_to_top_run_right", 3, 3}, // requests 1301 and 1300
         // ladders: requests 1161 (attach_M), 1163, 1165, 1175, 1169, 1168, 1173, 1172, 1171, 1176
         {"ladder_attach_M", 3, 1}, {"ladder_attach_ground_bottom", 14, 14}, {"ladder_attach_ground_top", 4, 0},
         {"ladder_idle", 3, 3}, {"ladder_climb_up", 3, 3}, {"ladder_climb_down", 3, 3}, {"ladder_detach_ground_top", 3, 1},
@@ -194,6 +196,11 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         // 1047/1048 (braced) and 1067/1068 (free) carry her to a neighbouring lip, then settle.
         {"ledgeb_reach_right", 4, 2}, {"ledgeb_reach_settle_right", 6, 6},
         {"ledgeu_reach_right", 4, 2}, {"ledgeu_reach_settle_right", 4, 4},
+        // R1049 / 1060 to a hold, R1052 / 1054 / 1055 from one. R508 / 515 / 523 / 539 / 531 settle into the new hand stance.
+        {"ledgeb_reach_settle_up", 6, 6},
+        {"ledgeb_reach_up", 3, 3}, {"ledgeu_reach_up", 3, 3}, {"ledgeb_reach_settle_down", 2, 2}, {"ledgeu_reach_settle_down", 2, 2},
+        {"DICE_B_Settle_up", 5, 5}, {"DICE_L_settle_up", 5, 5}, {"DICE_LW_settle_up", 6, 2},
+        {"DICE_R_settle_up", 5, 5}, {"DICE_Rw_Settle_up", 5, 5},
         {"ledgeb_idle_to_jump_up_antic", 1, 1}, {"ledgeb_jump_up_antic", 4, 4}, {"ledgeb_jump_up_antic_to_idle", 1, 1},
         {"ledgeb_idle_to_jump_back_antic", 1, 1}, {"ledgeb_jump_back_antic", 6, 6}, {"ledgeb_jump_back_antic_to_idle", 2, 2},
         {"ledgeb_untargeted_jump_back_antic", 7, 4}, {"ledgeb_idle_to_jump_right_antic", 1, 1}, {"ledgeb_jump_right_antic", 10, 0},
@@ -267,6 +274,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     // Not listed, their row's +0x1A frame is where they start [I]: the traversal clips of the other families.
     struct Lead { std::string_view name; bool hold; };
     static constexpr Lead kLead[] = {{"ng_standing_jump", false}, {"ng_running_jump_forwards", true}, {"ng_run_start", false},
+                                     {"hpole_perch_to_top_run", false}, {"hpole_perch_to_top_run_right", false},
                                      {"hpole_perch_Jump_forward", true}, {"hpole_perch_Jump_back", true},
                                      {"perch_jump_forward", false}, // 663, first channel time 50 at 60 Hz on 806
                                      {"wall_jump_attach_air", true}, {"wall_jump_jump_back", true}, {"wall_jump_detach_fall", false},
@@ -279,6 +287,11 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      {"ledgeb_right_3", false}, {"ledgeb_right_hustle", false}, {"ledgeb_right_end", false},
                                      {"ledgeb_reach_right", true}, {"ledgeb_reach_settle_right", true},
                                      {"ledgeu_reach_right", true}, {"ledgeu_reach_settle_right", true},
+                                     {"ledgeb_reach_up", true}, {"ledgeu_reach_up", true},
+                                     {"ledgeb_reach_settle_up", true},
+                                     {"ledgeb_reach_settle_down", true}, {"ledgeu_reach_settle_down", true},
+                                     {"DICE_B_Settle_up", true}, {"DICE_L_settle_up", true}, {"DICE_LW_settle_up", true},
+                                     {"DICE_R_settle_up", true}, {"DICE_Rw_Settle_up", true},
                                      {"ledgeb_idle_to_jump_up_antic", false}, {"ledgeb_jump_up_antic", false}, {"ledgeb_jump_up_antic_to_idle", false},
                                      {"ledgeb_idle_to_jump_back_antic", false}, {"ledgeb_jump_back_antic", false}, {"ledgeb_jump_back_antic_to_idle", false},
                                      {"ledgeb_untargeted_jump_back_antic", false}, {"ledgeb_idle_to_jump_right_antic", false},
@@ -384,6 +397,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "hpole_to_perch", "hpole_para_to_perch", "hpole_perch_ready", "hpole_perch_fall_to_hpole", "hpole_perch_Jump_up", // pole top
     "hpole_perch_Jump_right", "hpole_perch_Jump_left", "hpole_perch_Jump_forward_Antic", "hpole_perch_Jump_forward",
     "hpole_perch_Jump_back_Antic", "hpole_perch_Jump_back",
+    "hpole_perch_to_top_run", "hpole_perch_to_top_run_right",
     "crouch_idleToCrouch", "crouch_Idle", "Crouch_Front", "ng_roll_front", "slope_slidefront",
     "slope_transitionto", "slope_landfront", "slope_slide_stumble_off", "slope_slide_off_to_ledgeb", // slides (Player.cpp State::Slide)
     "slope_jumpF", "slope_jumpL", "slope_jumpR", "slope_jumpU",
@@ -393,6 +407,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "ledgeb_idlertol", "ledgeb_right", "ledgeb_right_2", "ledgeb_right_hustle", "ledgeb_right_end", "ledgeb_untargeted_jump_back_antic", // shimmy start / variants / hustle / end, back lean without a target
     "ledgeb_bad_attach_M", "ledgeb_bad_attach_recover", // saving grab (Player::tryGrab)
     "ledgeb_reach_right", "ledgeb_reach_settle_right", "ledgeu_reach_right", "ledgeu_reach_settle_right",
+    "ledgeb_reach_up", "ledgeu_reach_up", "ledgeb_reach_settle_up", "ledgeb_reach_settle_down", "ledgeu_reach_settle_down",
     "ledgeu_idle", "ledgeu_right", "ledgeu_right_hustle", "ledgeu_rightend", "ledgeu_attach_U", "ledgeu_climbupground", "ledgeu_climbupflair", "ledgeu_climbupcrouch", // the free hang (Player::hangClip)
     "ledgeu_climbup_antic_untargeted", "ledgeu_drop_antic_untargeted", "ledgeB_idleB", "ledgeb_jumpuptostand",
     "obj_block_grab", "obj_block_idle", "obj_block_release", "obj_block_front", "obj_block_back", "obj_block_left", "obj_block_right", // push blocks (Player::grip)
@@ -589,6 +604,21 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
             lib.patterns.push_back(std::move(q));
         }
     }
+    // 0x716F30 Player_HandleAnimEvent commands 0x13/0x14 bracket the critical
+    // section of a hold or ledge settle. Clip commands may be out of order.
+    if (const auto base = formats::objectBaseSection(drm))
+        for (const auto& [name, events] : clipEvents(drm, *base)) {
+            if (!lib.clips.contains(name) ||
+                (!name.starts_with("DICE_") && !name.starts_with("ledge") && !name.starts_with("hpole_perch_to_top_run")))
+                continue;
+            bool starts = false;
+            int frame = -1;
+            for (const auto& e : events.commands) {
+                if (e[0] == 0x13 && e[2] == 0) starts = true;
+                if (e[0] == 0x14 && (frame < 0 || e[2] < frame)) frame = e[2];
+            }
+            if (starts && frame >= 0) lib.criticalEndFrames.emplace(name, uint16_t(frame));
+        }
     if (auto t = loadMeleeTuning(bigfile)) lib.melee = *t;
     // Lara's weapon clips live in each weapon's DRM (they animate her skeleton); stats from its data.
     for (int i = 0; i < kWeaponCount; ++i) {
@@ -631,7 +661,8 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
         if (auto b = bigfile.read(std::string("pc-w\\") + object + ".drm")) {
             const cdc::Drm d = cdc::parseDrm(std::move(*b));
             for (const auto& e : anim::animList(d))
-                if (e.name == "obj_pull_lever" || e.name == "obj_pushbutton" || e.name == "interact" || e.name == "lara_engage")
+                if (e.name == "obj_pull_lever" || e.name == "obj_pull_fail" || e.name == "obj_pushbutton" ||
+                    e.name == "interact" || e.name == "lara_engage")
                     for (const auto& s : d.sections)
                         if (s.type == cdc::SectionType::Animation && s.id == e.animId) {
                             lib.clips.emplace("use:" + std::to_string(e.animId), anim::decodeClip(s.data));
@@ -640,8 +671,14 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
         }
     if (const auto charts = chart::loadCharts(bigfile))
     {
+        // The free running jump (S294) inherits its airborne capsule through S288 from S287.
+        if (const auto* jump = charts->player.state(287))
+            for (const auto& p : jump->props)
+                if (p.id == 1301)
+                    if (const auto b = charts->proxyBlock(p))
+                        lib.runningJumpProxy = ProxyTarget::block(b->radius, b->cylinder, glm::make_vec3(b->offset), glm::make_vec3(b->euler));
         // Slide and hang jumps, wall rebound, pole releases, drop, hand transfers and beam jumps.
-        for (int id : {3, 7, 8, 9, 10, 12, 17, 32, 33, 34, 37, 44, 86, 87, 102, 104}) {
+        for (int id : {3, 7, 8, 9, 10, 12, 17, 32, 33, 34, 37, 44, 80, 81, 82, 83, 84, 86, 87, 102, 104}) {
             if (auto p = chart::decodeProfile(*charts, id)) {
                 if (lib.traversalQueries.size() <= size_t(id)) lib.traversalQueries.resize(size_t(id) + 1);
                 lib.traversalQueries[size_t(id)] = std::make_shared<const MarkupProfile>(std::move(*p));
@@ -823,13 +860,7 @@ void World::tick(const Actions& input) {
     }
     // Freshly loaded units (a chapter start) get their scripted objects and colliders before Lara moves, so she
     // starts on l2_cliffclimb's yacht deck rather than in the sea under it.
-    if (!units_.empty() && scriptUnits_ != unitsVersion_) {
-        carryAlong();
-        const auto refs = unitRefs();
-        script_.setUnits(refs);
-        enemies_.setUnits(refs);
-        scriptUnits_ = unitsVersion_;
-    }
+    syncScriptUnits();
     if (!units_.empty() && std::exchange(bikeEntryDue_, false)) bikeEntry();
     if (script_.objects().size() != syncedObjects_ || col_.dynamics.size() != colliders_.size()) syncObjects();
     player_.setWaveSeconds(double(ticks_) * kTickSeconds);
@@ -880,13 +911,7 @@ void World::tick(const Actions& input) {
         touchCheckpoints();
         recordReveal();
     }
-    if (!units_.empty() && scriptUnits_ != unitsVersion_) { // scripted objects follow the loaded units
-        carryAlong();
-        const auto refs = unitRefs();
-        script_.setUnits(refs);
-        enemies_.setUnits(refs);
-        scriptUnits_ = unitsVersion_;
-    }
+    syncScriptUnits();
     if (!units_.empty()) { // bend_* plants (game/Bend.hpp) follow the loaded units, then sway and give way to Lara
         if (bendUnits_ != unitsVersion_) {
             std::vector<Bends::Unit> list;
@@ -968,6 +993,7 @@ void World::tick(const Actions& input) {
     const size_t insertedBefore = inserted_.size();
     collectPickups(interactPress);
     carryPortables(interactPress && pickedUp_.empty());
+    if (!onBike && melee_.move == MeleeState::Move::PickUp && player_.state().state == State::Melee) tickPortablePickup();
     tickFlinch(dt); // section 1 sees this tick's portable action and larabase 21 / 22 posts
     syncBikeObjects();
     pushUberJoints(push);
@@ -2430,6 +2456,9 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts(bool compareSave
     add(s.jumpStart), add(s.jumpTime), add(s.jumpAimed), add(s.wallJumps), add(s.wallTime), add(s.jumpLedge), add(s.jumpFromLedge);
     add(s.jumpVel0), add(s.jumpStick0), add(s.grappleRecoil), add(s.grappleUnequip);
     markup(s.aimMarkup), add(s.aimSeg), add(s.aimT), add(s.aimSide), add(s.aimLeft), add(s.aimPerch), add(s.jumpQuery);
+    if (compareSave) {
+        add(s.aimFlags), add(s.aimClass), add(s.beamStopped), add(s.fastAgain), add(s.takeOffWait);
+    }
     for (const ButtonTime* b : {&s.buttons.jump, &s.buttons.interact, &s.buttons.drop, &s.buttons.grapple})
         add(b->down), add(b->edge), add(b->time), add(b->buffer);
     add(s.droppedPole), add(s.fallStall), add(s.runOffHold), add(s.landTime), add(s.prepTime), add(s.prepRun), add(s.prepInPlace), add(s.pullWait), add(s.runTime);
@@ -2460,6 +2489,7 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts(bool compareSave
     for (size_t i = 0; i < col_.dynamics.size(); ++i) {
         const int32_t id = col_.dynamics[i].id;
         part("dynamic " + std::to_string(id) + " " + std::to_string(colliderOrdinal[id]++)), add(col_.dynamics[i].transform);
+        if (compareSave) add(bool(col_.dynamics[i].shape));
     }
     for (const auto& o : script_.objects()) {
         part("object " + std::to_string(o.uid) + " " + o.name);
@@ -2488,8 +2518,9 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts(bool compareSave
         // uberSaved_ until the room streams back. Compare the complete state in both representations.
         const auto saved = serializeUbers();
         for (const auto& [uid, record] : saved.items()) part("uber " + uid), str(record.dump());
-        const auto groups = enemies_.serialize().at("generators");
-        for (const auto& [uid, group] : groups.items()) part("generator " + uid), str(group.dump());
+        const auto enemies = enemies_.serialize();
+        for (const auto& [uid, group] : enemies.at("generators").items()) part("generator " + uid), str(group.dump());
+        for (const char* key : {"disabledCover", "obstacles"}) part(key), str(enemies.at(key).dump());
         for (const auto& [unit, record] : enemies_.disabledLinks()) part("disabled nav link " + unit + " " + std::to_string(record)), add(record);
     } else for (const auto& [uid, rt] : uberRuntime_) {
         part("uber " + std::to_string(uid));

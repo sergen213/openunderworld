@@ -130,6 +130,20 @@ std::optional<AnimGraph> loadAnimGraph(const cdc::Drm& drm) {
         t.index = at<int16_t>(ob, o + 2), t.mask = at<uint32_t>(ob, o + 4), t.anim = at<int8_t>(ob, o + 9);
         t.after = at<float>(ob, o + 0xC), t.window = at<float>(ob, o + 0x10);
         t.awardsReward = at<uint8_t>(ob, o + 0x30) != 0;
+        // Use transitions each carry their own table of 16-byte requests. An underwater
+        // wheel can reset, pull or resist even though all three transitions accept use.
+        if ((t.mask & kStimulusUse) && kind == 6) {
+            const auto list = cdc::internalPointer(ob, o + 0x28);
+            const uint32_t count = at<uint32_t>(ob, o + 0x2C);
+            if (list && *list <= ob.data.size() && count <= (ob.data.size() - *list) / 16)
+                for (uint32_t k = 0; k < count; ++k) {
+                    const size_t request = *list + size_t(k) * 16;
+                    if (at<uint16_t>(ob, request) == 3 && at<uint16_t>(ob, request + 2) == 1) {
+                        t.swimPattern = at<uint16_t>(ob, request + 4);
+                        break;
+                    }
+                }
+        }
         if (const auto target = cdc::internalPointer(ob, o + 0x14)) t.target = int32_t(position(states, *target, "states"));
         if (const uint32_t n = at<uint32_t>(ob, o + 0x1C); n) {
             const auto list = cdc::internalPointer(ob, o + 0x20);

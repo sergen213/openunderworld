@@ -357,3 +357,22 @@ address,name,confidence,evidence
 0x5b58c0,Player_PlaceOnGroundNearPoint,high,src/game/Stream.cpp CinematicHandler_PlaceInstancesAtTails calls this on Lara. Terrain cast from z+96 to z-96 then 0x5C55B0
 0x5c55b0,Instance_SetPositionAndSyncPhysics,high,src/game/Stream.cpp 0x5B58C0 and 0x455D90 pass world coordinates. Subtracts +0x20 translates then resets proxy and body
 0x5c5550,Instance_TranslateWithAttachments,high,src/game/Stream.cpp 0x5C55B0 passes position delta in EDI. Moves the instance matrices cloth and world hit primitives
+0x778060,LaraBase_ResetFallOrigin,high,0x778060 copies the player's world Z to fallStartZ and clears jumpRefOffsetZ. See Player::resetFallOrigin.
+0x777d10,Player_SetCameraVariationMaskBit,high,Sets exactly one bit at +EFC or clears every bit for zero. Read by 0x6F0890.
+0x777d50,Player_AddCameraVariationMaskBit,high,Adds one variation to the mask read by 0x6F0890.
+0x777d70,Player_ClearCameraVariationMaskBit,high,Removes one variation from the mask read by 0x6F0890 or resets it.
+0x6f0890,Player_IsCameraVariationValid,high,Player_UpdateCameraVariation checks delay from +6CC/+6D8 and the mask at +EFC before applying a variation.
+0x701d80,Player_SetCameraVariationRecord,high,Plays animation request and selects proxy shape. Stores record at +6D0/+6D4 and snapshots the clock.
+0x701de0,Player_RefreshCameraVariationRecord,high,Calls Player_SetCameraVariationRecord when the configured record differs from the active one.
+0x5b1fe0,Instance_IsAnimationPlaying,high,0x4A46C0 and 0x4B0740 wait while channel flags +0x4C bit 9 is clear.
+0x4a46c0,NtAnimatedSequence::IsWaiting,high,NtAnimatedSequence slot 4 checks active flag and instance before testing animation channel zero.
+0x72ea00,PlayerSC_EnterGrappleSwing,high,0x72EA53 reads the tuning block at instance +50. 0x72EAD5 passes the body parameters to Rope_CreateBodyAtTarget.
+0x647ae0,EnemyNav_Init,high,EnemyAI_Construct at 0x634157 passes AI +0x1C50. Zeroes the layer and sets up handles. On a valid closest area copies enemy data +0x28 at 0x647BA6.
+0x64a5b0,Enemy_TestNearestReachablePoint,high,Branches on mover3D at AI +5030. Uses a navigation area or swim space and checks horizontal and vertical reach.
+0x798f50,ScriptNative_instance_DisablePlannerCover,high,Instance native 63. A null waypoint address does nothing. A valid address goes to 0x7769A0.
+0x7769a0,ScriptInstance_DisablePlannerCover,high,Resolves receiver unit via 0x5C1B50. Passes its loaded key and waypoint word +4 to 0x66A640 with three zeroes.
+0x66a640,AIManager_SetCoverConeForUnit,high,Translates the unit and node arguments to a call on the current AI manager at 0xE922A8.
+0x66a240,AIManager_SetCoverCone,high,Queue a unit and planner node plus three floats. Writes angle depth and height at +78 +7C +80 in the matching kind 1 record. Pair saved by 0x655390.
+0x655390,AIManager_SaveCoverOverrides,high,Copies up to 1000 unit and node keys from AI manager +25FE4 to game state +3EFB8. Count at +3EFB4.
+0x66a670,AIManager_RestoreCoverOverrides,high,Replays pairs from game state +3EFB8 through 0x66A240 with all three cone fields zero.
+0x701290,Player_DropPortableIfDisallowed,high,Lara_Update calls at 0x722ADB. Property 0x5DD false or encumbering item with 0x5DE false posts drop message 0x156 with argument zero to player data +858.

@@ -58,3 +58,77 @@ address,storage,definition,original,name,evidence
 0x5c55b0,Stack[-0x30]:4,-,local_30,deltaX,Translation relative to position at instance +0x20.
 0x5c55b0,Stack[-0x2c]:4,-,fStack_2c,deltaY,Translation relative to position at instance +0x24.
 0x5c55b0,Stack[-0x28]:4,-,fStack_28,deltaZ,Translation relative to position at instance +0x28.
+0x710a20,Stack[-0x1b4]:4,-,local_1b4,selectedSurfaceZ,Water lookup ranks box hits by signed +C0 then +58 and +68. Result goes to runtime +8D8/+8DC/+8E0.
+0x710a20,Stack[-0x188]:4,-,local_188,selectedWaterMarkup,Water lookup ranks box hits by signed +C0 then +58 and +68. Result goes to runtime +8D8/+8DC/+8E0.
+0x710a20,Stack[-0x194]:4,-,local_194,selectedWaterInstance,Water lookup ranks box hits by signed +C0 then +58 and +68. Result goes to runtime +8D8/+8DC/+8E0.
+0x710a20,Stack[-0x190]:4,-,local_190,selectedFlowStrength,Water lookup ranks box hits by signed +C0 then +58 and +68. Result goes to runtime +8D8/+8DC/+8E0.
+0x710a20,Stack[-0x18c]:4,-,local_18c,selectedPriority,Water lookup ranks box hits by signed +C0 then +58 and +68. Result goes to runtime +8D8/+8DC/+8E0.
+0x710a20,Stack[-0x184]:4,-,local_184,candidateCount,Water lookup ranks box hits by signed +C0 then +58 and +68. Result goes to runtime +8D8/+8DC/+8E0.
+0x710a20,Stack[-0x198]:4,-,local_198,waterCandidates,Water lookup ranks box hits by signed +C0 then +58 and +68. Result goes to runtime +8D8/+8DC/+8E0.
+0x6ac720,Stack[0x4]:4,-,param_1,waterInstance,Class 33 hook. +48 is the priority short at WaterData +C0.
+0x6ac720,Stack[0x8]:4,-,param_2,waterIntroData,Class 33 hook. +48 is the priority short at WaterData +C0.
+0x6ac720,HASH:00000000:4,006ac741,iVar3,waterData,Class 33 hook. +48 is the priority short at WaterData +C0.
+0x6acb60,Stack[0x4]:4,-,param_1,flowOut,Reads class 33 current at input position. +64/+66 markers and +6C radius.
+0x6acb60,Stack[0x8]:4,-,param_2,waterInstance,Reads class 33 current at input position. +64/+66 markers and +6C radius.
+0x6acb60,Stack[0xc]:4,-,param_3,samplePoint,Reads class 33 current at input position. +64/+66 markers and +6C radius.
+0x6acb60,HASH:00000000:4,006acb79,iVar5,waterData,Reads class 33 current at input position. +64/+66 markers and +6C radius.
+0x6acb60,HASH:00000000:4,006acb7f,fVar1,flowRadius,Reads class 33 current at input position. +64/+66 markers and +6C radius.
+0x6acb60,HASH:00000000:2,006acb9a,sVar3,sourceMarker,Reads class 33 current at input position. +64/+66 markers and +6C radius.
+0x6acb60,HASH:00000000:2,006acb9e,sVar4,sinkMarker,Reads class 33 current at input position. +64/+66 markers and +6C radius.
+0x777d10,Stack[0x4]:4,-,param_1,variationIndex,One-based bit at runtime +EFC read by 0x6F0890.
+0x777d50,Stack[0x4]:4,-,param_1,variationIndex,One-based bit at runtime +EFC read by 0x6F0890.
+0x777d70,Stack[0x4]:4,-,param_1,variationIndex,One-based bit at runtime +EFC read by 0x6F0890.
+0x701d80,Stack[0x4]:4,-,param_1,variationRecord,Animation request stored at runtime +6D0 and +6D4.
+0x6f0890,Stack[0x4]:4,-,param_1,candidateVariation,The record must pass delay and one-based variation bit checks.
+0x7787c0,Stack[0x4]:4,-,param_2,streamUnitReference,StreamTracker_FindLoadedUnitFor stores the loaded unit beside the obstacle index.
+0x5b1fe0,Stack[0x4]:4,-,param_1,instance,0x4A46C0 passes the active instance and channel zero. Tests inverse of finished bit.
+0x5b1fe0,Stack[0x8]:4,-,param_2,channelIndex,0x4A46C0 passes the active instance and channel zero. Tests inverse of finished bit.
+0x4a46c0,ECX:4,004a46bf,param_1,sequence,NtAnimatedSequence tests +C before polling the instance at +8.
+0x64a5b0,Stack[0x4]:4,-,param_1,enemyInstance,Both branches at AI +5030 test projection against the cylinder and optionally write nearest point.
+0x64a5b0,Stack[0xc]:4,-,param_3,targetPoint,Both branches at AI +5030 test projection against the cylinder and optionally write nearest point.
+0x64a5b0,Stack[0x14]:4,-,param_5,horizontalReach,Both branches at AI +5030 test projection against the cylinder and optionally write nearest point.
+0x64a5b0,Stack[0x18]:4,-,param_6,verticalReach,Both branches at AI +5030 test projection against the cylinder and optionally write nearest point.
+0x64a5b0,Stack[0x1c]:4,-,param_7,nearestPointOut,Both branches at AI +5030 test projection against the cylinder and optionally write nearest point.
+0x6a4570,Stack[0x4]:4,-,param_2,bodyPosition,0x6A48B0 passes position and rotation. The tuning triple supplies mass and both damping values.
+0x6a4570,Stack[0x8]:4,-,param_3,bodyOrientation,0x6A48B0 passes position and rotation. The tuning triple supplies mass and both damping values.
+0x6a4570,Stack[0xc]:4,-,param_4,bodyTuning,0x6A48B0 passes position and rotation. The tuning triple supplies mass and both damping values.
+0x6a48b0,Stack[0x4]:4,-,param_2,playerInstance,0x72EAD5 passes the player and the three consecutive floats from tuning +8D8.
+0x6a48b0,Stack[0x8]:4,-,param_3,bodyTuning,0x72EAD5 passes the player and the three consecutive floats from tuning +8D8.
+0x48cdb0,Stack[0x4]:4,-,param_2,targetPosition,0x5B64F0 passes the instance position or segment matrix translation. Writes to +6D0 through +6DC.
+0x491630,Stack[0x4]:4,-,param_2,targetRotation,0x5B64F0 passes the quaternion extracted from the instance or segment matrix. The yaw filter reads +72D.
+0x5b64f0,Stack[0x4]:4,-,param_1,instance,Reads the proxy at +288 and segment matrices at +90. Selects the target position and rotation.
+0x6f1270,Stack[0x4]:4,-,param_1,shapeBlock,0x766C50 passes the property record pointer. Uses angles and offset and capsule dimensions followed by the bone binding.
+0x6f1270,Stack[0x8]:1,-,param_2,isAttachment,Property 0x52F selects creation or removal of the attachment at player data +128C.
+0x48cd50,Stack[0x4]:1,-,param_2,allowFullRotation,Stores +72D. 0x491642 tests it before applying the yaw filter.
+0x48cd60,Stack[0x4]:4,-,param_2,radius,0x6F1304 passes block +1C first. The value goes to +6B0 and is applied at +65C.
+0x48cd60,Stack[0x8]:4,-,param_3,cylinderLength,Block +18 becomes the target length at +6B4 then +660.
+0x48cd80,Stack[0x4]:4,-,param_2,shapeOffset,0x6F1349 passes the three floats at block +0C padded with zero for +6C0.
+0x491610,Stack[0x4]:4,-,param_2,shapeRotation,0x6F13C8 passes a normalized quaternion for +6E0.
+0x48cde0,Stack[0x4]:4,-,param_2,boneIndex,Written at +734. 0x5B64F0 uses this index into the instance segment matrices.
+0x48cde0,Stack[0x8]:1,-,param_3,followPosition,Block +24 becomes +72F at 0x48CDF2.
+0x48cde0,Stack[0xc]:1,-,param_4,followRotation,Block +25 becomes +730 at 0x48CDF8.
+# Navigation and patrol. AI +1C50 starts the navigation state. Instance +50 leads to EnemyData.
+0x647ae0,Stack[0x4]:4,-,param_2,enemyInstance,0x63415D passes the instance whose data and position supply the layer lookup.
+0x647ae0,HASH:00000000:4,00647b28,iVar1,enemyData,Loaded from the instance at +50. The layer is the word at +28.
+0x647ae0,Stack[-0x58]:4,-,local_58,preferredArea,Area handle returned for the requested layer by 0x41E1C0.
+0x647ae0,Stack[-0x54]:4,-,local_54,defaultArea,Second closest-area query on layer 0 at 0x647C0C.
+0x647ae0,Stack[-0x3c]:12,-,local_3c,spawnPoint,0x647B64 copies the instance XYZ into the navigation query.
+0x621bc0,Stack[0x4]:4,-,param_2,outPatrolPoint,Receives point coordinates and per-node flags.
+0x621bc0,Stack[0x8]:4,-,param_3,pointIndex,Checked against path count before indexing the point arrays.
+0x628990,Stack[0x4]:4,-,param_2,enemyInstance,Instance handle chain at +2D0 resolves AI. Current position at +20.
+0x628990,ESI:4,006289b0,iVar7,enemyAI,Reads behaviour list head at +168 and current patrol point index at +37B4.
+0x628990,EAX:4,00628a75,puVar6,clampedGoal,Return from 0x61F990 after guard zone correction.
+0x6498d0,Stack[0x4]:4,-,param_1,enemyInstance,Rotation at +30 transforms the separation into the enemy frame.
+0x6498d0,Stack[0x8]:4,-,param_2,currentPosition,Instance +20 at 0x628AC7.
+0x6498d0,Stack[0xc]:4,-,param_3,goalPosition,Position selected and clamped by PatrolMove.
+0x6498d0,Stack[0x10]:4,-,param_4,arrivalRadius,Maximum of the two move set thresholds passed to 0x6497C0.
+0x6498d0,EAX:4,00649991,pfVar2,localSeparation,Inverse rotation applied to the position difference before measuring XY.
+0x6497c0,Stack[0x4]:4,-,param_1,enemyInstance,Instance +50 supplies the vertical tolerance.
+0x6497c0,Stack[0x8]:4,-,param_2,currentPosition,First point of the projected separation.
+0x6497c0,Stack[0xc]:4,-,param_3,goalPosition,Second point of the projected separation.
+0x6497c0,Stack[0x10]:4,-,param_4,horizontalDistance,Length of the local XY difference passed by 0x6499E3.
+0x6497c0,Stack[0x14]:4,-,param_5,arrivalRadius,Planar distance must be below this limit to count as arrived.
+0x6497c0,Stack[0x18]:4,-,param_6,upAxis,Computed from the instance when the caller passes null.
+0x6497c0,HASH:00000000:4,006498a3,fVar1,verticalTolerance,Read at +3C of enemy data.
+0x674050,Stack[0x4]:4,-,param_2,enemyInstance,Passes the instance and its position to 0x6498D0.
+0x674050,HASH:00000000:4,0067408b,fVar1,arrivalRadius,Move set +1C2 threshold for the point at +40.

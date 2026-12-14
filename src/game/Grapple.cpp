@@ -27,7 +27,7 @@ constexpr float kBodyZ = 325.7f, kBodyRadius = 30.0f; // the rope body: at her r
 constexpr float kStickDead = 0.35f, kPumpAxis = 0.78356f, kClimbAxis = 0.46270f;
 constexpr float kPumpHold = 10.0f / 30.0f;   // +0x9D8 swingDriveHoldFrames: the swing stays driven this long after the stick leaves the axis
 constexpr float kPumpBackCut = 150.0f / 30.0f; // +0x9DC swingStopFrames: the stick held back this long stops driving it
-constexpr float kRopeShort = 948.16693f, kRopeLong = 2844.50073f; // +0x8E4 ropeShortLength / +0x8E8 swimSpeed: the force table's rope lengths
+constexpr float kRopeShort = 948.16693f, kRopeLong = 2844.50073f; // +0x8E4 ropeShortLength / +0x8E8 ropeLongLength: the force table's rope lengths
 // Drive acceleration along her facing by free rope length (0 -> short, short -> long, long -> longest), units/frame^2:
 // moving forward +0xA10.. / moving backward +0xA18..
 constexpr float kPumpFwd[3][2] = {{3.00253f, 3.16056f}, {3.00253f, 3.16056f}, {4.26675f, 4.42478f}};
@@ -43,8 +43,8 @@ float ropeTable(const float (&tab)[3][2], float len, float longest) {
 constexpr float kSwingMaxAngle = 0.7853982f; // +0xA04 swingMaxAngle = 45 deg from straight down: beyond it, going out, no drive but a brake
 constexpr float kClimbLockAngle = 0.6981317f; // +0x9EC ropeClimbParam2 = 40 deg: no rope climbing swung out farther
 constexpr float kOverBrake = 2.5f, kRestBrake = 1.0f, kSideBrake = 3.5f; // +0xA08 swingOverBrake / +0x9E0 swingOutBrake / +0xA0C ropeSideBrake: forces per velocity
-constexpr float kBodyMass = 55.0f;  // +0x8D8 ropeBodyMass: the rope body's mass (0x72E5xx -> 0x6A48B0 Rope_CreateBodyAtTarget -> 0x6A4570 Rope_CreateBody); the brakes divide by it
-constexpr float kBodyDamp = 0.022f; // +0x8DC waterVolume: the body's own damping (0x4D8D00 RigidBody_SetLinearDamping), per frame [I time base]
+constexpr float kBodyMass = 55.0f;  // +0x8D8 ropeBodyMass: the rope body's mass (0x72EA00 PlayerSC_EnterGrappleSwing -> 0x6A48B0 Rope_CreateBodyAtTarget -> 0x6A4570 Rope_CreateBody); the brakes divide by it
+constexpr float kBodyDamp = 0.022f; // +0x8DC ropeBodyDamping: the body's own damping (0x4D8D00 RigidBody_SetLinearDamping), per frame [I time base]
 // Hanging on the rope the body falls at +0x8D4 ropeGravity = 8.5 units / frame^2: world gravity 3 (0x496360 Physics_InitWorld) plus the
 // force -(8.5 - 3) x mass that 0x745D70 Grapple_UpdateSupportForces_guess (chart action 712) adds each frame (states whose bool property 0x2DA
 // is set instead get +3 x mass, no gravity: not taken [I]). Under Wine (l3_chapel ring 4744, free decay) the swing fits 7813 units/s^2.

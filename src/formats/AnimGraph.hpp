@@ -36,6 +36,7 @@ struct AnimGraphTransition { // 0x34-byte record, tag 0x2776
     std::vector<uint32_t> events; // +0x1C eventIds/+0x20 damageClasses: hit damage classes (message 0x11C +0x50) that start it (mask 0x800)
     float window = 0;             // +0x10: > 0: the stimulus' running total since the state's entry must reach this
     bool awardsReward = false;    // +0x30: 0x6B3BD0 calls Rewards_Collect on this transition
+    uint16_t swimPattern = UINT16_MAX; // +0x28/+0x2C request table: key 3, kind 1, animation pattern index
     // +8: clip the exe plays when this is the nearest unreached transition (0x6B3DD0 AnimGraph_StartTransition_6B3DD0 / 0x6A52E0 AnimGraph_PickHitTransition); -1 in all data
 };
 struct AnimGraph {

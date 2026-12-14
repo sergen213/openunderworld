@@ -27,5 +27,6 @@ struct ClipEvents {
     std::vector<std::array<int, 3>> commands; // {command, parameter, frame}
 };
 std::map<std::string, ClipEvents, std::less<>> clipEvents(const ObjData& o);
+std::map<std::string, ClipEvents, std::less<>> clipEvents(const cdc::Drm& drm, uint32_t base);
 
 } // namespace ou::game

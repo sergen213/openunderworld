@@ -51,8 +51,14 @@ In particular the pool needs the water state at activation and the Arctic arena 
 
 ## Persistence fixtures
 
+The two eye-key tests below use live snapshots of the world. A normal manual save
+loads its committed checkpoint. The inventory and object state in a live snapshot
+can be newer than that checkpoint.
+
 | Test | Actions and observations |
 |---|---|
+| `ProgressionReal.EyeKeySwimAlignmentAndAnimationEvents` | Reload an approach to 970, the idle grip, insertion at frame 20 and a wheel turn. Check the hand layer, segment 1 at the wheel and the single transfer at frame 45. |
+| `ProgressionReal.EyeKeySwimDropRecoveryAndLeftInsertion` | Release 971 while aiming. Load a snapshot taken seven ticks into the fall into a fresh world. Check velocity and settling, then retrieve the same UID with Interact and fit it at 233. The two swim starts are placed fixtures. |
 | `Stream.SaveBeforeNeighbourJoinsPreservesFrameAndDeadline` | Save between crossing the portal and the next room loading. The same rooms and offsets return in the same order, and the queued room joins on the original tick. Duplicate rooms and impossible deadlines fail validation. |
 | `StreamReal.PoolToRagnarokOnFootThenSaveLoad` | Cross from the pool into Ragnarok. The loaded camera target matches immediately. The next 40 inputs reproduce every position and simulation hash. |
 | `PickupsReal.KrakenEntranceUrnGivesItsTreasure` | Break Mediterranean urn 679 using a damage event. Reload with reward 17 on the ground, collect it, reload again and check that no second pickup occurs. |
@@ -67,6 +73,7 @@ In particular the pool needs the water state at activation and the Arctic arena 
 | `StreamReal.TerrainAndLightsFollowTheSavedScript` | Thailand plane 2571 changes terrain groups 5 and 1 and lights 4 and 3. Check merged collision and lights after loading before and after the change, streaming away and back, and loading a legacy slot. |
 | `StreamReal.NorsehubGemPickupAndCheckpoint` | Approach and collect 2388 or 2398 from a placed starting pose. Compare live saves during reach and carry, stow, notifications to the corresponding arm, checkpoint 2082, death and manual load. |
 | `StreamReal.PoleRemovalAndMarkupSurviveLiveSave` | The pan's callback switches markup 475. Check the removal of pole 2967 from hole 2969 across a live load and the animation's release event. |
+| `StreamReal.InsertedPoleAttachmentSurvivesSaveAndClimb` | Mounted poles 2967 in 2969 and 4823 in 4824. Start attached, save and reload during the hang and again 20 ticks into the climb. Compared grip identity, position, animation and clip time for 12 and 145 ticks against uninterrupted play. Both placements passed. |
 | `StreamReal.CalendarWalkAndInsertionSurviveLiveSave` | Load during alignment and during the hosted animation for 6498 into 6506. Assert the socket stays empty until the same event tick and compare clip time, feet position and yaw. |
 | `StreamReal.DeathRestoresTheCheckpointSave` | Use the chapel switch after the plate callback. Compare the pillar, ammunition, health, inventory and clock after a death, a pause-menu load, an F5 load and a reward refresh at 4738. |
 | `ChaptersReal.CroftManorEndingRunsBothCinematics` | The preload and plane fixture releases from the Manor at tick 206 with synchronous movie callbacks. A live save at tick 90 releases on the same tick without replaying the movies. The destination takes its own checkpoint on its next tick. |
@@ -81,6 +88,25 @@ checkpoint records `runtime.stream`. Existing slots without this field load at t
 `save.restored` compares full per-object mechanism records, including parked objects from unloaded rooms.
 Ordinary frame hashes are unchanged.
 
+### Serpent gate before the first tick
+
+Four live saves from the Manor and sea route exposed a one-tick gap. Immediately
+after `save::apply` the dynamic collision list was empty. A normal tick generated
+all three parts of gate 743. `World::rebuildRestoredObjects` now rebuilds them
+at load. The ray starts at (36902, −31653, −38375) in the yacht frame and runs
+1700 units toward −Y. The following results hold at load and after one idle tick.
+
+| Saved tick | Section 2 | Dynamic bodies | First hit |
+|---:|---:|---:|---|
+| 34750 | 0 | 29 | 743 |
+| 36577 | 4 | 31 | 743 |
+| 37519 | −1 | 31 | Clear |
+| 38528 | 5 | 32 | Clear |
+
+The last save is beyond the door at checkpoint 633. The ray comparison is a
+loaded-world probe. The separate `ch02_serpent_door` scenario restores one
+weight, two weights and the open gate through player save and load inputs.
+
 ### Motorcycle and hinge restore order
 
 In `l4_trailstart` the stored rider changes during the first tick after a death. Applying Jolt's recording
@@ -92,7 +118,7 @@ checks the return value of `PhysicsSystem::RestoreState` through `Scene::lastRes
 
 ### Croft Manor
 
-`ch11_crypt_to_chapel` starts at the ordinary chapter spawn. All 118 checks passed in 19 steps
+`ch11_crypt_to_chapel` starts at the ordinary chapter spawn. All 127 checks passed in 19 steps
 and 7,858 simulation ticks with KWin, Vulkan and ray tracing. Interact kicks urns 4305 and 4306 and collects
 their newly spawned pickups, rewards 80 and 79. After the pillar, perch, tunnel and checkpoint 4303,
 volume 4890 invokes 4850 vt62. Generators 4846–4848 produce bats, 4849 stays disabled. The live save
@@ -102,7 +128,24 @@ accessible. Traversing and swinging from pole 1078 leads to treasure 4753. The f
 raises the running total to four. Lara then jumps back to 1078, traverses and swings in the opposite
 direction, lands on the original high ledge and jumps back to beam 1028. Three drops put her on the
 chapel floor. After the spider attack she breaks urn 4749 on the right side, picks up its spawned
-object 536875661 and reaches five treasures. This run skips movie playback.
+object 536875661 and reaches five treasures. Each of the five standing pickups plays `hosted:2409`
+and posts the collection event after 32 simulation ticks. This run skips movie playback.
+
+An additional headless input experiment crossed scaffold beams 1031, 1032 and 1075,
+reached first aid 4756 and traversed bars 4745, 4746 and 4747 to the far gallery.
+Their model items are `@4745/100`, `@4746/100` and `@4747/100`. The two upper bars share
+markup ID 1078. A test checking that ID alone could pass after skipping a bar.
+`GameReal.ChapelUpperBeamFromScaffoldCornerAndSide` and
+`GameReal.ChapelPoleTopPicksFirstOfTwoBarsWithSameId` cover the two transfers in isolation.
+The extended input experiment used a separate process snapshot for the bar sequence.
+Its full in-game replay, second scaffold reload and original Windows comparison remain open.
+
+During a save on the corridor's removable pole, `World::markupOwner` used to find no owner.
+The model table excludes portables because the attachment marker determines their grip line.
+The save now names that line as item 0 of the inserted object. On a stream rebuild or live
+load, `World::poseInserted(true)` reconstructs the grip before resolving Lara's attachment.
+This pass leaves the loaded joint, weight and body transform unchanged. Removing the pole
+still disables the line. Older saves with no recorded grip cannot reconstruct it by UID.
 
 Saving a bat as a float in the chapel's local coordinates moved its world position by 0.00048828125
 on reload. The comparison now passes without a tolerance. `AiReal.ChapelBatRetainsExactFractionalStreamPosition`
@@ -116,8 +159,14 @@ stair hall. In the supplied scripts volume 4669 preloads 4654. Plane 4666 starts
 Script 12371 vt60 word 68 activates checkpoint 4622 after granting the right gauntlet. A trace of the older
 4699 fixture still reported 4621 on tick 231 and 4622 on tick 232. Holding the old checkpoint beyond the
 release had been an incorrect test expectation. The extended fixture checks both sides of the transition.
-Video is skipped while callbacks run. The 0.77.0 engine log records both panther thralls
-at tick 1134 before the save. Presence alone leaves the descent and pursuit open under OU-CMB-005.
+Video is skipped while callbacks run. In 0.77.0 both panther thralls reached their
+starting positions, but the loaded hall interfered with [navigation](REVERSE_ENGINEERING.md#study-navigation-layers).
+The new `ch11_study_gauntlet` run started them at Z 157.824. It saved during
+4685's `jump_down_inair_static`, waited for the landing at −1139.892, then
+reloaded into that clip at 256.042. After the restore 4685 reached the intermediate
+platform again while 4684 played `jump_across_inair_static`. Both reached the
+lower floor at −1881.396 and −1850.069. Actor 4684 began pursuit. This is a
+live save. It does not establish a checkpoint restart in midair.
 
 ### Southern Mexico pool
 
@@ -137,6 +186,16 @@ Animation 5593 vt54 starts clip 7, waits two seconds and launches clip 0. On the
 Polling goes through `0x4A46C0` and `0x5B1FE0` to the channel completion flag. The VM saves whether the
 native call has already started. On restore it waits for completion or replacement. Handler vt55 can
 replace clip 0 with clip 5 without the waiting call launching clip 0 again.
+
+### Arctic Sea generator shutdown
+
+The Yggdrasil fixture also covers leaving the encounter. Manager 8451 receives vt69 and vt70 in
+order. Saving between queueing the calls and processing them used to lose both. Saving immediately
+after a load could also substitute a partially rebuilt Jolt scene with zero constraints for the
+original six. `ScriptRuntime.OrderedNextTickCallsRoundTripOnce` checks the call order and arguments.
+`StreamReal.YggdrasilBirthAndDeathMessagesSurviveReload` compares the pending physics bytes, checks
+that Jolt accepts the recording and confirms all four children leave without posting another death.
+It repeats the check with a save after the removal request.
 
 ## Treasure Hunt
 

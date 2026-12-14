@@ -1091,8 +1091,8 @@ address,name,confidence,evidence
 0x48cd50,PhysProxy_SetAllowFullRotation,medium,decompile: stores byte +0x72d; FUN_00491630 keeps the full target quaternion only when +0x72d set (else yaw only)
 0x48cd60,PhysProxy_SetCapsuleSize,medium,decompile: stores +0x6b0/+0x6b4 which FUN_00490d30 applies via PhysPrim_SetCapsuleRadius/PhysPrim_SetCapsuleHeight
 0x48cd80,PhysProxy_SetShapeOffset,medium,decompile: copies 4 floats to +0x6c0; FUN_00490d30 copies it to offset +0x670 that is rotated and added to the base position
-0x48cdb0,PhysProxy_SetTargetPosition_guess,low,decompile: copies 4 floats to +0x6d0; FUN_00490d30 adds rotated offset to it to form target +0x640 that the drive motor follows
-0x48cde0,PhysProxy_SetField734,medium,decompile: stores dword +0x734 and bytes +0x72f/+0x730; caller Player_SetHairPhysicsParams
+0x48cdb0,PhysProxy_SetTargetPosition,high,0x5B64F0 supplies world position. Stores at +6D0 feed 0x490D30 and 0x490E60 which add the rotated offset before 0x491330 drives the body.
+0x48cde0,PhysProxy_SetFollowBone,high,0x6F13CD through 0x6F13DE pass the block segment index and translation and rotation flags. 0x5B64F0 reads +734 and +72F and +730 to select the matrix.
 0x48ce10,PhysProxy_FindAttachmentById,medium,decompile: walks list +0x740 (next +0xd0) returning node whose id +0xd4 matches
 0x48ce40,PhysProxy_SetField72E,medium,decompile: stores byte +0x72e
 0x48ce50,PhysicalObject_SetVector70,medium,decompile: copies 4 floats to +0x70; caller FUN_006f10f0 (physical object setup)
@@ -1215,7 +1215,7 @@ address,name,confidence,evidence
 0x4a34b0,NtClock_GetField10_guess,low,decompile: returns float (*this)+0x10
 0x4a34c0,NtClock_GetField14_guess,low,decompile: returns float (*this)+0x14 (init from script data)
 0x4a34d0,NtClock_SetField14_guess,low,decompile: (*this)+0x14=arg and clears byte +0x18
-0x4a36f0,NtMessageChannel_CopyFrom,medium,decompile: copies name string/fields/NtRef then MessageChannel_FindByName; caller NtMessageChannel_Assign
+0x4a36f0,NtMessageChannel_CopyFrom,medium,Copies name string fields and NtRef then calls MessageChannel_SubscribeByName. Caller NtMessageChannel_Assign.
 0x4a37f0,thunk_NtRef_AssignFromObject_4A37F0,high,decompile: whole body calls NtRef_AssignFromObject
 0x4a3900,ObjectThread::Detach,medium,decompile: clears target+0x1c back-pointer and decrements GC handle refcount then nulls target
 0x4a3a80,NtClock_CreateInst,medium,decompile: allocs NtClockInst; refcounted assign; init state (paused?2:0)+0x14+0x19 from script data; caller NtClock_ScriptType::vt0x18

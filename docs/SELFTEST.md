@@ -77,17 +77,29 @@ local unit entry as `local_input`. A chapter route can end at any stated objecti
 entire playthrough. For example, `ch02_avalon_eyes_and_treasures` follows the normal yacht start through the
 eye door to the ninth treasure in the pool. Its checks include carry, insertion, individual draw groups, checkpoint
 IDs, inventory changes, door traversal and the water exit. It ends before the serpent plates.
+The [alternate handle route](../tests/selftests/ch02_avalon_handle_recovery.json) starts on
+the same yacht and fits 970 first. It checks the actual loose body and its velocity
+during a drop, pickup, the other turn order and passage into the flooded hall.
+The [continuous campaign recording](puzzles/TEST_RESULTS.md#continuous-input-from-the-manor)
+also covers the shelf, treasure 10, the exit pole, the serpent gate and the Niflheim jar alcove.
 
 The simulation advances in fixed 60 Hz ticks. `--render-hz` accepts numeric presentation rates, a repeating
 `variable` frame schedule or wall-clock `uncapped` execution with VSync disabled. OpenGL runs can skip intermediate
 draws. Inspect the draw count and RT status before treating a rate test as rendering evidence.
 
 Inspection runs separately from suites. Choose explicit object IDs and a `.jsonl` file. F1 toggles the overlay.
-Use `--show-triggers` or `--show-collision` for geometry. Each line records a simulation tick with the current unit,
+Use `--show-triggers` or `--show-collision` for geometry. Each line records a player tick with the current unit,
 checkpoint, prompt, camera, player and upper-body clips, watched object transforms and draw groups, script calls,
 engagement checks, rope anchors, grapple candidates, sounds and inventory. Pickup records include the actual item
 ID and fractional animation frame. During carrying, use, grappling or pushing, `contact_bones` gives the
 world positions of feet (6, 11), hands (55, 80) and the seafloor key's marker parent (71) when available.
+During a cinematic the world can run many script ticks before the next player tick. Each watched
+event carries its own `script_tick`. A row preserves repeated events in dispatch order, while
+`step.events` keeps the first occurrence of each event for assertions.
+The [chart input mask](re/PLAYER_CHART.md) appears as `input_mask`, alongside the original analog
+`move` vector and Lara's `yaw` and `pitch` in radians. For a watched portable, `loose` is the script flag.
+When Jolt has its loose body, `motion` gives the center of mass, velocity in game units per second
+and angular velocity in radians per second. Multiply a PC velocity in units per 30 Hz frame by 30 to compare.
 Keep the watch list short for long traces.
 
 ### Compare two runs
@@ -113,6 +125,11 @@ partial logs can match. Verify the corresponding complete reports before claimin
 the objective was reached. Run `python3 tests/test_puzzle_compare.py` for the synthetic
 comparison checks.
 
+For a mechanism, inspect `section_details` for the active transition and elapsed time. In `outgoing`,
+trigger 1 has a delay in seconds, trigger 18 has a health threshold and trigger 9 evaluates the section
+conditions. Each requirement shows the expected `value`, its `actual` state and whether it was `met`.
+A missing section reports `null`. A section in transition reports −1. These are different conditions.
+
 ### Compare animation timing with a Windows recording
 
 Record each PC interaction separately with [Wine chart trace](../tools/wine-ref/README.md). Use
@@ -124,12 +141,12 @@ Use `--window STATE CLIP PC_TSV` once per occurrence in the native playback orde
 eye-door recording with the buried handle first, compare the four transfer clips like this.
 
 ```sh
-python3 tools/puzzle-wine.py eyes.jsonl --origin 0.3 0.5 -39497.9 \
+python3 tools/puzzle-wine.py eyes.jsonl \
   --window 1297 hosted:2672 collect971.tsv --window 1303 hosted:2675 insert971.tsv \
   --window 1297 hosted:2672 collect970.tsv --window 1303 hosted:2675 insert970.tsv
 ```
 
-Supply the room's native translation as `--origin X Y Z`.
+For older logs without `unit_origin`, supply the room's native translation as `--origin X Y Z`.
 Use this only for comparisons in that one room. All occurrences of the requested clips must be
 accounted for. Each PC file must contain exactly one interval in the requested state.
 
@@ -421,6 +438,8 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `object.<uid>.exists` `.name` `.hidden` `.dead` | a script object by intro uid (objectlist name; instance hidden / killed) |
 | `object.<uid>.broken` | a class-30 breakable is broken (`World::breakablePhase`); null for other objects |
 | `object.<uid>.pos.x/.y/.z` | its position with its own displacement (a pushed block, a fallen body) |
+| `object.<uid>.loose_body` | Whether the loose body exists in Jolt on this tick, including when asleep. A missing script object yields null. |
+| `object.<uid>.velocity.x/.y/.z` | World velocity of the loose body's centre of mass in game units per second. A missing body yields null. |
 | `object.<uid>.body.x/.y/.z` | the translation of its own rigid motion from rest (doors on their joints, sliders) |
 | `object.<uid>.feature.x/.y/.z` | where its grapple target point is now (`World::grappleTargetNow`: a pull target's feature moves with the section showing its model), null when it is no grapple target |
 | `object.<uid>.lara.x/.y/.z` | Lara's root in that object's own frame (intro frame, displacement, loose motion): her height on a floating deck |
@@ -692,7 +711,7 @@ tested behaviour happen.
 | `ch10_maproom_rope_step_off` | l2_maproom | section 10 (C10-03): wall ring 2595 offered and thrown at from the near bridge stub's corner (rope 3404); roped she walks off the stub: the arc takes her under the pool, the rope is let go and she swims (surface root -9662); the far stub's spiders do not bite a swimmer under them |
 | `ch10_maproom_wall_run` | l2_maproom | A Puppet No Longer C10-03..05: a running jump off the near stub's corner, Grapple at ring 2595 in the air (she keeps her arc; the rope takes up its slack, taut at the least distance: tru.exe under Wine), onto the wall over the water, reel to 1500, rest, three runs along the wall, the back jump at the south apex onto the far stub |
 | `ch11_chapel_dais_furnace` | l3_chapel | section 11 (C11-16): onto pressure plate 4834 (joint -50): fire 4818 lit, gates 4830 / 4831 opening; off it: the fire goes out, the gates shut |
-| `ch11_study_gauntlet` | l3_stairhall → l3_secretchamber | From checkpoint 4698 through 4699 and 4621, the tape sequence 4654 gives the gauntlet at 4622. The 0.77.0 puzzle log records both panther thralls (4684 and 4685) at tick 1134. Their descent remains unverified (OU-CMB-005). |
+| `ch11_study_gauntlet` | l3_stairhall → l3_secretchamber | From checkpoint 4698 through 4699 and 4621, the tape sequence 4654 gives the gauntlet at 4622. Restores during actor 4685's jump and checks both descents and 4684's pursuit. |
 | `ch11_stairhall_spiders` | l3_stairhall | section 11 (C11-24): from checkpoint 4698 the autopilot's `fight` kills the spider that drops at the stair foot, she climbs and goes round the pit's north side, where six drop and bite (60 lost); the fight kills them; on to checkpoint 4699 |
 | `ch11_rockhall_switch` | l3_chamberrockhall | section 11 (C11-32): the stone door 4528 stops her; switch 4617 used with Interact opens it; through to checkpoint 4453 |
 | `ch12_trailstart_ride_in` | l4_trailstart | section 12 (C12-03, C12-04): the ride of `bike_ride`, then the upper road: plane 6712 starts reveal 6677, which sets her down beside the bike (larabase 54); mount again, ride into the temple courtyard (volumes 6713, 6703) |

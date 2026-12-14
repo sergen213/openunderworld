@@ -214,9 +214,10 @@ TEST(SelfTest, ScenarioChecks) {
                           "object.6505.body.z", "enemy.6531.health", "target.0.hits", "portable.7190.in", "step.peak_height", "step.states",
                           "engine.sdl.video", "engine.renderer", "engine.ao_as_requested", "engine.water_surfaces", "hud.health_alpha", "hud.bar_kind",
                           "audio.music_state", "camera.mode_name", "inventory.weapons", "inventory.health_packs", "physics.bodies", "save.restored",
-                          "save.differs", "pose.bone.71.held_distance"})
+                          "save.differs", "pose.bone.71.held_distance", "object.971.loose_body", "object.971.velocity.z"})
         EXPECT_TRUE(SelfTest::probeKnown(p)) << p;
     for (const char* p : {"", "player", "player.pos", "player.pos.w", "object.x.joint", "object.6505", "object.6505.uber", "enemy.1.mood", "step.nothing",
+                          "object.971.velocity", "object.971.velocity.w", "object.971.loose_body.x",
                           "target.0", "portable.held.in", "pose.bone.left.held_distance", "engine", "engine.sdl", "engine.gpu", "hud", "audio.volume", "inventory", "save"})
         EXPECT_FALSE(SelfTest::probeKnown(p)) << p;
     // save / load input lines mark the scenario (ou-game then wants a redirected XDG_DATA_HOME)

@@ -518,7 +518,7 @@ Requirement rows: 36 in [docs/matrix/11_protected_by_the_dead.md](matrix/11_prot
 
 Open in this chapter:
 
-- **Thrall finishing (M39, C11-26)**: the Interact fatality exists since 0.43.0 (`CombatReal.FatalityEndsADownedThrall`); the fight in l3_secretchamber is not played; head shot / grenade / pit kills on thralls not asserted. No leash / unreachable-Lara behaviour (C11-27).
+- **Study encounter (C11-26–27)**. `CombatReal.FatalityEndsADownedThrall` covers the interaction in isolation. The [retreat comparison](puzzles/TEST_RESULTS.md#retreat-from-the-study) separates the effect of waiting from reloading. The full encounter, plank and pillar routes remain open.
 - **Gauntlet pillar (M60, C11-28, -29)**: dragged by input since 0.44.0 (`gauntlet_pillar`); placing it and climbing it to the exit tunnel are not played.
 - **Throwing blocks (M54, C11-15)**: implemented since 0.43.0 (l1 tests), not played here; one pistol while carrying a pole unverified.
 - **Turnstile + timed door (C11-21..23)**: our gate test opens door 4835 from the switch puzzle alone. Whether the crank and the closing timer exist is unknown; the timed climb is untested; door timing not compared with tru.exe.
@@ -559,7 +559,7 @@ Requirement rows: 19 in [docs/matrix/12_unnamed_days.md](matrix/12_unnamed_days.
 
 Open in this chapter:
 
-- **Lever gate by rope weight + swing-in (C12-07, -08; M26)**: since 0.53.0 ours keeps Lara on the rope while she draws lever 6695 and lets the unloaded lever return when she lets go (OU-GRP-005, self-test `ch12_trailstart_lever_gate`); not played: the hang out of the window sill and the swing into the doorway against the closing gate. Critical path; the gate object and its fall time are not identified.
+- **Window lever and gate (C12-07–08, M26)**. The gate rides joint 1 of 6695. The porch fixture confirms movement and return. The intended route still needs a roped exit from room 6696, the swing and a landing inside before the gate closes. See the [script trace](puzzles/REVERSE_ENGINEERING.md#mexico-window-lever).
 - **All nine treasures are in jars**: collectible since 0.42.0 (urn births, shots / kicks); the bike does not break jars yet (M50).
 - **Manual aim (M28)** exists since 0.42.0 and the tranquilizer is tested on a real l4_pool panther (`CombatReal.PoolRifleAndTranquilizer`); sleep time [I]; neither played in l4_trailstart.
 - **Pit jump with launch boost (C12-03, M48)**: untested; distance / speed not compared with tru.exe.

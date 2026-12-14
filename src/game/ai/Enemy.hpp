@@ -174,7 +174,7 @@ struct IdleAnim {
     uint32_t weight = 0;
     float minTime = 0, maxTime = 0; // s
 };
-// Patrol parameters (behaviour-list node +0x48; EnemyBehavior_Patrol* 0x61AED0 EnemyBehavior_Patrol::Method3 / 0x628990 EnemyBehavior_PatrolMove::Method4 / 0x6285F0 EnemyBehavior_PatrolAnim::Method4): the walk
+// Patrol parameters (behaviour-list node +0x48; EnemyBehavior_Patrol* 0x61AED0 EnemyBehavior_Patrol::Method3 / 0x628990 EnemyBehavior_PatrolMove::CanRun / 0x6285F0 EnemyBehavior_PatrolAnim::Method4): the walk
 // clip of its MoveNav set (+0x00 moveNavSet -> set +0x18 walkClip), the idles played at each point (+0x04 idleList list, when +0x0C idleCount > 0), the
 // arrival distance (set s16 max(+0x1C0 arriveDistA, +0x1C2 arriveDistB)). PatrolLookTurn (0x628730 EnemyBehavior_PatrolLookTurn::CanStart / 0x628800 EnemyBehavior_PatrolLookTurn::Start) turns with the set's +0x58 turnLeftClip /
 // +0x5C turnRightClip clips (90 left / right); PatrolAttack (0x635920 EnemyBehavior_PatrolAttack_vf4 / 0x61B260 EnemyBehavior_PatrolAttack::Start) uses record +0x10 attackMode2 (point mode 2) / +0x14 attackMode3 (3).
@@ -227,6 +227,7 @@ struct EnemyType {
     uint16_t objectId = 0;
     int32_t enemyClass = -1; // enemy data +0x04 (3 cats, 8 thralls, 4 soldiers, 7 spiders, 1 bats); -1 synthetic
     int behaviour = -1;      // enemy data +0x0C byte (0 soldiers, 1 cats, 2 bats / sharks, 3 thralls)
+    uint32_t navLayer = 0;   // enemy data +0x28, copied to AI +0x1C50 by 0x647AE0 EnemyNav_Init
     scene::Skeleton skeleton;
     std::map<std::string, anim::Clip, std::less<>> clips; // role, record and death clips, by animation-list name
     std::set<std::string, std::less<>> lyingDeaths;       // death clips whose last frame lies on the floor
@@ -667,7 +668,7 @@ public:
     // A disturbance message (tru.exe 0xBF, broadcast to every enemy by 0x655280 Message_Broadcast; Lara's shots): calm enemies with an
     // investigate record that hear it walk there (Enemy::hear).
     void disturb(vec3 at);
-    const NavMesh* navFor(const EnemyType& t) const; // the loaded layer built for its radius (null: none / flyers)
+    const NavMesh* navFor(const EnemyType& t) const; // authored layer, falling back to layer 0 (null: none / flyers)
     std::vector<Shot> shots;
     struct Bark { int32_t uid = 0; std::string category; vec3 pos{0}; }; // a soldier's chatter line this tick
     std::vector<Bark> barks;

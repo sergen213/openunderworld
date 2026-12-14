@@ -1278,8 +1278,8 @@ address,name,confidence,evidence
 0x5cf680,TRIGGER_AddMoverInstance,medium,src/script/Script.hpp:221 movers (oflags 0x100) listed at birth by 0x5CF680
 0x5d0090,MarkUp_WalkForEvents,medium,src/game/chart/Ledge.cpp:480 walks markup reporting corner/end events
 0x5d0610,Instance_AddModelMarkupItems,medium,string: Adding %d markup items; docs/GAMEPLAY.md:2793 hands model items to 0x5CE4F0 per instance
-0x5d0670,MessageChannel_Post,high,src/script/Script.cpp:3017 delivers to referrers by mode 1/2/3; decompile matches
-0x5d0700,MessageChannel_FindByName,medium,src/script/Script.cpp:199 channel registered by name; decompile strcmp list search
+0x5d0670,MessageChannel_Post,high,0x5D06A5 follows the sentinel head link. Referrer +8 receives in registration order per modes 1/2/3. See Runtime::deliverMessage.
+0x5d0700,MessageChannel_SubscribeByName,high,src/script/Script.cpp Runtime::deliverMessage. 0x5D0796 and 0x5D07BC append a referrer on existing and new channels. 0x5D07CA registers a new channel.
 0x5d07e0,INSTANCE_CreateInstance,medium,docs/GAMEPLAY.md:2795 instance creation (0x5D07E0); decompile allocates and memsets 0x2E0 instance
 0x5d0e60,INSTANCE_UpdateDistanceCulling,medium,docs/formats/SCRIPTS.md:200 each frame sets +0x18 bit0 beyond camera distance; caller GAMELOOP_Process
 0x5d10d0,STREAM_RelocateUnit_5D10D0,medium,docs/formats/LEVELS.md:315 offset via 0x5D10D0 calls RelocateUnit, shifts terrain/instances
@@ -1644,7 +1644,7 @@ address,name,confidence,evidence
 0x6285f0,EnemyBehavior_PatrolAnim::Method4,low,vftable slot; patrol params node +0x48 per src/game/ai/Enemy.hpp:173; RTTI EnemyBehavior_PatrolAnim vftable slot 4 (+0x10)
 0x628730,EnemyBehavior_PatrolLookTurn::CanStart,medium,docs/GAMEPLAY.md:4006 checks set turn clips +0x58/+0x5C present; returns bool; RTTI EnemyBehavior_PatrolLookTurn vftable slot 4 (+0x10)
 0x628800,EnemyBehavior_PatrolLookTurn::Start,medium,src/game/ai/Enemy.cpp:1019 faces node with set's turn clips; string EnemyAnimTurnSwitchData; RTTI EnemyBehavior_PatrolLookTurn vftable slot 5 (+0x14)
-0x628990,EnemyBehavior_PatrolMove::Method4,medium,vftable slot; arrival distance max(+0x1C0,+0x1C2) per src/game/ai/EnemyData.cpp:313; RTTI EnemyBehavior_PatrolMove vftable slot 4 (+0x10)
+0x628990,EnemyBehavior_PatrolMove::CanRun,high,PatrolMove RTTI slot 4. Reads the current point and clamps to the guard zone. Tests max of move set +0x1C0 and +0x1C2 at 0x628AC7 before storing the goal.
 0x628f00,EnemyBehavior_Circle::Start,medium,docs/GAMEPLAY.md:3881 Circle timer 0x628F00 rolls s16 +0xBE..+0xBC; slot #2; RTTI EnemyBehavior_Circle vftable slot 2 (+0x8)
 0x6292d0,Game_unk_6292D0,low,docs/re/FUNCTION_DATABASE.md:459 unnamed; returns float vector
 0x6298c0,EnemyBehavior_Circle::CanRun,medium,docs/GAMEPLAY.md:3863 Circle (can-run 0x6298C0); RTTI EnemyBehavior_Circle vftable slot 4 (+0x10)
@@ -1695,8 +1695,8 @@ address,name,confidence,evidence
 0x6460c0,EnemyAttack_GetDamageScale,low,docs/GAMEPLAY.md:3720 damage x 0x6460C0 approx 1; decompile returns float or 1
 0x646870,Enemy_BallisticUpdate_guess,low,string: ballistic proc / ballistic slide referenced
 0x647ca0,EnemyNav_BuildAIPath,medium,docs/GAMEPLAY.md:4055 AI path 32 points marks link segment kinds
-0x6497c0,Enemy_CheckVerticalTolerance,low,docs/GAMEPLAY.md:3694 uses enemy data +0x3C as vertical tolerance; decompile compares projected distance
-0x6498d0,NavMesh_CanReachPoint,low,src/game/ai/Enemy.cpp:489 checks if it can get there via its nav mesh
+0x6497c0,Enemy_CheckVerticalTolerance,high,Compares absolute separation on the up axis against enemy data +0x3C and the horizontal distance against the supplied limit.
+0x6498d0,Enemy_OutsideArrivalTolerance,high,Projects the separation onto the local plane and checks its length and the height via 0x6497C0. PatrolMove calls at 0x628AC7.
 0x649f50,EnemyNav_ComputeSegmentLengths,medium,docs/GAMEPLAY.md:4056 follower gives link segments no walking length; decompile computes lengths/inverses
 0x64a5b0,Enemy_SwimSpaceNearestPointInReach,high,src/game/ai/Enemy.cpp:891 nearest point of swim space within +0x84 across / +0x88 up-down; uses AI +0x5030
 0x64c040,Senses_IsTargetValid,medium,docs/audit/BUGS.md:1592 sense slot valid by 0x64C040; decompile checks properties 0x1d/0xd5 and flags
@@ -2030,7 +2030,7 @@ address,name,confidence,evidence
 0x6f0a90,PLAYER_SwitchCharacter,medium,docs/GAMEPLAY.md:295 reloads the player with next outfit; cycles object list in decompile
 0x6f0ff0,AnimTarget_Install,medium,docs/re/PLAYER_CHART.md:452 builds alignment object 0x74BF90 -> 0x6F0FF0; decompile: stores into slot, deleting old
 0x6f1030,Instance_PlaySecondaryAnimRequest,medium,src/game/chart/Ledge.cpp:449 plays request on her secondary anim layer
-0x6f1270,Player_SetHairPhysicsParams,low,docs/re/PLAYER_CHART.md:980 hair physics frame; decompile: applies 10-float param block via +0x288
+0x6f1270,Player_SetProxyShapeFromBlock,high,0x766C50 selects the main capsule or an attachment. 0x6F1304 through 0x6F13ED apply dimensions and local pose and bone binding on the proxy at +288.
 0x6f1400,Lara_StartDeathRagdoll,high,src/game/World.cpp:1917 death state builds her ragdoll 0x6F1400 -> 0x4F1920
 0x6f1450,PushPull_PickStickDirection,high,src/game/Objects.cpp:1134 stick picks one of four ways by angle; decompile returns 0..3
 0x6f14b0,PushPull_StickToVelocity,medium,src/game/Game.hpp:184 velocity her stick asks of gripped body in her frame [O 0x6F14B0]

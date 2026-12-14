@@ -32,6 +32,11 @@
      ]
     },
     {
+     "probe": "step.calls",
+     "seq": ["9071:61", "-28:24", "-11:24", "-23:24", "-11:27"],
+     "note": "After 9071 ends, the earlier of the two channel subscribers receives the message first."
+    },
+    {
      "probe": "player.air",
      "eq": 1
     },

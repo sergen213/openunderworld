@@ -9,10 +9,11 @@
 
 using namespace ou;
 
-TEST(PuzzleScripts, InspectorChainsAndReleasesBothObservers) {
+TEST(PuzzleScripts, InspectorChainsAndReleasesObservers) {
     game::World world(collision::CollisionMesh{}, game::AnimLibrary{}, game::Spawn{});
-    int calls = 0, engagements = 0;
+    int calls = 0, engagements = 0, events = 0;
     world.script().onCall = [&](int, int, int) { ++calls; };
+    world.script().onEvent = [&](const auto&) { ++events; };
     world.onEngagement = [&](int, int, const auto&, auto, const char*) { ++engagements; };
     const auto path = std::filesystem::temp_directory_path() / ("ou-inspect-" + std::to_string(::getpid()) + ".jsonl");
     {
@@ -20,19 +21,68 @@ TEST(PuzzleScripts, InspectorChainsAndReleasesBothObservers) {
         EXPECT_THROW(app::PuzzleInspect(world, {79}, path), std::runtime_error);
         world.script().onCall(88, 79, 31);
         world.script().onCall(80, 81, 6);
+        world.script().endCinematic(79);
+        world.script().tick({});
+        world.script().endCinematic(80);
+        world.script().endCinematic(79);
         world.onEngagement(79, -1, {}, {}, "missing item");
-        EXPECT_TRUE(inspector.tick({}, {"test sound"}));
+        game::Actions a;
+        a.aim = a.fire = true;
+        a.move = {-0.75f, 0.25f};
+        EXPECT_TRUE(inspector.tick(a, {"test sound"}));
     }
     world.script().onCall(79, 81, 7);
+    world.script().endCinematic(79);
     world.onEngagement(79, -1, {}, {}, "selected");
     EXPECT_EQ(calls, 3);
     EXPECT_EQ(engagements, 2);
+    EXPECT_EQ(events, 4);
     const auto row = nlohmann::json::parse(std::ifstream(path));
     std::filesystem::remove(path);
     EXPECT_EQ(row.at("calls").size(), 1u);
+    const auto& recorded = row.at("events");
+    ASSERT_EQ(recorded.size(), 2u);
+    EXPECT_EQ(recorded[0].at("kind"), "cinematicend");
+    EXPECT_EQ(recorded[0].at("to"), 79);
+    EXPECT_LT(recorded[0].at("script_tick"), recorded[1].at("script_tick"));
+    EXPECT_EQ(row.at("input_mask"), 0xc04u);
+    EXPECT_EQ(row.at("move"), nlohmann::json::array({-0.75, 0.25}));
     EXPECT_EQ(row.at("calls").at(0).at("vt"), 31);
     EXPECT_EQ(row.at("engagements").at(0).at("result"), "missing item");
     EXPECT_EQ(row.at("objects").at("79").at("loaded"), false);
+}
+
+TEST(PuzzleScriptsReal, InspectorExplainsTheClosedGemChestWithoutChangingIt) {
+    const char* dir = std::getenv("OU_GAME_DIR");
+    if (!dir || !*dir) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(dir);
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l2_norsehub", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    for (int tick = 0; tick < 30; ++tick) w.tick({});
+    const auto* lid = w.uberSectionState(2384, 1);
+    ASSERT_TRUE(lid);
+    ASSERT_NE(lid->state, 2);
+    const auto before = w.stateParts(true);
+    const auto path = std::filesystem::temp_directory_path() / ("ou-chest-" + std::to_string(::getpid()) + ".jsonl");
+    {
+        app::PuzzleInspect inspector(w, {2384}, path);
+        ASSERT_TRUE(inspector.tick({}, {}));
+    }
+    const auto row = nlohmann::json::parse(std::ifstream(path));
+    std::filesystem::remove(path);
+    EXPECT_EQ(w.stateParts(true), before);
+    const auto origin = w.currentUnit().offset;
+    EXPECT_EQ(row.at("unit_origin"), nlohmann::json::array({origin.x, origin.y, origin.z}));
+    const auto& chest = row.at("objects").at("2384");
+    EXPECT_EQ(chest.at("section_details").at(1).at("elapsed_seconds"), lid->time);
+    const auto& edge = chest.at("outgoing").at(0);
+    EXPECT_EQ(edge.at("trigger"), 9);
+    EXPECT_EQ(edge.at("conditions_met"), false);
+    const auto& condition = edge.at("requires").at(0);
+    EXPECT_EQ(condition.at("section"), 1);
+    EXPECT_EQ(condition.at("value"), 2);
+    EXPECT_EQ(condition.at("actual"), lid->state);
+    EXPECT_EQ(condition.at("met"), false);
 }
 
 TEST(PuzzleScriptsReal, PoolPotionWorksAtThePromptAndCanOnlyBeTakenOnce) {

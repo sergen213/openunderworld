@@ -111,6 +111,19 @@ TEST(ChartReal, ProxyBlocksEqualWineSteadyShapes) {
     EXPECT_NEAR(fall->radius, 50.0f, 0.01f);
     EXPECT_NEAR(fall->cylinder, 150.0f, 0.01f);
     EXPECT_NEAR(fall->offset[1], -47.4f, 0.1f);
+    const auto swim = block(154), surface = block(155), approach = block(1398);
+    ASSERT_TRUE(swim && surface && approach);
+    EXPECT_EQ(swim->radius, 80);
+    EXPECT_EQ(swim->cylinder, 228);
+    EXPECT_EQ(swim->bone, 1);
+    EXPECT_FALSE(swim->followPosition);
+    EXPECT_TRUE(swim->followRotation);
+    EXPECT_EQ(surface->bone, 1);
+    EXPECT_TRUE(surface->followPosition);
+    EXPECT_TRUE(surface->followRotation);
+    EXPECT_FALSE(approach->followPosition);
+    EXPECT_FALSE(approach->followRotation);
+    EXPECT_FALSE(block(1303)); // The socket action does not assign a new shape.
 }
 
 TEST(ChartReal, StandingStateTransitionOrder) {
@@ -394,7 +407,17 @@ TEST(InputScriptMask, ContractMasks) {
     EXPECT_EQ(m.at(5).move.x, 0.0f); // left + right cancel
     const auto b = m.at(6);
     EXPECT_TRUE(b.sprint && b.walk && b.grapple && b.drop);
-    EXPECT_FALSE(b.jump || b.interact);
+    EXPECT_FALSE(b.jump || b.interact || b.aim || b.fire);
+    const auto held = ou::game::InputScript::parse("[[0,0],[3,1024],[6,3072],[8,2048],[12,0]]");
+    EXPECT_FALSE(held.at(2).fire);
+    EXPECT_TRUE(held.at(3).fire && !held.at(3).aim);
+    EXPECT_TRUE(held.at(7).fire && held.at(7).aim);
+    EXPECT_TRUE(!held.at(8).fire && held.at(8).aim);
+    EXPECT_FALSE(held.at(12).aim);
+    EXPECT_EQ(inputMask(held.at(3)), 0x400u);
+    EXPECT_EQ(inputMask(held.at(7)), 0xc00u);
+    EXPECT_EQ(inputMask(held.at(8)), 0x800u);
+    EXPECT_EQ(inputMask(b), 960u);
     const auto c = ou::game::InputScript::parse(R"({"spawn":{"hold_ticks":60},"input":[[0,0],[10,1]]})");
     EXPECT_EQ(c.at(69).move.y, 0.0f);
     EXPECT_EQ(c.at(70).move.y, 1.0f);

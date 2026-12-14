@@ -308,6 +308,7 @@ Body,0x100,templateLinearDamping,f32,high,template ctor 0x4DD820 sets 0.01 (src/
 Body,0x104,templateAngularDamping,f32,high,template ctor 0x4DD820 sets 0.01 (src/physics/Physics.cpp:760; docs/audit/BUGS.md:1718)
 Body,0x108,sleepTimer,?,low,Havok deactivation timer (src/game/JointSound.hpp:50; docs/formats/AUDIO.md:912)
 Body,0x14C,mass,f32,high,body mass (src/physics/Physics.cpp:1561; docs/GAMEPLAY.md:1716; docs/formats/PHYSICS.md:59)
+Body,0x150,inverseMass,f32,high,0x4DD55A writes the reciprocal of +14C. 0x4ECEA0 scales the impulse by this field before adding it to +A0.
 Body,0x154,linearDamping,f32,high,damping per 30Hz frame (0.01) (src/physics/Physics.cpp:754; docs/GAMEPLAY.md:1717; docs/audit/BUGS.md:1718; docs/re/ENGINE_ARCHITECTURE.md:204)
 Body,0x158,angularDamping,f32,high,damping per 30Hz frame (0.01) (src/physics/Physics.cpp:755; docs/GAMEPLAY.md:1717; docs/audit/BUGS.md:1718; docs/re/ENGINE_ARCHITECTURE.md:204)
 Body,0x15C,flags,u32,high,bit 0 = fixed (src/game/Game.hpp:2125; src/game/JointSound.hpp:48; src/game/Objects.cpp:1875; src/game/Objects.cpp:3011)
@@ -885,7 +886,7 @@ EmitterDef,0x174,atlasCols,u8,high,atlas columns (docs/formats/EFFECTS.md:81)
 EmitterDef,0x175,atlasRows,u8,high,atlas rows (docs/formats/EFFECTS.md:81)
 EmitterDef,0x176,atlasFrames,u8,high,atlas frame count (docs/formats/EFFECTS.md:81)
 EmitterDef,0x177,atlasFirstFrame,u8,high,first frame (1-based) (docs/formats/EFFECTS.md:81)
-EnemyAI,0x1C50,navLayer,?,low,nav mesh layer selection (src/game/ai/Enemy.cpp:1478)
+EnemyAI,0x1C50,navLayer,u32,high,0x634157 passes this address to 0x647AE0. Layer written at 0x647BA6 and used by 0x662EC0 EnemyNav_QueryPath.
 EnemyAI,0x2C90,guardZoneCount,?,medium,guard zone count (docs/GAMEPLAY.md:3861)
 EnemyAI,0x3780,patrolPath,bytes,high,EnemyPatrolPath embedded (docs/GAMEPLAY.md:3969)
 EnemyAI,0x3EB8,region,?,medium,region bound (docs/GAMEPLAY.md:3862)
@@ -933,7 +934,7 @@ EnemyData,0x10,headShotRange,f32,high,head shot distance shared by all enemy typ
 EnemyData,0x14,headShotFrames,?,high,head shot frame count (6 frames) (src/game/Aim.cpp:14)
 EnemyData,0x18,hearingRange,?,medium,hearing range for gunshots (tests/test_ai.cpp:776)
 EnemyData,0x20,componentListHead,ptr,high,component list head (src/game/ai/EnemyData.cpp:130; docs/GAMEPLAY.md:3692; docs/GAMEPLAY.md:3782; docs/GAMEPLAY.md:4335)
-EnemyData,0x28,deathRegenTime,?,medium,death/regen time value (150, unused for others) (docs/GAMEPLAY.md:3755)
+EnemyData,0x28,navLayer,u32,high,0x647B69 closest area layer and 0x647B95 source for AI +0x1C50. The regeneration interval belongs to a separate death record.
 EnemyData,0x2C,radius,f32,high,body capsule radius (src/game/ai/Enemy.hpp:115; src/game/ai/EnemyData.cpp:129; docs/GAMEPLAY.md:3693; docs/GAMEPLAY.md:3835)
 EnemyData,0x30,senses,?,high,senses record (tests/test_ai.cpp:959)
 EnemyData,0x38,senses2,?,high,senses record (tests/test_ai.cpp:960)
@@ -1566,11 +1567,23 @@ HangJumpQuery,0x28,minSideDistance,f32,medium,min sideways distance (553) from a
 HavokBox,0x38,buoyancyPercent,?,high,box primitive buoyancy percent (docs/GAMEPLAY.md:1708)
 HavokCapsule,0x2C,buoyancyPercent,?,high,capsule primitive buoyancy percent (docs/GAMEPLAY.md:1708)
 HavokConstraint,0xE4,limitState,?,high,0 inside, 1 lower limit, 2 upper limit (src/game/JointSound.hpp:31)
-HavokProxy,0x648,centre,vec3,high,capsule centre position (docs/GAMEPLAY.md:243)
+HavokProxy,0x640,driveTarget,vec3,high,0x490E0C through 0x490E22 store the requested centre XYZ after adding the rotated shape offset. 0x4913C5 loads the vector.
 HavokProxy,0x65C,radius,f32,high,capsule radius (79.01) (docs/GAMEPLAY.md:243)
 HavokProxy,0x660,cylinder,f32,high,capsule cylinder length (189.6) (docs/GAMEPLAY.md:243)
+HavokProxy,0x670,shapeOffset,vec3,high,0x490E60 moves this local offset toward +6C0 during a proxy resize.
+HavokProxy,0x680,bodyPositionBeforeDrive,vec3,high,0x49135C through 0x49136E save RigidBody_GetPosition before the motor computes its velocity.
+HavokProxy,0x690,shapeRotation,vec4,high,0x490E60 blends the local quaternion toward +6E0 before composition with +6A0.
+HavokProxy,0x6A0,instanceRotation,vec4,high,0x490D30 and 0x490E60 copy +6F0 and use it to rotate the offset and compose the capsule quaternion.
 HavokProxy,0x6B0,targetRadius,f32,high,target radius (docs/GAMEPLAY.md:243)
 HavokProxy,0x6B4,targetCylinder,f32,high,target cylinder length (docs/GAMEPLAY.md:243)
+HavokProxy,0x6C0,targetShapeOffset,vec3,high,0x48CD80 copies the requested local offset. 0x490E60 compares its XYZ components against +670.
+HavokProxy,0x6D0,targetPosition,vec3,high,0x48CDB6 through 0x48CDC8 store XYZ from the instance or selected bone before applying the offset.
+HavokProxy,0x6E0,targetShapeRotation,vec4,high,0x490D30 copies this quaternion to +690. The resize path at 0x490E60 interpolates it.
+HavokProxy,0x6F0,targetInstanceRotation,vec4,high,0x4916A1 stores the requested quaternion after optional yaw filtering.
+HavokProxy,0x72D,allowFullRotation,u8,high,0x491642 branches on this byte. Zero removes pitch and roll in logarithmic space.
+HavokProxy,0x72F,followBonePosition,u8,high,0x5B655C selects translation from the matrix indexed by +734 if nonnegative.
+HavokProxy,0x730,followBoneRotation,u8,high,0x5B6516 selects rotation from the matrix indexed by +734 if nonnegative.
+HavokProxy,0x734,followBoneIndex,s32,high,0x5B650C and 0x5B6552 load the signed segment index. A negative value disables both matrix overrides.
 HavokSphere,0x16,buoyancyPercent,?,high,sphere primitive buoyancy percent (docs/GAMEPLAY.md:1708)
 HeadShotMove,0xC,clip_C,?,high,anim request clip Lara plays (src/game/ai/Enemy.hpp:98)
 HeadShotMove,0xE,clip_E,s16,medium,head shot clip ref, -1 none (src/game/ai/EnemyData.cpp:283)
@@ -1683,6 +1696,10 @@ Instance,0x1C0,crossfadeModel,?,high,0x80 + model - 1 during crossfade (docs/for
 Instance,0x214,parent_214,ptr,high,parent instance (player for her weapon) (src/app/game/main.cpp:1559; src/game/Breakables.cpp:315; docs/GAMEPLAY.md:448; docs/audit/BUGS.md:820)
 Instance,0x218,childList,ptr,high,attached child list (src/fx/Fx.cpp:743; src/script/Script.hpp:481; docs/GAMEPLAY.md:750; docs/formats/EFFECTS.md:350)
 Instance,0x21C,childListNext,ptr,high,attach list next sibling (src/script/Script.hpp:481; docs/GAMEPLAY.md:750; docs/formats/LEVELS.md:321)
+Instance,0x220,parentUsesMarker,u8,high,0x5B4DE0 stores mode at link +50. 0x5B8100 selects HInfo on the parent for mode 1.
+Instance,0x221,childUsesMarker,u8,high,0x5B4DE0 stores mode at link +51. 0x5B8100 selects HInfo on the child for mode 1.
+Instance,0x222,parentAttachmentIndex,s16,high,0x5B8100 chooses parent marker or segment. 0x6A6C45 passes the carrier's marker.
+Instance,0x224,childAttachmentIndex,s16,high,0x5B8100 inverts this child frame before composing it with the parent's attachment.
 Instance,0x234,model,u8,high,instance's current model, set at runtime by uber state action 1 (src/formats/Scene.cpp:359; src/game/Game.hpp:1402; src/game/Game.hpp:2138; src/game/Objects.cpp:532)
 Instance,0x235,modelSwitchState,u8,high,set with +0x234 by 0x5B9170; distance switch runs when 0 (docs/formats/LEVELS.md:85)
 Instance,0x238,crossfade,f32,high,draw group crossfade (0x5B3EC0) (src/fx/Fx.hpp:191; docs/formats/EFFECTS.md:453)
@@ -3004,7 +3021,10 @@ PlayerData,0x638,invulnerability,?,high,invulnerability (docs/GAMEPLAY.md:4229)
 PlayerData,0x63C,lastDamageType,?,high,last damage type (docs/GAMEPLAY.md:4230)
 PlayerData,0x644,slopeLimitCos,f32,high,cos of slide max angle computed at spawn (0x71B54A) (docs/GAMEPLAY.md:3136)
 PlayerData,0x658,moveStickRate,f32,high,move stick rate filter (0.4) (src/game/Game.hpp:2380; src/game/Game.hpp:2398; src/game/Input.cpp:75; docs/re/PLAYER_CHART.md:166)
-PlayerData,0x6D0,cameraVariationRecord,ptr,low,currently running camera anim variation record (docs/re/PLAYER_CHART.md:888)
+PlayerData,0x6CC,cameraVariationClock,f32,high,Elapsed time tested against candidate delay at 0x6F0890.
+PlayerData,0x6D0,cameraVariationRecord,ptr,high,Active variation at 0x701DE0.
+PlayerData,0x6D4,lastCameraVariationRecord,ptr,high,Set with +6D0 at 0x701D80. Compared with a new candidate by 0x6F0890.
+PlayerData,0x6D8,cameraVariationStart,f32,high,Copy of +6CC when 0x701D80 starts the variation.
 PlayerData,0x6DC,fallStartZ,f32,high,chart's stored root z written by actions 515/508 and msg 0x2A (src/game/Chart.hpp:193; src/game/ChartShadow.cpp:1865; src/game/ChartShadow.cpp:338; src/game/ChartShadow.cpp:950)
 PlayerData,0x6E0,jumpRefOffsetZ,f32,high,attached markup's grab offset z or 0 (src/game/chart/Ground.cpp:867; docs/re/PLAYER_CHART.md:942; docs/re/VERIFICATION.md:140)
 PlayerData,0x6E2,holdFrames,s16,high,frames for held-long button mode (15) (src/game/Game.hpp:295; src/game/Game.hpp:392; src/game/chart/Generic.cpp:45; docs/GAMEPLAY.md:5111)
@@ -3081,10 +3101,9 @@ PlayerData,0x8A0,grapplePullMinLength,?,high,rope length above which grapple pul
 PlayerData,0x8C0,turnTargetDir,vec4,high,copy of +0x800 direction for turn (docs/re/PLAYER_CHART.md:953)
 PlayerData,0x8CC,grappleGroundProbeLength,f32,high,ground probe length 347.66 (110 cm) (docs/re/PLAYER_CHART.md:832)
 PlayerData,0x8D0,grappleWallRayLength,f32,low,wall ray length base (x1.5 = 568.9) (docs/re/PLAYER_CHART.md:835)
-PlayerData,0x8D8,ropeBodyMass,f32,high,rope body mass (55) (src/game/Grapple.cpp:44; docs/GAMEPLAY.md:2407; docs/REFERENCE_COMPARISON.md:338; docs/ROADMAP.md:86)
-PlayerData,0x8DC,waterVolume,ptr,high,rope body damping per frame (src/game/ChartShadow.cpp:1011; src/game/ChartShadow.cpp:677; src/game/Grapple.cpp:45; src/script/Script.cpp:2093)
-PlayerData,0x8E0,waterTop,f32,medium,water surface top z used for swim root (src/game/Game.hpp:318; docs/re/ENGINE_ARCHITECTURE.md:188)
-PlayerData,0x8E4,ropeShortLength,f32,high,force table short rope length (src/game/Grapple.cpp:28; docs/GAMEPLAY.md:2414)
+PlayerData,0x8D8,waterMarkup,ptr,high,Winning markup in the query result array at 0x710A20. Rope mass lives in PlayerTuning.
+PlayerData,0x8DC,waterVolume,ptr,high,Class 33 instance at waterMarkup +0x0C selected at 0x710A20.
+PlayerData,0x8E0,waterTop,f32,high,WaterData +0x58 from the same selection at 0x710A20.
 PlayerData,0x8E8,swimSpeed,f32,high,current swim speed (player globals) (src/game/Game.hpp:302; src/game/Game.hpp:423; src/game/Grapple.cpp:28; docs/GAMEPLAY.md:2414)
 PlayerData,0x8EC,waterClass,u32,high,water flags returned by message 9; 0x400 dry, 0x10/0x20/0x40 swim classes (src/game/Chart.hpp:436; src/game/ChartShadow.cpp:675; docs/GAMEPLAY.md:258; docs/re/PLAYER_CHART.md:235)
 PlayerData,0x910,waterHeight,f32,high,head height (negated, >=948 for class 805) (src/game/Chart.hpp:458; src/game/chart/Climb.cpp:388; src/game/chart/Jump.cpp:416; docs/re/PLAYER_CHART.md:841)
@@ -3236,6 +3255,7 @@ PlayerData,0xEDC,clearanceResult,s32,high,clearance class set by per-markup-clas
 PlayerData,0xEE0,property205Byte,u8,high,byte set by property 205 handler 0x767900 (src/game/Chart.cpp:516; src/game/chart/Generic.cpp:117; docs/re/PLAYER_CHART.md:539)
 PlayerData,0xEE8,grabHelperFlag,s32,high,1 when jump target owner object has flag bit 0 (src/game/Chart.cpp:318; src/game/chart/Ground.cpp:744; docs/re/PLAYER_CHART.md:331; docs/re/PLAYER_CHART.md:921)
 PlayerData,0xEEC,grabHelperObject,?,high,helper object, cleared when not grabbing (src/game/chart/Ground.cpp:746; docs/re/PLAYER_CHART.md:921)
+PlayerData,0xEFC,cameraVariationMask,u32,high,One-based animation variation bits at 0x777D10 / 0x777D50 / 0x777D70 and 0x6F0890.
 PlayerData,0xF00,mount,ptr,high,mount (src/game/World.cpp:2026; src/script/Script.hpp:777; docs/GAMEPLAY.md:5391; docs/re/CAMERA.md:135)
 PlayerData,0xF10,locomotionChart,bytes,high,Lara's main state chart (src/game/chart/Ledge.cpp:1228; src/game/chart/Ledge.cpp:372; docs/GAMEPLAY.md:5495; docs/re/PLAYER_CHART.md:909)
 PlayerData,0xF14,upperBodyChart_F14,ptr,high,upper-body chart (src/game/Chart.hpp:256; src/game/ChartShadow.cpp:330; src/game/chart/Ledge.cpp:373; src/script/Script.hpp:515)
@@ -3271,6 +3291,12 @@ PlayerData,0x12500,laraChart,bytes,high,chart header for Lara (agent 0) (src/gam
 PlayerData,0x12508,stateChart,bytes,high,player state chart (src/game/Combat.hpp:498; src/game/Melee.cpp:153; src/game/Melee.cpp:3; docs/GAMEPLAY.md:2162)
 PlayerData,0x12528,upperChart,bytes,high,chart header for upper body/weapons (agent 1) (src/game/Chart.hpp:133; docs/re/PLAYER_CHART.md:15)
 PlayerData,0x12530,upperBodyChart_12530,bytes,high,lara.drm player data upper-body chart (src/game/Game.hpp:129; src/game/World.cpp:1970; docs/GAMEPLAY.md:5488; docs/audit/BUGS.md:1442)
+PlayerTuning,0x8D4,ropeGravity,f32,high,Gravity in the grapple swing controller. See src/game/Grapple.cpp.
+PlayerTuning,0x8D8,ropeBodyMass,f32,high,Loaded at 0x72EA56 from player instance +0x50. Passed to Rope_CreateBodyAtTarget.
+PlayerTuning,0x8DC,ropeBodyDamping,f32,high,Linear damping loaded at 0x72EA67. Passed to Rope_CreateBodyAtTarget.
+PlayerTuning,0x8E0,ropeBodyAngularDamping,f32,high,0x72EA73 loads the third float. Rope_CreateBody passes it to RigidBody_SetAngularDamping.
+PlayerTuning,0x8E4,ropeShortLength,f32,high,First rope length threshold for 0x746F60.
+PlayerTuning,0x8E8,ropeLongLength,f32,high,Second rope length threshold for 0x746F60.
 PlayerGear,0x134,gearSlot,s32,high,inventory slot in hands: -1 none, 0 pistols, 1 secondary, 2 Thor's hammer (src/game/Chart.hpp:440)
 PlayerGlobals,0xF14,upperBodyChart,ptr,medium,Lara's upper-body chart object (src/game/Game.hpp:2273)
 PlayerInstance,0x20,position,vec3,high,root body position (src/game/Traverse.cpp:254; src/game/World.cpp:1699; src/game/chart/Ground.cpp:326; docs/re/CAMERA.md:52)
@@ -4403,9 +4429,11 @@ WaterData,0x4E,flags,u16,low,bit 1 = waves enabled (src/game/Game.hpp:2318)
 WaterData,0x58,surface,f32,high,water surface height (src/game/Game.hpp:2096)
 WaterData,0x5C,targetSurface,f32,high,target surface height (src/game/Game.hpp:2097)
 WaterData,0x60,rate,f32,high,surface move rate units per 30 Hz frame (src/game/Game.hpp:2097)
-WaterData,0x64,flowMarkerA,?,high,flow marker (src/game/Game.hpp:2097)
-WaterData,0x66,flowMarkerB,?,high,flow marker (src/game/Game.hpp:2097)
-WaterData,0x68,flowStrength,f32,high,flow strength (src/game/Game.hpp:2098)
+WaterData,0x64,flowSourceMarker,s16,high,Source marker from intro +0x38 at 0x6AC720. Used at 0x6ACB60.
+WaterData,0x66,flowSinkMarker,s16,high,Sink marker from intro +0x3A at 0x6AC720. Used at 0x6ACB60.
+WaterData,0x68,flowStrength,f32,high,Velocity per authored frame. Last tie break at 0x710A20.
+WaterData,0x6C,flowRadius,f32,high,Radius of full flow at 0x6ACB60.
+WaterData,0xC0,priority,s16,high,Hook +0x48 copied by 0x6AC7CD. Signed comparison at 0x710A20.
 WaterPassRecord,0x74,material,ptr,medium,Material providing MaterialParams (src/formats/Level.cpp:574)
 WaterPassRecord,0x84,flags,u32,high,Bit 0: draw while camera under water (src/formats/Level.cpp:574)
 WaterRays,0x40,origin,vec3,medium,grid centre xy, surface z (src/scene/Assets.hpp:213)
@@ -4685,6 +4713,10 @@ UberAngularPair,0x8,axis1UpperDegrees,f32,high,src/formats/Uber.cpp 0x4D27F0
 UberAngularPair,0xC,axis2LowerDegrees,f32,high,src/formats/Uber.cpp 0x4D27F0
 UberAngularPair,0x10,axis2UpperDegrees,f32,high,src/formats/Uber.cpp 0x4D27F0
 UberAngularPair,0x14,limitMask,u8,high,src/formats/Uber.cpp 0x4D27F0
+PortableRecord,0xC,gripMarker,s16,high,0x6A6ABD reads the child's marker. 0x6A6C25 tests for -1 before attachment. 0x76CE90 measures its height.
+PortableRecord,0xE,carrierMarker,s16,high,0x6B5890 message 0x17B passes this to Portable_PickUp for the parent instance.
+PortableRecord,0x18,encumbers,u8,high,0x7301E0 condition 0x5DE. 0x6A6AB9 selects the heavy attachment path.
+PortableRecord,0x1A,snapToReceptacle,u8,high,0x6B5890 gates query 0x173 before the receptacle marker is applied at 0x6B55D0.
 PortableRecord,0x70,startState,ptr,high,src/formats/AnimGraph.cpp:112 0x6C5B1B class 50 initial state
 PortableRecord,0x78,states,ptr,high,src/formats/AnimGraph.cpp:119 class 50 indirect state table
 PortableRecord,0x7C,transitions,ptr,high,src/formats/AnimGraph.cpp:120 class 50 indirect transition table

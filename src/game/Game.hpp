@@ -78,6 +78,17 @@ struct Actions {
 
 struct MarkupProfile;
 
+// Lara's proxy shape, from property 1301 (0x766C50 PSCPF_ProxyShapeBlock_Apply).
+struct ProxyTarget {
+    float radius = 79.0139f, cylinder = 189.633f;
+    vec3 offset{0};
+    bool upright = true; // tilted blocks still use the standing capsule [I]
+    static ProxyTarget block(float radius, float cylinder, vec3 offset, vec3 eulerDeg) {
+        return {radius, cylinder, offset, std::abs(eulerDeg.x) + std::abs(eulerDeg.y) + std::abs(eulerDeg.z) < 0.5f};
+    }
+    void approach(const ProxyTarget& target, float dt); // 0x490E60 PlayerProxy_Resize
+};
+
 // ---- animations -------------------------------------------------------------------------------
 // Lara's clips the controller uses (the full mapping table is in docs/GAMEPLAY.md).
 struct AnimLibrary {
@@ -93,6 +104,7 @@ struct AnimLibrary {
     // Hands relative to the root hanging from a horizontal pole (HPole_idleHangPerp at t = 0).
     vec3 poleHandOffset{-3.4f, 17.0f, 619.4f};
     vec3 poleParaHandOffset{-0.8f, -16.0f, 609.6f}; // hanging along the pole (hpole_IdleHangPara at t = 0)
+    std::optional<ProxyTarget> runningJumpProxy;
     // Indexed by the query number in lara.drm chart property 541. Synthetic libraries can omit these.
     std::vector<std::shared_ptr<const MarkupProfile>> traversalQueries;
     const MarkupProfile* traversalQuery(size_t id) const {
@@ -103,6 +115,11 @@ struct AnimLibrary {
     // lara.drm query profile 27 (decoded) and the surface clamps data +0xE50 / +0xE54: the hold-to-hold move (chart S568's c264 DropDownTargetSearch), Player::climb's rule for the next hold
     std::shared_ptr<const MarkupProfile> holdMove;
     vec2 holdSideClamp{0};
+    std::map<std::string, uint16_t, std::less<>> criticalEndFrames;
+    bool settleReleased(std::string_view clip, double time) const {
+        auto it = criticalEndFrames.find(clip);
+        return it != criticalEndFrames.end() && time * 30 >= it->second;
+    }
     anim::HairRig hair; // Lara's hair particles + constraints (anim::decodeHair); empty = rigid hair
     // Weapons (index = Weapon): stats (loadWeapon) and Lara's clips from each weapon's DRM (weaponClipNames), kept in
     // `clips` as "<object>:<clip>" (the DRMs reuse names). Defaults keep synthetic libraries usable without them.
@@ -919,16 +936,7 @@ public:
         // Added to the root motion this tick (Ground / free Hang): action 231's alignment (0x75F550 PSCAF_AlignToTargetOverAnim_Enter -> 0x43B870 AnimCrossfade_StepWindowMotion) moving
         // her onto a hurdle's AnimTarget (0x73DD70 Player_AnimTargetHurdleAlign) by a share of the gap per step [I: linear share, see ChartShadow].
         vec3 hurdleAlign{0};
-        // The proxy capsule the state in force asks for: property 1301's block (0x766C50 PSCPF_ProxyShapeBlock_Apply -> 0x6F1270 Player_SetProxyShapeFromBlock); the player moves its
-        // shape toward it as 0x490E60 PlayerProxy_Resize does (Player::stepProxy). nullopt: the chart set none yet (the standing shape).
-        struct ProxyTarget {
-            float radius = 79.0139f, cylinder = 189.633f;
-            vec3 offset{0};
-            bool upright = true; // block euler 0; tilted blocks (10 degree DICE holds, lying swim / crawl shapes) are not ported: they keep the standing capsule [I]
-            static ProxyTarget block(float radius, float cylinder, vec3 offset, vec3 eulerDeg) { // a property 1301 block
-                return {radius, cylinder, offset, std::abs(eulerDeg.x) + std::abs(eulerDeg.y) + std::abs(eulerDeg.z) < 0.5f};
-            }
-        };
+        // 0x6F1270 Player_SetProxyShapeFromBlock. Empty until the chart first sets the shape.
         std::optional<ProxyTarget> proxy;
         State coarse = State::Idle; // what World's subsystems read as her state (camera, interactions, carriers)
     };
@@ -984,7 +992,6 @@ private:
     void airMove(float dt, vec2 move);
     vec3 slide(vec3 pos, vec3 delta, float bottom, bool horizontalNormals) const;
     vec3 depenetrate(vec3 pos, float bottom, bool needFloor = true, bool proxy = false) const; // out of faces the capsule [pos + bottom, top] overlaps (every tick; on the ground only onto a standable floor)
-    void stepProxy(const std::optional<DriveStep::ProxyTarget>& t, float dt); // 0x490E60 PlayerProxy_Resize
     void startFall(vec3 vel);
     void startSlide(vec3 vel, bool fromGround = false);
     bool tryGrab(vec3 prevPos);
@@ -1128,6 +1135,7 @@ private:
     void poleFling(float dirSign = 1); // the leap off a pole once the fling clip has played; -1: backwards (pole-top jump back)
     void poleTop(vec2 move, bool jumpPressed, bool dropPressed, float dt); // State::Perch on a pole (markup 4 / 6)
     void beam(vec2 move, bool jumpPressed, bool dropPressed, bool sprint, float dt);
+    void advanceOnBeam(const collision::Markup& m, float dt);
     JumpTarget beamLanding(float heading) const;
     bool startBeamJump(vec2 move, float remain); // the beam's jumps (false: none, the stick back)
     bool beamContinues(vec3 e, vec2 d) const; // another beam or a floor takes her on from the beam's end e walking along d
@@ -1148,6 +1156,7 @@ private:
     bool startDodge(vec2 stick); // under water, target lock held: swim_submerged_dodge_* by the stick (State::SwimDodge)
     // Free climbing (src/game/Climb.cpp): attach from the ground (jump) or the air, then climb().
     bool tryClimb(bool fromAir);
+    bool hangHold(float up, bool jumpPressed, float dt); // Up from a lip to a rock hold, or settle on the lip below a hold
     bool hangJumpToHold(); // Hang: the jump up onto a free-climb hold over the ledge (Climb.cpp)
     bool warpStep(float dt); // the clip carries her climbFrom -> climbTo (climbing, ladder climb-off); true when done
     void climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt);
@@ -1210,7 +1219,7 @@ private:
     uint32_t shimmyRng_ = 0x2545F491u; // shimmyPick's generator [I: tru.exe's shared 0x8A9C78 g_LaggedFibRng is not ported]; seeded alike at every start, so replays repeat
     bool shimmyHustled_ = false; // the shimmy goes on from a hustle (node 33 then plays ledgeb_right_3); not saved: a restore mid-shimmy starts as from the idle [I]
     bool driveLanded_ = false; // driveLanded()
-    DriveStep::ProxyTarget proxy_; // the proxy capsule's current shape (0x490E60 PlayerProxy_Resize ramps it toward the chart's target); the standing one off the chart drive
+    ProxyTarget proxy_; // current chart-driven shape
     // approach(): phase 0 none, 1 walking up, 2 at the point (waiting for use()), 3 swimming. `entry` the node-173 entry playing
     // (its clips in turn); `raw*` her root as the clips alone move it, `fixPos` / `fixYaw` the warp spread over the entry.
     struct WalkUp {
@@ -1516,6 +1525,12 @@ public:
         const auto it = uberStates_.find(uid);
         return it == uberStates_.end() ? nullptr : &it->second;
     }
+    // Inspect only initialized sections. Preparing a dormant mechanism can fire its entry actions.
+    const auto* uberSectionState(int32_t uid, size_t section) const {
+        const auto it = uberRuntime_.find(uid);
+        return it != uberRuntime_.end() && section < it->second.sections.size() ? &it->second.sections[section] : nullptr;
+    }
+    bool uberHolds(int32_t uid, std::span<const formats::UberCondition> conditions) const;
     // Script objects playing an animation-list clip this tick (switches / doors: their pull / open and held idle
     // clips; uber objects: every section whose anim component runs a clip, one entry each; anim-graph objects: their
     // state / transition clip, e.g. light fixtures' on / off): for their clip effect events (EFFECTS.md).
@@ -1864,7 +1879,7 @@ public:
         objectPhysics_[name] = std::make_shared<const physics::ObjectPhysics>(std::move(p));
     }
     // Save/load helpers. Markup index <-> (unit, index in that unit); -1 / nullopt when not loaded.
-    void restoreObjectMarkup(const std::string& owner, int item); // her attachment to an object's item, after a load (Objects.cpp)
+    void rebuildRestoredObjects(const std::string& owner = {}, int item = -1); // colliders and optional handhold before the first tick
     std::optional<std::pair<std::string, int>> markupOwner(int index) const;
     int markupIndex(const std::string& unit, int local) const;
     // Replaces Lara's state (world frame) and the camera orbit; no interpolation across the jump.
@@ -2105,6 +2120,7 @@ private:
     void unitsChanged(const std::optional<std::pair<std::string, int>>& ledge, const std::optional<std::pair<std::string, int>>& water);
     void rebuildCollision();
     void crossPortals(vec3 from, vec3 to);
+    void syncScriptUnits();
     void syncObjects();          // script objects -> collision dynamics + physics bodies (after units change)
     void tickObjects(float dt);  // physics step, dynamics follow their objects, Lara rides what she stands on
     void poseColliders();        // every collider's transform from its object's state now (syncObjects, tickObjects)
@@ -2136,6 +2152,7 @@ private:
     Damageable* meleeFind(int32_t id) const;
     void pickUp(script::Object& o, const PendingUse* slide = nullptr); // carryPortables' pick-up, with the portable's hosted clip
     void takeIntoHands(script::Object& o);   // the clip's 0x4E event or the instantaneous pickup
+    void tickPortablePickup();              // consume pickup events before Jolt assembles this tick's loose bodies
     void pickupBlend(const script::Object& o, const PortableDef& def); // 0x76CE90 Player_UpdateStowTargetHeightBlend_guess: the pick-up pattern's weights by its height
     void releaseHeld(vec3 vel, bool thrown); // the carried portable becomes a loose body moving at `vel`
     vec3 handsPoint() const;                 // between her hands (world): where she holds a carried portable
@@ -2154,7 +2171,7 @@ private:
     void attachPortable(script::Object& portable, const script::Object& receptacle, int segment, int section = -1);
     void placePortables();                 // portables placed in receptacles (Object::placedIn) insert themselves
     void tickInserted(float dt);           // a hanging pole moves its receptacle's slider
-    void poseInserted();                   // inserted portables and pole markup follow the solved receptacles
+    void poseInserted(bool markupOnly = false); // rebuild a pole's grip without advancing the receptacle or its inserted body
     // Objects' model markup (physics::ObjectPhysics::markup) in col_, placed by the object's collider each tick: ledges
     // on push blocks, cog rings, breakable ledges move with their instance (tru.exe markup boxes owned by the instance).
     void tickObjectMarkup(float dt = 0); // dt > 0 (a tick): also each moved point's velocity (Markup::velocity)
@@ -2553,7 +2570,6 @@ private:
     void uberEnter(int32_t uid, size_t section, uint32_t state);
     void uberBegin(int32_t uid, size_t section, uint32_t transition);
     void uberFire(int32_t uid, size_t section, uint32_t kind, uint32_t value);
-    bool uberHolds(int32_t uid, const std::vector<formats::UberCondition>& conditions) const;
     void tickUber(float dt);
     void uberAction(int32_t uid, size_t section, const formats::UberAction& a); // a state's entry action (0x4D86A0 UberSection_ExecuteStateAction)
     std::optional<physics::Joint1> makeUberJoint(int32_t uid, int32_t joint); // frame, mass, gravity; at rest at 0

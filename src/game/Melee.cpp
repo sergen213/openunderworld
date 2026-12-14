@@ -52,7 +52,7 @@ float wrap(float a) { return std::remainder(a, 2 * kPi); }
 // kicks at (gap between the two capsules), how fast she closes on it before the blow, the gap she stops at.
 constexpr float kFootRadius = 70.0f, kKickReach = 190.0f, kApproachSpeed = 1200.0f, kContactGap = 60.0f;
 constexpr float kThrownSeconds = 1.5f;   // [O] a thrown portable's weapon time (0x6B5890 Portable_MessageHandler case 0x1AF: now + 1500 ms)
-constexpr float kDropShove = 300.0f;     // [O value, I unit] message 0x156 with parameter 0: along her heading
+constexpr float kDropImpulse = 300.0f;   // [O] message 0x156(0) at 0x6B5890, along her heading
 constexpr float kThrowGravity = 3.0f;    // [O] units per frame^2 in the launch solve (0x6B53A0 Portable_Throw: 0xC0400000)
 constexpr float kLieSeconds = 1.0f;      // [I] knocked down: how long she lies before getting up by herself
 constexpr float kEvadeSpeed = 1200.0f, kEvadeVz = 900.0f; // [I] the evasive leaps' launch (units/s)
@@ -69,26 +69,31 @@ T rd(std::span<const uint8_t> d, size_t o) {
 // The ObjectBase animation list (+0x54 animCount count, +0x58 animList_58 {i16 anim, i16, u32 event-list DTP id, char* name}): each clip's
 // command events (records with info & 3 == 2: +8 i16 command, +0xA i16 parameter, +2 frame) and its animation id.
 std::map<std::string, ClipEvents, std::less<>> clipEvents(const ObjData& o) {
+    return clipEvents(o.drm, o.base);
+}
+
+std::map<std::string, ClipEvents, std::less<>> clipEvents(const cdc::Drm& drm, uint32_t base) {
     std::map<std::string, ClipEvents, std::less<>> out;
-    const auto& s = o.drm.sections[o.base];
-    const auto ptrs = cdc::sectionPointers(o.drm, o.base);
+    if (base >= drm.sections.size()) return out;
+    const auto& s = drm.sections[base];
+    const auto ptrs = cdc::sectionPointers(drm, base);
     const auto list = ptrs.find(0x58);
     const uint32_t n = rd<uint32_t>(s.data, 0x54);
     if (list == ptrs.end() || n > 8192) return out;
-    const auto& ls = o.drm.sections[list->second.section];
-    const auto lptrs = list->second.section == o.base ? ptrs : cdc::sectionPointers(o.drm, list->second.section);
+    const auto& ls = drm.sections[list->second.section];
+    const auto lptrs = list->second.section == base ? ptrs : cdc::sectionPointers(drm, list->second.section);
     for (uint32_t i = 0; i < n; ++i) {
         const uint32_t e = list->second.offset + 12 * i;
         const auto name = lptrs.find(e + 8);
         if (name == lptrs.end()) continue;
         std::string nm;
-        const auto& nd = o.drm.sections[name->second.section].data;
+        const auto& nd = drm.sections[name->second.section].data;
         for (size_t k = name->second.offset; k < nd.size() && nd[k]; ++k) nm += char(nd[k]);
         ClipEvents ce;
         ce.animId = uint32_t(uint16_t(rd<int16_t>(ls.data, e)));
         const uint32_t id = rd<uint32_t>(ls.data, e + 4);
-        const auto ev = std::ranges::find_if(o.drm.sections, [&](const cdc::Section& x) { return x.type == cdc::SectionType::DtpData && x.id == id; });
-        if (ev != o.drm.sections.end())
+        const auto ev = std::ranges::find_if(drm.sections, [&](const cdc::Section& x) { return x.type == cdc::SectionType::DtpData && x.id == id; });
+        if (ev != drm.sections.end())
             for (size_t at = 4; at + 8 <= ev->data.size();) {
                 const auto info = rd<uint16_t>(ev->data, at);
                 if (info == 0xFFFF) break;
@@ -604,7 +609,28 @@ void World::pickUp(script::Object& o, const PendingUse* slide) {
         player_.act(*clip, State::Melee);
     }
     melee_.move = MeleeState::Move::PickUp, melee_.target = o.uid, melee_.landed = false;
-    pickupBlend(o, *def);
+}
+
+// The PC clears +0x274 on the same tick it assigns the held UID. Waiting until
+// after physics left a second body in saves taken on the attachment event.
+void World::tickPortablePickup() {
+    auto& m = melee_;
+    auto* o = const_cast<script::Object*>(script_.find(m.target));
+    if (!o) return;
+    const auto& s = player_.state();
+    const float frame = float(s.clipTime) * 30.0f;
+    const auto* def = portableDef(o->name);
+    if (!m.landed && def) pickupBlend(*o, *def);
+    const auto* sc = def ? def->stateClip(s.water >= 0, 3) : nullptr;
+    const std::string_view source = sc ? std::string_view(sc->clip) : std::string_view("hosted_pickup");
+    const int at = def ? def->frame(source, 0x4E).value_or(0) : 0;
+    if (!m.landed && frame >= float(at)) {
+        m.landed = true;
+        takeIntoHands(*o);
+    }
+    // A key item's 0x52 (message 0x1A9) puts it away.
+    if (const auto away = def ? def->frame(source, 0x52) : std::nullopt; away && m.landed && held_ == o->uid && frame >= float(*away))
+        stow(o->uid);
 }
 
 // 0x76CE90 Player_UpdateStowTargetHeightBlend_guess [O decomp]: the portable's height h (its data +0xC HInfo marker, 0x46DF20 HInfo_GetMarkerMatrix; -1:
@@ -649,7 +675,9 @@ void World::releaseHeld(vec3 vel, bool thrown) {
         for (int seg = 0; seg < int(p->segments.size()); ++seg)
             if (const auto shape = physics::solidShape(*p, seg))
                 for (const vec3& v : shape->vertices) reach = std::max(reach, glm::length(vec2(p->segments[seg] * glm::vec4(v, 1))));
-    vec3 at = heldPoint();
+    // The swim carry marker includes the inverse grip transform. Keep that exact
+    // pose when the body detaches, including the offset from the hand.
+    vec3 at = s.water >= 0 ? held->pos + held->offset : heldPoint();
     const float ahead = glm::dot(vec2(at - s.pos), vec2(fwd)), clear = player_.tuning().radius + reach + 10.0f;
     if (s.water < 0 && ahead < clear) at += fwd * (clear - ahead);
     held->offset = at - held->pos;
@@ -781,9 +809,16 @@ void World::meleeInput(Actions& a) {
             m.move = MeleeState::Move::Throw, m.target = held_, m.landed = false;
             if (clip) player_.act(*clip, State::Melee);
             // without the clip (no data) the throw happens at once in tickMelee
+        } else if (s.state == State::SwimUnder && a.fire && !combat_.fireHeld) {
+            // PC 0x6B5890, 0x156(0): inherit root velocity, then apply 300 along
+            // yaw as a linear impulse in 30 Hz units. Aim alone keeps the grip.
+            const auto* body = objectPhysics(held->name);
+            const float mass = body ? physics::massProps(*body).mass : 0;
+            releaseHeld(s.vel + fwd * (mass > 0 ? kDropImpulse * 30.0f / mass : 0), false);
+            player_.setEncumbered(false);
         } else if ((jumpPress || firePress) && ground) {
             // [O] message 0x156 with parameter 0: it drops with her velocity plus a shove along her heading
-            releaseHeld((s.pos - prev_.pos) / float(kTickSeconds) + fwd * kDropShove, false);
+            releaseHeld((s.pos - prev_.pos) / float(kTickSeconds) + fwd * kDropImpulse, false);
             player_.setEncumbered(false);
         } else if (ground && a.drop) {
             a.drop = false; // carrying: no crouch
@@ -922,22 +957,6 @@ void World::tickMelee(Actions& a, bool pressed, float dt) {
                 e->onHit(h);
             }
         }
-        break;
-    }
-    case MeleeState::Move::PickUp: {
-        auto* o = const_cast<script::Object*>(script_.find(m.target));
-        const PortableDef* def = o ? portableDef(o->name) : nullptr;
-        if (!m.landed && o && def) pickupBlend(*o, *def); // S1299's action 206 Process, every tick until it is hers
-        const auto* sc = def ? def->stateClip(s.water >= 0, 3) : nullptr;
-        const std::string_view source = sc ? std::string_view(sc->clip) : std::string_view("hosted_pickup");
-        const int at = def ? def->frame(source, 0x4E).value_or(0) : 0;
-        if (!m.landed && frame >= float(at)) {
-            m.landed = true;
-            if (o) takeIntoHands(*o);
-        }
-        // a key item: the clip's event 0x52 (message 0x1A9) puts it away
-        if (const auto away = def ? def->frame(source, 0x52) : std::nullopt; away && m.landed && o && held_ == o->uid && frame >= float(*away))
-            stow(o->uid);
         break;
     }
     case MeleeState::Move::PutDown: {

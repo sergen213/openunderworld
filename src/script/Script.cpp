@@ -199,7 +199,7 @@ ScriptType parseScriptType(const cdc::Drm& drm, uint32_t index) {
                     m.init2 = views[vp->section].at<uint32_t>(vp->offset + 4);
                     for (size_t w = 0; w < m.initWords.size() && drm.sections[vp->section].data.size() - vp->offset >= 8 + 4 * w; ++w)
                         m.initWords[w] = views[vp->section].at<uint32_t>(uint32_t(vp->offset + 4 + 4 * w));
-                    // messagechannel {mode, name}: the channel is the name (0x4A3680 NtMessageChannel::NtMessageChannel registers it by name, 0x5D0700 MessageChannel_FindByName)
+                    // messagechannel {mode, name}: 0x4A3680 NtMessageChannel::NtMessageChannel calls 0x5D0700 MessageChannel_SubscribeByName.
                     if (const auto np = views[vp->section].ptr(vp->offset + 4); m.initText.empty() && np &&
                         np->section < drm.sections.size())
                         for (size_t i = np->offset, n = drm.sections[np->section].data.size(); i < n; ++i) {
@@ -992,7 +992,10 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
             for (size_t si = 0; si < G.states.size(); ++si)
                 if (std::ranges::any_of(G.states[si].out, inserts)) { initial = int(si); break; }
         }
-        if (set && o.kind == Kind::Switch && !receptacle) {
+        // The simple two-clip switch path cannot play an underwater refusal:
+        // it always runs active_pulling and chooses the outcome only afterwards.
+        // Keep the real graph when a switch supplies paired swimming requests.
+        if (set && o.kind == Kind::Switch && !receptacle && set->swimUses.empty()) {
             if (set->graph && modifiable)
                 o.script->fields[*modifiable] = o.script->initial[*modifiable] = uint32_t(int32_t(set->graph->states[size_t(initial)].index));
         } else if (set) {
@@ -1242,11 +1245,16 @@ bool Runtime::pollsRope(int32_t uid) const {
     return false;
 }
 
+void Runtime::recordEvent(Event event) {
+    events_.push_back(event);
+    if (onEvent) onEvent(event);
+}
+
 void Runtime::endCinematic(int32_t uid) {
     playerHiddenSlots_ = 0; // [I] the end handlers show every slot their start hid (3523's end, 030's 997); a skipped or broken one leaves none hidden in play
     // Event 1 calls vt 61 which enters the object's own state (4070 enters state 3).
     // A second call to the first non-virtual function would run its timed sequence twice.
-    events_.push_back({EventKind::CinematicEnd, uid, uid, tick_});
+    recordEvent({EventKind::CinematicEnd, uid, uid, tick_});
 }
 
 uint32_t Runtime::cameraSplineValue(const vm::Value& v) {
@@ -1427,7 +1435,11 @@ void Runtime::deliverMessage(Message msg) {
         return false;
     };
     for (const Object& o : objects_) if (o.script && subscribed(*o.script)) uids.push_back(o.uid);
+    const size_t firstAux = uids.size();
     for (const auto& [key, in] : auxiliary_) if (subscribed(*in)) uids.push_back(in->uid);
+    // 0x5D0700 appends subscribers, 0x5D0670 visits them from the head. Auxiliary UIDs count down
+    // in creation order and survive saves. The program addresses in auxiliary_ change each run.
+    std::sort(uids.begin() + firstAux, uids.end(), std::greater<>{});
     if (playerScript_ && subscribed(*playerScript_)) uids.push_back(playerScript_->uid);
     vm::Value args[3] = {vm::Value::scalar(msg.channel), vm::Value::scalar(msg.id), {}};
     args[2].kind = vm::Value::Kind::Constant, args[2].text = &*payloads_.insert(std::move(msg.payload)).first;
@@ -1455,7 +1467,7 @@ void Runtime::cameraSplineDone(uint32_t value) {
 // Runs the intro's real handler. If an unsupported opcode/binding stops it, the older static-link path is
 // retained; any activation already produced by the VM suppresses that fallback to avoid duplicate effects.
 void Runtime::fire(EventKind k, Object& o, bool announce) {
-    if (announce && k != EventKind::Start && k != EventKind::Main) events_.push_back({k, o.uid, o.uid, tick_});
+    if (announce && k != EventKind::Start && k != EventKind::Main) recordEvent({k, o.uid, o.uid, tick_});
     int16_t vt = -1;
     switch (k) {
     case EventKind::FirstIn: vt = kVtOnFirstIn; break;
@@ -1515,7 +1527,7 @@ void Runtime::fire(EventKind k, Object& o, bool announce) {
     if (it == o.links.end() || fallbackDepth_ >= 8) return; // static links can form cycles (survey found l2 plane loops)
     ++fallbackDepth_;
     for (const int32_t target : std::vector<int32_t>(it->second)) { // copy: activation may not invalidate
-        events_.push_back({EventKind::Activate, source, target, tick_});
+        recordEvent({EventKind::Activate, source, target, tick_});
         Object* t = findMut(target);
         if (t) fire(EventKind::Use, *t, false);
         if (t && t->kind == Kind::Door && t->state == 0) t->state = t->clips ? 1 : 2, t->t = 0; // [I] doors only open
@@ -1635,7 +1647,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 // INSTANCE_Post(player, 0x1D4 | 0x1D5 | 0x1D6, 0) (0x778000 LaraBase_PostMessage1D4 / 0x778020 LaraBase_PostPlayerMessage1D5 / 0x778040 LaraBase_PostPlayerMessage1D6); the messages' meaning
                 // is [U]. 0x1D4 comes from l5_valgrind's steam columns (fx_steam_val_column vt 14) just before they take
                 // 250 health: [I] the scald that makes her let go; ours only records it.
-                events_.push_back({EventKind::PlayerMessage, source, int32_t(0x1D4 + nc.function - 58), tick_});
+                recordEvent({EventKind::PlayerMessage, source, int32_t(0x1D4 + nc.function - 58), tick_});
                 return true;
             }
             // larabase 52 (thunk 0x79A4B0 -> 0x777DD0 LaraBase_MountBike): INSTANCE_Post 0x85 to the bike in the instanceref argument and to
@@ -2452,7 +2464,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             if (!std::strcmp(name, "checkpointbase") && nc.function == 3 && nc.args.empty()) {
-                events_.push_back({EventKind::Checkpoint, self->uid, self->uid, tick_});
+                recordEvent({EventKind::Checkpoint, self->uid, self->uid, tick_});
                 if (saveRequest_) saveRequest_(EventKind::Checkpoint, self->uid, 0);
                 return true;
             }
@@ -2608,7 +2620,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             if (!std::strcmp(name, "larabase") && (nc.function == 25 || nc.function == 27 || nc.function == 28) && nc.args.empty()) {
                 // 27 posts 0x10D (8) to Lara (0x777C90 LaraBase_PostMessage10D), 28 posts 0x106 (8) (0x777CB0 LaraBase_PostCinematicEnd, a cinematic's end); 25 posts 0x156
                 // to a global instance (0x777C10 LaraBase_PostMessage156ToGlobal) [U].
-                if (nc.function != 25) events_.push_back({EventKind::PlayerMessage, source, nc.function == 27 ? 0x10D : 0x106, tick_});
+                if (nc.function != 25) recordEvent({EventKind::PlayerMessage, source, nc.function == 27 ? 0x10D : 0x106, tick_});
                 return true;
             }
             // 16 (0x79A090 -> 0x779480 Lara_SetWeaponSlotVisible): hide (false) / show the two models of a weapon slot (flag 0x800); cinematics hide
@@ -2623,7 +2635,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // every wetness region at its maximum, dirt 0; 68 (0x778150 LaraBase_Native68_ResetWetness -> 0x6ED460 Wetness_Reset) resets wetness and dirt (they run
             // around a cinematic; docs/GAMEPLAY.md "Wetness").
             if (!std::strcmp(name, "larabase") && (nc.function == 30 || nc.function == 67 || nc.function == 68) && nc.args.empty()) {
-                if (nc.function != 30) events_.push_back({EventKind::Wetness, source, nc.function == 67, tick_});
+                if (nc.function != 30) recordEvent({EventKind::Wetness, source, nc.function == 67, tick_});
                 return true;
             }
             // 0x79A6C0 -> 0x778160 -> 0x6ED5B0 sets Wetness +0x48, checked before rain in 0x709D10.
@@ -2681,7 +2693,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // argument at +0x1F8 autosaveByte and requests the autosave (0x789E40 SaveFile_SetAutosaveRequest(1)); returns 0. Cinematic bases call it after
             // their cutscene.
             if (!std::strcmp(name, "uisavemenu") && nc.function == 5 && nc.args.size() == 1) {
-                events_.push_back({EventKind::Autosave, source, source, tick_});
+                recordEvent({EventKind::Autosave, source, source, tick_});
                 if (saveRequest_) saveRequest_(EventKind::Autosave, source, 0);
                 nc.result = vm::Value::scalar(0);
                 return true;
@@ -2690,7 +2702,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // as the save's unit (0x4AA530 UnitRef_GetHandle), when that is set: the endgame cinematics' "end game save" (l7_monastery 8138
             // vt 60) passes the unitref at +700. Preserve the target even when this dispatch queues the credits.
             if (!std::strcmp(name, "uisavemenu") && nc.function == 6 && nc.args.size() == 2) {
-                events_.push_back({EventKind::Autosave, source, source, tick_});
+                recordEvent({EventKind::Autosave, source, source, tick_});
                 if (saveRequest_) saveRequest_(EventKind::Autosave, source, uint16_t(nativeValue(nc.args[1])));
                 nc.result = vm::Value::scalar(0);
                 return true;
@@ -2760,7 +2772,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                     const bool ship = target->clipNames && std::ranges::find(*target->clipNames, "idle_open") != target->clipNames->end();
                     const bool opens = ship ? value == 1 : value == 0, changes = opens ? target->state == 0 : target->state != 0;
                     if (changes) {
-                        events_.push_back({EventKind::Activate, source, target->uid, tick_});
+                        recordEvent({EventKind::Activate, source, target->uid, tick_});
                         target->state = opens ? (target->clips ? 1 : 2) : 0;
                         target->t = 0;
                     }
@@ -3082,7 +3094,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             if (vt != 57) return false;
             const auto* object = findMut(target.uid);
             if (!object || object->name != "cinematic_object") return false;
-            events_.push_back({EventKind::Activate, source, object->uid, tick_});
+            recordEvent({EventKind::Activate, source, object->uid, tick_});
             return true;
         };
         return std::make_shared<vm::Machine>(resolve, native, cinematic);
@@ -3112,7 +3124,8 @@ std::shared_ptr<const Object::GraphSet> Runtime::graphSet(const std::string& nam
         if (graphOnly && set->graph) slot = std::move(set); // a graph without clips (states and transitions only)
         return slot;
     }
-    for (const auto& e : anim::animList(drm)) {
+    const auto animations = anim::animList(drm);
+    for (const auto& e : animations) {
         auto& clip = set->clips.emplace_back();
         set->names.push_back(e.name);
         if (e.name == "lara_engage") set->laraClip = e.animId;
@@ -3121,6 +3134,16 @@ std::shared_ptr<const Object::GraphSet> Runtime::graphSet(const std::string& nam
                 try { clip = anim::decodeClip(s.data); } catch (const FormatError&) {}
                 break;
             }
+    }
+    if (set->graph && std::ranges::any_of(set->graph->transitions, [](const auto& t) { return t.swimPattern != UINT16_MAX; })) {
+        const auto patterns = anim::animPatterns(drm);
+        for (const auto& t : set->graph->transitions) {
+            if (t.swimPattern >= patterns.size()) continue;
+            const auto& pattern = patterns[t.swimPattern];
+            if (pattern.anims.size() != 1 || pattern.anims.front() >= animations.size()) continue;
+            const auto id = animations[pattern.anims.front()].animId;
+            set->swimUses.emplace(t.swimPattern, Object::GraphSet::SwimUse{id, int(pattern.start) - int(pattern.blend)});
+        }
     }
     return slot = std::move(set);
 }
@@ -3286,10 +3309,11 @@ bool Runtime::graphAccepts(int32_t uid, uint32_t mask) const {
 
 // 0x6B4090 AnimGraph_PickUseTransition (messages 0x166 / 0x168): mask 1 [U: 2 while Lara's +0x68 flags flag 0x40000 is set], AnimGraph::pickUse.
 bool Runtime::graphUse(int32_t uid, float value) {
-    const Object* o = find(uid);
+    Object* o = findMut(uid);
     if (!o || !o->graph || !o->graph->set->graph || o->graph->transition >= 0) return false;
     const int ti = o->graph->set->graph->pickUse(o->graph->state, formats::kStimulusUse, value, graphSeed_);
     if (ti < 0) return false;
+    o->graph->usedSwimPattern = o->graph->set->graph->transitions[size_t(ti)].swimPattern;
     graphBegin(uid, ti);
     return true;
 }
@@ -3649,7 +3673,13 @@ void Runtime::tick(const TickInput& in) {
     }
     if (useSwitch && useSwitch->graph) {
         const int32_t uid = useSwitch->uid;
-        if (graphUse(uid, 0)) used_ = uid; // only an accepted transition starts the paired player action
+        const bool wheel = useSwitch->kind == Kind::Switch && !useSwitch->graph->set->swimUses.empty();
+        if (graphUse(uid, 0)) {
+            used_ = uid; // only an accepted transition starts the paired player action
+            // graphBegin and graphEnter already invoke 19 and 20. Do not dispatch
+            // the legacy switch handlers again to publish the interaction.
+            if (wheel) recordEvent({EventKind::Use, uid, uid, tick_});
+        }
     } else if (useSwitch) {
         useSwitch->state = useSwitch->clips ? 1 : 2, useSwitch->t = 0;
         used_ = useSwitch->uid;

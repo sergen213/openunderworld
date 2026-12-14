@@ -507,7 +507,7 @@ bool Enemy::seekCover(const collision::CollisionMesh& col, const Target& lara) {
 //   + closeCost (closer than closeDist to Lara) + nearCost (closer than nearDist to it) + coneW (Lara outside the
 //   node's cover cone, 0x623610 CoverNode_IsInCoverCone) + 2000 (one of its last 8 destinations within 640, 0x61F6B0 EnemyFlank_FindRecentDestination);
 // the cheapest under maxCost wins (strictly: the first of equals [I: nearest first, for tru.exe's kd-tree order]),
-// if it can get there (0x6498D0 NavMesh_CanReachPoint: its nav mesh). Every soldier type reads the same record: all weights 0, closeCost /
+// if outside arrival tolerance (0x6498D0 Enemy_OutsideArrivalTolerance). Every soldier type reads the same record: all weights 0, closeCost /
 // nearCost 1e11 (4 m from Lara, 0.8 m from itself), so it takes the nearest free node at least 4 m from her.
 bool Enemy::flank(const Target& lara) {
     const FlankStyle& f = type_->flank;
@@ -910,7 +910,7 @@ std::optional<float> Enemy::swimCeiling(const collision::CollisionMesh& col) con
     return std::nullopt;
 }
 
-// 0x64A5B0 Enemy_SwimSpaceNearestPointInReach (AI +0x5030 mover3D set): the swim space's nearest point to her within enemy data +0x84 navReachHorizontal across and +0x88 reachHeight up / down.
+// 0x64A5B0 Enemy_TestNearestReachablePoint (AI +0x5030 mover3D set): the swim space's nearest point to her within enemy data +0x84 navReachHorizontal across and +0x88 reachHeight up / down.
 // Ours: the space is its water box under swimCeiling, so only her height above that top counts [I].
 bool Enemy::reachable(const collision::CollisionMesh& col, const Target& lara) const {
     if (!lara.inWater) return false;
@@ -1585,16 +1585,13 @@ void Enemies::disturb(vec3 at) {
     for (auto& e : enemies_) e->hear(at);
 }
 
-// [I] the smallest loaded layer built for at least its radius (soldiers 94.8 -> 100), else the widest; tru.exe picks
-// the layer from AI +0x1C50 navLayer (not traced). Flyers swim / fly free (NavPower's VolumeGraph is not decoded).
+// 0x647AE0 EnemyNav_Init starts on layer 0 and takes the type's layer when available.
+// The study and its exit hall use different layers even though their actors share a body radius.
 const NavMesh* Enemies::navFor(const EnemyType& t) const {
     if (t.flyer()) return nullptr;
-    const NavMesh* best = nullptr;
-    for (const auto& [layer, m] : navs_) {
-        const bool fits = m.radius >= t.tuning.radius, bestFits = best && best->radius >= t.tuning.radius;
-        if (!best || (fits && (!bestFits || m.radius < best->radius)) || (!fits && !bestFits && m.radius > best->radius)) best = &m;
-    }
-    return best;
+    auto layer = navs_.find(t.navLayer);
+    if (layer == navs_.end()) layer = navs_.find(0);
+    return layer == navs_.end() ? nullptr : &layer->second;
 }
 
 void Enemies::guard(int32_t uid, uint32_t record, uint32_t node, float r1, float r2) {

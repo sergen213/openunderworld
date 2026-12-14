@@ -1,0 +1,828 @@
+{
+  "version": 1,
+  "name": "ch19_arctic_sea_from_ice",
+  "chapter": "19 Helheim · From the ice to the drawbridge",
+  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/18helheim.html",
+  "note": "Use the chapter start on the ice. Dive, restore both gears, raise the three lowered swords and visit both towers by way of the flooded side passage. Collect four treasures, use a doorway potion, and place all four stones before pulling the drawbridge wheel. Check both chains, the finished bridge, every socket and all four runes after a manual save and reload. This route ends before entering the submerged hall.",
+  "start_chapter": 7,
+  "steps": [
+    {
+      "step": "under_the_ice",
+      "duration": 20,
+      "expect": [
+        {"probe": "world.unit", "eq": "l7_arctic_sea"},
+        {"probe": "player.state", "eq": "swimunder"},
+        {"probe": "world.checkpoint", "eq": 9094},
+        {"calls": ["9071:57", "9095:62", "9096:62", "9098:63", "9103:63"]},
+        {"probe": "player.air", "eq": 1},
+        {"probe": "step.health_lost", "eq": 0}
+      ]
+    },
+    {
+      "step": "down_past_the_statues",
+      "plan": ["swim -900 -30000 -15000 600"],
+      "duration": 70,
+      "expect": [
+        {"probe": "player.swimming", "over": "all", "eq": true},
+        {"probe": "player.air", "over": "all", "eq": 1, "note": "scuba: the breath does not drain"},
+        {"probe": "player.dead", "eq": false}
+      ]
+    },
+    {
+      "step": "to_the_drawbridge_wheel",
+      "plan": ["swim -1741 -63600 -27750 400"],
+      "duration": 70,
+      "expect": [
+        {"probe": "player.air", "over": "all", "eq": 1},
+        {"probe": "object.9116.uber.0", "eq": 0, "note": "the drawbridge is up"},
+        {"probe": "step.teleports", "eq": 0},
+        {"probe": "player.dead", "eq": false},
+        {"probe": "player.pos.y", "near": -63600, "tol": 450, "note": "in front of the building, by the wheel"},
+        {"probe": "player.pos.z", "near": -27750, "tol": 450}
+      ]
+    },
+    {
+      "step": "check_the_arms",
+      "duration": 1,
+      "expect": [
+        {"probe": "object.9102.uber.0", "eq": 4},
+        {"probe": "object.9102.uber.1", "eq": 1},
+        {"probe": "object.9102.uber.2", "eq": 1},
+        {"probe": "object.9099.uber.0", "eq": 0},
+        {"probe": "object.9100.uber.0", "eq": 1},
+        {"probe": "object.9101.uber.0", "eq": 0},
+        {"probe": "portable.held", "eq": 0},
+        {"probe": "object.9116.uber.0", "eq": 0},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "dive_and_lift_the_first_gear",
+      "duration": 85,
+      "plan": ["swim -2008.8 -52375.3 -27298.1 400", "swim -7258.8 -46175.3 -33798.1 400", "swim -12138.8 -46275.3 -39898.1 300", "swim -12128.8 -46555.3 -40138.1 120", "press", "wait 4"],
+      "expect": [
+        {"clips": ["swim_submerged_idle_turn_90", "hosted:4147"]},
+        {"probe": "portable.held", "eq": 9274},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "object.9102.uber.0", "eq": 4},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "seat_the_lower_gear",
+      "duration": 35,
+      "plan": ["swim -12178.8 -47675.3 -39568.1 150", "press", "wait 4"],
+      "expect": [
+        {"clips": ["swim_submerged_idle_turn_90", "hosted:4149"]},
+        {"probe": "object.9274.pos.x", "near": -12261.4, "tol": 1},
+        {"probe": "object.9274.pos.y", "near": -49505.27, "tol": 4, "note": "The PC hand position at release. The lower approach currently stops about 3.4 units short."},
+        {"probe": "object.9274.pos.z", "near": -39786.34, "tol": 1},
+        {"probe": "portable.9274.in", "eq": 9102},
+        {"probe": "portable.held", "eq": 0},
+        {"probe": "object.9102.uber.2", "eq": 2},
+        {"probe": "object.9102.uber.1", "eq": 1},
+        {"probe": "object.9102.uber.0", "eq": 3},
+        {"probe": "step.calls", "seq": ["9102:54"]},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "lift_the_other_gear",
+      "duration": 40,
+      "plan": ["swim -16118.8 -47865.3 -40498.1 320", "swim -16538.8 -48405.3 -40658.1 110", "press", "wait 4"],
+      "expect": [
+        {"clips": ["swim_submerged_idle_turn_90", "hosted:4147"]},
+        {"probe": "portable.held", "eq": 9281},
+        {"probe": "portable.9274.in", "eq": 9102},
+        {"probe": "object.9102.uber.1", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "carry_it_to_the_upper_shaft",
+      "duration": 40,
+      "plan": ["swim -13758.8 -47005.3 -38298.1 380", "swim -11468.8 -47585.3 -37298.1 160"],
+      "expect": [
+        {"probe": "portable.held", "eq": 9281, "over": "all"},
+        {"probe": "object.9102.uber.1", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "seat_it_and_release_the_wheel",
+      "duration": 20,
+      "plan": ["press", "wait 4"],
+      "expect": [
+        {"clips": ["swim_submerged_idle_turn_90", "hosted:4149"]},
+        {"probe": "object.9281.pos.x", "near": -11341.31, "tol": 1},
+        {"probe": "object.9281.pos.y", "near": -49458.6, "tol": 1},
+        {"probe": "object.9281.pos.z", "near": -37239.69, "tol": 1},
+        {"probe": "portable.held", "eq": 0},
+        {"probe": "portable.9274.in", "eq": 9102},
+        {"probe": "portable.9281.in", "eq": 9102},
+        {"probe": "object.9102.uber.0", "eq": 0},
+        {"probe": "object.9102.uber.1", "eq": 2},
+        {"probe": "object.9102.uber.2", "eq": 2},
+        {"probe": "step.calls", "seq": ["9102:57", "9098:62"]},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "right_wheel",
+      "duration": 75,
+      "plan": ["swim -11608.8 -46075.3 -35448.1 400", "swim -11758.8 -47625.3 -28498.1 420", "swim -12258.8 -49535.3 -28348.1 230", "swim -10478.8 -49535.3 -27618.1 220", "swim -8898.8 -49535.3 -27788.1 130", "press", "wait 16"],
+      "expect": [
+        {"probe": "step.events", "has": ["use:9098>9098"]},
+        {"probe": "step.calls", "seq": ["9113:62", "9113:63", "9113:64"]},
+        {"calls": ["-11:24", "9111:57"]},
+        {"probe": "object.9102.uber.0", "eq": 1},
+        {"probe": "object.9116.uber.0", "eq": 0, "over": "all"},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "left_middle_wheel",
+      "duration": 120,
+      "plan": ["swim -10848.8 -49535.3 -27618.1 210", "swim -11458.8 -50175.3 -23998.1 420", "swim 7891.2 -39675.3 -23998.1 450", "swim 8791.2 -39440.3 -27638.1 350", "swim 6891.2 -39440.3 -27668.1 220", "swim 5391.2 -39440.3 -27708.1 160", "press", "wait 13"],
+      "expect": [
+        {"probe": "step.events", "has": ["use:9096>9096"]},
+        {"probe": "step.calls", "seq": ["9106:62", "9106:63", "9106:64"]},
+        {"calls": ["-11:24", "9110:57"]},
+        {"probe": "object.9101.uber.0", "eq": 1},
+        {"probe": "object.9116.uber.0", "eq": 0, "over": "all"},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "left_outer_wheel",
+      "duration": 90,
+      "plan": ["swim 8091.2 -39440.3 -27638.1 210", "swim 8991.2 -29325.3 -27638.1 280", "swim 6891.2 -29325.3 -27668.1 210", "swim 5391.2 -29325.3 -27708.1 160", "press", "wait 13"],
+      "expect": [
+        {"probe": "step.events", "has": ["use:9095>9095"]},
+        {"probe": "step.calls", "seq": ["9105:62", "9105:63", "9105:64"]},
+        {"calls": ["-11:24", "9109:57"]},
+        {"probe": "object.9099.uber.0", "eq": 1},
+        {"probe": "object.9116.uber.0", "eq": 0, "over": "all"},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0},
+        {"probe": "object.9101.uber.0", "eq": 1},
+        {"probe": "object.9100.uber.0", "eq": 1},
+        {"probe": "object.9102.uber.0", "eq": 1},
+        {"probe": "portable.9274.in", "eq": 9102},
+        {"probe": "portable.9281.in", "eq": 9102}
+      ]
+    },
+    {
+      "step": "swim_above_the_ridge",
+      "duration": 110,
+      "plan": ["swim 8391.2 -29325.3 -27778.1 260", "swim 9191.2 -31875.3 -23798.1 340", "swim 8791.2 -54975.3 -23898.1 500", "swim 8791.2 -66575.3 -27298.1 330"],
+      "expect": [
+        {"probe": "object.9116.uber.0", "eq": 0},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "dive_to_the_tower",
+      "duration": 60,
+      "plan": ["wait 1", "swim 8918.2 -70203.3 -28914.1 220", "swim 8918.2 -70723.3 -30474.1 180", "swim 9017.2 -71249.3 -30820.1 170"],
+      "expect": [
+        {"probe": "portable.stowed", "eq": 0},
+        {"probe": "portable.9272.in", "eq": 9277},
+        {"probe": "portable.9273.in", "eq": 9278},
+        {"probe": "object.9137.uber.0", "eq": 0},
+        {"probe": "object.9136.uber.0", "eq": 0},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "doorway_health_potion",
+      "duration": 38,
+      "plan": ["wait 0.4", "swim 9061.2 -70425.3 -31258.1 150", "press interact", "wait 3"],
+      "expect": [
+        {"clips": ["hosted:2412"]},
+        {"probe": "step.pickups", "has": ["healthpack:9213"]},
+        {"probe": "world.health_packs", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "surface_and_climb_out",
+      "duration": 65,
+      "plan": ["swim 9017.2 -73749.3 -30070.1 140", "swim 9017.2 -75499.3 -28570.1 170", "swim 9017.2 -73935.3 -25318.1 345", "wait 0.35", "wait 0.5", "run -90 1.5", "hold jump 1", "wait 2"],
+      "expect": [
+        {"clips": ["swim_climbout_B"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "portable.9270.in", "eq": 9276},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "corner_block_and_shelf",
+      "duration": 28,
+      "plan": ["go 8106.2 -74437.3 80 walk", "run 90 1.6", "wait 1", "hold jump 1", "wait 1.2", "run 90 0.7 jump 0.12", "wait 1.5", "run 90 1.5", "wait 1"],
+      "expect": [
+        {"clips": ["hurdle_ground_attach_mid_100", "ledgeb_attach_S"]},
+        {"probe": "player.hanging", "eq": true},
+        {"probe": "player.ledge", "eq": 2055},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "ledge_to_first_beam",
+      "duration": 25,
+      "plan": ["press jump", "wait 1.5", "run 0 1", "wait 1", "run 0 1.25", "wait 0.5", "run 0 0.8 jump 0.14", "wait 1.5", "press jump", "wait 1.7"],
+      "expect": [
+        {"visits": ["wallhug", "hangjump", "hang", "beam"]},
+        {"clips": ["Wall_Hug_Shimmy_Left", "Wall_Hug_jump_left", "bbeam_ledgeu_climbup"]},
+        {"probe": "player.ledge", "eq": 2043},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "perpendicular_beam",
+      "duration": 15,
+      "plan": ["run -90 1.75", "wait 0.5", "run -90 0.8 jump 0.12", "wait 1.6"],
+      "expect": [
+        {"clips": ["bbeam_jumpland"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2042},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_ladder",
+      "duration": 15,
+      "plan": ["run -90 1 jump 0.14", "wait 1.5", "run -90 3", "wait 1"],
+      "expect": [
+        {"clips": ["ladder_attach_M", "ladder_climb_up"]},
+        {"probe": "player.state", "eq": "ladder"},
+        {"probe": "player.ledge", "eq": 2044},
+        {"probe": "player.pos.z", "min": -22198.1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_back_to_upper_ledge",
+      "duration": 7,
+      "plan": ["press jump", "wait 1.5"],
+      "expect": [
+        {"clips": ["ladder_jump_back", "ledgeb_attach_F"]},
+        {"probe": "player.hanging", "eq": true},
+        {"probe": "player.ledge", "eq": 2075},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_and_retrieve_power_stone",
+      "duration": 26,
+      "plan": ["press jump", "wait 1.7", "go 9042.2 -72625.3 60", "face 90", "press", "wait 3"],
+      "expect": [
+        {"clips": ["ledgeb_jumpuptostand", "hosted:3081"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "world.checkpoint", "eq": 9223},
+        {"probe": "portable.9270.in", "eq": 0},
+        {"probe": "object.9270.stowed", "eq": true},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "portable.held", "eq": 0},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "treasure_6",
+      "duration": 19,
+      "plan": ["engage 9195", "press interact", "wait 2.5", "go 10166.2 -74493.3 95", "press interact", "wait 1.9"],
+      "expect": [
+        {"clips": ["melee_kick_mid"]},
+        {"probe": "object.9195.uber.0", "eq": 1},
+        {"probe": "step.pickups", "has": ["treasure:536880107"]},
+        {"probe": "world.treasures", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "drop_into_the_left_pool",
+      "duration": 16,
+      "plan": ["go 9191.2 -73795.3 90 walk", "wait 0.4", "run 180 0.9", "wait 1", "press drop", "wait 2"],
+      "expect": [
+        {"clips": ["drop_to_ledgeb", "ledgeb_idle", "swim_jump_land"]},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "dive_back_into_the_lower_passage",
+      "duration": 21,
+      "plan": ["hold drop 1.2", "wait 0.2", "swim 9017.2 -75499.3 -28570.1 170", "swim 9017.2 -73749.3 -30070.1 160"],
+      "expect": [
+        {"probe": "player.state", "eq": "swimunder"},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "lower_corridor_and_window_room",
+      "duration": 95,
+      "until": [{"probe": "object.9272.stowed", "eq": true}, {"probe": "player.state", "eq": "swimunder"}],
+      "plan": ["swim 8767.2 -73749.3 -30070.1 160", "swim 6767.2 -74249.3 -29820.1 180", "swim -1482.8 -74999.3 -29820.1 150", "swim -1482.8 -76499.3 -29570.1 150", "swim -1482.8 -76499.3 -25070.1 150", "swim -1719.8 -69359.3 -24923.1 160", "swim -754.8 -67731.3 -25118.1 100", "press"],
+      "expect": [
+        {"clips": ["hosted:2412"]},
+        {"probe": "portable.stowed", "eq": 2},
+        {"probe": "object.9272.stowed", "eq": true},
+        {"probe": "portable.9272.in", "eq": 0},
+        {"probe": "portable.held", "eq": 0},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0},
+        {"probe": "world.treasures", "eq": 1}
+      ]
+    },
+    {
+      "step": "return_and_lift_the_loose_stone",
+      "duration": 110,
+      "until": [{"probe": "object.9273.stowed", "eq": true}, {"probe": "player.state", "eq": "swimunder"}],
+      "plan": ["swim -1719.8 -69359.3 -24923.1 140", "swim -1482.8 -76499.3 -25070.1 160", "swim -1482.8 -76499.3 -29570.1 160", "swim -1482.8 -74999.3 -29820.1 140", "swim 6767.2 -74249.3 -29820.1 170", "swim 8767.2 -73749.3 -30070.1 170", "swim 9017.2 -71249.3 -30820.1 170", "swim 8918.2 -70723.3 -30474.1 170", "swim 8918.2 -70203.3 -28914.1 180", "swim 8591.2 -67275.3 -28398.1 200", "swim 3677.2 -68225.3 -28398.1 120", "press"],
+      "expect": [
+        {"clips": ["hosted:2412"]},
+        {"probe": "portable.stowed", "eq": 3},
+        {"probe": "object.9272.stowed", "eq": true},
+        {"probe": "object.9273.stowed", "eq": true},
+        {"probe": "portable.held", "eq": 0},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0},
+        {"probe": "world.treasures", "eq": 1}
+      ]
+    },
+    {
+      "step": "seat_the_first_stone",
+      "duration": 30,
+      "until": [{"probe": "object.9137.uber.0", "eq": 1}, {"probe": "player.state", "eq": "swimunder"}],
+      "plan": ["swim 2721.2 -68645.3 -28248.1 100", "press"],
+      "expect": [
+        {"clips": ["hosted:4157"]},
+        {"probe": "portable.stowed", "eq": 2},
+        {"probe": "portable.9270.in", "eq": 9120},
+        {"probe": "object.9273.stowed", "eq": true},
+        {"calls": ["9120:56", "9137:55", "-11:24", "9112:57"]},
+        {"probe": "object.9120.uber.0", "eq": 1},
+        {"probe": "object.9137.uber.0", "eq": 1},
+        {"probe": "object.9136.uber.0", "eq": 0},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0},
+        {"probe": "world.treasures", "eq": 1}
+      ]
+    },
+    {
+      "step": "heal_by_the_second_socket",
+      "duration": 3,
+      "plan": ["press heal", "wait 0.4"],
+      "expect": [
+        {"probe": "world.health_packs", "eq": 0},
+        {"probe": "weapon.health_packs_used", "eq": 1},
+        {"probe": "player.health", "min": 640},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "seat_the_second_stone",
+      "duration": 30,
+      "until": [{"probe": "object.9136.uber.0", "eq": 1}, {"probe": "player.state", "eq": "swimunder"}],
+      "plan": ["swim 1441.2 -68645.3 -28198.1 100", "press"],
+      "expect": [
+        {"clips": ["hosted:4157"]},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "portable.9270.in", "eq": 9120},
+        {"probe": "portable.9272.in", "eq": 9121},
+        {"calls": ["9121:56", "9136:55", "-11:24", "9112:57"]},
+        {"probe": "object.9121.uber.0", "eq": 1},
+        {"probe": "object.9137.uber.0", "eq": 1},
+        {"probe": "object.9136.uber.0", "eq": 1},
+        {"probe": "object.9116.uber.0", "eq": 0},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0},
+        {"probe": "object.9273.stowed", "eq": true}
+      ]
+    },
+    {
+      "step": "swim_past_the_lever",
+      "duration": 23,
+      "plan": ["swim -1740.8 -63955.3 -27798.1 250"],
+      "expect": [
+        {"probe": "object.9116.uber.0", "eq": 0},
+        {"probe": "object.9135.uber.0", "eq": 0},
+        {"probe": "object.9134.uber.0", "eq": 0},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "dive_to_the_right_tower",
+      "duration": 60,
+      "plan": ["wait 1", "swim -12438.8 -70203.3 -28914.1 220", "swim -12438.8 -70723.3 -30474.1 180", "swim -12430.8 -71291.3 -30810.1 170"],
+      "expect": [
+        {"probe": "world.treasures", "eq": 1},
+        {"probe": "portable.9271.in", "eq": 9275},
+        {"probe": "player.swimming", "eq": true},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_out_below_the_first_ladder",
+      "duration": 45,
+      "plan": ["swim -12430.8 -73749.3 -30070.1 140", "swim -12430.8 -75499.3 -28570.1 170", "swim -12430.8 -74135.3 -28254.1 195", "wait 0.8"],
+      "expect": [
+        {"clips": ["swim_climbout_B"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "object.9196.uber.0", "eq": 0},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "treasure_14",
+      "duration": 18,
+      "plan": ["engage 9196", "press interact", "wait 2.5", "go -11339.8 -73806.3 90", "press interact", "wait 1.8"],
+      "expect": [
+        {"clips": ["melee_kick_mid"]},
+        {"probe": "object.9196.uber.0", "eq": 1},
+        {"probe": "step.pickups", "has": ["treasure:536880108"]},
+        {"probe": "world.treasures", "eq": 2},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_the_first_ladder",
+      "duration": 20,
+      "plan": ["go -12464.8 -74005.3 63 walk", "wait 0.6", "run 90 3.3", "wait 1.3"],
+      "expect": [
+        {"clips": ["ladder_attach_ground_bottom", "ladder_climb_up"]},
+        {"probe": "player.state", "eq": "ladder"},
+        {"probe": "player.ledge", "eq": 2047},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "round_the_first_corner",
+      "duration": 17,
+      "plan": ["run 0 0.7 jump 0.18", "wait 1.2", "run 0 3.4", "wait 0.8", "press jump", "wait 1.3"],
+      "expect": [
+        {"clips": ["ladder_jump_right", "ledgeb_concave_right_phase1", "Wall_Hug_Idle"]},
+        {"probe": "player.ledge", "eq": 2061},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_the_wall_gap",
+      "duration": 15,
+      "plan": ["run -90 2.8", "wait 0.7", "run -90 0.85 jump 0.11", "wait 1.3"],
+      "expect": [
+        {"clips": ["Wall_Hug_jump_left", "ledgeb_attach_S"]},
+        {"probe": "player.hanging", "eq": true},
+        {"probe": "player.ledge", "eq": 2060},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "round_the_second_corner",
+      "duration": 15,
+      "plan": ["run -90 4.5", "wait 0.7", "press jump", "wait 1.6"],
+      "expect": [
+        {"clips": ["ledgeb_concave_right_phase2", "Wall_Hug_Idle"]},
+        {"probe": "player.ledge", "eq": 2060},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "grab_the_long_beam",
+      "duration": 17,
+      "plan": ["run 180 2.8", "wait 0.7", "run 180 0.85 jump 0.12", "wait 1.3", "press jump", "wait 1.7"],
+      "expect": [
+        {"clips": ["Wall_Hug_jump_left", "bbeam_ledgeu_climbup"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2038},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "walk_to_the_end",
+      "duration": 18,
+      "plan": ["run 90 10.7", "wait 0.6"],
+      "expect": [
+        {"clips": ["bbeam_walk"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2038},
+        {"probe": "player.pos.y", "min": -74309.3},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_to_second_ladder",
+      "duration": 15,
+      "plan": ["run 90 1.2 jump 0.13", "wait 1.6", "run 90 3.5", "wait 1"],
+      "expect": [
+        {"clips": ["bbeam_jumpfwd_rftfwd", "ladder_attach_M", "ladder_climb_up"]},
+        {"probe": "player.state", "eq": "ladder"},
+        {"probe": "player.ledge", "eq": 2046},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "reverse_jump_to_the_lower_floor",
+      "duration": 10,
+      "plan": ["press jump", "wait 1.8"],
+      "expect": [
+        {"clips": ["ladder_jump_back"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "player.pos.z", "min": -25098.1},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "climb_the_third_ladder",
+      "duration": 12,
+      "plan": ["run -90 4.7", "wait 1.4"],
+      "expect": [
+        {"clips": ["ladder_attach_ground_bottom", "ladder_climb_up"]},
+        {"probe": "player.state", "eq": "ladder"},
+        {"probe": "player.ledge", "eq": 2045},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "catch_the_cross_beam",
+      "duration": 14,
+      "plan": ["press jump", "wait 1.6", "press jump", "wait 1.4"],
+      "expect": [
+        {"clips": ["ladder_jump_back", "bbeam_ledgeu_climbup"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2039},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_to_the_short_beam",
+      "duration": 15,
+      "plan": ["run 98 0.8 jump 0.12", "wait 1.9", "run 90 3.1", "wait 0.7"],
+      "expect": [
+        {"clips": ["bbeam_jumpland"]},
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2040},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "reach_the_top_ledge",
+      "duration": 15,
+      "plan": ["press jump", "wait 1.4", "run 90 1 jump 0.14", "wait 1.5", "press jump", "wait 1.6"],
+      "expect": [
+        {"clips": ["bbeam_jumpup_rftfwd", "ledgeb_jump_up", "ledgeb_jumpuptostand"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "portable.9271.in", "eq": 9275},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "take_the_right_power_stone",
+      "duration": 12,
+      "plan": ["go -12468.8 -72675.3 90", "face 90", "press interact", "wait 2.8"],
+      "expect": [
+        {"clips": ["hosted:3081"]},
+        {"probe": "world.checkpoint", "eq": 9225},
+        {"probe": "portable.9271.in", "eq": 0},
+        {"probe": "object.9271.stowed", "eq": true},
+        {"probe": "portable.stowed", "eq": 2},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "treasure_15",
+      "duration": 18,
+      "plan": ["engage 9197", "press interact", "wait 2.5", "go -11316.8 -72612.3 90", "press interact", "wait 1.8"],
+      "expect": [
+        {"clips": ["melee_kick_mid"]},
+        {"probe": "object.9197.uber.0", "eq": 1},
+        {"probe": "step.pickups", "has": ["treasure:536880109"]},
+        {"probe": "world.treasures", "eq": 3},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "jump_to_the_uneven_side_ledge",
+      "duration": 16,
+      "plan": ["go -11608.8 -72875.3 90 walk", "face -90", "wait 0.5", "run -75 1.42 jump 0.585", "wait 1"],
+      "expect": [
+        {"clips": ["ng_running_jump_forwards"]},
+        {"probe": "player.grounded", "eq": true},
+        {"probe": "player.pos.z", "min": -22048.1},
+        {"probe": "player.pos.y", "max": -74375.3},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "treasure_16",
+      "duration": 20,
+      "plan": ["press interact", "wait 2.5", "engage 9194", "press interact", "wait 2.5", "go -11328.8 -75313.3 90", "press interact", "wait 1.8"],
+      "expect": [
+        {"probe": "object.9189.uber.0", "eq": 1},
+        {"probe": "object.9194.uber.0", "eq": 1},
+        {"probe": "step.pickups", "has": ["treasure:536880106"]},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "portable.stowed", "eq": 2},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "hang_from_the_optional_ledge",
+      "duration": 12,
+      "plan": ["go -11408.8 -74942.3 45 walk", "run 180 0.7", "wait 1.5"],
+      "expect": [
+        {"probe": "player.hanging", "eq": true},
+        {"probe": "player.ledge", "eq": 2070},
+        {"clips": ["drop_to_ledgeb"]},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "drop_back_to_the_cross_beam",
+      "duration": 24,
+      "plan": ["press drop", "wait 1.8", "run 180 11.1", "wait 0.6"],
+      "expect": [
+        {"probe": "player.state", "eq": "beam"},
+        {"probe": "player.ledge", "eq": 2039},
+        {"clips": ["bbeam_walk"]},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "drop_into_the_pool",
+      "duration": 13,
+      "plan": ["run -90 1 drop 0.12", "wait 1", "press drop", "wait 3"],
+      "expect": [
+        {"probe": "player.swimming", "eq": true},
+        {"clips": ["swim_jump_land"]},
+        {"probe": "portable.stowed", "eq": 2},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "dive_through_the_lower_door",
+      "duration": 45,
+      "plan": ["hold drop 1.2", "wait 0.2", "swim -12478.8 -75195.3 -29918.1 180", "swim -12433.8 -73305.3 -30648.1 180", "swim -12428.8 -70775.3 -30818.1 170"],
+      "expect": [
+        {"probe": "player.state", "eq": "swimunder"},
+        {"clips": ["swim_surfacedive"]},
+        {"probe": "portable.stowed", "eq": 2},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "reach_the_right_niche",
+      "duration": 50,
+      "plan": ["swim -12418.8 -69295.3 -29898.1 260", "swim -12308.8 -67705.3 -28358.1 220", "swim -6148.8 -66475.3 -28228.1 190", "wait 0.5", "swim -6138.8 -68645.3 -28218.1 125"],
+      "expect": [
+        {"probe": "object.9134.uber.0", "eq": 0},
+        {"probe": "object.9135.uber.0", "eq": 0},
+        {"probe": "portable.stowed", "eq": 2},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "light_the_right_niche",
+      "duration": 14,
+      "plan": ["press interact", "wait 9"],
+      "expect": [
+        {"clips": ["hosted:4157"]},
+        {"calls": ["9123:56", "9134:55", "-11:24", "9112:57"]},
+        {"probe": "portable.9273.in", "eq": 9123},
+        {"probe": "portable.stowed", "eq": 1},
+        {"probe": "object.9134.uber.0", "eq": 1},
+        {"probe": "object.9135.uber.0", "eq": 0},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "light_the_last_niche",
+      "duration": 27,
+      "plan": ["swim -4858.8 -66575.3 -28228.1 170", "wait 0.5", "swim -4878.8 -68645.3 -28218.1 125", "press interact", "wait 9"],
+      "expect": [
+        {"clips": ["hosted:4157"]},
+        {"probe": "portable.9271.in", "eq": 9122},
+        {"probe": "portable.stowed", "eq": 0},
+        {"probe": "object.9135.uber.0", "eq": 1},
+        {"probe": "object.9134.uber.0", "eq": 1},
+        {"probe": "object.9116.uber.0", "eq": 0},
+        {"calls": ["9122:56", "9135:55", "-11:24"]},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0}
+      ]
+    },
+    {
+      "step": "open_the_drawbridge",
+      "duration": 52,
+      "plan": ["swim -4968.8 -66475.3 -28198.1 230", "swim -4928.8 -63555.3 -28148.1 230", "swim -1728.8 -63375.3 -28318.1 200", "wait 0.5", "swim -1728.8 -64345.3 -28318.1 90", "press interact"],
+      "until": [{"probe": "object.9116.uber.0", "eq": 1}],
+      "expect": [
+        {"probe": "object.9116.uber.0", "eq": 1},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "step.health_min", "min": 1},
+        {"probe": "step.teleports", "eq": 0},
+        {"calls": ["9114:56", "9115:56", "9116:55", "9107:62", "9107:63"]},
+        {"probe": "portable.9271.in", "eq": 9122},
+        {"probe": "portable.9273.in", "eq": 9123}
+      ]
+    },
+    {
+      "step": "save_the_lowered_bridge",
+      "input": ["0.2 save 1", "0.3 save 0"],
+      "duration": 1,
+      "expect": [
+        {"probe": "save.saves", "eq": 1},
+        {"probe": "save.failed", "eq": 0},
+        {"probe": "object.9116.uber.0", "eq": 1},
+        {"probe": "portable.stowed", "eq": 0},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "portable.9270.in", "eq": 9120},
+        {"probe": "portable.9272.in", "eq": 9121},
+        {"probe": "portable.9273.in", "eq": 9123},
+        {"probe": "portable.9271.in", "eq": 9122},
+        {"probe": "object.9134.uber.0", "eq": 1},
+        {"probe": "object.9135.uber.0", "eq": 1},
+        {"probe": "object.9136.uber.0", "eq": 1},
+        {"probe": "object.9137.uber.0", "eq": 1}
+      ]
+    },
+    {
+      "step": "restore_the_lowered_bridge",
+      "input": ["0.2 load 1", "0.3 load 0"],
+      "duration": 1,
+      "expect": [
+        {"probe": "save.loads", "eq": 1},
+        {"probe": "save.failed", "eq": 0},
+        {"probe": "save.restored", "eq": true},
+        {"probe": "object.9116.uber.0", "eq": 1},
+        {"probe": "portable.stowed", "eq": 0},
+        {"probe": "world.treasures", "eq": 4},
+        {"probe": "portable.9270.in", "eq": 9120},
+        {"probe": "portable.9272.in", "eq": 9121},
+        {"probe": "portable.9273.in", "eq": 9123},
+        {"probe": "portable.9271.in", "eq": 9122},
+        {"probe": "object.9134.uber.0", "eq": 1},
+        {"probe": "object.9135.uber.0", "eq": 1},
+        {"probe": "object.9136.uber.0", "eq": 1},
+        {"probe": "object.9137.uber.0", "eq": 1}
+      ]
+    }
+  ]
+}

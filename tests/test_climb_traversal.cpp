@@ -235,13 +235,13 @@ TEST(ClimbTraversalReal, SideJumpFromAShimmyCatchesTheLedgesFarEnd) {
             a.move = {x * std::cos(d), -x * std::sin(d)};
             return a;
         };
-        for (int t = 0; t < 40 && s.state != State::Shimmy; ++t) w.tick(stick(w, way, 0));
-        ASSERT_EQ(s.state, State::Shimmy);
+        // She catches at the -X inset. Start the shimmy once there is room in the jump direction.
         // far end x (the ledge's points -8432 .. -7579 less the 79 inset); the jump needs 553+ to it (kFar), so first walk the other way
         const float farX = way < 0 ? -7658.0f : -8353.0f;
         for (int t = 0; t < 400 && std::abs(s.pos.x - farX) < 640.0f; ++t) w.tick(stick(w, -way, 0));
         for (int t = 0; t < 30; ++t) w.tick({});
         for (int t = 0; t < 12; ++t) w.tick(stick(w, way, 0));
+        ASSERT_EQ(s.state, State::Shimmy) << "way " << way;
         const vec3 from = s.pos;
         Actions go = stick(w, way, 0);
         go.jump = true;
