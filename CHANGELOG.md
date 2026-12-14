@@ -6,6 +6,16 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.76.1] - 2026-12-13
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
+- Vulkan strand hair: reduced sudden stretching and bouncing when walking, running, jumping or changing direction. The braid now rests on Lara's right side and swings after a turn.
+- The loose fringe moves independently of the crown. Hair around the temples and neck has better coverage, with finer stray hairs from High quality up.
+- Fixed original hair showing through the strands. Hair now hides with Lara when the camera gets too close.
+- Original hair is still the default. To try the changes, choose **Audio/Visual → Appearance** or launch with `--renderer vulkan --hair high --hair-style braid`.
+
+
 ## [0.76.0] - 2026-12-13
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
