@@ -406,6 +406,23 @@ In the two-stroke trial the second stroke ends 14 ticks before detachment.
 The head continues downward with Interact up. Neither a press count nor an
 accumulated hold duration predicts that travel.
 
+For the two-stroke comparison use the first Interact sample (S423, tick
+120) as +0, not the first increment of the force counter at 121. Project
+the position of section 0 minus parent 751 onto the slider axis
+(0, 0.342020, −0.939693). Do not subtract the position at the first press:
+the settled rail starts at −0.992. The projection reaches 31.753 at +46;
+S39 and loss of the hook point follow at +48. Plate 752 first drops more
+than 45 units at +122. The PC trace measures plate travel, not its script call.
+
+In the yacht route Grapple starts at 49796 and Interact at 49811, one
+tick after contact. At +46 the rail is at 31.540. It passes the limit
+at +47, starts the section transition at +48 and calls 751:55 at +49.
+Plate 752 reaches −50 and calls 752:54 at +123. Both recordings therefore
+show two ticks from crossing to detachment and 74 more to plate depression.
+The [room timing control](PHYSICS_VALIDATION.md#streamed-anchors-and-wall-contact)
+separates the time allowed for settling from the change of coordinate frame.
+The PC trace has no audio channel for comparing the release sounds.
+
 Action 711 at `0x8B171C` points to entry `0x72E920`, exit `0x72E9B0`
 and update `0x73CB40`. The update reads player tuning at +0x8A4 through
 +0x8B0. Force goes from 379.267 to 126.422 over 12 ticks on a cosine curve.

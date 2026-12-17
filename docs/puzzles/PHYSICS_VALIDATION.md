@@ -98,6 +98,24 @@ stays blocked across a restore and passes 45° after the pull. In the chapter
 run, moving the block about 2,228 units released the hammer, paired weight,
 shaft and chains at tick 87,141. A missed grip did not release them.
 
+### Jan Mayen: comparing the PC saves
+
+The four glyphs (7312–7315) finish inside the two-degree window in both games.
+Their signed PC errors are +0.56°, −1.98°, −1.64° and +1.22°. The chapter
+recording finishes at −1.83°, +1.83°, −1.83° and +1.83°. The two leaves of
+7334 travel 665.59 and 665.64 units in Valhalla 1 → 2, against 663.72 on
+both sides in the recording. Checkpoint 7321 alone cannot prove a release:
+Gate 7 and Valhalla 1 both use it, but section states change from `[0,0,0]`
+to `[0,0,-1]` and later `[3,1,1]`.
+
+In Valhalla 9 → 11 the block moves 2,241.08 units along Y. Shaft 6984 changes
+from motor with zero travel (`0x22`) to motor alone (`0x02`); gear 6985 stays
+powered. Both games use motor settings of 25°/s and 40°/s respectively, with
+bounds of 500,000 and 50,000. The stopped gear is at 1.35° on PC and reaches
+1.41° on Linux. These are snapshots, not a measurement of rotation speed.
+Read the rigid section at `0x6B94F7` and joint fields at `0x69B973`;
+`0x4D34D4` and `0x4D34EA` write the section state words.
+
 ## Moving objects after death or re-entry
 
 - **Changed body order on a load.** In the Thailand → Manor handoff
@@ -135,8 +153,13 @@ shaft and chains at tick 87,141. A missed grip did not release them.
   world-space sight point. In the streamed recording at the first pull and 34 ticks
   later the anchor descends 18.21 units, versus about 17.5 on PC. The rail reaches
   20.58; the two strokes release it after 49 ticks and plate 752 signals after 123.
-  PC offsets from the first press are 48 and 122. The absolute rope lengths differ
-  (2037 versus 1947 initially); this is a working solution, not a trajectory match.
+  The first Interact press follows Grapple by 15 ticks here, versus 112 on PC.
+  In the isolated checkpoint 673 room, changing only that interval from 15 to
+  112 moves release and plate depression from +49/+123 to the PC's +48/+122.
+  At +46 the rail reaches 31.55 with the short wait and 31.76 with the long
+  wait, on opposite sides of the 31.6056 limit. The offset begins in the
+  rail travel, not in dispatch. Rope lengths at the first press still differ
+  (2037 streamed, 2047 settled locally, 1947 PC). See the [PC measurements](REVERSE_ENGINEERING.md#gog-pc-pull-recordings).
 - **Arctic post 8160.** At the lip, the pivot can be farther from the plane of
   Lara's hands (1635) than the available rope (1557). No point satisfies both
   constraints. The old tangent iteration could move her 1443 units in one tick.

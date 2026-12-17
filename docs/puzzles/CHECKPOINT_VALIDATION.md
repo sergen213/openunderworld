@@ -482,6 +482,16 @@ repeat run the rendered scenes were visible at 1000, 3835, 4302, 5486,
 contained `[0,0,0]` at every stop. This checks recovery after the final
 wipe, not just successful PDA navigation.
 
+### Leaving the motorcycle on the lower road
+
+`ch16_spiral_recovery` enters on bike 7229, opens the tunnel, saves after
+collecting the medicine and first treasure, reloads and drives past the first
+thrall. Leave the bike on the next bank and jump inward. After the fatal fall
+checkpoint 7403 must put the bike at marker 7404, not down on the abandoned
+bank. The check remounts it and rides past the thrall again. It requires one
+death relocation, no jump to the bike, and no lost or duplicated treasure.
+This covers the upper road in story mode, not a Treasure Hunt death.
+
 ### Dismount input across a save
 
 The on-foot interact action is masked while riding. A live save now tracks the

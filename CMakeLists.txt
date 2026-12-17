@@ -639,7 +639,7 @@ if(OU_PYTHON3)
     tools/puzzle-campaign.py tests/routes/avalon_exit.json tests/routes/niflheim.json
     tests/selftests/ch04_gate_room.json tests/selftests/ch04_column_hall_perches.json
     tests/selftests/ch04_kraken_swing.json tests/routes/norse_connection.json tests/routes/bhogavati.json
-    tests/routes/mexico_approaches.json
+    tests/routes/mexico_approaches.json tests/routes/spiral_fall.json
     tests/selftests/ch16_tunnel_door.json
     tests/selftests/ch18_container_climb.json tests/routes/andaman.json tests/selftests/ch12_trailstart_ride_in.json)
   # Joined recordings replace their opening legs under the same suite and CTest names.
@@ -648,7 +648,7 @@ if(OU_PYTHON3)
                                  "${CMAKE_SOURCE_DIR}/tests/selftests/ch16_tunnel_door.json"
                                  "${CMAKE_SOURCE_DIR}/tests/selftests/ch18_container_climb.json")
   foreach(route IN ITEMS campaign_yacht ch03_west_walkway ch07_thailand_route ch11_crypt_to_chapel
-                         ch16_tunnel_door ch18_container_climb ch18_wall_kicks)
+                         ch16_tunnel_door ch16_spiral_recovery ch18_container_climb ch18_wall_kicks)
     set(ou_campaign "${CMAKE_CURRENT_BINARY_DIR}/${route}.json")
     execute_process(COMMAND "${OU_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/puzzle-campaign.py" "${route}"
                     OUTPUT_FILE "${ou_campaign}" COMMAND_ERROR_IS_FATAL ANY)

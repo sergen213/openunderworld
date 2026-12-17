@@ -1,0 +1,203 @@
+[
+  {
+    "step": "park_on_the_lower_road",
+    "duration": 7,
+    "expect": [
+      {
+        "probe": "world.checkpoint",
+        "eq": 7403
+      },
+      {
+        "probe": "bike.uid",
+        "eq": 7229
+      },
+      {
+        "probe": "bike.mounted",
+        "eq": true
+      },
+      {
+        "probe": "step.teleports",
+        "eq": 0
+      },
+      {
+        "probe": "step.drop",
+        "min": 1700
+      },
+      {
+        "probe": "bike.pos.z",
+        "max": -19900
+      },
+      {
+        "clips": [
+          "motorcycle:motorcycle_jump",
+          "motorcycle:motorcycle_jump_land"
+        ]
+      }
+    ],
+    "input": [
+      "0 forward 1",
+      "0 right 1",
+      "0.85 right 0",
+      "3.2 forward 0"
+    ]
+  },
+  {
+    "step": "leave_the_bike_below",
+    "input": [
+      "0.2 interact 1",
+      "0.3 interact 0"
+    ],
+    "duration": 4,
+    "until": {
+      "probe": "player.state",
+      "eq": "idle"
+    },
+    "expect": [
+      {
+        "clips": [
+          "motorcycle:motorcycle_dismount_cycle",
+          "ng_idle"
+        ]
+      },
+      {
+        "probe": "bike.mounted",
+        "eq": false
+      }
+    ]
+  },
+  {
+    "step": "jump_inward_off_the_bank",
+    "duration": 10,
+    "expect": [
+      {
+        "probe": "world.checkpoint",
+        "eq": 7403
+      },
+      {
+        "probe": "player.state",
+        "eq": "dead"
+      },
+      {
+        "probe": "player.health",
+        "max": 0
+      },
+      {
+        "probe": "step.drop",
+        "min": 8000
+      },
+      {
+        "clips": [
+          "ng_running_jump_forwards",
+          "death_fall_normal"
+        ]
+      },
+      {
+        "probe": "step.teleports",
+        "eq": 0
+      }
+    ],
+    "until": {
+      "probe": "player.state",
+      "eq": "dead"
+    },
+    "plan": [
+      "face -34",
+      "wait .3",
+      "run -34 3 jump 1.58",
+      "wait 5"
+    ]
+  },
+  {
+    "step": "return_to_the_top",
+    "duration": 8,
+    "expect": [
+      {
+        "probe": "world.checkpoint",
+        "eq": 7403
+      },
+      {
+        "probe": "bike.mounted",
+        "eq": false
+      },
+      {
+        "probe": "player.health",
+        "eq": 1000
+      },
+      {
+        "probe": "step.teleports",
+        "eq": 1
+      },
+      {
+        "probe": "world.unit",
+        "eq": "l5_valgrind"
+      },
+      {
+        "probe": "world.treasures",
+        "eq": 1
+      },
+      {
+        "probe": "world.health_packs",
+        "eq": 1
+      },
+      {
+        "probe": "player.pos.z",
+        "min": -15600
+      }
+    ],
+    "until": {
+      "probe": "player.state",
+      "eq": "idle"
+    }
+  },
+  {
+    "step": "remount_after_the_fall",
+    "plan": [
+      "go -27572 -14737 60",
+      "press",
+      "wait 3"
+    ],
+    "duration": 10,
+    "until": {
+      "probe": "bike.phase",
+      "eq": "ride"
+    },
+    "expect": [
+      {
+        "probe": "bike.uid",
+        "eq": 7229
+      },
+      {
+        "probe": "bike.pos.x",
+        "near": -27729,
+        "tol": 80,
+        "note": "marker object 7404"
+      },
+      {
+        "probe": "bike.pos.y",
+        "near": -14791,
+        "tol": 80
+      },
+      {
+        "probe": "bike.wheels",
+        "min": 1,
+        "note": "on the ramp under the marker"
+      },
+      {
+        "probe": "step.health_lost",
+        "eq": 0
+      },
+      {
+        "probe": "step.teleports",
+        "eq": 0
+      },
+      {
+        "probe": "world.checkpoint",
+        "eq": 7403
+      },
+      {
+        "probe": "world.treasures",
+        "eq": 1
+      }
+    ]
+  }
+]

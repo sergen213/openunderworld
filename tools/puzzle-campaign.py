@@ -443,6 +443,20 @@ def andaman_to_monastery(scenarios):
     return route
 
 
+def spiral_recovery(scenarios):
+    route = json.loads((scenarios / "ch16_tunnel_door.json").read_text())
+    steps = route["steps"]
+    descent = next(i for i, step in enumerate(steps) if step["step"] == "ride_past_the_first_thrall")
+    del steps[descent + 1:]
+    retry = dict(steps[-1], step="ride_past_the_first_thrall_again")
+    steps.extend(json.loads((scenarios.parent / "routes/spiral_fall.json").read_text()))
+    steps.append(retry)
+    route.update(name="ch16_spiral_recovery", chapter="16 Gate of the Dead",
+                 note="Park on the lower road and jump into the central shaft. After the fall, "
+                      "remount at the top and descend again without losing the first treasure.")
+    return route
+
+
 def gate_to_monastery(scenarios):
     route = json.loads((scenarios / "ch16_tunnel_door.json").read_text())
     steps = route["steps"]
@@ -478,6 +492,8 @@ def gate_to_monastery(scenarios):
 
 
 def campaign(scenarios, recording="campaign_yacht"):
+    if recording == "ch16_spiral_recovery":
+        return spiral_recovery(scenarios)
     if recording == "ch16_tunnel_door":
         return gate_to_monastery(scenarios)
     if recording == "campaign_xibalba":
