@@ -730,6 +730,53 @@ TEST(ScriptRealData, SetUnitsAddsEachUnitOnce) {
     EXPECT_EQ(r.objects().size(), objects);
 }
 
+TEST(ScriptRealData, TraproomsExitSurvivesUnitEvictionAndRewind) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    auto bytes = bf.read("pc-w\\l4_traprooms.drm");
+    ASSERT_TRUE(bytes);
+    const UnitRef room{"l4_traprooms", std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*bytes))), {}};
+    Runtime r;
+    r.setBigfile(&bf);
+    bool opened = false;
+    r.setMultibodyNative([&](int32_t uid, uint32_t fn, std::span<const vm::Value> args, uint32_t&) {
+        if (uid == 5702 && fn == 84 && args.size() == 3 && args[2].bits == 1) opened = true;
+        return uid == 5702 && (fn == 84 || fn == 2);
+    });
+    r.setUnits({room});
+    auto cross = [&] {
+        opened = false;
+        r.call(5914, 54); // plane checks unit sticky 10130 and waits four seconds before opening 5702
+        for (int i = 0; i < 250 && !opened; ++i) r.tick({});
+        return opened;
+    };
+    const auto fresh = r.serialize();
+    const int32_t first = r.unitScriptUid(room.name);
+    EXPECT_FALSE(cross());
+    const auto* seal = r.find(5701);
+    ASSERT_TRUE(seal && seal->script);
+    // Isolate the seal's actual completion handler: raised, four rooms done, both plates held.
+    seal->script->fields[268] = 1;
+    seal->script->fields[240] = 4;
+    seal->script->fields[304] = 2;
+    r.call(5701, 58);
+    r.tick({});
+    ASSERT_TRUE(cross());
+    r.setUnits({});
+    const auto away = r.serialize();
+    r.restore(away);
+    r.setUnits({room});
+    EXPECT_NE(r.unitScriptUid(room.name), first);
+    EXPECT_TRUE(cross());
+    r.restore(fresh);
+    EXPECT_FALSE(cross());
+    r.restore(away); // already resident when the unloaded save is applied
+    EXPECT_TRUE(cross());
+    r.restore(nlohmann::json::object());
+    EXPECT_FALSE(cross());
+}
+
 // A resident unit (registered only for its cinematics) keeps its unit script's startup until the stream really loads
 // it: l3_mansion_exterior_afterburn's (11388) sets globaleffect 11 Rain 20, which tru.exe never runs elsewhere
 // (l5_startsnow reads rain 0 under Wine) and which put rain and lightning flashes over every level.
@@ -1111,6 +1158,79 @@ TEST(ScriptRuntime, InstanceGetterDrivesModifiable) {
     EXPECT_EQ(object->script->fields.at(8), 1u);
 }
 
+// A script may own more than one reference to a named channel. The PC compares
+// the sending reference, not the script that contains it (tru.exe 0x5D06C2).
+TEST(ScriptRuntime, MessageModesAndSiblingListenersSurviveQueuedRestore) {
+    auto ins = [](uint8_t op, int32_t arg = 0) { Instr i; i.op = op; i.arg = arg; return i; };
+    ScriptType channel;
+    channel.id = 99; channel.nativeName = "messagechannel";
+    channel.functions.resize(3);
+    auto& send = channel.functions[2];
+    send.self = {1, 0x54}; send.native = true; send.argCount = 2;
+    auto call = ins(0x65); call.ptrs = {send.self};
+    Function post;
+    post.self = {2, 0x64}; post.localCount = 1;
+    post.code = {ins(0x04, 7), ins(0x04), ins(0x0F, 4), call, ins(0x7B)};
+    Function receive;
+    receive.vtIndex = 0; receive.self = {2, 0x84}; receive.argCount = 3; receive.localCount = 12;
+    receive.code = {ins(0x0F, 64), ins(0x0B, 64), ins(0x04, 1), ins(0x3E), ins(0x2F), ins(0x7B)};
+    receive.wordCount = uint32_t(receive.code.size());
+    auto ref = [&](uint16_t offset, uint32_t mode) {
+        Member m;
+        m.type = 10; m.typeId = channel.id; m.offset = offset; m.init = mode; m.initText = "gear";
+        return m;
+    };
+    for (uint32_t mode : {0u, 1u, 2u, 3u}) {
+        SCOPED_TRACE(mode);
+        ScriptType owner;
+        owner.id = 100;
+        owner.members = {ref(4, mode), ref(24, 1), ref(44, 3)};
+        ScriptType base;
+        base.id = 102;
+        base.members = {ref(24, 2)};
+        owner.superId = base.id;
+        owner.functions = {post, receive};
+        ScriptType peer;
+        peer.id = 101;
+        peer.members = {ref(4, 1), ref(24, 2), ref(44, 3)};
+        peer.functions = {receive};
+        auto program = std::make_shared<vm::Program>(std::vector<ScriptType>{channel, base, owner, peer});
+        Runtime r;
+        unsigned native = 0;
+        r.setMessageNative([&](uint32_t id, uint32_t msg, std::string_view) {
+            EXPECT_EQ(id, channelId("gear"));
+            EXPECT_EQ(msg, 7u);
+            ++native;
+            return true;
+        });
+        auto add = [&](int32_t uid, uint32_t type) {
+            auto o = door(uid);
+            o.script = program->instantiate(uid, type);
+            r.addObject(std::move(o));
+        };
+        add(1, owner.id);
+        add(2, peer.id);
+        const auto queued = r.serialize();
+        r.restore(queued);
+        EXPECT_EQ(r.memberBits(1, 64), 0u);
+        r.tick({});
+        r.tick({}); // no duplicate delivery after restoring a pending post
+        EXPECT_TRUE(r.failures().empty());
+        EXPECT_EQ(native, mode == 1 ? 0u : 1u);
+        EXPECT_EQ(r.memberBits(1, 64), mode == 1 ? 0u : mode == 3 ? 2u : 1u);
+        EXPECT_EQ(r.memberBits(2, 64), mode == 1 ? 0u : 2u);
+        if (mode == 2) {
+            // Older queued posts only identify the sender by owner. Keep their old loopback rule.
+            auto legacy = queued;
+            legacy.at("runtime").at("messages").at(0).erase(4);
+            r.restore(legacy);
+            r.tick({});
+            EXPECT_EQ(r.memberBits(1, 64), 1u);
+            EXPECT_EQ(r.memberBits(2, 64), 2u);
+        }
+    }
+}
+
 TEST(ScriptRealData, MessageChannelSendsReachNativeSubscribers) {
     const char* g = std::getenv("OU_GAME_DIR");
     if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1343,6 +1463,28 @@ TEST(ScriptRealData, TerrainGroupMemberIdentity) {
     EXPECT_EQ(*second->init2, 5u);
 }
 
+TEST(ScriptRealData, BallcourtCalendarQuerySurvivesLegacyAndExplicitZeroSaves) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    Runtime r;
+    r.setBigfile(&bf);
+    r.setUnits({{"l4_ballcourt", std::make_shared<const cdc::Drm>(cdc::parseDrm(*bf.read("pc-w\\l4_ballcourt.drm"))), {}}});
+    ASSERT_TRUE(r.find(5477) && r.find(5477)->script);
+    // A real pre-fix save after the exit switch timed out contained just +180=0 on this object.
+    auto legacy = r.serialize();
+    legacy["5477"]["scriptFields"]["180"] = 0;
+    r.restore(legacy);
+    auto& fields = r.find(5477)->script->fields;
+    EXPECT_EQ(fields.at(176), 569u);
+    EXPECT_EQ(fields.at(180), 5u);
+    // Index zero is a legitimate query, too. A new explicit override must round-trip as zero.
+    fields[180] = 0;
+    const auto saved = r.serialize();
+    r.restore(saved);
+    EXPECT_EQ(r.find(5477)->script->fields.at(180), 0u);
+    EXPECT_EQ(r.serialize(), saved);
+}
 TEST(ScriptRealData, UberCommandDispatchesWithObjectIdentity) {
     const char* g = std::getenv("OU_GAME_DIR");
     if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";

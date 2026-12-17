@@ -377,7 +377,8 @@ std::vector<uint32_t> objectRenderModels(const cdc::Drm& object);
 // A rigid body's (physical class 34) further models hinged on its first: model k >= 1 whose joint marker (model 0's marker k, one per
 // model) is a hinge (kind 0) linked to atom 0 (+0x24). [I] tru.exe's multibody builds one atom per model, each joined by its marker;
 // l4_traprooms' ca_rb_active_throne_b: model 1 = the statue's sceptre (Wine 195_mex_lords f75: in its hand).
-// For a planar base, includeBaseHinges also lists hinged restraints fixed to the floor (link -1).
+// With includeBaseHinges, also include world-linked restraints on planar bases and the independently
+// released models of fixed-base assemblies (link -1; kind 8 or hinge).
 std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& object, bool includeBaseHinges = false);
 // ObjectBase +0 flags ("oflags") of an object DRM; 0 if it has no object section.
 // INSTANCE_IntroduceInstance (0x5BCC30) sets instance flag 0x800 (not drawn) for kObjectHiddenAtBirth.

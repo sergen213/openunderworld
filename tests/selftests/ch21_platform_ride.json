@@ -1,10 +1,11 @@
 {
  "version": 1,
  "name": "ch21_platform_ride",
- "chapter": "21 Out of Time: from the entry walkway onto a floating platform (docs/matrix/21_out_of_time.md C21-01)",
+ "chapter": "21 Out of Time: from the arena entrance through all three supports to the monastery end save",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/20outoftime.html",
  "note": "l7_yggdrasil_end from the unit's start by input: the steps of natla_fight (ledge, ramp, arena volume 8303, 320_hel_boss, the towers retract), then along the middle ring's entry walkway, a timed running jump from 58 back from its end onto floating stone 8368 (rig 8389) as it comes past: hanging on its ledge. tru.exe under Wine (2026-11-20, wine-ref, w-GapsB10/s2/j1.txt): after 320_hel_boss she stands on the entry walkway at (-8143, 793, 4321) as in ours; the stones 8368-8370 circle at radius 4924-5025 (origin z 4442-4462, as ours) at 13.8 degrees a second; standing 58 back from the walkway's end, Up (full stick) and Space 50 ms after it as stone 8368 came past at 159 degrees: her run state had begun, so the press is the running jump (S281, request 678; the chart's T56 gives the stick jump from the run's start only under full stick), off the floor 0.07-0.11 s after the press at ours x -6647.0, launched 89 along + 41 up a 30 Hz frame at the stone and re-aimed every frame (0x73EDC0), on the stone's ledge near its corner 12.5 frames later (hang root 490 under the ledge loop, z 401.5 over the stone's origin: our ledge height). Ours (OU-PZL-012, OU-PLY-017): the running jump's query meets the stone in its own frame (0x70F300: the arc's velocity less the markup's) at frame 12.39, the box catch's reach is measured to the ledge point led by the flight, the flight aims at that point and is re-aimed every tick.",
  "level": "l7_yggdrasil_end",
+ "level_chapter": 7,
  "steps": [
   {
    "step": "off_the_first_walkway",
@@ -70,6 +71,9 @@
      "eq": 3,
      "note": "the short Thor tower retracted"
     },
+    {"probe": "object.8362.graph", "eq": 1},
+    {"probe": "object.8363.graph", "eq": 1},
+    {"probe": "object.8364.graph", "eq": 1},
     {
      "probe": "object.8399.uber.0",
      "eq": 3
@@ -157,11 +161,1001 @@
      "probe": "player.pos.x",
      "min": -6000
     },
+    {"visits": ["run", "jumpprep", "jump", "hang"]},
+    {"clips": ["ng_running_jump_forwards", "ledgeu_attach_U", "ledgeu_idle"]},
+    {"probe": "player.ledge", "eq": 1955},
+    {"probe": "step.teleports", "eq": 0},
     {
      "probe": "step.health_lost",
      "eq": 0
     }
    ]
+  },
+  {
+   "step": "climb_onto_the_moving_stone",
+   "plan": ["press jump", "wait 1.7"],
+   "duration": 3,
+   "expect": [
+    {"visits": ["hang", "climbup", "idle"]},
+    {"clips": ["ledgeu_climbupground", "ng_idle"]},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.height_gain", "near": 474, "tol": 30},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "ride_through_an_orbit_animation_loop",
+   "duration": 4,
+   "expect": [
+    {"probe": "player.state", "over": "all", "eq": "idle"},
+    {"probe": "player.grounded", "over": "all", "eq": true},
+    {"probe": "object.8368.lara.z", "over": "all", "near": 402, "tol": 25},
+    {"probe": "step.horizontal", "min": 4400, "max": 5100, "note": "With no stick input the stone carries her about 4740 units in 4 s, longer than a 3.3 s loop."},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "save_on_the_orbit",
+   "input": ["0.2 save 1", "0.3 save 0"],
+   "duration": 1,
+   "expect": [
+    {"probe": "save.saves", "eq": 1},
+    {"probe": "save.failed", "eq": 0},
+    {"probe": "step.horizontal", "min": 1000}
+   ]
+  },
+  {
+   "step": "restore_on_the_orbit",
+   "input": ["0.2 load 1", "0.3 load 0"],
+   "duration": 1,
+   "expect": [
+    {"probe": "save.restored", "eq": true},
+    {"probe": "save.loads", "eq": 1},
+    {"probe": "save.failed", "eq": 0},
+    {"probe": "player.grounded", "over": "all", "eq": true},
+    {"probe": "object.8368.lara.z", "over": "all", "near": 402, "tol": 25}
+   ]
+  },
+  {
+   "step": "ride_to_the_ring_ledge",
+   "duration": 12,
+   "until": [{"probe": "player.pos.x", "min": 5000}, {"probe": "player.pos.y", "min": -850}],
+   "expect": [
+    {"probe": "player.grounded", "over": "all", "eq": true},
+    {"probe": "object.8368.lara.z", "over": "all", "near": 402, "tol": 25},
+    {"probe": "step.horizontal", "min": 4500},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_off_onto_the_ring_ledge",
+   "plan": ["run 0 0.6 jump 0.05", "wait 2"],
+   "duration": 4,
+   "expect": [
+    {"visits": ["run", "jump", "land", "idle"]},
+    {"probe": "grapple.offered", "eq": 8160},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "player.pos.z", "near": 4453, "tol": 25},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "hook_the_post",
+   "plan": ["press grapple", "wait 1"],
+   "duration": 3,
+   "expect": [
+    {"visits": ["grapplethrow", "grappleswing"]},
+    {"probe": "grapple.target", "eq": 8160},
+    {"probe": "grapple.attached", "eq": true}
+   ]
+  },
+  {
+   "step": "step_off_the_edge",
+   "plan": ["run -150 1.65", "wait 0.5"],
+   "duration": 4,
+   "expect": [
+    {"clips": ["grapple_idle", "ng_walk", "grapple_rappel_free_swing_forward", "grapple_rappel_wall_land_right"]},
+    {"probe": "grapple.kind", "eq": "post"},
+    {"probe": "grapple.target", "eq": 8160},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "pay_out_past_the_overhang",
+   "input": ["0 interact 1", "0 forward -1"],
+   "duration": 4.25,
+   "expect": [
+    {"clips": ["grapple_rappel_overhang_descend", "grapple_rappel_free_descend"]},
+    {"probe": "grapple.target", "over": "all", "eq": 8160},
+    {"probe": "step.rope_change", "min": 2500},
+    {"probe": "step.drop", "min": 2800},
+    {"probe": "step.teleports", "eq": 0, "note": "No correction past the rope pivot on wall contact."},
+    {"probe": "step.health_lost", "eq": 0}
+   ]
+  },
+  {
+   "step": "swing_clear_of_the_wall",
+   "input": ["0 forward 1"],
+   "duration": 0.5,
+   "expect": [
+    {"clips": ["grapple_rappel_free_descend", "grapple_rappel_free_descend_stop"]},
+    {"probe": "grapple.attached", "over": "all", "eq": true},
+    {"probe": "player.pos.x", "near": 6250, "tol": 100},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "swing_toward_the_lower_landing",
+   "input": ["0 forward 1"],
+   "duration": 2,
+   "until": {"probe": "player.pos.x", "min": 7030},
+   "expect": [
+    {"clips": ["grapple_rappel_free_swing_forward"]},
+    {"probe": "grapple.target", "over": "all", "eq": 8160},
+    {"probe": "grapple.attached", "over": "all", "eq": true},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "release_on_the_forward_swing",
+   "plan": ["run 0 0.3 jump 0.05", "wait 1.5"],
+   "duration": 2.5,
+   "expect": [
+    {"clips": ["grapple_rappel_free_jumpoff_swing_forward", "ng_generic_land_forwards", "ng_idle"]},
+    {"probe": "grapple.attached", "eq": false},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "world.checkpoint", "eq": 8180},
+    {"probe": "player.pos.z", "near": 1106, "tol": 20},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "collect_the_lower_landing_potion",
+   "plan": ["go 7587 38 80", "press interact", "wait 1.9"],
+   "duration": 15,
+   "expect": [
+    {"probe": "step.pickups", "has": ["healthpack:8171"]},
+    {"probe": "world.checkpoint", "eq": 8180},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_down_to_the_wedge",
+   "plan": ["go 6600 15 100", "run 180 0.8 jump 0.15", "wait 1.5"],
+   "duration": 8,
+   "expect": [
+    {"visits": ["run", "jump", "land"]},
+    {"probe": "step.drop", "min": 1200},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "cross_to_the_narrow_corner",
+   "plan": ["go 2780 1150 80", "wait 0.25"],
+   "duration": 10,
+   "expect": [
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "player.pos.z", "near": -155, "tol": 20},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "catch_the_first_tower_walkway",
+   "plan": ["run 126 0.65 jump 0.07", "wait 1.4"],
+   "duration": 4,
+   "expect": [
+    {"clips": ["ng_running_jump_forwards", "ledgeb_attach_M"]},
+    {"probe": "player.hanging", "eq": true},
+    {"probe": "player.ledge", "eq": 1841},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "pull_up_to_the_first_tower",
+   "plan": ["press jump", "wait 1.7"],
+   "duration": 4,
+   "expect": [
+    {"clips": ["ledgeb_jumpuptostand", "ng_idle"]},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "player.pos.z", "near": 474, "tol": 20},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "release_the_panel_short_of_the_stop",
+   "plan": ["go 3000 5050 160", "go 3560 6130 140", "engage 8398 walk", "push 1 0 3", "wait 1.5"],
+   "duration": 40,
+   "expect": [
+    {"clips": ["thor_engage", "thor_forward", "thor_disengage"]},
+    {"calls": ["8398:49", "8398:50"]},
+    {"probe": "object.8398.uberjoint.0", "min": 850, "max": 1040, "note": "The panel moves but does not reach the joint trigger at 1074.6."},
+    {"probe": "object.8398.uber.0", "eq": 3},
+    {"probe": "object.8362.graph", "over": "all", "eq": 1},
+    {"probe": "object.8363.graph", "eq": 1},
+    {"probe": "object.8364.graph", "eq": 1},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "finish_the_push_and_expose_only_the_first_node",
+   "plan": ["push 1 0 1.55", "wait 7.5"],
+   "duration": 12,
+   "expect": [
+    {"clips": ["thor_engage", "thor_forward", "obj_block_front", "obj_block_release"]},
+    {"probe": "step.calls", "seq": ["8398:49", "8398:50", "8398:54", "8299:62"]},
+    {"probe": "object.8398.uberjoint.0", "min": 1074.6, "max": 1137.8},
+    {"probe": "object.8398.uber.0", "eq": 2},
+    {"probe": "object.8399.uber.0", "eq": 3},
+    {"probe": "object.8400.uber.0", "eq": 3},
+    {"probe": "object.8362.graph", "eq": 2, "note": "Exposed, not destroyed (state 3)."},
+    {"probe": "object.8363.graph", "over": "all", "eq": 1},
+    {"probe": "object.8364.graph", "over": "all", "eq": 1},
+    {"probe": "world.checkpoint", "eq": 8178},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_back_down_to_the_first_wedge",
+   "duration": 12,
+   "plan": ["go 3000 5050 120", "go 1320 2600 75", "wait 0.30", "run 165 0.8 jump 0.28", "wait 1.4"],
+   "expect": [
+    {"visits": ["run", "jump", "land"]},
+    {"probe": "step.drop", "near": 632, "tol": 15},
+    {"probe": "player.pos.z", "near": -158, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "climb_the_broken_walkway",
+   "duration": 8,
+   "plan": ["go -940 2720 60", "wait 0.25", "run -158 0.68 jump 0.1", "wait 1.4", "press jump", "wait 1.7"],
+   "expect": [
+    {"clips": ["ledgeb_attach_M", "ledgeb_jumpuptostand"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1917},
+    {"probe": "player.pos.z", "near": 474, "tol": 15},
+    {"probe": "object.8400.uber.0", "over": "all", "eq": 3},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "round_the_column_and_cross_the_west_wedge",
+   "duration": 16,
+   "plan": [
+    "go -2610 2670 85", "go -2980 2180 80", "go -2740 1640 70",
+    "wait 0.25", "run -94 0.8 jump 0.23", "wait 1.5",
+    "go -2800 -460 65", "wait 0.25", "run -70 0.7 jump 0.1", "wait 1.4", "press jump", "wait 1.7"
+   ],
+   "expect": [
+    {"visits": ["jump", "land", "jump", "hang", "climbup"]},
+    {"probe": "step.drop", "near": 632, "tol": 15},
+    {"probe": "player.ledge", "over": "any", "eq": 1840},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "push_the_second_lower_panel",
+   "duration": 24,
+   "plan": [
+    "go -2980 -2190 95", "go -4450 -3680 125", "go -5390 -4500 120",
+    "engage 8399 walk", "push 1 0 4.35", "wait 7.5"
+   ],
+   "expect": [
+    {"clips": ["thor_engage", "thor_forward", "obj_block_front", "obj_block_release"]},
+    {"probe": "step.calls", "seq": ["8399:49", "8399:50", "8399:54", "8300:62", "8300:63"]},
+    {"probe": "object.8399.uberjoint.0", "min": 1074.6, "max": 1137.8},
+    {"probe": "object.8399.uber.0", "eq": 2},
+    {"probe": "object.8400.uber.0", "over": "all", "eq": 3},
+    {"probe": "object.8362.graph", "over": "all", "eq": 2},
+    {"probe": "object.8363.graph", "eq": 2},
+    {"probe": "object.8364.graph", "over": "all", "eq": 1},
+    {"probe": "world.checkpoint", "eq": 8179},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "return_across_the_south_wedge_to_the_chimney",
+   "duration": 30,
+   "plan": [
+    "go -4080 -3440 135", "go -2760 -2710 90", "go -2200 -2440 70",
+    "wait 0.25", "run -11 0.8 jump 0.15", "wait 1.5",
+    "go 0 -2800 60", "wait 0.25", "run 25 0.7 jump 0.1", "wait 1.4", "press jump", "wait 1.7"
+   ],
+   "expect": [
+    {"visits": ["jump", "land", "jump", "hang", "climbup"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1842},
+    {"probe": "player.pos.z", "near": 474, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "vault_onto_the_block_and_take_the_potion",
+   "duration": 12,
+   "plan": ["go 1850 -3200 90", "go 2970 -5050 100", "go 3430 -5925 75", "press interact", "wait 1.9"],
+   "expect": [
+    {"clips": ["hurdle_low_onto"]},
+    {"probe": "player.pos.z", "near": 777, "tol": 15},
+    {"probe": "step.pickups", "has": ["healthpack:8172"]},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "kick_between_the_chimney_walls_to_the_handhold",
+   "duration": 10,
+   "plan": [
+    "go 3950 -6840 45", "wait 0.2", "run 30 0.58 jump 0.28",
+    "press jump", "wait 0.55", "press jump", "wait 0.55", "press jump", "wait 0.55", "press jump", "wait 1.4"
+   ],
+   "expect": [
+    {"visits": ["jump", "walljump", "jump", "walljump", "jump", "walljump", "jump", "walljump", "hangjump", "hang"]},
+    {"probe": "player.ledge", "eq": 1853},
+    {"probe": "player.hanging", "eq": true},
+    {"probe": "step.height_gain", "min": 1700},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "shimmy_around_the_corner_and_jump_up_the_cracks",
+   "duration": 30,
+   "plan": [
+    "run -60 1.65", "wait .5", "run -60 .8 jump .12", "wait 1.5",
+    "run -60 2.7", "run -15 3.6", "wait .5", "press jump", "wait 1.6", "press jump", "wait 1.6",
+    "run -150 2.4", "wait .5", "run -150 .8 jump .12", "wait 1.5"
+   ],
+   "expect": [
+    {"clips": ["ledgeb_convex_right_phase1", "ledgeb_convex_right_phase2", "ledgeb_jump_up", "ledgeb_jump_up"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1860},
+    {"probe": "player.ledge", "over": "any", "eq": 1861},
+    {"probe": "player.ledge", "over": "any", "eq": 1862},
+    {"probe": "player.ledge", "eq": 1854},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "pull_up_and_jump_to_the_upper_flat",
+   "duration": 22,
+   "plan": [
+    "run 120 1.68", "wait .45", "press jump", "wait 1.7",
+    "run 120 .7 jump .18", "wait 1.55", "press jump", "wait 1.7",
+    "go 3570 -7180 65", "wait .35", "run 54 .7 jump .12", "wait 1.5", "press jump", "wait 1.7"
+   ],
+   "expect": [
+    {"visits": ["shimmy", "climbup", "jump", "hang", "climbup", "jump", "hang", "climbup"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1856},
+    {"probe": "player.ledge", "over": "any", "eq": 1857},
+    {"probe": "player.pos.z", "near": 5381, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_to_the_middle_ring_cross_the_gap_and_mount_the_low_block",
+   "duration": 35,
+   "plan": [
+    "go 4990 -5630 75", "wait .25", "run 55 .75 jump .14", "wait 1.5",
+    "go 7040 -2370 140", "go 7240 740 140", "go 7100 1890 95", "wait .2", "run 93 .9 jump .23", "wait 1.7",
+    "go 6070 5520 150", "go 5780 6460 80", "wait .3", "run 61 .65 jump .22", "wait 1.5", "press jump", "wait 1.7"
+   ],
+   "expect": [
+    {"visits": ["jump", "land", "jump", "land", "climbup"]},
+    {"probe": "world.checkpoint", "eq": 8156},
+    {"probe": "player.ledge", "over": "any", "eq": 1893},
+    {"probe": "player.pos.z", "near": 4670, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "climb_the_first_buttress_and_take_the_corner_potion",
+   "duration": 14,
+   "plan": [
+    "face 150", "run 150 .55 jump .08", "wait 1.5", "press jump", "wait 1.7",
+    "go 4869 5555 48", "press interact", "wait 1.9"
+   ],
+   "expect": [
+    {"visits": ["hangjump", "hang", "climbup", "use"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1851},
+    {"probe": "step.pickups", "has": ["healthpack:8173"]},
+    {"probe": "player.pos.z", "near": 5381, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "break_only_the_first_node_from_behind",
+   "duration": 20,
+   "plan": ["go 5500 6950 95", "go 5130 7550 90", "go 4500 7780 85", "press interact", "wait 9"],
+   "expect": [
+    {"visits": ["run", "use", "idle"]},
+    {"probe": "step.calls", "seq": ["8362:54", "8360:63", "8296:62", "8296:63"]},
+    {"probe": "object.8362.graph", "eq": 3},
+    {"probe": "object.8363.graph", "over": "all", "eq": 2},
+    {"probe": "object.8364.graph", "over": "all", "eq": 1},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "return_to_the_front_and_drop_to_the_middle_ring",
+   "duration": 12,
+   "plan": [
+    "go 5180 7510 100", "go 5500 6770 105", "go 4870 5580 75",
+    "wait .25", "run -120 .6", "wait 1.5", "press drop", "wait 1.4"
+   ],
+   "expect": [
+    {"visits": ["droptohang", "hang", "fall", "land"]},
+    {"probe": "world.checkpoint", "eq": 8177},
+    {"probe": "player.pos.z", "near": 4327, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "board_the_lowered_stone_at_the_front_ledge",
+   "duration": 18,
+   "plan": ["go 3780 4530 35", "face -130", "wait 7.7", "run -130 .55 jump .05", "wait 1.5"],
+   "expect": [
+    {"clips": ["ng_running_jump_forwards", "ng_running_land"]},
+    {"probe": "object.8368.lara.z", "near": 402, "tol": 25},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "ride_past_the_gap_and_the_entrance",
+   "duration": 15,
+   "until": [{"probe": "player.pos.x", "max": -4100}, {"probe": "player.pos.y", "max": -1950}],
+   "expect": [
+    {"probe": "player.state", "over": "all", "eq": "idle"},
+    {"probe": "player.grounded", "over": "all", "eq": true},
+    {"probe": "object.8368.lara.z", "over": "all", "near": 402, "tol": 25},
+    {"probe": "step.horizontal", "min": 9100},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_off_below_the_serpent_heads",
+   "duration": 5,
+   "plan": ["run -158 .75 jump .22", "wait .96"],
+   "expect": [
+    {"visits": ["run", "jump", "land", "idle"]},
+    {"probe": "player.pos.x", "near": -5505, "tol": 80},
+    {"probe": "player.pos.y", "near": -3656, "tol": 80},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_into_the_open_alcove_and_take_the_potion",
+   "duration": 9,
+   "plan": ["go -5990 -4510 65", "wait .06", "face -133", "wait .02", "run -128 .55 jump .05", "wait 1.44", "go -6430 -5410 60", "press interact", "wait 1.54"],
+   "expect": [
+    {"visits": ["jump", "land", "use"]},
+    {"probe": "object.8399.uber.0", "over": "all", "eq": 2},
+    {"probe": "step.pickups", "has": ["healthpack:8174"]},
+    {"probe": "player.pos.z", "near": 4319, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "chimney_jump_to_the_right_wall",
+   "duration": 10,
+   "plan": [
+    "go -6290 -5290 40", "wait .3", "face -50", "wait .25", "run -50 .58 jump .18",
+    "press jump", "wait .55", "press jump", "wait .55", "press jump", "wait 2.6"
+   ],
+   "expect": [
+    {"visits": ["jump", "walljump", "jump", "walljump", "jump", "walljump", "jump", "walljump", "fall", "hang"]},
+    {"probe": "player.ledge", "eq": 1953},
+    {"probe": "player.hanging", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "traverse_the_front_between_two_right_corners",
+   "duration": 14,
+   "plan": ["run 40 3.4", "run 100 2.6", "run 130 2", "wait .6"],
+   "expect": [
+    {"clips": ["ledgeb_convex_right_phase2", "ledgeb_reach_right", "ledgeb_reach_settle_right", "ledgeb_convex_right_phase2"]},
+    {"probe": "player.ledge", "eq": 1869},
+    {"probe": "player.hanging", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_from_the_lip_to_the_rough_holds",
+   "duration": 10,
+   "plan": ["run -140 1.5", "wait .25", "run -50 .55 jump .15", "wait 1.4", "run -50 2.2", "wait .35"],
+   "expect": [
+    {"visits": ["shimmy", "hang", "climb"]},
+    {"clips": ["ledgeb_jump_up", "DICE_L_reach_up", "DICE_L_Idle"]},
+    {"probe": "player.pos.z", "near": 6066, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_up_during_the_first_timed_fireball",
+   "duration": 14,
+   "plan": ["run -140 4.2", "wait .3", "run -50 1.4 jump 1.0", "wait 2.2"],
+   "expect": [
+    {"probe": "step.calls", "seq": ["8315:62", "8320:60", "8320:55", "8235:63", "8320:61", "8315:64"]},
+    {"clips": ["DICE_L_to_LW_Right", "DICE_Lw_to_B_Right", "DICE_B_jump_up", "DICE_R_air_attach_mid"]},
+    {"probe": "player.pos.z", "near": 7016, "tol": 10},
+    {"probe": "player.state", "eq": "climb"},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "climb_up_and_left_to_the_end_of_the_upper_row",
+   "duration": 13,
+   "plan": ["run -50 5", "run 40 5", "wait .6"],
+   "expect": [
+    {"clips": ["DICE_R_to_R_UpL", "DICE_R_to_LW_UpL", "DICE_LW_to_L_Left", "DICE_L_to_B_Left"]},
+    {"probe": "player.state", "eq": "climb"},
+    {"probe": "player.pos.x", "near": -7140, "tol": 10},
+    {"probe": "player.pos.z", "near": 7300, "tol": 10},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_to_the_horizontal_handhold",
+   "duration": 4,
+   "plan": ["run -50 .65 jump .2", "wait 2.1"],
+   "expect": [
+    {"visits": ["climb", "hangjump", "hang"]},
+    {"clips": ["DICE_B_jump_up", "ledgeb_attach_U"]},
+    {"probe": "player.ledge", "eq": 1835},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "traverse_around_to_the_front_of_the_column",
+   "duration": 22,
+   "plan": ["run 40 4", "wait .5", "run 40 5.5", "run -50 3.5", "wait .5", "run 40 5", "wait .5"],
+   "expect": [
+    {"visits": ["shimmy"]},
+    {"clips": ["ledgeb_convex_right_phase2", "ledgeb_concave_right_phase2", "ledgeb_convex_right_phase2"], "note": "Depending on the grab point, the first corner can occur during either of the first two shimmies."},
+    {"probe": "player.ledge", "eq": 1835},
+    {"probe": "player.pos.x", "near": -5808, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "pull_up_jump_to_the_upper_walkway_and_climb_onto_it",
+   "duration": 15,
+   "plan": ["run -50 .78", "wait 1.97", "press jump", "wait 2.25", "face -50", "wait .3", "run -50 .75 jump .25", "wait 2.8", "press jump", "wait 2.2"],
+   "expect": [
+    {"visits": ["climbup", "jump", "hang", "climbup", "idle"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1838},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "player.pos.z", "near": 8710, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "draw_the_hammer_and_fight_the_waterfall_thrall",
+   "duration": 48,
+   "plan": ["run -59 2.15", "run -53 1.6 jump .15", "wait .55", "go -2350 -6800 140", "press weapon", "wait .35", "press weapon", "wait .35", "fight 3300 13 all", "wait .5", "go -600 -7750 100", "go 1250 -7650 100", "go 3360 -6940 80", "wait .5"],
+   "expect": [
+    {"probe": "step.calls", "seq": ["8452:62", "8339:54", "8613:66", "8403:57", "8403:19"]},
+    {"probe": "weapon.current", "eq": "thorhammer"},
+    {"probe": "weapon.shots_fired", "min": 1},
+    {"probe": "enemy.8669.alive", "over": "any", "eq": true},
+    {"probe": "enemy.8669.alive", "eq": false},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "fight_at_the_gap_and_hook_the_red_wall",
+   "duration": 60,
+   "note": "Check both ends of the patrol: the second yeti can already be behind Lara when she reaches the bend.",
+   "plan": ["wait .4", "fight 3300 18 all", "go 5500 -5560 120", "go 6960 -3700 115", "fight 3400 18 all", "wait .5", "go 8020 -1430 65", "face 40", "wait .5", "press grapple", "wait 1.8"],
+   "expect": [
+    {"probe": "enemy.8668.alive", "over": "any", "eq": true},
+    {"probe": "enemy.8668.alive", "eq": false},
+    {"visits": ["grapplethrow", "grappleswing"]},
+    {"probe": "grapple.target", "eq": 8165},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "swing_to_the_wall",
+   "duration": 6,
+   "plan": ["run 90 2.7 jump .4", "wait 1"],
+   "expect": [
+    {"clips": ["combat_jumpf_inair_grapple_attached", "grapple_rappel_free_swing_forward", "grapple_rappel_wall_land_left"]},
+    {"probe": "grapple.target", "over": "all", "eq": 8165},
+    {"probe": "player.pos.y", "min": 500},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "shorten_the_rope_and_jump_left_to_the_far_bank",
+   "duration": 5.5,
+   "input": ["0 interact 1", "0 forward 1", ".75 interact 0", ".75 forward 0", ".75 right -1", "1.75 jump 1", "1.84 jump 0", "2 right 0"],
+   "expect": [
+    {"clips": ["grapple_rappel_up", "grapple_rappel_left", "grapple_rappel_jumpoff_left"]},
+    {"visits": ["grapplerappel", "jump", "land", "idle"]},
+    {"probe": "grapple.attached", "eq": false},
+    {"probe": "player.pos.y", "min": 1500},
+    {"probe": "player.pos.z", "near": 8721, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "fight_past_the_waterfall_and_push_the_tall_tower",
+   "duration": 55,
+   "plan": ["go 7500 2750 110", "go 6020 5210 120", "go 3600 6890 140", "go 1000 7760 105", "fight 3100 18 all", "wait .45", "go -1300 7640 140", "go -3100 6750 125", "go -4440 5000 120", "go -4830 4080 100", "go -5410 4530 70", "wait .3", "engage 8400 walk", "push 1 0 4.35", "wait 7.5"],
+   "expect": [
+    {"probe": "enemy.8672.alive", "over": "any", "eq": true},
+    {"probe": "enemy.8672.alive", "eq": false},
+    {"clips": ["thor_engage", "thor_forward", "obj_block_front", "obj_block_release"]},
+    {"probe": "step.calls", "seq": ["8400:49", "8400:50", "8400:54", "8301:62", "8301:63", "8301:64"]},
+    {"probe": "object.8400.uberjoint.0", "min": 1074.6, "max": 1137.8},
+    {"probe": "object.8400.uber.0", "eq": 2},
+    {"probe": "object.8362.graph", "over": "all", "eq": 3},
+    {"probe": "object.8363.graph", "over": "all", "eq": 2},
+    {"probe": "object.8364.graph", "eq": 2},
+    {"probe": "world.checkpoint", "eq": 8157},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "return_to_the_red_wall_from_the_tall_tower",
+   "duration": 30,
+   "plan": ["go -4830 4080 85", "go -4370 4900 145", "go -3100 6750 145", "go -1300 7600 140", "go 1000 7760 115", "go 3600 6890 140", "go 6020 5210 120", "go 7500 2750 110", "go 8050 1450 80", "face -45", "wait .3", "press grapple", "wait 1.75"],
+   "expect": [
+    {"visits": ["grapplethrow", "grappleswing"]},
+    {"probe": "grapple.target", "eq": 8165},
+    {"probe": "player.pos.y", "min": 1300},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "swing_back_to_the_wall",
+   "duration": 6,
+   "plan": ["run -90 2.7 jump .4", "wait 1"],
+   "expect": [
+    {"visits": ["grappleswing", "grapplerappel"]},
+    {"probe": "grapple.target", "over": "all", "eq": 8165},
+    {"probe": "player.pos.y", "max": 0},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "reel_in_run_left_then_right_and_jump_to_the_potion_ledge",
+   "duration": 5.5,
+   "input": ["0 interact 1", "0 forward 1", "1.5 interact 0", "1.5 forward 0", "1.5 right -1", "2.1 right 1", "3.45 jump 1", "4 jump 0", "4 right 0"],
+   "expect": [
+    {"clips": ["grapple_rappel_up", "grapple_rappel_left", "grapple_rappel_left_turn_right", "grapple_rappel_right", "grapple_rappel_jumpoff_right", "ledge_attach_bad"]},
+    {"visits": ["grapplerappel", "jump", "climbup"]},
+    {"probe": "player.ledge", "eq": 1891},
+    {"probe": "grapple.attached", "eq": false},
+    {"probe": "player.pos.z", "near": 10657, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "take_the_potion_and_pull_up_twice_to_the_wide_ledge",
+   "duration": 17,
+   "plan": ["wait .75", "go 9370 -1630 52", "press interact", "wait 1.85", "go 9510 -1500 64", "face 90", "press jump", "wait 1.6", "press jump", "wait 1.8", "go 9520 -560 65", "face 90", "press jump", "wait 1.3", "press jump", "wait 2"],
+   "expect": [
+    {"probe": "step.pickups", "has": ["healthpack:8170"]},
+    {"visits": ["use", "hangjump", "hang", "climbup", "hangjump", "hang", "climbup", "idle"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1890},
+    {"probe": "player.ledge", "over": "any", "eq": 1948},
+    {"probe": "player.pos.z", "near": 12116, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "round_the_wall_to_the_upper_stone_launch",
+   "duration": 8,
+   "plan": ["go 9100 700 85", "go 7650 720 105", "go 5800 0 105", "wait .4"],
+   "expect": [
+    {"probe": "world.checkpoint", "eq": 8159},
+    {"probe": "player.pos.x", "near": 5900, "tol": 80},
+    {"probe": "player.pos.z", "near": 12116, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "face_the_upper_stone",
+   "duration": 6,
+   "plan": ["go 6570 0 50", "wait .4", "face 180", "wait .25"],
+   "expect": [
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "watch_for_the_small_stone",
+   "duration": 38,
+   "note": "The fight length varies. Watch for the approaching corner rather than jumping after a fixed delay.",
+   "until": [
+    {"probe": "object.8367.lara.x", "max": -1200},
+    {"probe": "object.8367.lara.y", "min": -1050, "max": -1010}
+   ],
+   "expect": [
+    {"probe": "player.grounded", "over": "all", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "wait_behind_the_wall_and_land_on_the_small_stone",
+   "duration": 11,
+   "plan": ["run 180 .55 jump .05", "wait 1.75"],
+   "expect": [
+    {"visits": ["jump", "land", "idle"]},
+    {"probe": "object.8367.lara.z", "near": 402, "tol": 25},
+    {"probe": "player.pos.z", "near": 11240, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "ride_the_outside_corner_past_the_waterfall",
+   "duration": 13,
+   "plan": ["run 19 .89", "wait .45", "face 124", "wait 8.61"],
+   "expect": [
+    {"probe": "object.8367.lara.z", "over": "all", "near": 402, "tol": 25},
+    {"probe": "player.grounded", "over": "all", "eq": true},
+    {"probe": "step.horizontal", "min": 8000},
+    {"probe": "player.pos.x", "max": -2800},
+    {"probe": "player.pos.y", "min": 4200},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_to_the_corner_of_the_second_support",
+   "duration": 4,
+   "plan": ["run 124 .9 jump .115", "wait 1.8"],
+   "expect": [
+    {"visits": ["jump", "hang"]},
+    {"probe": "player.ledge", "eq": 1849},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "break_the_second_node_and_trigger_the_thralls_cinematic",
+   "duration": 32,
+   "plan": ["press jump", "wait 1.85", "go -4300 5640 65", "go -5330 6610 90", "go -6280 7380 90", "go -6840 6250 100", "go -6840 5770 110", "press interact", "wait 15.8"],
+   "expect": [
+    {"visits": ["climbup", "run", "use", "idle"]},
+    {"probe": "step.calls", "seq": ["8364:54", "8360:65", "8298:62", "8298:63", "8298:64", "8262:57", "8360:66", "8262:62", "8262:61"]},
+    {"probe": "step.events", "seq": ["activate:8298>8262", "cinematicend:8262>8262"]},
+    {"probe": "object.8364.graph", "eq": 3},
+    {"probe": "object.8362.graph", "over": "all", "eq": 3},
+    {"probe": "object.8363.graph", "over": "all", "eq": 2},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "return_to_the_front_and_drink_a_potion_before_the_long_drop",
+   "duration": 9,
+   "plan": ["go -6740 6420 105", "go -6230 7040 90", "go -5300 6400 110", "go -4230 5660 110", "go -4550 5520 60", "face -49", "press heal", "wait .065"],
+   "expect": [
+    {"probe": "player.health", "min": 950},
+    {"probe": "player.pos.z", "near": 11257, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_onto_the_lowered_outer_stone",
+   "duration": 5,
+   "plan": ["run -50 .72 jump .065", "wait 2.35"],
+   "expect": [
+    {"clips": ["ng_running_jump_forwards", "ng_land_hard", "ng_idle"]},
+    {"probe": "object.8367.lara.z", "near": 402, "tol": 25},
+    {"probe": "player.pos.z", "near": 9310, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "transfer_to_the_middle_stone",
+   "duration": 7,
+   "plan": ["face -6", "wait .36", "run -5 .61 jump .09", "wait 1.6", "press jump", "wait 2"],
+   "expect": [
+    {"visits": ["run", "hangjump", "hang", "climbup", "idle"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1955},
+    {"probe": "object.8386.lara.z", "near": 402, "tol": 25},
+    {"probe": "player.pos.z", "near": 10174, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_inward_to_the_highest_stone",
+   "duration": 7,
+   "plan": ["run 57 1.15 jump .75", "wait 1.5", "press jump", "wait 1.65"],
+   "expect": [
+    {"visits": ["run", "jump", "hang", "climbup", "idle"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1955},
+    {"probe": "object.8384.lara.z", "near": 402, "tol": 25},
+    {"probe": "player.pos.z", "near": 11053, "tol": 15},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_from_the_highest_stone_to_the_turning_cylinder",
+   "duration": 46,
+   "note": "Ride three laps until grip 1998 comes round to the stone, under the path of 1993 on the opposite band.",
+   "plan": ["wait 41.38", "run 164 1.09 jump .68", "wait 1.6"],
+   "expect": [
+    {"visits": ["run", "hangjump", "hang"]},
+    {"probe": "player.ledge", "eq": 1998},
+    {"probe": "player.pos.z", "near": 11383, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_up_as_the_opposite_ring_passes_overhead",
+   "duration": 6,
+   "plan": ["wait 2.16", "press jump", "wait 1.1"],
+   "expect": [
+    {"visits": ["hang", "hangjump", "hang"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1998},
+    {"probe": "player.ledge", "eq": 1993},
+    {"probe": "player.pos.z", "near": 12072, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_from_the_turning_ring_to_the_fixed_panel",
+   "duration": 7,
+   "plan": ["press jump", "wait 1.55", "press jump", "wait 1.55", "press jump", "wait 1.55"],
+   "expect": [
+    {"visits": ["hangjump", "hang", "hangjump", "hang", "hangjump", "hang"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1959},
+    {"probe": "player.ledge", "over": "any", "eq": 1960},
+    {"probe": "player.ledge", "eq": 1961},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "round_the_left_corner_and_jump_three_times",
+   "duration": 12,
+   "plan": ["run -90 2.25", "run -165 .85", "wait .6", "press jump", "wait 1.65", "press jump", "wait 1.65", "press jump", "wait 1.65"],
+   "expect": [
+    {"clips": ["ledgeb_convex_right_phase1", "ledgeb_convex_right_phase2"]},
+    {"visits": ["shimmy", "hangjump", "hang", "hangjump", "hang", "hangjump", "hang"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1962},
+    {"probe": "player.ledge", "over": "any", "eq": 1964},
+    {"probe": "player.ledge", "eq": 1966},
+    {"probe": "player.pos.z", "near": 15317, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "round_to_the_front_climb_high_then_drop_under_the_second_volley",
+   "duration": 16,
+   "plan": ["run -12 1.85", "run 84 1.82", "wait .45", "press jump", "wait 2.93", "press drop", "wait 6"],
+   "expect": [
+    {"visits": ["shimmy", "hangjump", "hang", "fall", "hang"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1969},
+    {"probe": "step.calls", "seq": ["8313:62", "8318:60", "8318:55", "8235:63", "8318:61", "8313:64", "8318:58", "8235:64"]},
+    {"probe": "world.checkpoint", "eq": 8248},
+    {"probe": "player.ledge", "eq": 1966},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_back_up_and_catch_the_top_ring",
+   "duration": 38,
+   "note": "Stay below the firing line until the next pass of grip 1971.",
+   "plan": ["wait 32.6", "press jump", "wait 1.44", "press jump", "wait 2"],
+   "expect": [
+    {"visits": ["hangjump", "hang", "hangjump", "hang"]},
+    {"probe": "player.ledge", "over": "any", "eq": 1969},
+    {"probe": "player.ledge", "eq": 1971},
+    {"probe": "player.pos.z", "near": 16702, "tol": 15},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "ride_the_top_ring_until_it_passes_over_the_slope",
+   "duration": 110,
+   "until": [
+    {"probe": "player.pos.x", "max": -1600},
+    {"probe": "player.pos.y", "max": -1105}
+   ],
+   "expect": [
+    {"probe": "player.ledge", "over": "all", "eq": 1971},
+    {"probe": "player.pos.x", "near": -1730, "tol": 60},
+    {"probe": "player.pos.y", "near": -1105, "tol": 60},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "drop_onto_the_buttress_and_slide_to_the_final_support",
+   "duration": 12,
+   "plan": ["press drop", "wait 9.6", "run -140 .46", "wait .5"],
+   "expect": [
+    {"visits": ["hang", "fall", "slide", "fall", "land", "idle"]},
+    {"clips": ["slope_landfront", "slope_slidefront", "ng_generic_land_forwards"]},
+    {"probe": "step.horizontal", "min": 7200},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "player.pos.z", "near": 11162, "tol": 15},
+    {"probe": "object.8363.graph", "over": "all", "eq": 2},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "break_the_last_node_and_reach_the_monastery_end_save",
+   "duration": 15,
+   "plan": ["go -6840 -5730 80", "face 40", "wait .25", "press interact"],
+   "until": {"probe": "world.checkpoint", "eq": 8138},
+   "expect": [
+    {"visits": ["run", "walk", "idle", "use"]},
+    {"probe": "object.8363.graph", "over": "any", "eq": 3},
+    {"probe": "step.calls", "seq": ["8363:54", "8360:64", "8297:62", "8297:64", "8360:66", "8360:67", "8263:57", "8263:61", "8138:57", "8138:60", "8138:61"]},
+    {"probe": "step.events", "seq": ["activate:8297>8263", "cinematicend:8263>8263", "activate:8263>8138", "checkpoint:8138>8138", "autosave:8138>8138", "cinematicend:8138>8138"]},
+    {"probe": "world.unit", "eq": "l7_monastery"},
+    {"probe": "world.autosaves", "min": 2},
+    {"probe": "step.health_min", "min": 1}
+   ]
   }
  ]
-}
+ }

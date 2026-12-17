@@ -9,19 +9,19 @@ earlier gap.
 
 | Section | Reproduction or evidence gap | Next check |
 |---|---|---|
-| C01–03 | The [continuous run](TEST_RESULTS.md#into-the-niflheim-alcove) passes checkpoint 633 and collects treasure 11. It plays the in-engine scenes with audio output disabled and records the activation of 696 during playback. | Compare PC handoffs, camera and sound mix. Continue through the low tunnel to the second pit. |
+| C01–03 | The [pull-first route](TEST_RESULTS.md#kraken-hall) reaches both chains. Testing 57 first and dropping to the floor costs 599 health. The original encounter with the southern return needs rechecking now that explosion detectors no longer hurt Lara. | Take the southern return after dropping, without a respawn. Compare the PC detector contacts. |
 | C02-12 | Fire releases 971. Aiming alone retains it. The drop and fresh restore checks cover the fall and retrieval. Horizontal travel after contact depends on the starting pose. | Compare the same moving release on the slope and beside the pedestal with 970. |
 | C02-09–13 | The 45.5-unit X error in 0.77.0 came from using the swim sphere during insertion. Four matched starts now agree to 0.05 on exit X. Pickup entrances still differ between the route recordings. | Match the starting swim velocity, grip and camera through pickup and the two insertion approaches. |
 | C02-24–27 | The [corner jump](REVERSE_ENGINEERING.md#jump-from-the-pool-corner) clears the step from four PC starts. Its landing and timing still differ. On the return from shelf 187, approaching the side around (36860, −20040) can leave the player below the incline. The centre route around (37000, −20200) reaches the corner. | Compare the side approach and swim climb-out from the same settled position. Test the alternative three-pole climb separately. |
-| C02-29–32 | The held stroke now ends without dropping head 751. Four separate strokes pull it onto plate 752 in the local replay. | Check the two-stroke alternative from other starting angles. Compare audio and plate timing with the [PC recordings](REVERSE_ENGINEERING.md#gog-pc-pull-recordings). |
-| C03–06 | The gear rooms, Kraken sequence, tomb, ship deck, timed corridor and sinking ship have separate tests. | Link entry, grapple, breakage, reward and return through the yacht. Verify the optional beam move C03-31. |
-| C07–10 | The coastal route reaches the Bhogavati approach. The west-wall recording reaches 717. The next corner to 473 is still open. The C09 panel route has a 3–6 tick catch discrepancy. The C10 track at 2664 needs another high-end traversal test. | Check corner eligibility against the PC grip and facing. Compare the same frame on both statue arms before crossing the hub. |
-| C11 | The crypt and the two pole mounts have separate coverage. The gallery continuation, shadow puzzle, relic and escape have not been joined. | Check reward 3 and save on the upper scaffolding, then reach both pressure pads. Verify the alternative thrall route C11-27. |
-| C12-07–08 | Leaving volume 6696 while hooked now raises the gate. Pulling from the porch leaves it closed. The [window replay](../../tests/selftests/ch12_window_to_jaguar_head.json) reaches the pedestal, but wall contact and the low jump still differ from Windows. | Compare the initial wall constraint and blends. Join the pillar approach, pickup and return through the temple. |
-| C12–15 | The Mexico gate return, timed calendar-to-bike run, every permutation of trial objects, wind-up screw 5611 and return from the belt room still need a continuous comparison. | Restore on opposite sides of each timed gate and verify its timer, collision and bike pose. |
-| C16–17 | The tunnel ride and door are covered. The tower, steam hit and optional vaults have no complete replay from the ride. | Compare contact timing while riding the tower, including a missed catch at the steam jet. |
-| C18 | The chapter route reaches the triple stack. It has not continued through checkpoint 7666 to the engine hall. | Check the first aid kit, upper-deck return, backtracking and reinforcement triggers. |
-| C19–21 | The towers, underwater mechanisms, rune sequence, moving platforms and ending handlers have individual tests. The upper reward routes, relic and destruction order lack a single ice-to-ending run. | Track the bridge and towers from the dive. Replay platform pickups and the final support after restoring each stage. |
+| C02-29–32 | The held stroke ends without dropping head 751. Four strokes work in the local replay; the two recorded PC strokes also work after streaming from the yacht. The latter release is one tick late. | Compare starting angles, audio and the remaining timing error with the [PC recordings](REVERSE_ENGINEERING.md#gog-pc-pull-recordings). |
+| C03–06 | The ship escape now reaches Thailand through both shafts. Treasure 15 took four wall rebounds instead of the two described. | Compare the intended chimney approach, high route and moving crates with Windows. |
+| C07–10 | The long way across the second pit uses 445 → 443 → 444. Both mirrors activate the statue. The [shrine run](TEST_RESULTS.md#joined-input-routes) reaches the Manor via the rotating hub, pole gate and wheel. The C09 panel catch differs by 3–6 ticks. | Compare the short grapple route, the relic detour and the gauntlet glow on skipping 2626. |
+| C11 | The [crypt route](../../tests/selftests/ch11_crypt_to_chapel.json) now reaches Mexico with 13 treasures and the relic. This does not verify the optional fight order. | Compare the narrow pillar escape and thrall pursuit in C11-27. |
+| C12-07–08 | Leaving 6696 while hooked raises the gate. Pulling from the porch leaves it closed. | Compare the initial wall constraint, low jump and release blends against the PC. |
+| C12–15 | The [ride](../../tests/selftests/ch12_trailstart_ride_in.json) and the longer Manor route both finish all trials, recover the belt and relic, retrace the pits and reach Jan Mayen. [Old saves may need both plates again](CHECKPOINT_VALIDATION.md#xibalba-return-gate). | Compare timeout and re-entry with the PC. The west centre differs by 2.93° from one PC save. |
+| C16–17 | Unjamming the third shaft starts the weights and chain. The route reaches the yeti and both jars. The return from the blue pool took the lower beam, not the long jump. | Compare the rest of the escape. Test the other lock orders and both timed vaults. |
+| C18 | Both the [container climb](../../tests/selftests/ch18_container_climb.json) and the [chimney jumps](../../tests/routes/andaman.json) reach the engine hall and `l7_thin_ice`. | Compare the upper-deck return, backtracking and reinforcements. |
+| C19–21 | The [ice-to-credits run](TEST_RESULTS.md#joined-input-routes) collects 8936, returns through the portal, breaks the supports and reaches 8138. This is one route, not every reward or order. | Compare a death after the relic, alternate support order, final film and menu handoff. |
 
 ## Frame pacing on a virtual display
 
@@ -52,21 +52,21 @@ pillar alternative against the PC before closing C11-26 and C11-27.
 
 ## Arctic Sea message order
 
-In an earlier pair of runs, `ch19_thin_ice_dive` recorded `-11:24` and `-23:24` in both
-orders after `9071:61`. Both reached checkpoint 9094 and the same final state. The test
-checks the named wheels but leaves the order of the auxiliary calls open. The native
-subscriber loop in `Runtime::deliverMessage` follows program addresses. On PC the
-channel appends subscribers at `0x5D0796` or `0x5D07BC` and walks the list from its head
-at `0x5D06A5`. Compare the actual call sequences after separate launches and after reload.
+Earlier launches could reverse `-11:24` and `-23:24` after `9071:61` while still
+reaching checkpoint 9094. The native runtime now visits auxiliary listeners by
+creation order and `ch19_thin_ice_dive` checks that sequence. [Member identity
+and order](REVERSE_ENGINEERING.md#which-channel-members-receive-a-post) are separate
+issues. Compare a mixed list of object, auxiliary and player subscriptions against
+the PC, including a save with an undelivered post and a live unload/reload.
 
 ## Cross-cutting gaps
 
-- **Lighting.** The Thai beam graph has deterministic tests. Compare both rendered paths with RT on
-  and off at the exact watch boundaries. A graph value alone cannot verify beam placement.
-- **Interaction.** Clip requests, markers and object transfer do not measure both wrists and feet on
-  every mesh. Sample hand-to-marker error and camera cuts when picking up and seating a handle.
-- **Replay.** The six Treasure Hunt entries and persistent archive have fixtures. A full campaign
-  followed by all six revisits and optional pickups remains open.
+- **Lighting.** The [Thai beams](TEST_RESULTS.md#shiva-beam-rendering) are continuous with RT off and
+  full. Compare brightness to the PC at the same mirror positions.
+- **Interaction.** [Eye-door hand contact](TEST_RESULTS.md#eye-door-handle-contact) was measured
+  on Linux. Compare the turning grip, feet and camera cuts with the same Windows approach.
+- **Replay.** A missed pickup in each of the six regions survived restart. A complete
+  sweep of the remaining rewards and relics in one archive is still unverified.
 - **Presentation.** Fast replays can suppress intermediate draws, movie decoding and sound output.
   Check audible alignment, vibration, sparks, water and camera paths separately from the event logs.
 - **Persistence.** See [checkpoint evidence](CHECKPOINT_VALIDATION.md). Test the live controller during

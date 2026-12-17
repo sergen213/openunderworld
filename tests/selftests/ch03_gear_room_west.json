@@ -15,16 +15,22 @@
     {"step": "down_to_the_lower_hall", "plan": ["go -12950 -13060 60", "go -12700 -13060 60", "go -12650 -12640 60", "go -10000 -11500 60", "face -157"], "duration": 60,
      "expect": [{"probe": "player.pos.z", "near": 0, "tol": 10},
                 {"probe": "step.health_lost", "max": 620, "note": "the 2055 fall off the ledge (not the walkthrough's way down)"},
-                {"probe": "grapple.offered", "eq": 32, "note": "the ring on the pillar"}]},
+                {"probe": "grapple.offered", "eq": 32, "note": "the ring on the pillar"},
+                {"calls": ["57:58"]}]},
     {"step": "throw", "input": ["0.2 grapple 1", "0.3 grapple 0"], "duration": 3, "until": {"probe": "grapple.pulling", "eq": true},
      "expect": [{"probe": "grapple.target", "eq": 32},
                 {"probe": "grapple.kind", "eq": "mounted"},
                 {"probe": "object.32.uber.12", "eq": 0, "note": "roped only: nothing moves"}]},
     {"step": "pull", "input": ["0 interact 1"], "duration": 15, "until": {"probe": "grapple.attached", "eq": false},
-     "expect": [{"probe": "grapple.target", "eq": 0, "note": "the pillar is gone from under the ring: she lets go"}]},
+     "expect": [{"probe": "grapple.target", "eq": 0, "note": "the pillar is gone from under the ring: she lets go"},
+                {"probe": "step.sounds", "has": ["joint:32:18"]}]},
     {"step": "column_falls", "duration": 10,
      "expect": [{"probe": "object.32.uber.12", "eq": 1, "note": "the column fell on the tentacle"},
                 {"probe": "object.32.uber.0", "eq": 2, "note": "the mechanism is free"},
-                {"probe": "player.dead", "eq": false}]}
+                {"probe": "player.dead", "eq": false},
+                {"probe": "step.events", "seq": ["checkpoint:58>58"]},
+                {"probe": "step.sounds", "has": ["script:32:64", "script:33:80"]},
+                {"probe": "object.27.uber.2", "eq": 1},
+                {"probe": "object.27.uber.3", "eq": 1}]}
   ]
 }

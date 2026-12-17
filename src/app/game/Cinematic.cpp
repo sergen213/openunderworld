@@ -759,7 +759,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                          player.frame(), v.world.cinematicSkipPromptShown() ? "shown" : "hidden", v.world.cinematicSkipRequested() ? "confirmed" : "no");
             ++scriptedSkip;
         }
-        if (v.world.cinematicSkipRequested()) r.skipped = true, running = false; // the script blacked the screen; the end runs as a natural one's
+        if (v.world.cinematicSkipRequested()) r.skipped = true, running = false; // the script blacked the screen
         if (!running) break;
         lap(0);
         const uint64_t now = SDL_GetTicksNS();
@@ -1156,9 +1156,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         if (!more && !inspect.drivesStreamTime()) running = false; // the inspector holds the last frame
     }
-    // A skipped stream still ends in the state its script calls leave [I: 0x57FFE0 releases it without them]; then the release's records. A stopped one
-    // gets none of its later script calls [O Wine: 340_hel_endgame stopped at frame 1350 never sends its frame-1355 event 23].
-    if (!replaced) runStreamEvents(0, streamFxFrame, FLT_MAX, true);
+    // Skip and replacement both go through MultiplexStreamImpl::Stop (0x585980 -> 0x57FFE0). Release runs variant 2
+    // (0x580037: push 0x800), not the timed events the stream never reached (variant 0, 0x5902EB).
+    if (!replaced && !r.skipped) runStreamEvents(0, streamFxFrame, FLT_MAX, true);
     runStreamEvents(2, 0, 0);
     if (frameDump) { // shortcut: one file per run, the last cutscene played wins; add the stream name to the path if several are wanted
         try {

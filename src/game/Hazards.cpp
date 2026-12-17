@@ -17,7 +17,7 @@
 // contact handler (0x496220 Collision_RigidContactHandler, pair categories 1-1 and 11-1) only when one of the pair's contact points moves at 5 or
 // more (v.v >= 25.0), then posts the collision message 0x3B, and Lara's handler of 0x3B (0x75A020 PhysicsRollStateImpl::HandleMessage) calls 0x4923C0 Collision_ApplyHazardContactDamage. [I]
 // which primitives take which way: those whose flag bytes 2-3 are not 0 (the flame jets, the roller sets, the weights'
-// under-plates, the ship's barrel run, the squib spheres) are overlap volumes; the others (crusher and door plates,
+// under-plates, the ship's barrel run) are overlap volumes; the others (crusher and door plates,
 // blades, spears, tentacles, the hammer) are solid collision and hurt only while they move at 5 units a second or
 // more [I: the unit, and that her own movement into a resting one does not count: the gate of Baldr's tomb is one
 // 2000 plate she walks up to; open: a Wine check of a walk into it].
@@ -136,6 +136,10 @@ void World::syncHazards() {
     }
     hazards_.clear();
     const auto add = [&](const script::Object& o, const physics::ObjectPhysics& p, int section) {
+        // PC 0x496360: Lara (7) vs model (3) goes through 0x48D700, vs bodies (1/6)
+        // through 0x48D590. Both require ObjectBase bit 3 before any contact damage.
+        // A damage amount alone does not make an explosion detector a player hazard.
+        if (!(p.oflags & 0x08)) return;
         for (const physics::Prim& prim : p.prims) {
             if (prim.damage == 0) continue;
             HazardShape h;
@@ -172,10 +176,19 @@ void World::syncHazards() {
 
 void World::tickHazards() {
     hazardHits_.clear();
+    // fx_steam_val_column vt14 posts 0x1D4 through larabase 58 before its separate damage command.
+    // Sensor hits need no collision shape and a damaging hit alone is not a request to lose one's grip.
+    for (const auto& e : script_.events())
+        if (e.kind == script::EventKind::PlayerMessage && e.target == 0x1D4) {
+            player_.forceSavingGrab();
+            break;
+        }
     if (hazardObjects_ != script_.objects().size()) syncHazards();
     if (hazards_.empty()) return;
     const PlayerState& s = player_.state();
-    const float r = player_.tuning().radius, top = player_.tuning().capsuleTop;
+    // Use the same clearance as movement. The standing capsule intersects a
+    // descending shutter even when the roll fits through the opening.
+    const float r = player_.tuning().radius, top = player_.capHeight();
     const vec3 a = s.pos + vec3(0, 0, r), b = s.pos + vec3(0, 0, std::max(top - r, r));
     int32_t struck = 0; // one message per attacker a tick
     for (HazardShape& h : hazards_) {

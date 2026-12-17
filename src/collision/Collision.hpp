@@ -29,8 +29,7 @@ struct Face {
     // (game/WallJump.cpp). Other bits unknown.
     uint16_t clientFlags = 0;
     uint8_t material = 0;     // raw +0x10; meaning unknown (surface/sound type?)
-    // The terrain group's TerrainGroupExtra flags 0x800 (kSkipPlayerRays): tru.exe's player rays skip the face
-    // (CollisionMesh::playerRay). loadLevelCollision sets it.
+    // Per-class terrain filters, independent of the remapped player, camera and sight masks.
     uint8_t rays = 0;
     uint16_t group = 0;       // terrain group index in the unit
 };
@@ -49,22 +48,18 @@ inline constexpr uint8_t kCameraMask = 0xA2;
 // 0x300 for bit 0x4000 (the camera, above), 0x40000 for bit 0x800000 (the sight ray, below), ... [O disassembly].
 // Every ray of the player code (0x6E7300 Engage_CheckLineOfSight, 0x6F3D40, 0x7013F0, 0x73xxxx, the hurdle and wall-hug tests 0x73DFF0 Hurdle_ClassifyPastLedge /
 // 0x74B920 WallHug_ShelfClass: 64 call sites) passes flags 0x2C19E7, which have bit 0x4; the enemy code's (0x61xxxx..0x67xxxx:
-// 0x42C11AB) have bit 0x8. Which class her capsule and ground check are is not decoded [U]. Two facts bound it:
-// l4_traprooms group 1 (0xE004CF00: 0x400 and 0x800, two faces across the crusher aisle's doorway) cannot be hers,
-// or the rattling house could not be entered; l2_junglehub group 2 (0xE005FB00: 0x800 without 0x400) is hers: under
-// Wine she stands on its face at -11766.5, 8508, 5617.6 (GameReal.SlopeJunglehubRampSeries). So [I]: a group flagged
-// with both bits, no character's by either ray class, is not Lara's collision; loadLevelCollision takes those
-// groups' faces out of kSolidMask, the default mask of every query (Lara, her rope, the bike's probes), and leaves
-// them the two bits below for the camera and the sight ray where those classes meet them. Groups flagged 0x800
-// alone stay hers although her own probe rays skip them in tru.exe (l4_pool group 3 over rock 1253, the wall behind
-// l2_puzzleroom ledge 476: open, COLLISION.md). [U] the classes of rigid bodies and of the bike (Jolt still builds
-// its terrain from every face).
+// 0x42C11AB) have bit 0x8. Lara's ground ray (0x71BC70 -> 0x5DCE20 -> 0x5DD033, Wine) passes 0x2E19E7,
+// also bit 0x4. Her class 7 proxy's terrain filter rejects 0x800 independently of 0x400 (0x48D2EC).
+// Groups with both bits stay out of general collision except for bike barriers. Camera and sight queries
+// keep their own bits on non-player faces.
 inline constexpr uint8_t kSolidMask = 0x77;
 // 0x4964EB registers 0x48D2D0 for class 7 (Lara) against terrain. It rejects 0x20000
-// groups even though the bike (class 11, 0x69CE70) meets them. Keep these terrain faces in
-// the general solid mask for the bike's probes but outside kLaraMask and kTerrainMask.
+// groups even though the bike (class 11, 0x69CE70) meets them. This bit also keeps 0x800-only
+// terrain in the general solid mask but outside kLaraMask and kTerrainMask.
 inline constexpr uint8_t kBikeTerrainBit = 0x10;
 inline constexpr uint8_t kSkipPlayerRays = 0x01; // Face::rays: TerrainGroupExtra 0x800 or 0x20000
+inline constexpr uint8_t kSkipVehicle = 0x02; // class 11 vs TerrainGroupExtra
+inline constexpr uint8_t kVehicleOnly = 0x04; // raw face mask was nonzero before the other query classes removed it
 // Objects tru.exe's player rays meet (0x493330 COLLIDE_RayQuery flags 0x2C19E7 query instances with flags & 0x180 through the filter
 // 0x48EBC0 Collision_PlayerRayObjectFilter [O disassembly]): an instance body passes only with ObjectBase oflags bit 0x08 (flags & 0x40 -> (*data) & 8),
 // the bit physics::solidShape marks as kSightObjectMask; Lara's own / attached / held instances, instances with +0x18
@@ -201,9 +196,9 @@ public:
     // front (playerRayOneSided's rule), so a ray starting on a floor and going up does not meet that floor.
     std::optional<Hit> raycast(vec3 origin, vec3 dir, float maxDist, uint8_t mask = kSolidMask, bool frontOnly = false) const;
     // raycast as tru.exe's player code casts its rays (0x493330 COLLIDE_RayQuery with ray flags 0x2C19E7: terrain faces with mask bit 1,
-    // and the ray filter 0x48EF50 drops terrain groups flagged 0x800 for rays with class bit 0x4 [O disassembly]): the
-    // faces of those groups (Face::rays & kSkipPlayerRays) are passed. Her capsule and ground check still meet them
-    // (their query class is not decoded: kSolidMask's note). Object shapes (dynamics) count only with
+    // and the ray filter 0x48EF50 drops terrain groups flagged 0x800 for rays with class bit 0x4 [O disassembly]).
+    // This includes the shelf casts (0x74B9E8 / 0x74BAA4), ledge floor (0x72898F, flags 0x3C19E7) and ground check
+    // (0x5DD033, flags 0x2E19E7), not arbitrary casts such as 0x442C11E3. Object shapes (dynamics) count only with
     // kPlayerRayObjectMask (oflags bit 0x08, tru.exe's object filter 0x48EBC0 Collision_PlayerRayObjectFilter).
     // objectFrontFaces (the chart drive): an object shape's face counts only when the ray enters through it, so a ray
     // starting inside an object's primitive box passes out of it [O-runtime: l1_ship_sinking_hall's hallway 1056 boxes
@@ -239,6 +234,7 @@ public:
     std::optional<bool> terrainGroupEnabled(uint32_t modelIndex) const;
     bool setTerrainGroupEnabled(uint32_t modelIndex, bool enabled);
     bool groupEnabledAt(uint32_t group) const { return group >= groupEnabled_.size() || groupEnabled_[group]; }
+    const std::vector<bool>& terrainGroupStates() const { return groupEnabled_; }
 
     // Merged mesh of several built meshes (World streaming: one per loaded unit) without rebuilding a BVH over all of
     // them: appendPart adds `part`'s vertices moved by `offset`, its faces and terrain groups, and its own BVH (bounds

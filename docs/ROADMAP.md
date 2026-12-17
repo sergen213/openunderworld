@@ -18,6 +18,12 @@ A feature is only "Tested" with automated tests in `tests/`, and only "Verified"
 
 ## Compatibility matrix
 
+For 0.80.0, the [puzzle checks](puzzles/TEST_RESULTS.md) cover the continuous
+Manor and Southern Mexico routes to Jan Mayen. [Checkpoint recovery](puzzles/CHECKPOINT_VALIDATION.md#xibalba-return-gate)
+includes the return gate and the workaround for saves that lost its unlock.
+The [remaining comparisons](puzzles/KNOWN_ISSUES.md) distinguish input runs
+from checks against the original Windows game.
+
 | Area | Status | Evidence | Tests | Known deviations |
 |---|---|---|---|---|
 | Mediterranean cave entrance: valve turns, opening and return visits | Tested | PC `0x6A5C50` → `0x69A900` → `0x5B1EA0` [O]; both routes reach checkpoint 779 | `ProgressionReal.EyeDoorSolvedByItsHandles`, `StreamReal.ReloadAtRevealEndNotifiesOnce` | A save already overwritten with reset turn counts cannot recover the original turns. |

@@ -136,6 +136,7 @@
   {"step": "two_pulls", "input": ["0.00 interact 1", "0.22 interact 0", "0.35 interact 1", "0.57 interact 0"], "duration": 0.6,
    "expect": [{"probe": "grapple.target", "eq": 751},
               {"probe": "grapple.stroke", "eq": 0},
+              {"probe": "grapple.rope", "min": 1850, "max": 2050, "note": "the hook stays on the streamed ring as the hinge turns; PC second release ~1934"},
               {"probe": "object.751.uberjoint.0", "min": 17, "max": 29},
               {"probe": "object.751.uber.1", "eq": 0},
               {"probe": "object.752.joint", "near": 0, "tol": 2}]},

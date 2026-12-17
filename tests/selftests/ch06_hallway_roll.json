@@ -1,9 +1,9 @@
 {
  "version": 1,
  "name": "ch06_hallway_roll",
- "chapter": "06 Realm of the Dead: the ship heels over, past the sliding cases to plane 1203 (docs/matrix/06_realm_of_the_dead.md C06-04)",
+ "chapter": "06 Realm of the Dead: the listing ship, barrel run and first valve wall (docs/matrix/06_realm_of_the_dead.md C06-04 .. C06-06)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/05realm.html",
- "note": "ch06_sinking_hall_door's steps, then on down the hall through the second tilt to plane 1203. Plane 1201 runs dispatcher 1199's first stage (hallway 1056 command 1: state 4, clip 0_10), plane 1202 the second (command 2: state 1, clip 10_30; cases 1177..1219 and barrel 1168 vt 55) [O data]. tru.exe under Wine (2026-11-20, private session from l1_ship_lower_hallway): held forward she stops at the hall's end by the lockers (lower-hallway frame 2755 15482 -693; ours stops there too); westward the cabinets block her at x ~-950 for y 15480..15690 and at y 14880, but along y ~15420 she runs down the tilted floor to the west wall (x -3031), and north from there up the slope plane 1203 fires (gone from the instance list) on the way to y 19190, z 207. The scenario of 2026-11-10 turned west at y 15930, where ours (and the hall) is walled off at x 1126. The barrel run beyond (planes 1079 / 1084, tracker 1077) is not played.",
+ "note": "ch06_sinking_hall_door's steps, then on down the hall through the second tilt to plane 1203. Plane 1201 runs dispatcher 1199's first stage (hallway 1056 command 1: state 4, clip 0_10), plane 1202 the second (command 2: state 1, clip 10_30; cases 1177..1219 and barrel 1168 vt 55) [O data]. tru.exe under Wine (2026-11-20, private session from l1_ship_lower_hallway): held forward she stops at the hall's end by the lockers (lower-hallway frame 2755 15482 -693; ours stops there too); westward the cabinets block her at x ~-950 for y 15480..15690 and at y 14880, but along y ~15420 she runs down the tilted floor to the west wall (x -3031), and north from there up the slope plane 1203 fires (gone from the instance list) on the way to y 19190, z 207. The scenario of 2026-11-10 turned west at y 15930, where ours (and the hall) is walled off at x 1126. Sprint north through plane 1078 and turn right before the barrels reach Lara. A late turn can kill her and return her to play before the run ends: check the entire step, not just her final health. Jump to bar 251 and up to the valve wheels.",
  "level": "l1_ship_lower_hallway",
  "spawn": [
   2842,
@@ -129,7 +129,8 @@
     {
      "probe": "player.dead",
      "eq": false
-    }
+    },
+    {"probe": "step.events", "seq": ["cross:1202>1202"]}
    ]
   },
   {
@@ -170,7 +171,103 @@
     {
      "probe": "player.dead",
      "eq": false
-    }
+    },
+    {"calls": ["1190:55"]}
+   ]
+  },
+  {
+   "step": "sprint_into_the_barrel_run",
+   "plan": ["run 90 8", "wait 1"],
+   "duration": 12,
+   "input": ["0 sprint 1"],
+   "until": {"probe": "player.pos.y", "min": 18650},
+   "expect": [
+    {"clips": ["sprint_loop"]},
+    {"probe": "step.events", "seq": ["cross:1078>1078"]},
+    {"probe": "step.calls", "seq": ["1076:54", "1077:60"]},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "sprint_right_past_the_barrels",
+   "input": ["0 sprint 1"],
+   "plan": ["run 0 9", "wait 1"],
+   "duration": 13,
+   "expect": [
+    {"probe": "combat.time_scale", "over": "min", "max": 0.5},
+    {"probe": "combat.time_scale", "eq": 1},
+    {"probe": "step.events", "seq": ["cross:1079>1079"]},
+    {"probe": "step.calls", "seq": ["1077:55", "1077:57", "1077:58", "1199:65", "1056:57", "1056:58", "1056:59"]},
+    {"probe": "object.1056.uber.0", "eq": 3},
+    {"probe": "object.1190.uber.0", "eq": 1},
+    {"probe": "player.pos.x", "min": 4400},
+    {"probe": "player.dead", "over": "all", "eq": false},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_to_the_first_shaft_bar",
+   "plan": ["go 4710 19260 40 walk", "face 90", "wait 0.4", "press jump", "wait 1.5"],
+   "duration": 14,
+   "expect": [
+    {"probe": "player.state", "eq": "hang"},
+    {"probe": "player.ledge", "eq": 251},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_to_the_valves",
+   "plan": ["press jump", "wait 1.5"],
+   "duration": 6,
+   "expect": [
+    {"visits": ["hang", "climb"]},
+    {"clips": ["ledgeb_jump_up", "DICE_B_Idle"]},
+    {"probe": "player.pos.z", "near": 1048, "tol": 5},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "climb_up_and_right",
+   "input": ["0.2 forward 1", "0.2 right 1", "2.5 forward 0", "2.5 right 0"],
+   "duration": 3,
+   "expect": [
+    {"clips": ["DICE_B_to_R_UpDiagR", "DICE_R_Idle"]},
+    {"probe": "player.state", "over": "all", "eq": "climb"},
+    {"probe": "player.pos.x", "near": 4881, "tol": 5},
+    {"probe": "player.pos.z", "near": 1207, "tol": 5},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "reach_right_onto_the_first_ladder",
+   "input": ["0.2 right 1", "0.6 right 0"],
+   "duration": 3,
+   "expect": [
+    {"clips": ["DICE_R_reach_right", "ladder_settle_right", "ladder_idle"]},
+    {"probe": "player.state", "eq": "ladder"},
+    {"probe": "player.ledge", "eq": 234},
+    {"probe": "player.pos.x", "near": 5273, "tol": 5},
+    {"probe": "player.pos.z", "near": 942, "tol": 10},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "climb_the_first_ladder",
+   "plan": ["run 90 0.5", "wait 1.5"],
+   "duration": 4,
+   "expect": [
+    {"clips": ["ladder_climb_up"]},
+    {"probe": "player.state", "eq": "ladder"},
+    {"probe": "player.ledge", "eq": 234},
+    {"probe": "player.pos.z", "min": 1140},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
    ]
   }
  ]

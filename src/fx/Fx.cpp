@@ -527,13 +527,18 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
             b.fadeIn = rd<uint8_t>(r, 0x25), b.fadeOut = rd<uint8_t>(r, 0x26);
             fx.ribbons.push_back(std::move(b));
         });
-        records(0x24, 0x28, 0xB8, [&](std::span<const uint8_t> r, const auto&, uint32_t) {
+        records(0x24, 0x28, 0xB8, [&](std::span<const uint8_t> r, const auto& aptrs, uint32_t off) {
             LightningDef l;
             auto v3 = [&](size_t o) { return glm::vec3(rd<int16_t>(r, o), rd<int16_t>(r, o + 2), rd<int16_t>(r, o + 4)); };
             l.id = rd<uint8_t>(r, 0x4D), l.kind = rd<uint8_t>(r, 0), l.life = rd<int16_t>(r, 2);
             l.birth = rd<uint8_t>(r, 0x4C) & 1, l.alphaBlend = (rd<uint8_t>(r, 0x4C) & 0xC0) == 0x40;
             l.offset = v3(0x10), l.segment = rd<int16_t>(r, 0x16), l.offset2 = v3(0x18), l.segment2 = rd<int16_t>(r, 0x20);
             l.segments = std::max(1, int(rd<uint8_t>(r, 0x22)));
+            // 0x5374D2 -> 0x5317E7..0x531882: the start/end texture lists each reserve one step.
+            const int repeat = rd<int8_t>(r, 0x4E);
+            const int caps = aptrs.contains(off + 0x90) + aptrs.contains(off + 0x94);
+            const float span = float(std::max(1, std::abs(repeat) - caps));
+            l.vStep = repeat < 0 ? 1.0f / span : span;
             l.width = rd<int16_t>(r, 0x24), l.width2 = rd<int16_t>(r, 0x52), l.glow = rd<int16_t>(r, 0x26), l.glow2 = rd<int16_t>(r, 0x54);
             l.wave = rd<int16_t>(r, 0x28), l.jag = rd<int16_t>(r, 0x2A);
             l.core = rd<uint32_t>(r, 0x2C), l.core2 = rd<uint32_t>(r, 0x30), l.outer = rd<uint32_t>(r, 0x34), l.outer2 = rd<uint32_t>(r, 0x38);
@@ -556,12 +561,19 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
         }
     }
     if (base >= 0) try { // segments / HInfo markers of the object's model (unit FX point sets bring their own)
-        const auto phys = physics::loadObjectPhysics(drm);
-        fx.segments = phys.segments;
-        for (const auto& m : phys.hmarkers) {
-            glm::mat4 r = glm::translate(glm::mat4(1), m.pos);
-            r = glm::rotate(r, m.rot.x, {1, 0, 0}), r = glm::rotate(r, m.rot.y, {0, 1, 0}), r = glm::rotate(r, m.rot.z, {0, 0, 1});
-            fx.markers.emplace(m.id, ObjectFx::Marker{m.segment, r});
+        auto phys = physics::loadObjectPhysics(drm);
+        fx.segments = std::move(phys.segments);
+        // 0x46DACC..0x46DB9A: after the current model, search the other HInfo lists by id. Uber clips
+        // share one FX object; sa_uo_light_beams has its mirror and crystal markers on models 1..4.
+        // Keep the primary model's entries on collision and apply the playing section's pose in frame().
+        const uint32_t count = phys.physClass == 79 && !fx.clips.empty() ? rd<uint16_t>(drm.sections[size_t(base)].data, 0xA0) : 1;
+        for (uint32_t model = 0; model < count; ++model) {
+            if (model) phys = physics::loadObjectPhysics(drm, model);
+            for (const auto& m : phys.hmarkers) {
+                glm::mat4 r = glm::translate(glm::mat4(1), m.pos);
+                r = glm::rotate(r, m.rot.x, {1, 0, 0}), r = glm::rotate(r, m.rot.y, {0, 1, 0}), r = glm::rotate(r, m.rot.z, {0, 0, 1});
+                fx.markers.emplace(m.id, ObjectFx::Marker{m.segment, r});
+            }
         }
     } catch (const std::exception& e) {
         if (warnings) warnings->push_back(std::string("effect segments: ") + e.what());
@@ -1670,14 +1682,17 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
                 side = glm::normalize(side) * 0.5f;
                 const float t0 = float(i) / float(n), t1 = float(i + 1) / float(n);
                 Sprite sp{};
-                sp.quad = true, sp.pull = 1, sp.u1 = sp.v1 = 1, sp.tex = tex;
+                // 0x531E4A..0x531E7B, 0x532E06..0x532EA9: U across the strip, V advances along it.
+                // Texture 131 is transparent at both U edges; running U along each step cuts the beam into dots.
+                sp.quad = true, sp.pull = 1, sp.u1 = 1, sp.tex = tex;
+                sp.v1 = float(i) * d.vStep, sp.v0 = float(i + 1) * d.vStep;
                 sp.depth = depth - float(band); // core drawn after (over) the glow
                 sp.blend = uint8_t(d.alphaBlend ? Blend::Alpha : Blend::Additive);
                 const float wa = glm::mix(w0, w1, t0), wb = glm::mix(w0, w1, t1);
-                sp.q[0] = p0 - side * wa, sp.q[1] = p1 - side * wb, sp.q[2] = p1 + side * wb, sp.q[3] = p0 + side * wa;
+                sp.q[0] = p0 + side * wa, sp.q[1] = p0 - side * wa, sp.q[2] = p1 - side * wb, sp.q[3] = p1 + side * wb;
                 const uint32_t ca = scaleRgba(lerpRgba(c0, c1, t0), k * zfade(p0), d.alphaBlend);
                 const uint32_t cb = scaleRgba(lerpRgba(c0, c1, t1), k * zfade(p1), d.alphaBlend);
-                sp.corner[0] = sp.corner[3] = ca, sp.corner[1] = sp.corner[2] = cb;
+                sp.corner[0] = sp.corner[1] = ca, sp.corner[2] = sp.corner[3] = cb;
                 sprites.push_back(sp);
             }
         }

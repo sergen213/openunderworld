@@ -3,7 +3,7 @@
  "name": "natla_fight",
  "chapter": "Out of Time: into the arena, the fight's first phase starts",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/20outoftime.html",
- "note": "l7_yggdrasil_end from the unit's start, input only. The first walkway ends in a ledge (she comes to hang; Drop lets go), a ramp runs down into arena volume 8303: its script plays 320_hel_boss (cinematic object 8261; skipped here, its events and placement run), whose end breaks buttress A, sends the three Thor towers back on their joint motors (uber section 0 -> state 3) and leaves Lara on the middle ring's entry walkway. No zone volume holds her there, so Natla (8403, visible) throws nothing; the pool 8309 lies at its marker far below. The walkway ends over the rings: running on she comes to hang on its edge. The rings themselves (fireballs, patches, yetis) are not reachable by input yet: docs/GAMEPLAY.md \"Natla\".",
+ "note": "l7_yggdrasil_end from the unit's start, input only. The first walkway ends in a ledge (she comes to hang; Drop lets go), a ramp runs down into arena volume 8303: its script plays 320_hel_boss (cinematic object 8261; skipped here, its events and placement run), whose end breaks buttress A, sends the three Thor towers back on their joint motors (uber section 0 -> state 3) and leaves Lara on the middle ring's entry walkway. No zone volume holds her there, so Natla (8403, visible) throws nothing; the pool 8309 lies at its marker far below. The walkway ends over the rings: running on she comes to hang on its edge. For the timed jump onto stone 8368 and the descent to the first panel see ch21_platform_ride.",
  "level": "l7_yggdrasil_end",
  "steps": [
   {

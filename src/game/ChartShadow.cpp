@@ -139,7 +139,8 @@ struct Shadow::Impl : ChartContext, PlayerDriver {
         case 42: return Sprint;
         // 112 (context 14), 34 (context 17), 79 (context 0): control 2 = virtual button 0, Interact
         // (openunderworld-work/gameplaygoal/melee/am.txt A89 / A103 / A119) [O]; the contexts are not modelled [I].
-        case 99: case 32: case 44: case 48: case 75: case 112: case 34: case 79: return Interact;
+        // A125: 41 (context 19, hand over hand on a pole) also uses control 2.
+        case 99: case 32: case 44: case 48: case 75: case 112: case 34: case 79: case 41: return Interact;
         case 46: return Grapple;
         case 25: case 37: return ManualAim;
         case 102: return Grenade;

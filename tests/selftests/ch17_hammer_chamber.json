@@ -81,6 +81,8 @@
      ],
      "note": "the hammer chamber volume"
     },
+    {"probe": "step.events", "seq": ["cross:6866>6866", "activate:6866>6846", "cinematicend:6846>6846"]},
+    {"calls": ["6846:58", "6846:60"], "note": "The chamber scene runs its end handlers before the chapter handoff."},
     {
      "probe": "world.chapter",
      "eq": 6
@@ -105,6 +107,8 @@
      "probe": "weapon.current",
      "eq": "thorhammer"
     },
+    {"probe": "world.checkpoint", "eq": 7652, "note": "The ship introduction leaves her at the bow, not the adjacent stairs."},
+    {"probe": "enemies.count", "eq": 0},
     {
      "probe": "world.unit",
      "eq": "l6_ship_exterior"

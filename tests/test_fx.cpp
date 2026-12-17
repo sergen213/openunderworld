@@ -306,6 +306,50 @@ TEST(FxReal, MarkerSegmentsResolve) {
     EXPECT_GT(glm::length(a - b), 50.0f); // a line, not a point
 }
 
+// The five sa_uo_light_beams sections have no drawable mesh. Their class-3 clip events join HInfo markers
+// on separate models. Resolving only model 0 collapses the reflections and the final beam onto the intro origin.
+TEST(FxReal, BhogavatiBeamClipsMeetAtMirrorsAndCrystal) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    fx::Library lib(bf);
+    const auto fx = lib.get("sa_uo_light_beams");
+    ASSERT_TRUE(fx);
+    const glm::vec3 right{881.2f, 591.7f, -6857.8f}, left{-1656.3f, 580.1f, -6856.3f}, crystal{-392.8f, 1841, -7103.2f};
+    auto path = [&](const char* name, glm::vec3 a, glm::vec3 b, float repeats = 1.0f) {
+        SCOPED_TRACE(name);
+        const auto* clip = fx->clip(name);
+        ASSERT_TRUE(clip);
+        const auto bolt = std::find_if(clip->begin(), clip->end(), [](const auto& e) { return e.effect() && e.cmd.type == 9; });
+        ASSERT_NE(bolt, clip->end());
+        EXPECT_LT(glm::distance(glm::vec3(fx->frame(int16_t(bolt->cmd.a2))[3]), a), 1.0f);
+        EXPECT_LT(glm::distance(glm::vec3(fx->frame(int16_t(bolt->cmd.a3))[3]), b), 1.0f);
+
+        // Texture 131 fades to zero at U=0 and 1. Those edges must run along the shaft, not cut it into dots.
+        fx::System s;
+        ASSERT_TRUE(s.runCommand(fx, bolt->cmd, glm::mat4(1), -2));
+        s.tick({0, 0, 0});
+        render::Camera cam;
+        cam.position = (a + b) * 0.5f + glm::vec3(16000, 0, 0);
+        cam.lookAt((a + b) * 0.5f);
+        std::vector<render::FxVertex> vertices;
+        std::vector<render::FxBatch> batches;
+        s.build(cam, 1.0f, vertices, batches);
+        ASSERT_FALSE(vertices.empty());
+        const auto side = glm::cross(b - a, a - cam.position);
+        for (const auto& v : vertices) {
+            const auto p = glm::vec3(v.pos[0], v.pos[1], v.pos[2]) - a;
+            const float t = glm::dot(p, b - a) / glm::dot(b - a, b - a);
+            ASSERT_FLOAT_EQ(v.uv[0], glm::dot(p, side) > 0 ? 0.0f : 1.0f);
+            ASSERT_NEAR(v.uv[1], repeats * t, 0.001f);
+        }
+    };
+    path("shiva_right_short", {3059.1f, 8348.7f, 2766.1f}, right);
+    path("shiva_left_short", {-3312.4f, 8123.6f, 3344.3f}, left);
+    path("mirror_right_short", right, crystal);
+    path("mirror_left_short", left, crystal);
+    path("kali_strong", {-388.5f, 7671.6f, -6948.5f}, crystal, 30.0f);
+}
+
 TEST(FxReal, EveryFxObjectParses) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());

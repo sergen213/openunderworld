@@ -765,6 +765,7 @@ public:
     void addVelocity(vec3 v) { s_.vel += v; }
     void letGo() { startFall(vec3(0)); } // what she held or stood on is gone (a breakable broke): she falls from here
     void setSavingGrabSeconds(float s) { t_.savingGrabSeconds = s; }
+    void forceSavingGrab(); // lara.drm event 0x1D4, independent of the fall-height test
     void setWaveSeconds(double s) { waveSeconds_ = s; } // the sea waves' clock (waterSurface), set by World each tick
     // The orbit camera's view yaw and look pitch (rad, + = up), set by World each tick: under water the stick's forward
     // share swims along the pitch and the dodges read the stick as on screen (Player::swim). The yaw of the tick before
@@ -890,6 +891,8 @@ public:
     bool gripping() const { return s_.state == State::Block && s_.clip != "obj_block_grab" && s_.clip != "thor_engage"; } // grab clip done
     // Water: the volume overlapping the water probe box at `feet` (index into the collision markup), else -1.
     int waterAt(vec3 feet) const;
+    float capHeight() const;        // capsule height (crouched or standing)
+    float contactDepthWith(int32_t uid) const; // deepest proxy contact with this instance, in world units
     bool roomToStand() const; // the crouched capsule can grow to the standing one (no PSCCF_LowCeiling)
     // tru.exe 0x7594C0 WallJump_Probe == 2 as tryWallJump tests it (WallJump.cpp): the wall hit of the lower ray, nullopt when no wall
     // a free jump can plant her feet on is ahead (chart condition 0x203 reads it too).
@@ -1018,7 +1021,6 @@ private:
     vec3 advanceRoot(float dt); // world root delta; the clip's root Z rotation turns the yaw
     vec3 forward() const;
     vec3 toWorld(vec3 model) const; // model-space vector -> world, by yaw
-    float capHeight() const;        // capsule height (crouched or standing)
     enum class Floor { Stand, Slide, Steep };
     Floor floorKind(const collision::Hit& g) const;        // tru.exe 0x5DCE20 Instance_GroundCheck's verdict on the face under her
     bool standable(vec3 p, const collision::Hit& g) const; // floor hit under p supports standing
@@ -1178,7 +1180,7 @@ private:
     void poleTop(vec2 move, bool jumpPressed, bool dropPressed, float dt); // State::Perch on a pole (markup 4 / 6)
     void beam(vec2 move, bool jumpPressed, bool dropPressed, bool sprint, float dt);
     void advanceOnBeam(const collision::Markup& m, float dt);
-    JumpTarget beamLanding(float heading) const;
+    MarkupFound beamLanding(float heading) const;
     bool startBeamJump(vec2 move, float remain); // the beam's jumps (false: none, the stick back)
     bool beamContinues(vec3 e, vec2 d) const; // another beam or a floor takes her on from the beam's end e walking along d
     // Balance beam off balance (Player.cpp): the about-to-fall state's balance controller, falling off to the left / right
@@ -1199,6 +1201,8 @@ private:
     // Free climbing (src/game/Climb.cpp): attach from the ground (jump) or the air, then climb().
     bool tryClimb(bool fromAir);
     bool hangHold(float up, bool jumpPressed, float dt); // Up from a lip to a rock hold, or settle on the lip below a hold
+    bool settleOnHold(int i, int side); // after a reach from a ledge (0) or ladder (-1 left, 1 right)
+    void beginHoldFlight(int32_t target, float frames, vec3 outward);
     bool hangJumpToHold(); // Hang: the jump up onto a free-climb hold over the ledge (Climb.cpp)
     bool warpStep(float dt); // the clip carries her climbFrom -> climbTo (climbing, ladder climb-off); true when done
     void climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt);
@@ -1997,7 +2001,7 @@ public:
     // camera().target is where it looks: that point (while swimming the look tracker's point, which trails it) moved by
     // a trigger's look offset (commands 0x1A / 0x1C) and turned toward the focus points (World.cpp).
     vec3 cameraPivot() const { return pivot_; }
-    // The gameplay camera is so near her that tru.exe does not draw her (World.cpp).
+    // A scripted reveal hides her, or the gameplay camera is inside her (World.cpp).
     bool cameraHidesLara() const;
     // The trigger volume whose level camera record (command 0x12) the orbit camera follows now, if any.
     std::optional<int32_t> cameraRecordVolume() const {
@@ -2184,6 +2188,7 @@ private:
     void syncObjects();          // script objects -> collision dynamics + physics bodies (after units change)
     void tickObjects(float dt);  // physics step, dynamics follow their objects, Lara rides what she stands on
     void poseColliders();        // every collider's transform from its object's state now (syncObjects, tickObjects)
+    void poseInstanceCollider(size_t i, const script::Object& o);
     void tickJoints(float dt); // script multibody joints: positions and range watches (Objects.cpp)
     // A class-34 joint's limit as tickJoints applies it: the body's joint limit, `multibody` 77 / 75 overrides (degrees).
     std::pair<float, float> scriptJointLimit(const script::Object& o);
@@ -2230,7 +2235,6 @@ private:
     // + its script reactions; `section` >= 0: an uber receptacle's section (uberInsert)
     void attachPortable(script::Object& portable, const script::Object& receptacle, int segment, int section = -1);
     void placePortables();                 // portables placed in receptacles (Object::placedIn) insert themselves
-    void tickInserted(float dt);           // a hanging pole moves its receptacle's slider
     void poseInserted(bool markupOnly = false); // rebuild a pole's grip without advancing the receptacle or its inserted body
     // Objects' model markup (physics::ObjectPhysics::markup) in col_, placed by the object's collider each tick: ledges
     // on push blocks, cog rings, breakable ledges move with their instance (tru.exe markup boxes owned by the instance).
@@ -2496,7 +2500,7 @@ private:
     // The world frame of the model segment each object markup rides, as last placed (tickObjectMarkup): Lara on one
     // is carried by its change (tickObjects). Not saved: one tick's motion.
     std::map<std::pair<int32_t, int>, glm::mat4> objectMarkupFrame_;
-    std::map<int32_t, float> slides_;
+    std::map<int32_t, physics::Joint1> slides_; // inserted portable's slider by receptacle uid
     // Rigid doors on a cylindrical joint (marker kind 2, l4_ballcourt 6505): position along the joint (units, World::
     // tickObjects), held within the `multibody` 77 limit 1 (kept in multibodyLo_ / Hi_ like the hinges' radians).
     std::map<int32_t, float> doorSlides_;
@@ -2628,6 +2632,7 @@ private:
         std::vector<UberWatch> watches;
         bool intangible = false;            // action 5: instance +0x18 flags_18 bit 0x20000000, collision callbacks skip it
         bool grappleOff = false;            // action 0x1A / 0x19: instance +0x1C flags_1C bit 2 set / cleared, not a grapple target
+         vec3 origin{0}; // intro position in the frame of the retained physics state
     };
     std::map<int32_t, UberRuntime> uberRuntime_;
     std::vector<std::pair<int32_t, uint32_t>> uberEvents_; // (uid, event index) for the script's vt 54
@@ -2771,10 +2776,10 @@ std::optional<Spawn> findSpawn(const cdc::BigfileSet& bigfile, const cdc::Drm& u
 // for each `watervolume` instance (0x5D7130 TRMarkupManager::AddWaterVolumeBox): its intro data's box around the instance, surface = top.
 // points = {AABB min, AABB max (max.z = surface), centre, half extents, (cos yaw, sin yaw, 0), 4 x wave (kx, ky, speed),
 // 4 x (height, 0, 0) (zero without waves: data +0x4E flags bit 1), then the current: kWaterSink / kWaterSource positions,
-// kWaterFlow (strength in units per 30 Hz frame, radius, horizontal only), kWaterIds (source, sink marker ids, signed priority)
-// (docs/GAMEPLAY.md "Water").
+// kWaterFlow (strength in units per 30 Hz frame, radius, horizontal only), kWaterIds (source, sink marker ids, signed priority),
+// optional kWaterSurfaceIntro (linked instance UID in x). See docs/GAMEPLAY.md "Water".
 std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const cdc::Drm& unit);
-inline constexpr size_t kWaterSink = 13, kWaterSource = 14, kWaterFlow = 15, kWaterIds = 16;
+inline constexpr size_t kWaterSink = 13, kWaterSource = 14, kWaterFlow = 15, kWaterIds = 16, kWaterSurfaceIntro = 17;
 // The current at `p` in volume `m` (tru.exe 0x6ACB60 WaterVolume_GetFlow), units/s; zero for still water and two-point markups.
 vec3 waterFlow(const collision::Markup& m, vec3 p);
 // `p` inside water box `m` (a findWater markup) grown by `grow` per axis in the box frame.

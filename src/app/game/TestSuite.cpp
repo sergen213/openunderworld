@@ -18,14 +18,19 @@ namespace fs = std::filesystem;
 using nlohmann::json;
 
 namespace {
-struct Scenario { std::string_view name, contents; };
+struct Scenario {
+    // Joined campaigns can exceed the compiler's constexpr loop limit for strlen.
+    template<size_t N>
+    constexpr Scenario(std::string_view id, const char (&jsonText)[N]) : name(id), contents(jsonText, N - 1) {}
+    std::string_view name, contents;
+};
 constexpr Scenario scenarios[] = {
 #include "Scenarios.inc"
 };
 
 bool puzzleScenario(std::string_view name) {
     if (name.starts_with("ch") || name.starts_with("prologue_") || name.starts_with("natla_")) return true;
-    for (const auto extra : {"carry_throw", "death_respawn", "gauntlet_move", "gauntlet_pillar", "grapple_swing",
+    for (const auto extra : {"campaign_yacht", "carry_throw", "death_respawn", "gauntlet_move", "gauntlet_pillar", "grapple_swing",
                              "kraken_kill", "moving_markup", "push_block", "puzzle_pole_block_door", "rappel",
                              "save_load", "save_load_bedroom_doors", "treasure_urn", "urn_kick", "wall_run"})
         if (name == extra) return true;

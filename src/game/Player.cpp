@@ -174,13 +174,15 @@ constexpr float kBeamJumpUpVz = 1611.8f;   // Wine s19_sprint S295: the beam's v
 constexpr float kBeamStopDist = 100.0f;    // [I] Player::beam: the walk / sprint stops this far from a beam's open end
 constexpr float kBeamSprintRate = 0.8064f; // Wine s19_sprint: the sprint layer's rate (c0 +0x50)
 // Moves (seg, t) by `ds` along the polyline, crossing joints; true if it stopped at an end.
-bool moveAlong(const collision::Markup& m, int& seg, float& t, float ds) {
+bool moveAlong(const collision::Markup& m, int& seg, float& t, float ds, float* remaining = nullptr) {
     t += ds;
     while (t > segLen(m, seg) && size_t(seg) + 2 < m.points.size()) t -= segLen(m, seg++);
     while (t < 0 && seg > 0) t += segLen(m, --seg);
     const float len = segLen(m, seg);
     const bool end = t < 0 || t > len;
-    t = std::clamp(t, 0.0f, len);
+    const float clamped = std::clamp(t, 0.0f, len);
+    if (remaining) *remaining = t - clamped;
+    t = clamped;
     return end;
 }
 bool isPole(const collision::Markup& m) { return m.type == 4 || m.type == 6; } // pole, horizpole (MUD 0x8000000 / 0x2000000)
@@ -804,9 +806,10 @@ vec3 Player::slide(vec3 pos, vec3 delta, float bottom, bool horizontalNormals) c
 // slide-flagged face with L <= nz <= U and nz < 1 is a
 // slope slide (message 0x1CA; Lara +0x11D0 slopeSlideKind = kind, +0x11CF slideFlag, the chart's PSCCF_OnSlopeSlide); any face with 0 < nz < L
 // is too steep (message 0x1C9) unless flagged 0x0020 (never tested, when not slide-flagged) or 0x0100 (stood on).
-// [U] object faces (their flags come from the object: masks 0xA00 / 0x400 / 0x20): taken as unflagged.
+// solidShape translates the object's slide flags; its steepness overrides remain [U].
 Player::Floor Player::floorKind(const collision::Hit& g) const {
-    const uint16_t cf = g.dynamic < 0 && g.face < col_.faces.size() ? col_.faces[g.face].clientFlags : uint16_t(0);
+    const auto& faces = g.dynamic < 0 ? col_.faces : col_.dynamics[g.dynamic].shape->faces;
+    const uint16_t cf = g.face < faces.size() ? faces[g.face].clientFlags : uint16_t(0);
     const float nz = g.normal.z;
     const bool flagged = cf & collision::kClientSlide;
     if (flagged && nz >= t_.minFloorNormalZ && nz <= t_.slideMaxNormalZ && nz < 1.0f) return Floor::Slide;
@@ -908,6 +911,35 @@ static std::optional<AirCapsule> airCapsule(const ProxyTarget& p) {
     if (!p.upright || (std::abs(p.radius - 79.0139f) < 0.01f && std::abs(p.cylinder - 189.633f) < 0.01f && glm::length(p.offset) < 0.01f)) return std::nullopt;
     const float cz = kProxyCentre + p.offset.z, half = 0.5f * p.cylinder;
     return AirCapsule{p.radius, cz - half - p.radius, cz + half + p.radius, -p.offset.y};
+}
+
+// S294 starts from standing. Movement and contact queries use the same
+// 0x490E60 ramp, derived from flight time without additional proxy history.
+static std::optional<AirCapsule> runningJumpCapsule(const PlayerState& s, const AnimLibrary& anims) {
+    if (s.state != State::Jump || s.jumpQuery != 1 || s.jumpAimed || swanClip(s.clip) || !anims.runningJumpProxy) return std::nullopt;
+    ProxyTarget current;
+    current.approach(*anims.runningJumpProxy, s.jumpTime);
+    return airCapsule(current);
+}
+
+float Player::contactDepthWith(int32_t uid) const {
+    // 0x4954C0 collects contacts on the proxy, not the floor probe at the feet.
+    // 0x48CB6E copies signed separation before the movement solver's 2-unit allowance.
+    const auto shape = runningJumpCapsule(s_, anims_);
+    const float radius = shape ? shape->radius : t_.radius;
+    const vec3 origin = s_.pos + (shape ? forward() * shape->fwd : vec3(0));
+    const float top = (shape ? shape->top : capHeight()) - radius;
+    const float bottom = std::min(top, (shape ? shape->bottom : kProxyBottom) + radius);
+    const vec3 a = origin + vec3(0, 0, bottom), b = origin + vec3(0, 0, top);
+    float depth = 0;
+    for (const auto& d : col_.dynamics) {
+        if (d.id != uid || !d.shape) continue;
+        const auto local = glm::transpose(glm::mat3(d.transform));
+        const vec3 pos(d.transform[3]);
+        for (const auto& h : d.shape->overlapCapsule(local * (a - pos), local * (b - pos), radius, collision::kPlayerRayObjectMask))
+            depth = std::max(depth, radius - h.t);
+    }
+    return depth;
 }
 
 float Player::groundCheckAbove(float half) const {
@@ -1104,6 +1136,14 @@ static bool rappelToLip(const PlayerState& s) {
     return s.state == State::Jump && s.jumpQuery == 53 && s.jumpAimed && s.aimMarkup >= 0 && s.aimPerch && s.aimClass == 2;
 }
 
+// A rounded lower cap resting on a slope holds the root above its surface.
+// Project the cap's separation along the vertical probe to reach that plane.
+// Keep the short probe on other contacts: the edge of a shelf is not a floor.
+static float supportDepth(bool slide, vec3 normal, vec3 bottom, float radius) {
+    if (!slide) return kSkin + 2;
+    return std::max(kSkin, (radius + kSkin - glm::dot(normal, bottom)) / normal.z) + 2;
+}
+
 void Player::airMove(float dt, vec2 move) {
     const vec3 prevPos = s_.pos;
     // tru.exe integrator 0x5DB370 Instance_IntegrateVelocity: pos += v t + a t^2 / 2; v += a t (constant acceleration, exact for any t).
@@ -1118,13 +1158,7 @@ void Player::airMove(float dt, vec2 move) {
     s_.vel.z -= t_.gravity * dt;
     vec3 p = s_.pos;
     bool propped = false; // something under the capsule this tick
-    // S294 starts from standing. Use flight time so restoring mid-jump gives the same 0x490E60 ramp.
-    std::optional<AirCapsule> shape;
-    if (s_.state == State::Jump && s_.jumpQuery == 1 && !s_.jumpAimed && !swanClip(s_.clip) && anims_.runningJumpProxy) {
-        ProxyTarget current;
-        current.approach(*anims_.runningJumpProxy, s_.jumpTime);
-        shape = airCapsule(current);
-    }
+    const auto shape = runningJumpCapsule(s_, anims_);
     const float radius = shape ? shape->radius - 2.0f : t_.radius;
     const vec3 shift = shape ? vec3(xy(forward()) * shape->fwd, 0) : vec3(0);
     const vec3 bottom = shift + vec3(0, 0, (shape ? shape->bottom : 0) + radius);
@@ -1136,12 +1170,32 @@ void Player::airMove(float dt, vec2 move) {
         p += d * hit->t + n * kSkin;
         propped |= n.z > 0.2f;
         if (n.z >= t_.slideMinNormalZ && s_.vel.z <= 0) {
-            // Floor-like contact: land only with a floor under the root. A capsule resting on an edge's corner
-            // has none (walking slowly off a ledge used to alternate Fall/Land there): it slides off instead.
-            if (auto g = col_.groundProbe(p + vec3(0, 0, t_.radius), t_.radius + kSkin + 2)) {
+            // S294 raises the lower cap. A shelf supporting it can be above the standing
+            // radius (the Kraken pool steps), so probe from that cap's centre. Still
+            // require a floor beneath the root, not merely a corner under the rim.
+            const float above = std::max(t_.radius, bottom.z);
+            const float below = supportDepth(floorKind(*hit) == Floor::Slide, n, bottom, radius);
+            if (auto g = col_.groundProbe(p + vec3(0, 0, above), above + below)) {
                 s_.pos = vec3(p.x, p.y, g->point.z);
+                // The solid cap of a perch can intercept the last tick of the aimed arc.
+                // Prefer S829 to a floor landing only on the target's own plane.
+                if (s_.jumpQuery == 48 && s_.jumpAimed && s_.aimMarkup >= 0 && s_.aimLeft <= 0) {
+                    const auto& m = col_.markup[size_t(s_.aimMarkup)];
+                    if (m.type == 13 && std::abs(pointOn(m, s_.aimSeg, s_.aimT).z - s_.pos.z) <= kSkin && tryPerch(true)) return;
+                }
                 if (standable(p, *g)) { land(move); return; }
                 if (g->normal.z >= t_.slideMinNormalZ) { startSlide(s_.vel); return; }
+            } else if (s_.state == State::Jump && s_.jumpAimed && s_.aimMarkup >= 0 && s_.aimLeft <= 0 &&
+                       n.z >= t_.minFloorNormalZ && col_.markup[size_t(s_.aimMarkup)].type == 14) {
+                // 0x74C110 attaches the jump target (0x707B90). At a sloping beam's tip the cap
+                // can land before the root crosses the line. Require the target to lie on the
+                // supporting contact plane [I], not just within reach through a higher obstacle.
+                const vec3 target = pointOn(col_.markup[size_t(s_.aimMarkup)], s_.aimSeg, s_.aimT);
+                const float gap = glm::dot(p + bottom - target, n) - (radius + kSkin);
+                if (std::abs(gap) <= kSkin && glm::distance(p, target) <= t_.beamAttach) {
+                    s_.pos = target;
+                    if (tryBeam("bbeam_jumpland", true)) { s_.fallHeight = s_.fallStartZ - s_.pos.z; return; }
+                }
             }
             if (n.z >= t_.minFloorNormalZ && glm::length(xy(n)) > 1e-4f) {
                 const vec2 out = glm::normalize(xy(n));
@@ -1299,6 +1353,10 @@ bool Player::tryGrab(vec3 prevPos) {
             s_.state = State::Hang;
             s_.savingGrab = saving ? t_.savingGrabSeconds : 0.0f;
             play(saving ? "ledgeb_bad_attach_M" : hangClip("ledgeb_attach_M"), false);
+            // This physical catch seats her immediately. Only an aimed HangJump
+            // seeds the q37 attach blend; a free grapple leap can still carry
+            // the previous perch's query and otherwise blend from that old lip.
+            if (s_.jumpQuery == 37) s_.jumpQuery = 0;
             placeOnLedge();
             return true;
         }
@@ -1410,19 +1468,49 @@ float jointTurn(const collision::Markup& m, int seg) { // the polyline's turn fr
     const vec2 a = segDir(m, seg), b = segDir(m, seg + 1);
     return std::atan2(a.x * b.y - a.y * b.x, glm::dot(a, b));
 }
+
+// 0x5D0090 -> 0x5D0040 -> 0x5CFF10 also walks other active markup. Its callback 0x5CF760 emits
+// corner events (0x5C9170: |cross| > 0.5) on distinct ledges. At a seam the 3-D distance test
+// is < 20 (0x5CFC87, 0x5CFDDF). [I] Match oriented ends, nearest first; never weld the pieces:
+// each can break independently between the two phases of a turn.
+std::pair<int, int> cornerExit(std::span<const collision::Markup> rails, int index, int seg, bool end) {
+    const auto& m = rails[size_t(index)];
+    const int to = end ? seg + 1 : seg - 1;
+    if (to >= 0 && size_t(to) + 1 < m.points.size()) return {index, to};
+    if (m.type != 1 || (collision::mud(m) & 0x40000004u) != 0x40000000u) return {-1, -1};
+    const vec3 vertex = end ? m.points.back() : m.points.front();
+    const vec2 a = segDir(m, seg);
+    float best = 20.f * 20.f;
+    std::pair<int, int> exit{-1, -1};
+    for (size_t i = 0; i < rails.size(); ++i) {
+        const auto& next = rails[i];
+        if (i == size_t(index) || next.type != 1 || next.points.size() < 2) continue;
+        const vec3 gap = vertex - (end ? next.points.front() : next.points.back());
+        const float d2 = glm::dot(gap, gap);
+        if (d2 >= best || (collision::mud(next) & 0x40000004u) != 0x40000000u) continue;
+        const int dst = end ? 0 : int(next.points.size()) - 2;
+        if (segLen(next, dst) <= 1e-4f) continue;
+        const vec2 b = segDir(next, dst);
+        if (std::abs(a.x * b.y - a.y * b.x) <= 0.5f) continue;
+        best = d2;
+        exit = {int(i), dst};
+    }
+    return exit;
+}
 } // namespace
 
 bool Player::startHangCorner(int seg, float along, float lateral) {
     const auto& m = col_.markup[size_t(s_.ledge)];
-    const int joint = along > 0 ? seg : seg - 1, to = along > 0 ? seg + 1 : seg - 1;
-    if (joint < 0 || size_t(joint) + 2 >= m.points.size() || std::abs(jointTurn(m, joint)) <= kCornerTurn) return false;
+    const auto [index, to] = cornerExit(col_.markup, s_.ledge, seg, along > 0);
+    if (index < 0 || (index == s_.ledge && std::abs(jointTurn(m, std::min(seg, to))) <= kCornerTurn)) return false;
+    const auto& next = col_.markup[size_t(index)];
     const vec2 dir = segDir(m, seg), out = vec2(-dir.y, dir.x) * s_.ledgeSide;
-    const bool concave = glm::dot(segDir(m, to) * (along > 0 ? 1.0f : -1.0f), out) > 0; // the next wall comes round to her
+    const bool concave = glm::dot(segDir(next, to) * (along > 0 ? 1.0f : -1.0f), out) > 0; // the next wall comes round to her
     const bool mirror = lateral < 0;
     s_.ledgeSeg = seg;
     s_.ledgeT = along > 0 ? segLen(m, seg) : 0.0f;
     const float yawA = attachPose(s_.ledge, seg, s_.ledgeT, s_.ledgeSide).second;
-    const float yawB = attachPose(s_.ledge, to, along > 0 ? 0.0f : segLen(m, to), s_.ledgeSide).second;
+    const float yawB = attachPose(index, to, along > 0 ? 0.0f : segLen(next, to), s_.ledgeSide).second;
     const float mid = yawA + wrapAngle(yawB - yawA) * 0.5f;
     const anim::Clip* idle = anims_.find(concave ? "ledgeb_concave_idle" : "ledgeb_convex_idle");
     vec3 hands = idle ? anims_.handsAt(*idle, 0).value_or(anims_.hangHandOffset) : anims_.hangHandOffset;
@@ -1483,11 +1571,19 @@ bool Player::hangCorner(float lateral, float fw, bool jumpPressed, float dt) {
 
 // Phase 2 of the corner: the clip that takes her round onto the next segment (or back onto this one), its end placement solved against that segment.
 void Player::cornerPhase2(const std::string& kind, float lateral, bool afterHustle) {
-    const auto& m = col_.markup[size_t(s_.ledge)];
     const int seg = s_.ledgeSeg;
-    const bool atEnd = s_.ledgeT > 0.5f * segLen(m, seg);
+    const bool atEnd = s_.ledgeT > 0.5f * segLen(col_.markup[size_t(s_.ledge)], seg);
     const bool onward = lateral * (s_.mirror ? -1.0f : 1.0f) > 0;
-    const int dst = onward ? (atEnd ? seg + 1 : seg - 1) : seg;
+    int dst = seg;
+    if (onward) {
+        const auto [index, to] = cornerExit(col_.markup, s_.ledge, seg, atEnd);
+        if (index < 0) {
+            play("ledgeb_" + kind + "_idle", true, 1, s_.mirror);
+            return;
+        }
+        s_.ledge = index, dst = to;
+    }
+    const auto& m = col_.markup[size_t(s_.ledge)];
     const float len = segLen(m, dst);
     const bool fromStart = onward ? atEnd : !atEnd; // the joint is dst's start
     const bool mirror = lateral < 0;
@@ -1812,7 +1908,9 @@ Past hurdleClass(const collision::CollisionMesh& col, vec3 q, vec2 f) {
 // 252 below to 252 above) would cross the floor under every low ledge as we read the frame: not applied [U].
 bool ledgeClear(const collision::CollisionMesh& col, vec3 q, vec2 out) {
     const auto p = [&](float y, float z) { return q + vec3(out * y, z); };
-    const auto clear = [&](vec3 a, vec3 b) { const vec3 d = b - a; return !col.raycast(a, glm::normalize(d), glm::length(d)); };
+    // 0x727BF0 calls 0x7277E0, which casts 0x2C19E7 at 0x72785E. Use the same one-sided
+    // player rays as the chart: motorcycle barriers can run flush with a climbable lip.
+    const auto clear = [&](vec3 a, vec3 b) { const vec3 d = b - a; return !col.playerRayOneSided(a, glm::normalize(d), glm::length(d)); };
     return clear(p(100, 252), p(-139, 252)) && clear(p(-139, 252), p(100, 252)) && clear(p(-69.5f, 31.605f), p(-69.5f, 512.0f + 31.605f));
 }
 // Face under the ledge point q seen from `from` along -out at 20 below the top (q when nothing is hit or it is behind).
@@ -1832,6 +1930,14 @@ bool Player::tryHurdle(bool jumped) {
         if (m.type != 1) continue;
         const OnLine o = closestOn(m, s_.pos);
         if (o.seg < 0 || o.u < 0 || o.u > segLen(m, o.seg) || o.dist > t_.radius + 120.0f + 200.0f) continue;
+        // Test the lip against Lara before classifying its local floor: that floor can be another storey.
+        // lara.drm q96 entry 0x2BF54, kind 4 (tru.exe 0x725870): source 4 above 28 (root + 28.445) by
+        // (35, 410]. Jump entry 0x2C0C0 also admits (300, 885] above the root, excluding class 5.
+        const float queryRise = o.q.z - (s_.pos.z + 28.445007f);
+        const bool groundReach = queryRise > 35 && queryRise <= 410;
+        const float rise = o.q.z - s_.pos.z;
+        const bool jumpReach = jumped && rise > 300 && rise <= 885;
+        if (!groundReach && !jumpReach) continue;
         vec2 out = vec2(-segDir(m, o.seg).y, segDir(m, o.seg).x);
         if (glm::dot(xy(s_.pos - o.q), out) < 0) out = -out; // Lara's side
         if (glm::dot(xy(forward()), -out) < 0.6f) continue;
@@ -1841,7 +1947,8 @@ bool Player::tryHurdle(bool jumped) {
         const auto below = col_.groundProbe(vec3(xy(edge) + out * kFloorOut, o.q.z + 60), kBand3 + 200.0f);
         const float h = o.q.z - (below ? below->point.z : s_.pos.z);
         const int band = h <= kBand0 ? -1 : h <= kBand1 ? 0 : h <= kBand2 ? 1 : h <= kBand3 ? 2 : -1;
-        if (band < 0 || (band > 0 && !jumped) || !anims_.find("hurdle_low_onto") || !ledgeClear(col_, o.q, out)) continue; // 6 / 7 only from the jump states
+        if (band < 0 || (band == 0 ? !groundReach : !jumped)) continue; // 6 / 7 only from the jump states
+        if (!anims_.find("hurdle_low_onto") || !ledgeClear(col_, o.q, out)) continue;
         const Past past = hurdleClass(col_, o.q, xy(forward()));
         PlayerState::Hurdle hu;
         hu.edge = edge, hu.out = out, hu.h = h, hu.endZ = o.q.z;
@@ -2035,7 +2142,17 @@ bool Player::hurdleTick(vec2 move, float dt) {
     }
     // Onto / down: root motion, the rise / drop scaled to end on the top / the floor below. Over: the clip's own arc
     // (the request's blend clears 50..100 cm; mid / high start raised onto the edge), drawn down onto her floor.
-    const float zLeft = rootLeft().z;
+    const vec3 remaining = rootLeft();
+    if (hu.next == PlayerState::Hurdle::Over && s_.clipTime == s_.clipStart) {
+        // Over (0x73DFF0 class 0) does not imply equal floors. Sample under the blended
+        // landing after the hands have aligned, before the arc can sink through a raised
+        // floor. Exclude the ledge's own top band and leave drops to the normal fall.
+        const vec2 land = xy(s_.pos + toWorld(remaining)) + (hu.draw ? hu.drawOff : vec2(0));
+        const auto g = col_.groundProbe(vec3(land, hu.edge.z + 60), hu.edge.z + 60 - hu.endZ);
+        if (g && g->normal.z >= t_.minFloorNormalZ && g->point.z > hu.endZ && g->point.z < hu.edge.z - 40)
+            hu.endZ = g->point.z;
+    }
+    const float zLeft = remaining.z;
     vec3 d = toWorld(advanceClip(dt));
     if (const anim::Clip* c = hu.draw ? anims_.find(s_.clip) : nullptr) d += vec3(hu.drawOff * float(dt / c->durationSeconds()), 0);
     if (hu.next != PlayerState::Hurdle::Over) {
@@ -2089,6 +2206,16 @@ Player::JumpTarget Player::hangJumpTarget(int kind) const {
             const float heading = kind == 2 ? s_.yaw + glm::radians(180.0f) : s_.yaw;
             const auto found = markupSearch(*profile, kind < 0, heading, true);
             auto j = found.target;
+            // q7/8's 0x2AA4C entries 1/2 exclude holds as the source, not the target.
+            // A free side leap turns away from the wall before it passes these grips.
+            if (kind != 2 && found.known && j.markup >= 0 && j.frames > 0) {
+                const auto& m = col_.markup[size_t(j.markup)];
+                if (m.type >= 16 && m.type <= 20 && m.points.size() == 3) return j;
+            }
+            // q9's third class entry also accepts perches. The ledge-only fallback
+            // would fly past the broken column at Bhogavati and grab the wall below.
+            if (kind == 2 && found.known && j.markup >= 0 && j.frames > 0 && col_.markup[size_t(j.markup)].type == 13)
+                return j;
             if (found.known && j.markup >= 0 && isPole(col_.markup[size_t(j.markup)])) {
                 // The crossbar grip faces the approach direction, perpendicular to the bar.
                 // In l1_kraken_entrance the back jump from the corner to 684 turns south.
@@ -2111,6 +2238,7 @@ bool Player::jumpToPole(const MarkupFound& found, uint8_t query, std::string_vie
     if (!found.known || j.markup < 0 || j.frames <= 0 || !isPole(col_.markup[size_t(j.markup)])) return false;
     const vec2 dir = segDir(col_.markup[size_t(j.markup)], j.seg), f = xy(forward());
     const float cross = glm::dot(f, vec2(-dir.y, dir.x));
+    if (query == 32 && (j.markup == s_.ledge || std::abs(cross) >= 0.5f)) return false; // leave crosswise catches to poleFling
     // [I] As in tryGrabPole, approach along the pole for the parallel grip, across it for the perpendicular one.
     s_.polePara = std::abs(cross) < 0.5f;
     s_.ledgeSide = (s_.polePara ? glm::dot(f, dir) : cross) > 0 ? 1.0f : -1.0f;
@@ -2120,9 +2248,12 @@ bool Player::jumpToPole(const MarkupFound& found, uint8_t query, std::string_vie
     s_.fallStartZ = s_.pos.z;
     play(clip, false);
     // [I] Use the query's hit frame for the flight to the hang, as for a targeted ground jump.
-    const vec3 goal = attachPose(j.markup, j.seg, j.t, s_.ledgeSide, s_.polePara).first;
     s_.flight = j.frames / 30.0f;
-    s_.vel = aimVelocity(s_.vel, s_.pos, goal, s_.flight, t_.gravity);
+    if (query == 32) s_.vel = vec3(0); // launch after hpole_para_fling ends
+    else {
+        const vec3 goal = attachPose(j.markup, j.seg, j.t, s_.ledgeSide, s_.polePara).first;
+        s_.vel = aimVelocity(s_.vel, s_.pos, goal, s_.flight, t_.gravity);
+    }
     return true;
 }
 
@@ -2131,9 +2262,18 @@ bool Player::startHangJump(int kind) {
         jumpToPole(markupSearch(*up, false, s_.yaw, false), 10, "ledgeb_jump_up")) return true;
     const JumpTarget j = hangJumpTarget(kind);
     if (j.markup < 0) return false;
+    const auto type = col_.markup[size_t(j.markup)].type;
+    if (type >= 16 && type <= 20) {
+        s_.jumpQuery = kind < 0 ? 7 : 8;
+        s_.fallStartZ = s_.pos.z;
+        beginHoldFlight(j.markup, j.frames, -forward());
+        play("ledgeb_jump_right", false, 1, kind < 0);
+        return true;
+    }
     s_.ledge = j.markup, s_.ledgeSeg = j.seg, s_.ledgeT = j.t, s_.ledgeSide = j.side, s_.polePara = false;
     s_.state = State::HangJump;
     s_.jumpQuery = kind == 0 ? 10 : kind == 2 ? 9 : kind < 0 ? 7 : 8; // S449 (left) reads q7, S450 (right) q8
+    if (type == 13) s_.flight = j.frames / 30.0f;
     s_.fallStartZ = s_.pos.z;
     // Left: ledgeb_jump_right mirrored (lara.drm request 979 has the mirror bit, 1009 is the same clip unmirrored) [O].
     play(kind == 0 ? "ledgeb_jump_up" : kind == 2 ? "ledgeb_jump_back" : "ledgeb_jump_right", false, 1, kind == -1);
@@ -2439,6 +2579,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         if ((e.flags & 0x10) && !listed(e.types, type, e.flags & 1)) return false;
         return !((e.flags & 4) && q.attach != 0 && !listed(e.attach, q.attach, e.flags & 8));
     };
+    const bool holdReach = q.strict && q.attach >= 16 && q.attach <= 20 && (q.profileFlags & 0x400);
     // from: the target type's arc start the hit time t belongs to
     const auto check = [&](int li, int si, float t, vec3 h, vec3 from) {
         // +0x2C bit 0x80, the arc coming down (0x6EC3D0 JumpArc_IsComingDown): a default check (0x70EC60 JumpQuery_CheckLedgeHit), not in the class record path
@@ -2446,6 +2587,8 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         // at every time, its first hit is the take-off) [I]
         // a perch (13), and for the ground jumps' record (0x2AB8C entries 0 and 3) a balance beam (14) or jump landing (2), is landed on; the [I] step rule (q.minZ) is the ledges' (1) alone
         const int hitType = col_.markup[size_t(li)].type;
+        // q82/83 start at frame 1. A ladder behind the moving hand has its minimum at frame zero.
+        if (holdReach && hitType == 9 && t < q.minT) return;
         const bool landing = q.landings && !q.strict && q.record == JumpRecord::Ground && (hitType == 2 || hitType == 14);
         const bool perch = hitType == 13 || landing || (hitType == 15 && q.pillars && !q.strict && q.record == JumpRecord::Ground);
         if ((col_.markup[size_t(li)].type == 1 && h.z < q.minZ) || (q.score.empty() && !q.sweepLedges && t >= best.frames) ||
@@ -2949,7 +3092,9 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                 }
             resultUncertain &= uint16_t(~resultBits);
         }
-        const float along = glm::length(xy(h - m.points[size_t(si)]));
+        // The ladder grip is a distance down the rail, not its (zero) XY projection.
+        const vec3 delta = h - m.points[size_t(si)];
+        const float along = holdReach && hitType == 9 ? glm::length(delta) : glm::length(xy(delta));
         // ours' room-to-hang rule (openBelow, [I]) is not 0x7296C0 Player_MarkupSearch's: the data-driven record's own tests decide there
         // (its hurdle classes 5..11 are ledges with no drop) [O: decomp, lara.drm 0x19AC / 0x17AC]
         if ((!q.score.empty() || q.sweepLedges) && best.markup >= 0 && score >= best.score) return;
@@ -3004,14 +3149,16 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                               ((q.profileFlags & 0x200) || ((q.profileFlags & 0x8000) && atM < 0));
         if ((m.type != 1 && !perch && !climb) || skipWhole || released) continue;
         if (only >= 0 ? int(li) != only : only == -1 && !m.velocity.empty()) continue; // moving: in its own frame
-        const int last = int(m.points.size()) - 2;
+        // 0x5D57A0 selects Lara +0x598 for ladders (0x400000). Its +0x78/+0x7C segment window
+        // is 0..0 (0x70F300): the hand reaches the vertical rail, not the bottom width marker.
+        const bool rail = holdReach && m.type == 9;
+        if (rail && m.points.size() < 3) continue;
+        const int last = rail ? 0 : int(m.points.size()) - 2;
         for (int si = 0; si <= last; ++si) {
             if (si == skipSeg) continue;
             const vec3 a = m.points[size_t(si)], b = m.points[size_t(si) + 1];
             const float len = glm::distance(a, b);
-            // a pillar's polyline is its vertical axis: no flat length, kept (its slot then names the axis's first
-            // point, pointOn) [I]; a ladder's vertical side is not (its bottom segment carries the hit: lad_a234)
-            if (len < 1e-2f || (m.type != 15 && segLen(m, si) < 1e-2f)) continue;
+            if (len < 1e-2f || (!rail && m.type != 15 && segLen(m, si) < 1e-2f)) continue;
             if (!record.empty() && (glm::any(glm::greaterThan(glm::min(xy(a), xy(b)) - kSweepPad, sHi)) ||
                               glm::any(glm::lessThan(glm::max(xy(a), xy(b)) + kSweepPad, sLo))))
                 continue;
@@ -3213,8 +3360,17 @@ bool Player::standJumpToLedge() {
 // target's height (rising for a target above, else falling) [I: tru.exe times it by the query arc's first box hit];
 // a target above that arc rises hangJumpApex above the higher end instead [I].
 void Player::launchHangJump(float vz) {
-    const vec3 goal = col_.markup[size_t(s_.ledge)].type == 9 ? ladderCatch(s_.ledge, s_.ledgeSeg)
-                                                              : attachPose(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide).first;
+    const auto& target = col_.markup[size_t(s_.ledge)];
+    if (target.type == 13) {
+        // As on ground jumps, aim the root (not the hands) at the perch after
+        // the take-off clip turns Lara. [I] Use the query's hit time for flight.
+        const vec3 hit = pointOn(target, s_.ledgeSeg, s_.ledgeT);
+        const vec3 goal = hit + markupVelocity(s_.ledge, s_.ledgeSeg, hit) * s_.flight;
+        s_.vel = aimVelocity(s_.vel, s_.pos, goal, s_.flight, t_.gravity);
+        return;
+    }
+    const vec3 goal = target.type == 9 ? ladderCatch(s_.ledge, s_.ledgeSeg)
+                                       : attachPose(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide).first;
     const vec3 delta = goal - s_.pos;
     const float g = t_.gravity;
     const float vq = vz > 0                         ? vz
@@ -3268,6 +3424,12 @@ void Player::pole(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
             s_.state = State::Perch;
             play(s_.polePara ? "hpole_para_to_perch" : "hpole_to_perch", false);
             return;
+        }
+        // S663 (req 1309) inherits q32 and schedule 596 from S666.
+        // Action 423 runs the search before entry (0x75EA50, 0x7296C0).
+        if (s_.polePara) {
+            if (const auto* q = anims_.traversalQuery(32); q &&
+                jumpToPole(markupSearch(*q, false, s_.yaw, true), 32, "hpole_para_fling")) return;
         }
         // the fling clip on the pole, then the leap (poleFling)
         play(s_.polePara ? "hpole_para_fling" : "hpole_perp_fling", false);
@@ -3352,21 +3514,71 @@ void Player::pole(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
         placeOnLedge();
         return;
     }
-    const bool moving = clip == "HPole_ParaForward_trans" || clip == "HPole_ParaForward";
+    const auto stroke = [](std::string_view name) {
+        return name == "HPole_ParaForward_trans" || name == "HPole_ParaForward" || name == "HPole_ParaForward_fast";
+    };
+    const bool moving = stroke(clip);
     const bool stopping = clip == "HPole_ParaForward_to_idle_L_hand" || clip == "HPole_ParaForward_to_idle_R_hand" ||
                           clip == "Hpole_para_attach_S";
     // The stop leads with the hand that is behind: the left one in the first half of the hand-over-hand cycle [I].
     const auto stop = [&] {
         const anim::Clip* c = anims_.find(s_.clip);
-        const bool firstHalf = !c || s_.clip != "HPole_ParaForward" || std::fmod(s_.clipTime, c->durationSeconds()) < c->durationSeconds() / 2;
+        const bool firstHalf = !c || s_.clip == "HPole_ParaForward_trans" || std::fmod(s_.clipTime, c->durationSeconds()) < c->durationSeconds() / 2;
         play(firstHalf ? "HPole_ParaForward_to_idle_L_hand" : "HPole_ParaForward_to_idle_R_hand", false);
+    };
+    // Pole_MarkupLookahead (0x733A70) accepts a connected pole (MUD 0x0A000000).
+    // 0x5CFB0D tests the ends within 20; restrict this to straight continuations [I].
+    const auto continuation = [&]() {
+        const vec3 tip = s_.ledgeSide > 0 ? m.points.back() : m.points.front();
+        float nearest = 20 * 20;
+        std::pair<int, float> next{-1, 0};
+        for (size_t i = 0; i < col_.markup.size(); ++i) {
+            const auto& p = col_.markup[i];
+            if (!isPole(p) || &p == &m || p.points.size() < 2) continue;
+            for (bool reverse : {false, true}) {
+                const vec3 gap = (reverse ? p.points.back() : p.points.front()) - tip;
+                const float d2 = glm::dot(gap, gap);
+                if (d2 >= nearest) continue;
+                const int seg = reverse ? int(p.points.size()) - 2 : 0;
+                if (segLen(p, seg) < 1e-4f || glm::dot(f, segDir(p, seg)) * (reverse ? -1 : 1) < 0.99f) continue;
+                nearest = d2;
+                next = {int(i), reverse ? -1.0f : 1.0f};
+            }
+        }
+        return next;
     };
     int endSeg = s_.ledgeSeg;
     float endT = s_.ledgeT;
-    const bool atEnd = moveAlong(m, endSeg, endT, glm::dot(f, dir) > 0 ? 1.0f : -1.0f); // facing the pole's end
-    if (fwd > 0.7f && !atEnd) {
-        if (clip == "HPole_ParaForward_trans" && clipDone()) play("HPole_ParaForward", true);
-        else if (!moving) play("HPole_ParaForward_trans", false);
+    const bool atEnd = moveAlong(m, endSeg, endT, s_.ledgeSide);
+    if (fwd > 0.7f && (!atEnd || continuation().first >= 0)) {
+        // S651 -> S650 (T1192/1197): action 41 pressed (0x760C40; DTP 47 A125, Interact),
+        // node 5, request 1339. T1194/1195 queue one more cycle in the last eight frames;
+        // without it T1193/1196 return to the normal stroke. Holding is not a second press.
+        auto& interact = s_.buttons.interact;
+        if (clip == "HPole_ParaForward_fast") {
+            const auto* c = anims_.find(clip);
+            if (interact.pressed() && c && std::round((c->durationSeconds() - s_.clipTime) * 30) <= 8) {
+                interact.take();
+                s_.fastAgain = true;
+            }
+            if (clipDone()) {
+                if (s_.fastAgain) s_.clipTime = 0; // self-transition: loop without replaying the lead
+                else play("HPole_ParaForward", true);
+                s_.fastAgain = false;
+            }
+        } else if (moving) {
+            const bool trans = clip == "HPole_ParaForward_trans";
+            if (interact.pressed() && anims_.find("HPole_ParaForward_fast")) {
+                interact.take();
+                s_.fastAgain = true;
+            }
+            // Node 5 queues 1339 behind the 1338 start (Play flags 4), but interrupts 1343.
+            if (!trans || clipDone()) {
+                if (s_.fastAgain) play("HPole_ParaForward_fast", false);
+                else if (trans) play("HPole_ParaForward", true);
+                s_.fastAgain = false;
+            }
+        } else play("HPole_ParaForward_trans", false);
     } else if (moving) {
         stop();
     } else if (stopping && !clipDone()) {
@@ -3380,9 +3592,20 @@ void Player::pole(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
         play("hpole_IdleHangPara", true);
     }
     const vec3 d = toWorld(advanceClip(dt));
-    // Hand over hand along the pole by the root motion's component along it; an end of the pole stops her.
-    if (moveAlong(m, s_.ledgeSeg, s_.ledgeT, glm::dot(xy(d), dir)) && (s_.clip == "HPole_ParaForward_trans" || s_.clip == "HPole_ParaForward"))
-        stop();
+    // HangGrip_ProjectRootMotion (0x7084B6) promotes the secondary line mid-stroke.
+    float remaining;
+    if (moveAlong(m, s_.ledgeSeg, s_.ledgeT, glm::dot(xy(d), dir), &remaining) && stroke(s_.clip)) {
+        const auto [next, side] = continuation();
+        if (next < 0 || remaining * s_.ledgeSide <= 0) stop();
+        else {
+            const auto& p = col_.markup[size_t(next)];
+            s_.ledge = next;
+            s_.ledgeSide = side;
+            s_.ledgeSeg = side > 0 ? 0 : int(p.points.size()) - 2;
+            s_.ledgeT = side > 0 ? 0 : segLen(p, s_.ledgeSeg);
+            moveAlong(p, s_.ledgeSeg, s_.ledgeT, std::abs(remaining) * side);
+        }
+    }
     placeOnLedge();
 }
 
@@ -3729,6 +3952,12 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     const float yaw = s_.yaw, pi = 3.14159265f, half = 1.57079633f;
     float th;
     switch (p.heading) {
+    case 0:
+        // 0x724F77 -> 0x7253A1 -> 0x6FDD20: q55 falls through to her yaw (0x6FDF97).
+        // Only the straight-up, unrestricted arc is independent of the alternate heading.
+        if (!p.fixedVelocity || p.velocity.y != 0 || p.coneDeg != 180) return out;
+        th = yaw;
+        break;
     case 1: th = yaw; break;
     // 0x724F50 entries 2/3 at 0x724F92 / 0x724F9E add/subtract 0x842EE0 (pi/2).
     // Only entry 4 (0x724FAA) adds 0x841128 (pi). q86 and q87 move opposite hands.
@@ -3752,7 +3981,7 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     // unit cross(segment, up) (0x74ED30 Chart_LedgeHangTarget_Set / 0x738050 PlayerAttach_BeamMarkup / 0x707730 PlayerAttach_SetMarkup via 0x6FE7E0 Markup_GetNormal) [O], so 17 is the segment reversed: a hang's
     // side leap (profile 7) flies against the ledge's point order, whichever way the chart state is mirrored. Other
     // markups' +0xCC0 (0x707990 MarkUpAttach_SetTargetNegated's negated 0x5C3CC0 MarkUpBox_GetNormal, poles' 0x72B4A0 MarkUp_PoleSideNormal) [I]: 17 keeps the segment heading, reversed in a
-    // mirrored chart state; 14 / 16 unknown.
+    // mirrored chart state. For a hold the attachment normal is the wall normal, not the segment between the hands.
     // Heading 15 is the opposite side, 0x72521B reads the same +0xCC0 then
     // 0x725265 adds 0x842EE0 (+pi/2). q8 uses it where q7 uses 17.
     case 14: case 15: case 16: case 17:
@@ -3763,6 +3992,13 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
             if (k == 0x40000000u || k == 0x40000u || k == 0x10000u) {
                 const float tn = std::atan2(-d.x, d.y); // n = (d.y, -d.x)
                 th = p.heading == 14 ? tn : p.heading == 15 ? tn + half : p.heading == 16 ? tn + pi : tn - half;
+            } else if (atM == s_.climbHold && am.type >= 16 && am.type <= 20) {
+                // q30 faces out, q31 in. The sideways profiles take the same +0xCC0 normal and turn
+                // left (q28 heading 17, 0x7252CA) or right (q29 heading 15, 0x725265).
+                const vec3 normal = p.heading == 16 ? -s_.climbNormal : s_.climbNormal;
+                th = std::atan2(normal.y, normal.x);
+                if (p.heading == 17) th -= half;
+                if (p.heading == 15) th += half;
             } else if (p.heading == 17) {
                 th = std::atan2(d.y, d.x) + (mirrored ? pi : 0.0f);
             } else {
@@ -4150,17 +4386,69 @@ int Player::attachedMarkup() const {
 // tilting frame does not pitch or roll her [I]) and the points and directions of a corner / hold-to-hold / hurdle
 // move in progress.
 void Player::rideFrame(const glm::mat4& d) {
+    const vec3 moved = vec3(d * glm::vec4(s_.pos, 1));
+    // A conveyor recycles a link at the opposite end. More than a full reach in
+    // one tick is a discontinuity, not motion of a grip she can keep [I].
+    if (s_.state == State::PoleHang) {
+        const vec3 reach = s_.polePara ? anims_.poleParaHandOffset : anims_.poleHandOffset;
+        if (glm::dot(moved - s_.pos, moved - s_.pos) > glm::dot(reach, reach)) return letGo();
+    }
     const glm::mat3 r(d);
     const vec3 f = r * forward();
     const float turn = glm::length(xy(f)) > 1e-4f ? wrapAngle(std::atan2(f.y, f.x) - s_.yaw) : 0.0f;
     const auto point = [&](vec3& p) { if (p != vec3(0)) p = vec3(d * glm::vec4(p, 1)); };
-    s_.pos = vec3(d * glm::vec4(s_.pos, 1));
+    s_.pos = moved;
     s_.yaw = wrapAngle(s_.yaw + turn);
     point(s_.climbFrom), point(s_.climbTo), point(s_.hurdle.edge), point(s_.jumpLedge);
     s_.climbYawFrom += turn, s_.climbYawTo += turn;
     s_.climbNormal = r * s_.climbNormal;
     s_.hurdle.out = glm::vec2(r * vec3(s_.hurdle.out, 0));
     if (s_.state == State::HangJump) s_.vel = r * s_.vel; // the leap flies in its target's frame
+}
+
+// 0x778000 -> 0x76FC30: post 468 to the chart. Only the supporting traversal groups handle it;
+// a leap past the same vent takes damage but does not catch an imaginary grip in mid-air.
+void Player::forceSavingGrab() {
+    if (s_.ledge < 0 || s_.savingGrab > 0) return;
+    switch (s_.state) {
+    case State::Hang:
+    case State::Shimmy: // T773 -> S565, same helper as a long fall
+        s_.state = State::Hang;
+        play("ledgeb_bad_attach_M", false);
+        placeOnLedge();
+        break;
+    case State::Perch:
+        if (!isPole(col_.markup[size_t(s_.ledge)])) {
+            play("perch_attach_air_bad", true); // T1518 -> S872
+            break;
+        }
+        // S668 / S669 are in S616 too. Use the pole-top descent to reach the hang, not
+        // a one-tick jump through the pole. The helper is already live on the way down.
+        {
+            const vec2 dir = segDir(col_.markup[size_t(s_.ledge)], s_.ledgeSeg);
+            s_.ledgeSide = glm::dot(xy(forward()), vec2(-dir.y, dir.x)) >= 0 ? 1.0f : -1.0f;
+            s_.state = State::PoleHang;
+            s_.polePara = false;
+            s_.climbFrom = s_.pos, s_.climbYawFrom = s_.yaw;
+            std::tie(s_.climbTo, s_.climbYawTo) = attachPose(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide);
+            play("hpole_perch_fall_to_hpole", false);
+            break;
+        }
+    case State::PoleHang: // T1168 -> S625, node 8
+        if (s_.clip == "hpole_perch_fall_to_hpole") return; // S672 outside S616
+        play(s_.polePara ? "Hpole_para_bad_attach_loop" : "hpole_attach_bad_loop", true);
+        placeOnLedge();
+        break;
+    case State::WallHug: // T2088 -> S1274
+        play("Wall_Hug_attach_bad_loop", true);
+        break;
+    case State::Beam: // T1697 -> S951
+        s_.balance = {};
+        play("bbeam_forced_saving_grab", false);
+        break;
+    default: return;
+    }
+    s_.savingGrab = t_.savingGrabSeconds;
 }
 
 void Player::tick(vec2 move, const Actions& a, float dt) {
@@ -4178,7 +4466,8 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         // is not proven [U]; no exclusion without that proof, so legacy air has none.
     }
     if (s_.state != State::Hang) s_.pullWait = -1;
-    if (s_.state != State::Hang && s_.state != State::Shimmy && s_.state != State::Ladder) s_.fastAgain = false;
+    if (s_.state != State::Hang && s_.state != State::Shimmy && s_.state != State::Ladder &&
+        s_.clip != "HPole_ParaForward_fast" && s_.clip != "HPole_ParaForward_trans") s_.fastAgain = false;
     b.jump.update(a.jump, dt, t_.pressBuffer), b.interact.update(a.interact, dt, t_.pressBuffer);
     b.drop.update(a.drop, dt, t_.pressBuffer), b.grapple.update(a.grapple, dt, t_.pressBuffer);
     const bool jumpPressed = b.jump.pressed(), dropPressed = b.drop.pressed();
@@ -4191,6 +4480,46 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         s_.sprintUsed = std::max(0.0f, s_.sprintUsed - dt);
     s_.regrabCooldown = std::max(0.0f, s_.regrabCooldown - dt);
     advanceGrappleUpper(dt);
+    // Action 411: Interact recovers, timer 2 expiring drops her. Hang and single perches use
+    // their usual bad-attach paths. These grips can lose their hold without a preceding fall.
+    if (s_.state == State::WallHug || s_.state == State::PoleHang || s_.state == State::Beam) {
+        const bool lowering = s_.clip == "hpole_perch_fall_to_hpole";
+        if (s_.savingGrab > 0) {
+            s_.savingGrab = std::max(0.0f, s_.savingGrab - dt);
+            if (b.interact.buffered()) {
+                b.interact.take();
+                s_.savingGrab = 0;
+                if (s_.state == State::WallHug) play("Wall_Hug_attach_bad_recover", false);
+                else if (s_.state == State::Beam) play("bbeam_idle", true);
+                else if (!lowering) play(s_.polePara ? "Hpole_para_bad_attach_recover" : "Hpole_perp_bad_attach_recover", false);
+            } else if (s_.savingGrab <= 0 || dropPressed) {
+                s_.savingGrab = 0;
+                s_.regrabCooldown = 0.4f;
+                if (s_.state == State::Beam) startBeamFall(false);
+                else {
+                    const bool wall = s_.state == State::WallHug;
+                    const int from = s_.ledge;
+                    startFall(vec3(0));
+                    if (wall) play("Wall_Hug_attach_bad_fall", false);
+                    else s_.droppedPole = from;
+                }
+                return;
+            }
+            if (!lowering) {
+                advanceClip(dt);
+                return;
+            }
+        }
+        if (lowering) {
+            if (warpStep(dt)) play(s_.savingGrab > 0 ? "hpole_attach_bad_loop" : "Hpole_perp_bad_attach_recover", s_.savingGrab > 0);
+            return;
+        }
+        if ((s_.clip == "Wall_Hug_attach_bad_recover" || s_.clip == "Hpole_para_bad_attach_recover" ||
+             s_.clip == "Hpole_perp_bad_attach_recover") && !clipDone()) {
+            advanceClip(dt);
+            return;
+        }
+    }
     // Chimney jumps (WallJump.cpp): where a jump takes off, and the count of wall jumps in a row, which tru.exe's
     // chart keeps while the jump group's action 917 stays active (the jump flights and the wall-jump states) [I: read
     // from the states' action lists].
@@ -4560,7 +4889,9 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                 }
             } else {
                 const auto* p = anims_.traversalQuery(102);
-                const auto target = beamLanding(s_.yaw);
+                const auto found = beamLanding(s_.yaw);
+                if (jumpToPole(found, 102, "NG_InAir_Feet_Forward_stage1")) break;
+                const auto& target = found.target;
                 const float vz = p ? p->velocity.z * 30 : t_.runJumpVz;
                 s_.vel = forward() * t_.runJumpSpeed + vec3(0, 0, vz);
                 // A grip beyond the end permits S913, but the landing pose and height
@@ -4631,6 +4962,11 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
     case State::Fall:
         if (s_.state == State::Jump && s_.clip.starts_with("grapple_rappel_jumpoff_")) {
             rappelTakeoff(dt);
+            break;
+        }
+        if (s_.clip == "Wall_Hug_attach_bad_fall" && !clipDone()) {
+            // S1246 -> T270: the clip carries her off the shelf before the free fall starts.
+            s_.pos += advanceRoot(dt);
             break;
         }
         // A free leap off a hang: the take-off clip carries her (root motion, turn), then the stored velocity launches.
@@ -4731,13 +5067,17 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             play("NG_InAir_Feet_Forward_stage1", false);
             break;
         }
-        if ((s_.jumpQuery == 33 || s_.jumpQuery == 34) && s_.vel == vec3(0) &&
-            (s_.clip == "hpole_perch_Jump_forward" || s_.clip == "hpole_perch_Jump_back")) {
-            s_.pos += advanceRoot(dt);
+        // S666 T1225 releases the parallel fling at AnimationEnded (0x783840).
+        const bool parallelFling = s_.jumpQuery == 32 && s_.clip == "hpole_para_fling";
+        const bool perchJump = (s_.jumpQuery == 33 || s_.jumpQuery == 34) &&
+                               (s_.clip == "hpole_perch_Jump_forward" || s_.clip == "hpole_perch_Jump_back");
+        if (s_.vel == vec3(0) && (parallelFling || perchJump)) {
+            if (parallelFling) s_.pos += toWorld(advanceClip(dt));
+            else s_.pos += advanceRoot(dt);
             if (clipDone()) {
                 // [I] As for a ground jump, use the hit frame for the flight. Wine q33 at 864
                 // spends 37 ticks in S296 (the query hit is 18.8 frames at 30 Hz).
-                const vec3 target = attachPose(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide).first;
+                const vec3 target = attachPose(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide, parallelFling).first;
                 s_.vel = aimVelocity(s_.vel, s_.pos, target, s_.flight, t_.gravity);
             }
             break;
@@ -4753,22 +5093,36 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         else advanceClip(dt);
         const float step = std::min(dt, s_.flight);
         // tryPoleLeap, the running jump's rush, the DICE jump up onto a ledge: no gravity
-        const bool straight = (s_.clip.starts_with("NG_InAir") && s_.jumpQuery != 37 && s_.jumpQuery != 44) ||
+        // Although they share the air clip, the wall (q12) and beam (q102) pole jumps use aimVelocity's gravity arc.
+        const bool ballistic = s_.jumpQuery == 12 || s_.jumpQuery == 37 || s_.jumpQuery == 44 || s_.jumpQuery == 102;
+        const bool straight = (s_.clip.starts_with("NG_InAir") && !ballistic) ||
                               (s_.clip == "bbeam_jump_vertical_stage2" && (s_.aimFlags & 4)) ||
                               (s_.clip.starts_with("DICE_") && s_.clip.ends_with("jump_up"));
         s_.pos += s_.vel * step + vec3(0, 0, straight ? 0.0f : -0.5f * t_.gravity * step * step);
         if (!straight) s_.vel.z -= t_.gravity * step;
         s_.flight -= step;
         if (s_.flight > 0) break;
-        if (col_.markup[size_t(s_.ledge)].type == 9) { catchLadder(); break; } // a ladder jump onto a ladder
-        const bool pole = isPole(col_.markup[size_t(s_.ledge)]);
+        const auto& target = col_.markup[size_t(s_.ledge)];
+        if (target.type == 9) { catchLadder(); break; } // a ladder jump onto a ladder
+        if (target.type == 13) {
+            // Keep the aimed segment and landing heading, as on S829. A fresh
+            // proximity search here can reverse her or pick a different perch.
+            s_.pos = pointOn(target, s_.ledgeSeg, s_.ledgeT);
+            s_.vel = vec3(0);
+            s_.state = State::Perch;
+            const bool saving = badAttach(s_.pos.z);
+            s_.savingGrab = saving ? t_.savingGrabSeconds : 0.0f;
+            play(saving ? "perch_attach_air_bad" : "perch_attach_air", false);
+            break;
+        }
+        const bool pole = isPole(target);
         const std::string_view attach = pole ? (s_.polePara ? "Hpole_para_attach_S" : "Hpole_perp_attach_M")
                                         : s_.jumpQuery == 37 ? "ledgeb_attach_M"
                                         : s_.clip.ends_with("jump_up") || s_.clip == "Wall_hug_Jump_Up_Twist" ? "ledgeb_attach_U" // also DICE_<s>_jump_up (Climb.cpp)
                                         : s_.clip == "ledgeb_jump_back" || s_.clip == "ladder_jump_back" ? "ledgeb_attach_F"
                                                                          : "ledgeb_attach_S";
         // a ledge far under where the leap began: the saving grab (Player::badAttach)
-        const bool saving = !pole && badAttach(pointOn(col_.markup[size_t(s_.ledge)], s_.ledgeSeg, s_.ledgeT).z - anims_.hangHandOffset.z);
+        const bool saving = !pole && badAttach(pointOn(target, s_.ledgeSeg, s_.ledgeT).z - anims_.hangHandOffset.z);
         s_.vel = vec3(0);
         s_.state = pole ? State::PoleHang : State::Hang;
         s_.savingGrab = saving ? t_.savingGrabSeconds : 0.0f;
@@ -4809,20 +5163,33 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             // [I] Let the falling hands test actual contact from the time they
             // enter the next grip's vertical window, clear of the released grip.
             float lockout = 0.4f;
+            vec3 release(0);
+            const vec3 offWall = s_.pos - forward() * 20.0f;
             if (const auto* p = anims_.traversalQuery(44)) {
                 const auto found = markupSearch(*p, false, s_.yaw, false);
                 if (jumpToPole(found, 44, "NG_InAir_Feet_Forward_stage3")) break;
                 const auto& hit = found.target;
                 if (found.known && hit.markup >= 0 && hit.markup != s_.ledge && col_.markup[size_t(hit.markup)].type == 1) {
-                    const float dz = pointOn(col_.markup[size_t(s_.ledge)], s_.ledgeSeg, s_.ledgeT).z -
-                                     pointOn(col_.markup[size_t(hit.markup)], hit.seg, hit.t).z;
-                    if (dz > 2 * t_.grabWindow)
+                    const vec3 from = pointOn(col_.markup[size_t(s_.ledge)], s_.ledgeSeg, s_.ledgeT);
+                    const vec3 to = pointOn(col_.markup[size_t(hit.markup)], hit.seg, hit.t);
+                    const float dz = from.z - to.z;
+                    if (dz > 2 * t_.grabWindow) {
                         lockout = std::min(lockout, std::sqrt(2 * (dz - t_.grabWindow) / t_.gravity));
+                        // A projecting rim can deflect a vertical fall before the hands get there. AirborneUpdate
+                        // aims at the attach pose using the time left (tru.exe 0x7525ff..0x75261a). [I] Seed that
+                        // velocity once at release; keep the normal swept fall and hand contact, not a forced attach.
+                        if (hit.frames > 0 && glm::dot(from - to, forward()) > t_.grabReach) {
+                            const auto goal = attachPose(hit.markup, hit.seg, hit.t, hit.side).first;
+                            const float time = hit.frames / 30.0f;
+                            release = aimVelocity(release, offWall, goal, time, t_.gravity);
+                            lockout = std::min(lockout, time);
+                        }
+                    }
                 }
             }
-            s_.pos -= forward() * 20.0f; // off the wall
+            s_.pos = offWall;
             s_.regrabCooldown = lockout;
-            startFall(vec3(0));
+            startFall(release);
             // A balance beam below is a target: tru.exe under Wine (l1_ship_sinking_hall, Crouch on bar 238 60 beside
             // beam 233's line) flies onto the beam's line, 116 down, in 0.25 s from a start 5.55 up a frame, a
             // jump-to-target solve (0x73EDC0 Player_ReaimJumpToTarget re-aims at MUD 0x10000 markup) [O-runtime]. Ours: the beam point nearest her
@@ -4864,6 +5231,9 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         // + Wine l3_main_bedroom ledge 973, w2/Sweep19Ledge ledge19/up_hold, back_hold, right_end: S435 plays 954 although +0xBF4 = the attached
         // ledge, S457 plays 977, S450 plays 954 for 550 ticks].
         const bool sideEnd = std::abs(lateral) > 0.5f && atEnd;
+        if (sideEnd && open && !jumpPressed && !(s_.clip.contains("attach") && !clipDone()) &&
+            startHangCorner(s_.ledgeSeg, along, lateral))
+            break;
         std::string_view way = sideEnd ? "right" : std::abs(lateral) > 0.5f ? "" : fw < -0.5f ? "back" : fw > 0.5f ? "up" : "";
         // The free hang (no wall under it, hangFreeAt) offers no hang jump (T573..T580 need cond 691): no lean toward a target; the back lean is node 27's free
         // branch, request 1005 ledgeu_drop_antic_untargeted looping from the idle [O: node programs; the up lean's request 959 / 960 is not ported: [I] she keeps the idle]
@@ -5183,7 +5553,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
 // bbeam_jumpfwd_rftfwd (request 179, 0.267 s), then the running jump's 1275.9 up with the jump assist's aim at a beam / landing line within
 // reach (Wine s19_jump_walk: launch (-10.8, -1921.2, 1276), landing on the beam 952 on) [O-runtime]. Without a target the horizontal speed is the
 // running jump's 1974.9 [I]. JumpPrep launches it when the clip ends. false: no jump (stick back).
-Player::JumpTarget Player::beamLanding(float heading) const {
+Player::MarkupFound Player::beamLanding(float heading) const {
     const auto* p = anims_.traversalQuery(102);
     if (!p) return {};
     const auto found = markupSearch(*p, false, heading, true);
@@ -5197,10 +5567,13 @@ Player::JumpTarget Player::beamLanding(float heading) const {
         if (const auto* up = anims_.traversalQuery(104);
             up && markupSearch(*up, false, heading, false).target.markup == id) return {};
     }
+    // A pole also supports walking on top. At the end of 6049, q102 hits 6048 across the pit:
+    // allow S913 and retain the query timing for the parallel grasp, not a vertical jump back to 6049.
+    if (isPole(col_.markup[size_t(id)]) && found.known && !found.uncertain && found.target.frames > 0) return found;
     // PC l2_hubhall 767 -> 764, standing at the inset: Forward + Jump
     // gives S913 -> S296 -> S533. q102 can also select a ladder at an
     // open end (l7_arctic_sea 2038 -> 2046).
-    return type == 1 || type == 2 || type == 9 || type == 13 || type == 14 ? found.target : JumpTarget{};
+    return type == 1 || type == 2 || type == 9 || type == 13 || type == 14 ? found : MarkupFound{};
 }
 
 bool Player::startBeamJump(vec2 move, float remain) {
@@ -5208,7 +5581,7 @@ bool Player::startBeamJump(vec2 move, float remain) {
     const vec2 dir = segDir(col_.markup[size_t(s_.ledge)], s_.ledgeSeg) * s_.ledgeSide;
     const float along = stick ? glm::dot(glm::normalize(move), dir) : 0.0f;
     if (stick && along < -0.5f) return false;
-    const bool up = !stick || (along > 0.5f && remain < kBeamStopDist && beamLanding(yawOf(move)).markup < 0);
+    const bool up = !stick || (along > 0.5f && remain < kBeamStopDist && beamLanding(yawOf(move)).target.markup < 0);
     s_.balance = {};
     s_.ledge = -1;
     s_.runJump = false;
@@ -5337,7 +5710,7 @@ void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, bool sprint, fl
         // open-end stop. The PC walk on 793 stops 47.8 from its first point
         // before S896 -> S913. The beam's start and end insets are both 48.
         float stop = kBeamStopDist;
-        if (const auto* p = anims_.traversalQuery(102); p && beamLanding(s_.yaw).markup >= 0)
+        if (const auto* p = anims_.traversalQuery(102); p && beamLanding(s_.yaw).target.markup >= 0)
             stop = float(p->beamInset[fwd ? 1 : 0]);
         if (remain < stop && !beamContinues(e, segDir(m, fwd ? int(m.points.size()) - 2 : 0) * s_.ledgeSide)) {
             s_.beamStopped = true;
@@ -5926,8 +6299,12 @@ void Player::swim(vec2 move, const Actions& a, bool jumpPressed, bool dropPresse
         advanceClip(dt);
         swimTowards(forward(), s_.state == State::SwimSurface ? mag * speed : 0.0f);
         s_.pos.z = surf;
-        // Shallow water: stand on the floor.
-        if (auto floor = col_.groundProbe(s_.pos, t_.swimDepth); floor && floor->normal.z >= t_.minFloorNormalZ) standUp(floor->point.z);
+        // Water_GetDepthClass (0x5D3860) measures from the water top, not the floating root.
+        // At swimDepth she must stay afloat, as in enterWater and wading.
+        const vec3 top(xy(s_.pos), surf + t_.swimSurfaceDepth);
+        if (auto floor = col_.groundProbe(top, t_.swimDepth);
+            floor && top.z - floor->point.z < t_.swimDepth && floor->normal.z >= t_.minFloorNormalZ)
+            standUp(floor->point.z);
         break;
     }
     case State::SwimDive: // swim_surfacedive root motion: 112 forward, 667 down
@@ -6210,16 +6587,20 @@ void Player::drive(const DriveStep& d, float dt) {
         const float R = shape ? shape->radius - 2.0f : t_.radius;
         const vec3 shift = shape ? vec3(xy(forward()) * shape->fwd, 0) : vec3(0);
         for (int iter = 0; iter < 4 && glm::dot(dd, dd) > 1e-8f; ++iter) {
-            const auto hit = col_.sweepCapsule(p + shift + vec3(0, 0, shape ? shape->bottom + R : t_.radius),
+            const vec3 bottom = shift + vec3(0, 0, shape ? shape->bottom + R : t_.radius);
+            const auto hit = col_.sweepCapsule(p + bottom,
                                                p + shift + vec3(0, 0, (shape ? shape->top : capHeight()) - R), R, dd);
             if (!hit || (hit->t == 0 && glm::dot(dd, hit->normal) >= 0)) { p += dd; break; }
             const vec3 n = hit->normal;
             p += dd * hit->t + n * kSkin;
-            if (n.z >= t_.slideMinNormalZ && s_.vel.z <= 0)
-                if (const auto g = col_.groundProbe(p + vec3(0, 0, t_.radius), t_.radius + kSkin + 2)) {
+            if (n.z >= t_.slideMinNormalZ && s_.vel.z <= 0) {
+                const float above = std::max(t_.radius, bottom.z);
+                const float below = supportDepth(floorKind(*hit) == Floor::Slide, n, bottom, R);
+                if (const auto g = col_.groundProbe(p + vec3(0, 0, above), above + below)) {
                     p.z = g->point.z, s_.vel.z = 0, driveLanded_ = true;
                     break;
                 }
+            }
             const vec3 rest = dd * (1 - hit->t);
             dd = rest - n * std::min(0.0f, glm::dot(rest, n));
             if (n.z >= t_.slideMinNormalZ) s_.vel -= n * std::min(0.0f, glm::dot(s_.vel, n));

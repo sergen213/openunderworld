@@ -1,9 +1,9 @@
 {
  "version": 1,
  "name": "ch05_natla_room",
- "chapter": "05 God of Thunder: along the hall, left at the T to the Natla room's window (docs/matrix/05_god_of_thunder.md C05-19, C05-20)",
+ "chapter": "05 God of Thunder / 06 Realm of the Dead: below decks to Natla, out through the burning corridor (C05-17 .. C06-03)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/04thunder.html",
- "note": "After ch05_below_decks's steps she stands at the west end of the hall beyond the engine room (-3870 -8100 17). The walkthrough's T is not there (that west recess ends at a wall, (-4845 -7911)): the hall runs east and down the ramp onto the engine floor (z -299), north up the corridor in the middle (x -1257) into the V-shaped engine room, whose two wings are the T: the right-hand one a dead end, the left-hand one (north-west, back up to z 17) leads to the Natla room's window, where volume 1436 (engine_hall -2595 -3769 491) plays cinematic 1288 (060_med_natla; skipped here, its events run). Its end lifts her into l1_ship_natla_room (chapter 6's start). The scenario of 2026-11-10 took the west recess for the T.",
+ "note": "After ch05_below_decks's steps she stands at the west end of the hall beyond the engine room (-3870 -8100 17). The walkthrough's T is not there (that west recess ends at a wall, (-4845 -7911)): the hall runs east and down the ramp onto the engine floor (z -299), north up the corridor in the middle (x -1257) into the V-shaped engine room, whose two wings are the T: the right-hand one a dead end, the left-hand one (north-west, back up to z 17) leads to the Natla room's window, where volume 1436 (engine_hall -2595 -3769 491) plays cinematic 1288 (060_med_natla; skipped here, its events run). Its end lifts her into l1_ship_natla_room (chapter 6's start). The scenario of 2026-11-10 took the west recess for the T. Continue from her landing, through door 1290 opposite the green lights and around the fires to door 1167. The positions remain in the exterior unit’s coordinate frame.",
  "level": "l1_ship_exterior",
  "spawn": [
   0,
@@ -63,7 +63,8 @@
     {
      "probe": "player.dead",
      "eq": false
-    }
+    },
+    {"probe": "step.events", "seq": ["activate:1531>1529", "firstin:1536>1536", "activate:1532>1529", "checkpoint:1524>1524"]}
    ]
   },
   {
@@ -142,6 +143,7 @@
       "activate:1493>1491",
       "cross:1465>1465",
       "activate:1465>1453",
+      "checkpoint:1447>1447",
       "cinematicend:1453>1453"
      ],
      "note": "plane 1465 plays cinematic 1453 (055_med_merc: the ambush and the fuel pipe; skipped here, its events run)"
@@ -153,7 +155,8 @@
     {
      "probe": "player.dead",
      "eq": false
-    }
+    },
+    {"probe": "world.checkpoint", "eq": 1447}
    ]
   },
   {
@@ -195,7 +198,10 @@
     {
      "probe": "player.dead",
      "eq": false
-    }
+    },
+    {"probe": "world.checkpoint", "eq": 1448},
+    {"probe": "step.teleports", "eq": 1},
+    {"probe": "step.sounds", "has": ["script:1446:4", "script:1446:8"]}
    ]
   },
   {
@@ -255,6 +261,8 @@
      "probe": "step.events",
      "seq": [
       "activate:1436>1288",
+      "activate:1288>1290",
+      "activate:1288>1291",
       "cinematicend:1288>1288"
      ],
      "note": "volume 1436 plays cinematic 1288 (060_med_natla)"
@@ -272,6 +280,51 @@
      "probe": "player.dead",
      "eq": false
     }
+   ]
+  },
+  {
+   "step": "regain_control_in_the_flooding_ship",
+   "plan": ["wait 2"],
+   "duration": 4,
+   "expect": [
+    {"probe": "step.events", "seq": ["checkpoint:1288>1288"]},
+    {"probe": "world.checkpoint", "eq": 1288},
+    {"probe": "world.unit", "eq": "l1_ship_natla_room"},
+    {"probe": "player.dead", "over": "all", "eq": false}
+   ]
+  },
+  {
+   "step": "leave_by_the_open_door",
+   "plan": ["go -1100 1100 90", "go 1200 1900 100", "go 2500 2000 100", "go 2800 3800 100", "wait 1"],
+   "duration": 40,
+   "expect": [
+    {"probe": "step.events", "seq": ["enter:1358>1358", "enter:1298>1298"]},
+    {"probe": "world.unit", "eq": "l1_ship_lower_hallway"},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "turn_right_twice_around_the_fire",
+   "plan": ["go 0 3930 100", "go -1010 3930 100", "go -1010 8480 80", "go 1850 8480 80", "go 1850 10110 100", "wait 1"],
+   "duration": 48,
+   "expect": [
+    {"probe": "step.events", "seq": ["cross:1309>1309", "enter:1300>1300", "enter:1302>1302", "activate:1176>1167"]},
+    {"calls": ["1167:54"]},
+    {"probe": "world.checkpoint", "eq": 1294},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "through_the_smoke_door",
+   "plan": ["go 1850 11300 100", "wait 2"],
+   "duration": 16,
+   "expect": [
+    {"probe": "world.unit", "eq": "l1_ship_sinking_hall"},
+    {"probe": "player.pos.y", "min": 11100},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
    ]
   }
  ]

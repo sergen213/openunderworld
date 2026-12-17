@@ -172,6 +172,15 @@ bool World::tickSplineCamera(float dt) {
     const auto self = splineCam_;
     SplineCamera& c = *self;
     const vec3 lara = cameraSubjectPosition();
+    // Both the finished track (0x5E2DB7) and the outgoing camera's vf 8 (0x5E30F0) call
+    // AutoSplineCamera_NotifyDone (0x5E2CA0). A dispatcher can start another spline in the callback.
+    auto notifyDone = [&] {
+        if (!c.notified) {
+            c.notified = true;
+            script_.cameraSplineDone(c.value);
+        }
+        return splineCam_ == self && c.notified;
+    };
     // Key event lists (camera 0x5E3100 AutoSplineCamera_RunCameraKeyEvents, target 0x5E25E0 SplineCamera_RunTargetEvents) run until one pauses the track. False: the camera spline
     // switched (event 1, 0x5E26F0 AutoSplineCamera_Start with the event's spline) or ended.
     auto runEvents = [&](SplineCamera::Track& t, bool camera) {
@@ -181,7 +190,8 @@ bool World::tickSplineCamera(float dt) {
                 if (!startSplineCamera(c.unit, e.arg, (c.value & 0xFFFF0000u) | (e.arg & 0xFFFF))) c.ended = true;
                 return false;
             }
-            if (camera && e.type == 2) { // 0x5E3100 calls camera manager +0x50(1, 0)
+            if (camera && e.type == 2) { // 0x5E315A cuts to gameplay; 0x5EDE8E calls the outgoing vf 8 first
+                if (!notifyDone()) return false;
                 switchScriptCamera(false);
                 c.ended = true;
                 return false;
@@ -197,8 +207,11 @@ bool World::tickSplineCamera(float dt) {
     // advance by key times (0x60A950 SplineTrack_AdvanceByKeyTimes, modes 1/3) or at constant speed (0x60A540 SplineTrack_AdvanceConstantSpeed, mode 2).
     auto advance = [&](SplineCamera::Track& t, bool camera) {
         if (t.state == 2) {
-            if (t.pause < dt) t.pause = 0, t.state = t.resume, runEvents(t, camera);
-            else t.pause -= dt;
+            if (t.pause < dt) {
+                t.pause = 0, t.state = t.resume;
+                return runEvents(t, camera);
+            }
+            t.pause -= dt;
             return true;
         }
         if (t.state != 1) return true;
@@ -245,20 +258,20 @@ bool World::tickSplineCamera(float dt) {
     };
     if (c.ended) return end(); // a script switched cameras
     // Key 0's events (Play reports key 0) or a resumed list; a switch restarts this camera on another spline.
-    for (int i = 0; i < 8 && !runEvents(c.camera, true); ++i)
+    for (int i = 0; i < 8 && !runEvents(c.camera, true); ++i) {
+        if (splineCam_ != self) return splineCameraActive(); // the callback started another unit's camera
         if (c.ended) return end();
+    }
     const bool holding = c.camera.state == 3;
     if (holding) {
-        // 0x5E2CA0 AutoSplineCamera_NotifyDone: dispatchers are told once; the camera holds its last pose until a script switches cameras
-        // with gamebase 52 or 53 in its done callback.
-        if (!c.notified) {
-            c.notified = true;
-            script_.cameraSplineDone(c.value);
-            if (splineCam_ != self || !c.notified) return splineCameraActive(); // a callback started another spline
-        }
+        // Hold the last pose until a script switches cameras with gamebase 52 or 53.
+        if (!notifyDone()) return splineCameraActive();
         if (c.ended || (c.held += dt) > kCameraHoldSeconds) return end();
     }
-    if (!holding && !advance(c.camera, true)) return c.ended ? end() : true;
+    if (!holding && !advance(c.camera, true)) {
+        if (splineCam_ != self) return splineCameraActive();
+        return c.ended ? end() : true;
+    }
     // Orientation: slerp of the keys' quaternions over the segment (0x5E2510 SplineTrack_GetSegmentRotation -> 0x49D860 Quat_Slerp); local x right, y down,
     // z forward. A target track replaces the view direction (look-at, 0x5E2AB0 SplineCamera_LookAtTarget) keeping the roll reference.
     const auto& keys = c.camera.data->keys;

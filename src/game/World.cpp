@@ -178,6 +178,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         // 1329, 1361 / 1362
         {"hpole_IdleHangPara", 4, 4}, {"Hpole_para_attach_S", 1, 1}, {"Hpole_PerptoPara", 6, 6}, {"Hpole_ParatoPerp", 3, 3},
         {"Hpole_Perpturn180", 6, 6}, {"Hpole_Paraturn180", 6, 6}, {"HPole_ParaForward_trans", 3, 3}, {"HPole_ParaForward", 3, 3},
+        {"HPole_ParaForward_fast", 6, 3},
         {"HPole_ParaForward_to_idle_L_hand", 8, 6}, {"HPole_ParaForward_to_idle_R_hand", 8, 6}, {"hpole_para_fling", 1, 1},
         {"Hpole_swingstopA", 2, 10}, {"Hpole_swingstopB", 2, 5}, {"Hpole_swingstopC", 8, 4}, {"Hpole_startswing_endA", 3, 3},
         {"Hpole_swingreverseA", 1, 1}, {"Hpole_detach_dropPerp", 3, 1}, {"Hpole_detach_dropPara", 3, 1},
@@ -294,6 +295,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      {"grapple_rappel_stop_left", true}, {"grapple_rappel_stop_right", true},
                                      {"grapple_rappel_jumpoff_right", true}, {"grapple_rappel_jumpoff_left", true},
                                      {"grapple_rappel_jumpoff_back", true},
+                                     {"HPole_ParaForward_fast", true}, // request 1339, held lead before the first stroke
                                      {"hpole_perch_to_top_run", false}, {"hpole_perch_to_top_run_right", false},
                                      {"hpole_perch_Jump_forward", true}, {"hpole_perch_Jump_back", true},
                                      {"perch_jump_forward", false}, // 663, first channel time 50 at 60 Hz on 806
@@ -412,9 +414,10 @@ const std::vector<std::string_view> kLaraClipNames = {
     "HPole_idleHangPerp", "Hpole_perp_attach_M", "HPole_StartSwing", "HPole_swing", "Hpole_swingstopA", "hpole_perp_fling",
     // poles (Player::pole): parallel hang, hand over hand, turns, swing stops / reverse, drops
     "hpole_IdleHangPara", "Hpole_para_attach_S", "Hpole_PerptoPara", "Hpole_ParatoPerp", "Hpole_Perpturn180",
-    "Hpole_Paraturn180", "HPole_ParaForward_trans", "HPole_ParaForward", "HPole_ParaForward_to_idle_L_hand",
+    "Hpole_Paraturn180", "HPole_ParaForward_trans", "HPole_ParaForward", "HPole_ParaForward_fast", "HPole_ParaForward_to_idle_L_hand",
     "HPole_ParaForward_to_idle_R_hand", "hpole_para_fling", "Hpole_swingstopB", "Hpole_swingstopC", "Hpole_startswing_endA",
     "Hpole_swingreverseA", "Hpole_detach_dropPerp", "Hpole_detach_dropPara",
+    "hpole_attach_bad_loop", "Hpole_para_bad_attach_loop", "Hpole_para_bad_attach_recover", "Hpole_perp_bad_attach_recover",
     "hpole_to_perch", "hpole_para_to_perch", "hpole_perch_ready", "hpole_perch_fall_to_hpole", "hpole_perch_Jump_up", // pole top
     "hpole_perch_Jump_right", "hpole_perch_Jump_left", "hpole_perch_Jump_forward_Antic", "hpole_perch_Jump_forward",
     "hpole_perch_Jump_back_Antic", "hpole_perch_Jump_back",
@@ -547,6 +550,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "Wall_Hug_jump_left", "Wall_hug_Jump_Up_Twist", "Wall_Hug_Shimmy_to_Concave_left_70", "Wall_Hug_Shimmy_to_Concave_left_90",
     "Wall_Hug_Shimmy_to_Concave_left_110", "Wall_Hug_Shimmy_to_Convex_left_70", "Wall_Hug_Shimmy_to_Convex_left_90",
     "Wall_Hug_Shimmy_to_Convex_left_110", "Wall_Hug_Drop_to_Water", "bbeam_somersault_forward",
+    "Wall_Hug_attach_bad_loop", "Wall_Hug_attach_bad_recover", "Wall_Hug_attach_bad_fall", "bbeam_forced_saving_grab",
     "wall_jump_attach_air", "wall_jump_idle", "wall_jump_jump_back", "wall_jump_detach_fall", // chimney jumps (WallJump.cpp)
     "grapple_pull_up_light_begin", "grapple_pull_mid_light_begin", "grapple_pull_down_light_begin",
     "grapple_pull_up_heavy_begin", "grapple_pull_mid_heavy_begin", "grapple_pull_down_heavy_begin",
@@ -703,7 +707,7 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
                     if (const auto b = charts->proxyBlock(p))
                         lib.runningJumpProxy = ProxyTarget::block(b->radius, b->cylinder, glm::make_vec3(b->offset), glm::make_vec3(b->euler));
         // Slide and hang jumps, wall rebound, pole releases, drop, rappel jumps, hand transfers and beam jumps.
-        for (int id : {3, 7, 8, 9, 10, 12, 17, 32, 33, 34, 37, 44, 53, 80, 81, 82, 83, 84, 86, 87, 102, 104}) {
+        for (int id : {3, 7, 8, 9, 10, 12, 17, 28, 29, 30, 31, 32, 33, 34, 37, 44, 48, 53, 55, 80, 81, 82, 83, 84, 86, 87, 90, 91, 102, 104}) {
             if (auto p = chart::decodeProfile(*charts, id)) {
                 if (lib.traversalQueries.size() <= size_t(id)) lib.traversalQueries.resize(size_t(id) + 1);
                 lib.traversalQueries[size_t(id)] = std::make_shared<const MarkupProfile>(std::move(*p));
@@ -829,6 +833,16 @@ void World::postGrappleContact() {
         }
     }
     if (const auto* o = script_.find(uid); o && o->script) script_.call(uid, 46);
+}
+
+// PC generalbank DTP 47: action IDs polled by NtInput in gameplay scripts.
+// Controls 10..13 test stick Y then X at ±0.1. PC Y is down, Actions Y is forward.
+static uint64_t scriptHeldActions(const Actions& a) {
+    const auto held = [](unsigned id, bool down) { return uint64_t(down) << id; };
+    return held(1, a.move.y >= .1f) | held(2, a.move.y <= -.1f) | held(3, a.move.x <= -.1f) | held(4, a.move.x >= .1f) |
+           held(7, a.light) | held(8, a.weapon) | held(11, a.interact) | held(12, a.grapple) | held(13, a.drop) |
+           held(14, a.jump) | held(15, a.aim) | held(17, a.sprint) | held(23, a.recenter) | held(24, a.manualAim) |
+           held(50, a.drop);
 }
 
 void World::tick(const Actions& input) {
@@ -1020,7 +1034,8 @@ void World::tick(const Actions& input) {
     // "falls" through kill plane 4379 that lies 231 under the ledge top).
     if (player_.takeReseat()) script_.playerJumped();
     // 0x5CD1B0 samples instance +0x20 before the player's update. Engagement still uses the current pose.
-    script_.tick({player_.state().pos, a.interact, engagedUse(a.interact && !interactHeld_), player_.state().yaw, prev_.pos});
+    script_.tick({player_.state().pos, a.interact, engagedUse(a.interact && !interactHeld_), player_.state().yaw, prev_.pos,
+                  scriptHeldActions(input)});
     // g_grapple 6 -> 4 on leaving a wall. 0x6C5130 clears the target after the next script poll.
     releasingHook_ = prev_.state == State::GrappleRappel && prev_.grappleKind == GrappleKind::Mounted &&
                      !player_.state().grappleUid && uberRuntime_.contains(prev_.grappleUid) ? prev_.grappleUid : 0;
@@ -1169,6 +1184,8 @@ void World::tick(const Actions& input) {
                           rammed_.erase(&e);
                           script_.removeGenerated(e.uid() | script::Runtime::kGeneratedEnemy);
                       });
+    else
+        enemies_.hold();
     syncRagdolls(false); // bodies for this tick's starting ragdolls, so a save between ticks holds them
     updateCamera(a, real); // Camera.cpp: a playing spline camera, else the orbit camera
     if (std::exchange(cameraCut_, false)) prevCam_ = cam_; // a spline camera cuts in
@@ -1202,7 +1219,12 @@ void World::tick(const Actions& input) {
     // The checkpoint save (tru.exe 0x5570F0 SAVE_SaveGame), taken between ticks as a save game is: a checkpoint activated or a
     // reward collected this tick, or none yet (the level start, 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint). Never of a dead Lara.
     if (!units_.empty() && chapter == beforeEnd) {
-        if ((pendingCheckpoint_ || checkpointSave_.is_null()) && !health_.dead() && player_.state().state != State::Dead) {
+        // A hunt can start without an active intro (the Thai yacht's 3835 is dormant).
+        // Refresh the saved level start on a find without activating an unborn checkpoint.
+        const bool huntStartReward = treasureHunt && !checkpoint_ && !pendingCheckpoint_ &&
+                                     std::ranges::any_of(pickedUp_, [](const auto& item) { return item.kind != PickupKind::HealthPack; });
+        if ((pendingCheckpoint_ || huntStartReward || checkpointSave_.is_null()) && !health_.dead() && player_.state().state != State::Dead) {
+            if (huntStartReward) ++autosaveRequests_;
             if (pendingCheckpoint_ && pendingCheckpoint_ != checkpoint_) {
                 checkpoint_ = std::move(*pendingCheckpoint_);
                 enemies_.checkpoint();
@@ -1222,6 +1244,7 @@ void World::tick(const Actions& input) {
 // ~5 units of heave: within 120 of the line from her root to 430 up it (her code in tru.exe not located; sideways and
 // low angles not measured). The yacht cabin pulls a camera turned to face her in to 105..125 (ours 51..66).
 bool World::cameraHidesLara() const {
+    if (script_.playerHidden()) return true;
     if (!orbit_.valid) return false;
     const auto& s = player_.state();
     const vec3 up(player_.modelMatrix(s.pos, s.yaw, s.pitch, s.roll)[2]), d = cam_.position - s.pos;
@@ -2648,7 +2671,7 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts(bool compareSave
         part("inserted " + std::to_string(uid)), add(uid), add(in.receptacle), add(in.section);
         if (in.relative) add(*in.relative);
     }
-    for (const auto& [uid, x] : slides_) part("slide " + std::to_string(uid)), add(uid), add(x);
+    for (const auto& [uid, slide] : slides_) part("slide " + std::to_string(uid)), add(uid), add(slide.x), add(slide.v);
     for (const int32_t uid : placed_) part("placed " + std::to_string(uid)), add(uid);
     for (const auto& [uid, w] : waterStates_) {
         part("water " + std::to_string(uid));
@@ -2705,6 +2728,8 @@ std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const c
         m.points.push_back({f(0x3C), f(0x40), float(s16(0x4E) & 1)});
         // 0x6AC7CD copies hook +0x48 to WaterData +0xC0. The player compares that short as signed.
         m.points.push_back({float(source), float(sink), float(s16(0x4C))});
+        // 0x6AC827: hook +0x0E -> WaterData +0xB8. 0x6C127C resolves only positive signed IDs.
+        if (const int16_t surface = s16(0x12); surface > 0) m.points.push_back({float(surface), 0, 0});
     }
     return out;
 }

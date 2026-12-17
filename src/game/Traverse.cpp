@@ -557,12 +557,16 @@ void Player::ladder(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
         s_.climbFrom = s_.pos, s_.climbTo = to, s_.climbYawFrom = s_.yaw, s_.climbYawTo = yawTo;
         play(c, false);
     };
-    if (clip == "ladder_reach_left" || clip == "ladder_reach_right") { // committed: then across onto that ladder (ledgeSeg)
+    if (clip == "ladder_reach_left" || clip == "ladder_reach_right") { // committed: across to the chosen ladder or hold
         advanceClip(dt);
         if (!clipDone()) return;
         const int to = s_.ledgeSeg;
         if (to < 0 || size_t(to) >= col_.markup.size()) { play("ladder_idle", true); return; }
         const auto& n = col_.markup[size_t(to)];
+        if (n.type != 9) {
+            if (!settleOnHold(to, clip == "ladder_reach_right" ? 1 : -1)) play("ladder_idle", true);
+            return;
+        }
         const vec3 o = ladderOut(n);
         s_.ledge = to;
         s_.climbNormal = o;
@@ -634,8 +638,22 @@ void Player::ladder(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
                       : down && bottomOpen ? Lean{"ladder_idle_to_jump_back_antic", "ladder_jump_back_prepare", "ladder_jump_back_antic_to_idle"}
                       : sideways           ? Lean{sideLoop, sideLoop, ""}
                                            : Lean{};
-    if (sideways && !clip.starts_with("ladder_jump_")) { // a ladder within the move query's reach: across onto it
-        if (const int to = adjacentLadder(side); to >= 0) {
+    // T1858/1859 allow a non-beam result: S614 routes a hold (class 618) to S599 via T842.
+    // q90/91 sweep from the left/right arm, not the ladder centre (0x771830 JumpQuery_BuildArc).
+    const auto reachTarget = [&]() -> int {
+        if (const int ladder = adjacentLadder(side); ladder >= 0) return ladder;
+        const auto* p = anims_.traversalQuery(side > 0 ? 91 : 90);
+        const auto* c = anims_.find(s_.clip);
+        if (!p || !c) return -1;
+        const auto hand = anims_.boneAt(*c, s_.clipTime, p->bone), root = anims_.boneAt(*c, s_.clipTime, 0);
+        if (!hand || !root) return -1;
+        const auto hit = markupSearch(*p, false, s_.yaw, true, rotYaw(s_.yaw, *hand - *root));
+        if (!hit.known || hit.target.markup < 0) return -1;
+        const auto type = col_.markup[size_t(hit.target.markup)].type;
+        return type >= 16 && type <= 20 ? hit.target.markup : -1;
+    };
+    if (sideways && !clip.starts_with("ladder_jump_")) {
+        if (const int to = reachTarget(); to >= 0) {
             s_.ledgeSeg = to;
             play(side > 0 ? "ladder_reach_right" : "ladder_reach_left", false);
             return;
@@ -816,6 +834,20 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
         const float a = glm::degrees(std::atan2(xy(out).x * dir.y - xy(out).y * dir.x, glm::dot(xy(out), dir)));
         const float deg = std::abs(a);
         const bool back = mag <= 0.5f || deg > 155.0f;
+        // S1209 schedules q48 on entry (action 423, property 479=596).
+        // Its base 1 is the live attachment on the shaft, not the top or
+        // the ledgeT of a previous grip. A free jump overshoots low perches.
+        s_.jumpAimed = false;
+        if (const auto* q = anims_.traversalQuery(48)) {
+            const auto hit = markupSearch(*q, false, yawOf(dir), mag > 0.5f, {}, -1, {}, SearchAttach{s_.ledge, 0, s_.pos});
+            const auto& j = hit.target;
+            if (hit.known && j.markup >= 0 && j.frames > 0 && col_.markup[size_t(j.markup)].type == 13) {
+                s_.jumpQuery = 48;
+                s_.aimMarkup = j.markup, s_.aimSeg = j.seg, s_.aimT = j.t, s_.aimSide = j.side;
+                s_.aimPerch = s_.jumpAimed = true;
+                s_.aimLeft = j.frames / 30.0f;
+            }
+        }
         // Her root is on the shaft's axis while the clips hold her body outside it (above). The flight starts outside
         // a solid shaft, where tru.exe's take-off clip has carried her [I: the distance is found on the collision:
         // rays from kPillarClear out back toward the axis at foot / waist / head height meet the shaft's surface on
@@ -831,6 +863,7 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
         s_.ledge = -1;
         s_.state = State::Jump;
         s_.vel = vec3(dir * kPillarJumpSpeed, kPillarJumpVz);
+        if (s_.jumpAimed) reaimJump(0);
         s_.fallStartZ = s_.pos.z;
         s_.regrabCooldown = 0.3f;
         if (back) {
@@ -934,15 +967,16 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
 // Perch (13): a short segment to balance on, from the air or a standing jump next to it.
 bool Player::tryPerch(bool fromAir) {
     if (s_.regrabCooldown > 0) return false;
+    const bool targeted = fromAir && s_.jumpQuery == 48 && s_.jumpAimed && s_.aimMarkup >= 0;
     for (size_t li = 0; li < col_.markup.size(); ++li) {
         const auto& m = col_.markup[li];
-        if (m.type != 13) continue;
+        if (m.type != 13 || (targeted && s_.aimMarkup != int(li))) continue;
         for (size_t si = 0; si + 1 < m.points.size(); ++si) {
             const vec3 p0 = m.points[si], p1 = m.points[si + 1];
             const vec2 seg = xy(p1 - p0);
             const float len2 = glm::dot(seg, seg);
             if (len2 < 1e-4f) continue;
-            const bool aimed = fromAir && s_.jumpQuery == 102 && s_.jumpAimed && s_.aimMarkup == int(li);
+            const bool aimed = targeted || (fromAir && s_.jumpQuery == 102 && s_.jumpAimed && s_.aimMarkup == int(li));
             if (aimed && (s_.aimSeg != int(si) || s_.aimLeft > 1e-4f)) continue;
             const float u = aimed ? s_.aimT / std::sqrt(len2) : std::clamp(glm::dot(xy(s_.pos - p0), seg) / len2, 0.0f, 1.0f);
             const vec3 q = glm::mix(p0, p1, u);
@@ -1286,6 +1320,12 @@ void Player::wallHugJump(vec2 move) {
     const vec2 f = xy(forward()), left = xy(rotYaw(s_.yaw, vec3(1, 0, 0)));
     const float fw = mag > 0.5f ? glm::dot(move, f) / mag : 0.0f, lf = mag > 0.5f ? glm::dot(move, left) / mag : 0.0f;
     const int way = std::abs(lf) > 0.5f && std::abs(lf) >= fw ? (lf > 0 ? 1 : -1) : fw > 0.5f ? 0 : 2;
+    // q55's class record also accepts horizontal poles. The ledge-only sweep can
+    // otherwise twist her back onto the adjacent shelf under a passing pole.
+    if (way == 2) {
+        if (const auto* up = anims_.traversalQuery(55); up &&
+            jumpToPole(markupSearch(*up, false, s_.yaw, false), 55, "Wall_hug_Jump_Up_Twist")) return;
+    }
     const JumpTarget j = ledgeOnArc(wallHugQuery(way));
     if (way == 2 && j.markup < 0) { // nothing to catch: the somersault on the spot
         play("bbeam_somersault_forward", false);
@@ -1462,7 +1502,11 @@ bool Player::tryRail(bool fromAir) {
             if (!fromAir && glm::dot(forward(), unitXY(direction, vec3(1, 0, 0))) < 0.5f) continue;
             const float len = railLen(m, si);
             if (len < 1e-4f) continue;
-            const float t = std::clamp(glm::dot(s_.pos - m.points[size_t(si)], segment), 0.0f, len);
+            const float projected = glm::dot(s_.pos - m.points[size_t(si)], segment);
+            // The slide follows the supporting face (PC 0x7402A1, slopeSlideKind). [I] Do not let the
+            // air-attach radius pull her back up a rail once she has passed its downhill end.
+            if (fromAir && (side > 0 ? projected > len : projected < 0)) continue;
+            const float t = std::clamp(projected, 0.0f, len);
             const vec3 q = railPoint(m, si, t), delta = s_.pos - q;
             const float dist = glm::length(delta);
             if (dist < bestDist) {

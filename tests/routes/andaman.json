@@ -1,0 +1,95 @@
+{
+  "wall_kicks": [
+    {
+      "step": "kick_between_the_double_stacks",
+      "plan": [
+        "go -65 18480 35",
+        "face 180",
+        "wait .3",
+        "run 180 .55 jump .01",
+        "press jump",
+        "wait .8",
+        "press jump",
+        "wait 1.5"
+      ],
+      "duration": 7,
+      "expect": [
+        {
+          "visits": [
+            "jump",
+            "walljump",
+            "jump",
+            "walljump",
+            "hangjump",
+            "hang"
+          ]
+        },
+        {
+          "clips": [
+            "wall_jump_attach_air",
+            "wall_jump_jump_back",
+            "wall_jump_attach_air",
+            "wall_jump_jump_back"
+          ]
+        },
+        {
+          "probe": "player.ledge",
+          "eq": 1764
+        },
+        {
+          "probe": "player.dead",
+          "eq": false
+        }
+      ]
+    },
+    {
+      "step": "pull_up_on_the_west_stack",
+      "input": [
+        "0.1 jump 1",
+        "0.2 jump 0"
+      ],
+      "duration": 4,
+      "until": {
+        "probe": "player.state",
+        "eq": "idle"
+      },
+      "expect": [
+        {
+          "probe": "player.pos.z",
+          "near": 5140,
+          "tol": 15
+        }
+      ]
+    },
+    {
+      "step": "jump_across_to_the_kit",
+      "plan": [
+        "go -1090 18490 40",
+        "face 0",
+        "wait .3",
+        "run 0 1.05 jump .32"
+      ],
+      "duration": 8,
+      "until": {
+        "probe": "player.state",
+        "eq": "hang"
+      },
+      "expect": [
+        {
+          "clips": [
+            "ng_running_jump_forwards",
+            "ledgeb_attach_M"
+          ]
+        },
+        {
+          "probe": "player.ledge",
+          "eq": 1763
+        },
+        {
+          "probe": "player.dead",
+          "eq": false
+        }
+      ]
+    }
+  ]
+}

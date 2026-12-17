@@ -268,16 +268,18 @@ CollisionMesh loadLevelCollision(const cdc::Drm& drm, std::vector<std::string>* 
         u.need(groups, 0x50 * size_t(numGroups), "terrain groups");
         for (uint32_t g = 0; g < numGroups; ++g) {
             const Pointer group{groups.section, groups.offset + 0x50 * g};
-            bool cameraIgnores = false, sightIgnores = false, playerIgnores = false, playerRaysSkip = false, bikeOnly = false;
+            bool cameraIgnores = false, sightIgnores = false, playerIgnores = false, vehicleIgnores = false, keepSolid = false;
             if (const auto extra = u.ptr({group.section, group.offset + 0x30})) {
                 // tru.exe 0x5C2440 TerrainGroup_SetEnabled sets both disabled bits; 0x5C2480 TerrainGroup_IsEnabled confusingly returns them as IsEnabled.
                 const uint32_t flags = u.at<uint32_t>(*extra);
                 out.groupEnabled_[g] = (flags & 4) == 0 || (flags & 8) == 0;
                 cameraIgnores = flags & 0x200;
                 sightIgnores = flags & 0xE0008; // the targeting ray's filter (kSightMask)
-                playerIgnores = (flags & 0xC00) == 0xC00; // neither the player's rays (0x800) nor the enemies' (0x400): kSolidMask
-                bikeOnly = flags & 0x20000;
-                playerRaysSkip = flags & 0x20800;           // 0x48EF50 (CollisionMesh::playerRay)
+                playerIgnores = flags & 0x20800; // 0x48D2D0 class 7 vs terrain; 0x48EF50 player rays
+                // 0x4964AF registers 0x69CE70 for class 11 vs terrain. It rejects 8, 0x80000 and
+                // 0x2000, but allows 0x20000 for class 11 (the motorcycle barriers).
+                vehicleIgnores = flags & 0x82008;
+                keepSolid = (flags & 0x20000) || !(flags & 0x400); // bike barriers or terrain still used by other characters
                 if (models && extra->section == models->section)
                     for (uint32_t m = 0; m < numModels; ++m)
                         if (extra->offset == models->offset + 0x30 * m) {
@@ -289,16 +291,14 @@ CollisionMesh loadLevelCollision(const cdc::Drm& drm, std::vector<std::string>* 
                 const size_t first = out.faces.size();
                 decodeMesh(u, *mesh, uint16_t(g), levelOffset, out, warn);
                 for (size_t f = first; f < out.faces.size(); ++f) {
-                    if (playerRaysSkip) out.faces[f].rays |= kSkipPlayerRays;
-                    if (bikeOnly) { // e.g. l4_traprooms 8/9 keep the bike off the thrones and stairs
+                    if (vehicleIgnores) out.faces[f].rays |= kSkipVehicle;
+                    if (playerIgnores) {
+                        out.faces[f].rays |= kSkipPlayerRays;
                         const uint8_t raw = out.faces[f].mask;
-                        out.faces[f].mask = uint8_t((raw & 1 ? kBikeTerrainBit : 0) |
-                                                    ((raw & 2) && !cameraIgnores ? kNotPlayerCameraBit : 0));
-                        continue;
-                    }
-                    if (playerIgnores) { // not Lara's collision: only the camera's and the sight ray's own bits are left
-                        const uint8_t raw = out.faces[f].mask;
-                        out.faces[f].mask = uint8_t(((raw & 2) && !cameraIgnores ? kNotPlayerCameraBit : 0) | ((raw & 1) && !sightIgnores ? kNotPlayerSightBit : 0));
+                        out.faces[f].mask = uint8_t(((raw & 1) && keepSolid ? kBikeTerrainBit : 0) |
+                                                    ((raw & 2) && !cameraIgnores ? kNotPlayerCameraBit : 0) |
+                                                    ((raw & 1) && !sightIgnores ? kNotPlayerSightBit : 0));
+                        if (raw && !out.faces[f].mask && !vehicleIgnores) out.faces[f].rays |= kVehicleOnly;
                         continue;
                     }
                     if (cameraIgnores) out.faces[f].mask &= uint8_t(~0x02); // the camera's terrain bit (kCameraMask)

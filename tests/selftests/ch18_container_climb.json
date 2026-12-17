@@ -1,9 +1,9 @@
 {
  "version": 1,
  "name": "ch18_container_climb",
- "chapter": "18 Rituals Old: chapter 6 from its start by input: the bow, the first soldiers fought, the container climb (docs/matrix/18_rituals_old.md C18-01 .. C18-10)",
+ "chapter": "18 Rituals Old: bow to Arctic Sea by input via the container climb, helipad, stern and engine hall (docs/matrix/18_rituals_old.md C18-01 .. C18-18)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/17andaman.html",
- "note": "chapter 6 from chapter select by input, ch18_bow_deck's steps, then the walkthrough's container climb: the lone container (1765) climbed from the deck (Jump at its north side: the high climb), a running jump north to the two-high stack (1763, re-aimed at its rim), and from its far end the running jump south over the lone container to the three-high stack (1766, 635 up, 1278 beyond the double's edge). tru.exe under Wine makes this jump (tools/wine-ref, take-offs from the double's far end): from take-offs 1151.3 .. 1466.3 short of the triple's rim S296's re-aimed arc catches it (10 frames in the air, 44.47 up a frame), from 1487.7 a plain jump (1974.8 forward, 1276.1 up) lands back on the lone container; the limit is the class record's capsule entry {36, root, hit, 1581} taken from where she was at the press (S280 runs 5 ticks, about 101 units, before the take-off). After the climb the chapter goes on over the triple stacks (1766 -> 1767 -> 1773, gaps of 600 / 725 at the same height) to the upper deck's front ledge 1775 (1014 beyond 1773, 71 lower) and checkpoint 7666; the upper deck, helipad, stern (checkpoints 7667 .. 7672), the hallways (l6_ship_upper_hallway_a 7636 / 7637) and the engine hall (ch18_engine_hall_to_cell) are not chained yet.",
+ "note": "Chapter 6 from chapter select by input. Climb the lone container 1765, jump north to the double stack 1763, collect the kit and run south over the lone container to the triple stack 1766 (635 up, 1278 beyond the double's edge). tru.exe under Wine makes this jump (tools/wine-ref, take-offs from the double's far end): from take-offs 1151.3 .. 1466.3 short of the triple's rim S296's re-aimed arc catches it (10 frames in the air, 44.47 up a frame), from 1487.7 a plain jump (1974.8 forward, 1276.1 up) lands back on the lone container; the limit is the class record's capsule entry {36, root, hit, 1581} taken from where she was at the press (S280 runs 5 ticks, about 101 units, before the take-off). Cross 1767 and 1773 to the upper deck, take the negative-X side past the grate, collect the helipad kit and descend both stair flights to the stern. Approach volumes and checkpoint changes show passage, not door animation. The engine hall uses the ship's streamed coordinates, not a new level entry or a weapon fixture.",
  "start_chapter": 6,
  "steps": [
   {
@@ -94,7 +94,7 @@
    "step": "down_the_stairs",
    "plan": [
     "go 4249 21702 150",
-    "go 3656 21161 150",
+    "go 3570 21200 95",
     "go 2956 21161 150",
     "go 2256 21161 150",
     "go 1556 21161 150",
@@ -125,15 +125,17 @@
     },
     {
      "probe": "player.pos.x",
-     "min": -99999
+     "near": 3570,
+     "tol": 180
     },
     {
      "probe": "player.pos.y",
-     "min": -99999
+     "near": 21200,
+     "tol": 180
     },
     {
      "probe": "step.health_lost",
-     "min": -1
+     "eq": 0
     },
     {
      "probe": "step.moved",
@@ -347,6 +349,18 @@
    ]
   },
   {
+   "step": "double_stack_first_aid",
+   "plan": ["go 1059 18830 50", "face 90", "press", "wait 2"],
+   "duration": 8,
+   "expect": [
+    {"clips": ["hosted:2409"]},
+    {"probe": "step.pickups", "has": ["healthpack:7675"]},
+    {"probe": "step.pickup_frames", "has": ["7675@14"]},
+    {"probe": "inventory.health_packs", "eq": 1},
+    {"probe": "player.pos.z", "near": 5141, "tol": 15}
+   ]
+  },
+  {
    "step": "run_up",
    "plan": [
     "go 1050 19550 40",
@@ -400,6 +414,221 @@
      "probe": "player.dead",
      "eq": false
     }
+   ]
+  },
+  {
+   "step": "jump_to_long_stack",
+   "plan": ["run -90 1.9 jump 0.32"],
+   "duration": 3,
+   "expect": [
+    {"clips": ["ng_running_jump_forwards", "ng_running_land"]},
+    {"probe": "player.pos.y", "min": 14110, "max": 15713, "note": "1767, across the first gap"},
+    {"probe": "player.pos.z", "near": 5776, "tol": 15},
+    {"probe": "player.grounded", "eq": true}
+   ]
+  },
+  {
+   "step": "jump_to_last_stack",
+   "plan": ["run -111 1.3 jump 0.32"],
+   "duration": 3,
+   "expect": [
+    {"clips": ["ng_running_jump_forwards", "ng_running_land"]},
+    {"probe": "player.pos.y", "min": 12231, "max": 13386, "note": "1773 lies diagonally across the next gap"},
+    {"probe": "player.pos.x", "min": -835, "max": 772},
+    {"probe": "player.pos.z", "near": 5776, "tol": 15},
+    {"probe": "player.grounded", "eq": true}
+   ]
+  },
+  {
+   "step": "line_up_with_the_deck",
+   "plan": ["go 0 12900 50", "face -90"],
+   "duration": 5,
+   "expect": [
+    {"probe": "player.pos.x", "near": 0, "tol": 100},
+    {"probe": "player.pos.z", "near": 5776, "tol": 15},
+    {"probe": "world.checkpoint", "ne": 7666}
+   ]
+  },
+  {
+   "step": "jump_to_upper_deck",
+   "plan": ["run -90 1.7 jump 0.62", "wait 0.4"],
+   "duration": 4,
+   "expect": [
+    {"clips": ["ng_running_jump_forwards", "ng_running_land"]},
+    {"probe": "player.grounded", "eq": true},
+    {"probe": "player.pos.z", "near": 5705, "tol": 15, "note": "The upper deck is 71 units below the containers."},
+    {"probe": "world.checkpoint", "eq": 7666},
+    {"probe": "player.pos.y", "max": 11180, "note": "Clear the front edge, not just the checkpoint volume."}
+   ]
+  },
+  {
+   "step": "past_the_upper_deck_crates",
+   "plan": [
+    "go 0 9600 90", "go -2000 9450 80", "go -2550 8690 70",
+    "go -4550 8500 95", "go -4650 5200 90", "go -4650 1300 140"
+   ],
+   "duration": 40,
+   "expect": [
+    {"probe": "player.pos.z", "near": 5705, "tol": 15},
+    {"probe": "enemy.7821.alive", "eq": true},
+    {"probe": "enemy.7822.alive", "eq": true},
+    {"probe": "player.dead", "over": "all", "eq": false}
+   ]
+  },
+  {
+   "step": "fight_towards_the_grate",
+   "plan": ["fight 3500 12 all"],
+   "duration": 14,
+   "until": [
+    {"probe": "enemy.7821.alive", "eq": false},
+    {"probe": "player.pos.y", "max": -330}
+   ],
+   "expect": [
+    {"probe": "weapon.current", "eq": "thorhammer"},
+    {"probe": "combat.locked", "over": "any", "eq": true},
+    {"probe": "enemy.7826.alive", "eq": false},
+    {"probe": "player.dead", "over": "all", "eq": false}
+   ]
+  },
+  {
+   "step": "round_the_grate_to_the_helipad",
+   "plan": [
+    "go -2350 -1720 100", "go -2050 -4350 100", "go -2650 -4970 100",
+    "go -2650 -5700 90", "go -1100 -6300 100", "go 0 -6850 100"
+   ],
+   "duration": 40,
+   "expect": [
+    {"probe": "step.events", "seq": ["enter:7683>7683", "enter:7685>7685"]},
+    {"probe": "player.pos.z", "near": 5073, "tol": 15},
+    {"probe": "player.dead", "over": "all", "eq": false}
+   ]
+  },
+  {
+   "step": "helipad_first_aid",
+   "plan": ["go 20 -7697 35", "face -90", "press", "wait 1.8"],
+   "duration": 7,
+   "expect": [
+    {"clips": ["hosted:2409"]},
+    {"probe": "step.pickups", "has": ["healthpack:7676"]},
+    {"probe": "step.pickup_frames", "has": ["7676@14"]},
+    {"probe": "inventory.health_packs", "eq": 2}
+   ]
+  },
+  {
+   "step": "lock_on_at_the_helipad",
+   "input": ["0 aim 1", "3.7 aim 0"],
+   "duration": 4,
+   "expect": [
+    {"probe": "combat.locked", "over": "any", "eq": true},
+    {"probe": "weapon.current", "eq": "thorhammer"}
+   ]
+  },
+  {
+   "step": "past_the_helipad_cover",
+   "plan": ["go 0 -8950 100", "fight 4400 13 all"],
+   "duration": 24,
+   "until": [
+    {"probe": "enemy.7827.alive", "eq": false},
+    {"probe": "enemy.7837.alive", "eq": false}
+   ],
+   "expect": [
+    {"probe": "player.pos.y", "max": -8400},
+    {"probe": "player.dead", "over": "all", "eq": false}
+   ]
+  },
+  {
+   "step": "down_the_outer_stairs",
+   "plan": [
+    "go 0 -10350 120", "go -2350 -10700 90", "go -2790 -10400 90",
+    "go -2790 -7660 90", "go -2850 -7080 100", "go -4670 -7160 110",
+    "go -4670 -10330 90"
+   ],
+   "duration": 40,
+   "expect": [
+    {"probe": "player.pos.z", "over": "any", "near": 3809, "tol": 20, "note": "Landing between the two stair flights"},
+    {"probe": "player.pos.z", "near": 2545, "tol": 40},
+    {"probe": "player.dead", "over": "all", "eq": false}
+   ]
+  },
+  {
+   "step": "round_the_stern_to_the_doors",
+   "plan": [
+    "go -4720 -15800 130", "go -3610 -16940 110", "go -3400 -18350 90",
+    "go 0 -18420 100", "go 0 -17000 100"
+   ],
+   "input": ["0.5 heal 1", "0.7 heal 0"],
+   "duration": 36,
+   "expect": [
+    {"probe": "world.checkpoint", "over": "any", "eq": 7671},
+    {"probe": "world.checkpoint", "eq": 7672},
+    {"probe": "step.events", "has": ["enter:7644>7644"]},
+    {"probe": "inventory.health_packs", "eq": 1},
+    {"probe": "weapon.health_packs_used", "eq": 1},
+    {"probe": "player.dead", "over": "all", "eq": false}
+   ]
+  },
+  {
+   "step": "enter_and_descend_the_first_hall",
+   "plan": [
+    "go 0 -15500 80", "go -200 -15000 80", "go -1560 -15000 85",
+    "go -1560 -13200 90", "go -1560 -10100 80"
+   ],
+   "duration": 40,
+   "expect": [
+    {"probe": "step.events", "seq": ["cross:7677>7677", "enter:7646>7646"]},
+    {"probe": "world.checkpoint", "over": "any", "eq": 7636},
+    {"probe": "world.checkpoint", "over": "any", "eq": 7637},
+    {"probe": "world.checkpoint", "eq": 7618},
+    {"probe": "world.unit", "eq": "l6_ship_upper_hallway_b"},
+    {"probe": "player.pos.z", "near": 1281, "tol": 15}
+   ]
+  },
+  {
+   "step": "down_the_second_hall",
+   "plan": ["go -1530 -9190 100", "go 1470 -9140 105", "go 1550 -14100 120", "go 1550 -15700 90"],
+   "duration": 32,
+   "expect": [
+    {"probe": "step.events", "seq": ["enter:7622>7622", "enter:7597>7597"]},
+    {"probe": "world.checkpoint", "over": "any", "eq": 7619},
+    {"probe": "world.checkpoint", "eq": 7583},
+    {"probe": "world.unit", "eq": "l6_ship_upper_hallway"},
+    {"probe": "player.pos.z", "near": 17, "tol": 15}
+   ]
+  },
+  {
+   "step": "into_the_engine_hall",
+   "plan": [
+    "go 1530 -17060 80", "go -4110 -17060 100", "go -4220 -14000 100",
+    "go -4220 -11400 90", "go -4125 -10255 90"
+   ],
+   "input": ["0 fire 1"],
+   "duration": 36,
+   "expect": [
+    {"probe": "step.events", "seq": ["enter:7623>7623", "enter:7605>7605", "enter:7571>7571"]},
+    {"probe": "world.checkpoint", "over": "any", "eq": 7584},
+    {"probe": "world.checkpoint", "eq": 7557},
+    {"probe": "world.unit", "eq": "l6_ship_engine_hall"},
+    {"probe": "weapon.current", "eq": "thorhammer"},
+    {"probe": "player.dead", "over": "all", "eq": false}
+   ]
+  },
+  {
+   "step": "left_at_the_junction_to_natlas_cell",
+   "plan": [
+    "go -3833 -9588 150", "go -3633 -8988 150", "go -3133 -8522 150",
+    "go -2533 -8488 150", "go -2033 -8188 150", "go -1633 -7688 150",
+    "go -1633 -5288 150", "go -1833 -4688 150", "go -2333 -4388 150",
+    "go -2933 -4122 150", "go -3533 -4055 150", "go -3783 -3838 150",
+    "go -3882 -3416 150"
+   ],
+   "input": ["0 fire 1"],
+   "duration": 32,
+   "until": {"probe": "world.chapter", "eq": 7},
+   "expect": [
+    {"probe": "step.events", "seq": ["enter:7569>7569", "enter:7566>7566", "cross:7565>7565", "activate:7565>1387"]},
+    {"calls": ["1387:58", "1387:60"]},
+    {"probe": "world.unit", "eq": "l7_thin_ice"},
+    {"probe": "player.dead", "over": "all", "eq": false}
    ]
   }
  ]

@@ -113,6 +113,7 @@ void GameSound::attach(game::World& world) {
                 return false;
             }
         }
+        if (fn == 8) return true; // cue: cache the graph; playback, anchor and subtitle belong to the subsequent play
         std::optional<glm::vec3> pos;
         if (anchor) {
             if (const auto* actor = world.enemies().find(anchor)) pos = actor->position();
@@ -187,7 +188,11 @@ bool GameSound::playHelp(const game::World& world, bool answer) {
 void GameSound::reset() {
     player_.stopAll();
     mixer_.setReverb(audio::kReverbOff);
-    for (auto& [name, u] : units_) u.handles.clear(), u.triggers = audio::SfxMarkerTriggers(u.markers); // Init fires again
+    for (auto& [name, u] : units_) {
+        u.handles.clear();
+        u.releasing.clear();
+        u.triggers = audio::SfxMarkerTriggers(u.markers); // Init fires again
+    }
     scriptHandles_.clear(), slots_.clear(), jointVoices_.clear();
     drown_ = engine_ = help_ = 0;
     mixer_.stop(yachtEngine_), yachtEngine_ = 0, yachtLogged_ = false;
@@ -367,7 +372,7 @@ void GameSound::syncUnits(const game::World& world) {
             else mixer_.addWaves(*u.data.drm);
             auto markers = audio::parseSfxMarkers(*u.data.drm);
             audio::SfxMarkerTriggers triggers(markers);
-            UnitSfx& us = units_.emplace(u.data.name, UnitSfx{u.data.drm, std::move(markers), std::move(triggers), {}, {}}).first->second;
+            UnitSfx& us = units_.emplace(u.data.name, UnitSfx{u.data.drm, std::move(markers), std::move(triggers), {}, {}, {}}).first->second;
             // Enemy chatter: single DTPs whose streams are vo\enemy\<who>\b_<voice>_<category>_<g|s>_NN (AUDIO.md §9.10)
             const auto stream = [](const auto& self, const audio::Plex& p) -> std::string {
                 if (p.type == audio::PlexType::Stream) return p.stream;
@@ -389,7 +394,7 @@ void GameSound::syncUnits(const game::World& world) {
             }
         } catch (const std::exception& e) {
             std::fprintf(stderr, "ou-game: sfxmarkers of %s: %s\n", u.data.name.c_str(), e.what());
-            units_.emplace(u.data.name, UnitSfx{u.data.drm, {}, audio::SfxMarkerTriggers({}), {}, {}});
+            units_.emplace(u.data.name, UnitSfx{u.data.drm, {}, audio::SfxMarkerTriggers({}), {}, {}, {}});
         }
     }
     for (auto it = units_.begin(); it != units_.end();) { // streamed out: their sounds end
@@ -397,6 +402,7 @@ void GameSound::syncUnits(const game::World& world) {
         // Cut, not released: a release envelope would keep reading the markers' plex nodes erased below (a stop keeps
         // releasing voices' instance alive; the second stop ends it).
         for (const auto& [k, h] : it->second.handles) player_.stop(h), player_.stop(h);
+        for (const auto h : it->second.releasing) player_.stop(h);
         it = units_.erase(it);
     }
 }
@@ -461,8 +467,18 @@ void GameSound::tick(game::World& world) {
                 }
                 break;
             case audio::SfxTrigger::End:
-                for (const int32_t r : t.refs)
-                    if (const auto h = s.handles.find({f.marker, size_t(r)}); h != s.handles.end()) player_.stop(h->second), s.handles.erase(h);
+                for (const int32_t r : t.refs) {
+                    const auto slot = s.handles.find({f.marker, size_t(r)});
+                    if (slot == s.handles.end()) continue;
+                    const auto h = slot->second;
+                    player_.stop(h);
+                    s.handles.erase(slot);
+                    // A new Start can overlap this tail. Both still borrow the unit's inline graphs.
+                    if (player_.active(h)) {
+                        std::erase_if(s.releasing, [&](auto old) { return !player_.active(old); });
+                        s.releasing.push_back(h);
+                    }
+                }
                 break;
             case audio::SfxTrigger::SetVariable: vars[t.variable] = t.value; break;
             case audio::SfxTrigger::IncVariable: vars[t.variable] = uint8_t(vars[t.variable] + t.value); break;

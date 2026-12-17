@@ -427,6 +427,26 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
     if (const Attack* a = m != melee.end() ? *m : melee.size() == 1 ? melee[0] : nullptr) {
         t->tuning.attackDamage = a->damage;
         t->tuning.attackType = a->type == 2 ? kDamageHeavy : kDamageLight;
+    } else if (t->regenerates() && t->tuning.attacks.empty() && !role.empty()) {
+        // A thrall's default behaviour has no attacks. Find the role we
+        // actually play in the behaviour array (0x62DD30), without adding
+        // the other behaviours' moves (including spit) to its repertoire.
+        const auto behaviours = ptrAt(*drm, data->section, o + 0x1C);
+        const uint32_t count = read<uint8_t>(ed, o + 0x18);
+        for (uint32_t i = 0; behaviours && i < count && !t->tuning.attackMaxRise; ++i) {
+            const auto b = ptrAt(*drm, behaviours->section, behaviours->offset + 4 * i);
+            if (!b || (read<uint32_t>(drm->sections[b->section], b->offset + 4) & 0xC0000000)) continue;
+            const auto pointers = cdc::sectionPointers(*drm, b->section);
+            for (uint32_t off = 0x68; off <= 0x9C; off += 4) {
+                const auto p = pointers.find(b->offset + off);
+                if (p == pointers.end()) continue;
+                const auto [section, r] = p->second;
+                const auto& s = drm->sections[section];
+                if (clipRef(s, r + 0x78) != role) continue;
+                t->tuning.attackMaxRise = read<int16_t>(s, r + 0x20);
+                break;
+            }
+        }
     }
     if (t->flyer()) { // [I] bites from just outside its radius, one per 1.5 s (the latch record's 10 s cooldown is unused)
         t->tuning.attackRange = t->tuning.radius + 150.0f;

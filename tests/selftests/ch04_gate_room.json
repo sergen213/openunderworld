@@ -1,17 +1,103 @@
 {
  "version": 1,
  "name": "ch04_gate_room",
- "chapter": "04 The Norse Connection: the west room's two blocks, the gauntlet gate, the gauntlet (docs/matrix/04_norse_connection.md C04-02 .. C04-09)",
+ "chapter": "04 The Norse Connection: from the tomb entrance through both gates to the gauntlet (docs/matrix/04_norse_connection.md C04-01 .. C04-09)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/03norse.html",
- "note": "l1_baldrs_tomb, entered in the west room behind door 223 (the room the pillar jump of C04-01 drops into). Both carved weights (220, 218) are thrown through door 223 from its press plate 219, she rolls through before it shuts, both weights go on gate pad 222 (lock 69), she ropes gate 45's ring, backs onto pad 221 (lock 70) and pulls the gate down with Interact. The plan is the one replay baldrs_plates_gate was recorded from.",
+ "note": "Enter l1_baldrs_tomb before plane 183. Its cinematic 160 arms the later gauntlet scene: starting in the side room would let Lara cross plane 224 with no handoff. Climb the pillar into that room, throw weights 220 and 218 through door 223 from plate 219 and roll through before it shuts. Both weights go on pad 222 (lock 69). Rope gate 45, back onto pad 221 (lock 70), pull it down, walk through and trigger cinematic 42. The movies are skipped; their callbacks still run.",
  "level": "l1_baldrs_tomb",
  "spawn": [
-  -5000,
-  -10000,
-  2560,
-  180
+  0,
+  -6600,
+  2650,
+  -90
  ],
  "steps": [
+  {
+   "step": "enter_the_tomb",
+   "plan": ["go 0 -8800 80", "wait 5"],
+   "duration": 18,
+   "expect": [
+    {"probe": "player.dead", "eq": false},
+    {"probe": "step.events", "seq": ["cross:183>183", "activate:183>160", "cinematicend:160>160", "checkpoint:160>160"]}
+   ]
+  },
+  {
+   "step": "to_pillar",
+   "plan": ["go -9 -10306 50", "face 180", "wait 1"],
+   "duration": 14,
+   "expect": [
+    {"probe": "player.dead", "eq": false},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "onto_the_column",
+   "plan": ["go -2800 -11374 60", "go -3163 -11700 50", "go -3560 -11650 50", "go -3560 -11374 40", "run 0 1.2"],
+   "duration": 40,
+   "expect": [
+    {"probe": "player.state", "eq": "pillar"},
+    {"clips": ["pillar_attach_ground"]},
+    {"probe": "player.pos.x", "near": -3163, "tol": 3, "note": "her root on the shaft's axis"},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "climb",
+   "input": ["0 forward 1"],
+   "duration": 8,
+   "until": {"probe": "player.pos.z", "min": 4090},
+   "expect": [
+    {"probe": "player.state", "over": "all", "eq": "pillar"},
+    {"clips": ["pillar_climb_up"]},
+    {"probe": "step.height_gain", "min": 1300}
+   ]
+  },
+  {
+   "step": "jump_into_the_opening",
+   "plan": ["wait 0.7", "run 180 0.3 jump 0", "wait 2"],
+   "duration": 5,
+   "expect": [
+    {"visits": ["pillar", "jump", "land"]},
+    {"clips": ["pillar_jump_forward"]},
+    {"probe": "player.pos.x", "max": -3950, "note": "inside the wall opening (x -4263 .. -3963)"},
+    {"probe": "player.pos.z", "near": 3872, "tol": 6, "note": "the opening's floor"},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "to_the_far_edge",
+   "plan": ["run 180 3"],
+   "duration": 5,
+   "until": {"probe": "player.clip", "eq": "ledgeb_idle"},
+   "expect": [
+    {"visits": ["run", "droptohang", "hang"]},
+    {"probe": "player.pos.x", "max": -4400, "note": "hanging over the west room"}
+   ]
+  },
+  {
+   "step": "drop_into_the_west_room",
+   "input": ["0.2 drop 1", "0.3 drop 0"],
+   "duration": 4,
+   "until": {"probe": "player.grounded", "eq": true},
+   "expect": [
+    {"probe": "player.pos.z", "near": 2528.4, "tol": 4, "note": "the west room's floor"},
+    {"probe": "player.pos.x", "max": -4400, "note": "west of door 223 (x -4109), which is shut"},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "west_medicine",
+   "plan": ["engage 146 walk", "press", "wait 2.1"],
+   "duration": 35,
+   "expect": [
+    {"probe": "step.pickups", "has": ["healthpack:146"]},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0},
+    {"probe": "player.dead", "over": "all", "eq": false}
+   ]
+  },
   {
    "step": "throw_first_block",
    "plan": [
@@ -46,7 +132,9 @@
     {
      "probe": "portable.held",
      "eq": 0
-    }
+    },
+    {"probe": "portable.held", "over": "any", "eq": 220},
+    {"probe": "step.calls", "seq": ["219:54", "223:57"]}
    ]
   },
   {
@@ -77,14 +165,17 @@
      "probe": "player.pos.x",
      "max": -4200,
      "note": "she is still in the west room"
-    }
+    },
+    {"probe": "portable.held", "over": "any", "eq": 218},
+    {"probe": "step.calls", "seq": ["219:55", "223:58", "219:54", "223:57"]},
+    {"probe": "object.219.joint", "over": "min", "max": -30}
    ]
   },
   {
    "step": "roll_through_the_door",
-   "note": "The wait lets the roll end inside this step: the step used to end on the plan's last tick, mid-roll, so its x was the roll's progress at that tick, which the spawn camera clock (7 s at a reset, tru.exe 0x5FF7F0) shifted by a few units through the camera-relative stick.",
+   "note": "Roll to the left of the weights. Running straight into the second block can stop Lara under the closing shutter.",
    "plan": [
-    "run 0 1.6 drop 1.2",
+    "run 10 1.75 drop .58",
     "wait 1"
    ],
    "duration": 10,
@@ -97,9 +188,11 @@
     },
     {
      "probe": "player.pos.x",
-     "min": -4000,
-     "note": "east of door 223"
+     "min": -3950,
+     "note": "clear of door 223 on the east side"
     },
+    {"probe": "player.state", "eq": "idle"},
+    {"probe": "step.health_lost", "eq": 0, "note": "the rolling capsule clears the shutter"},
     {
      "probe": "step.teleports",
      "eq": 0
@@ -148,7 +241,9 @@
      "probe": "object.69.body.z",
      "min": -50,
      "note": "and lock 69 is back in the gate"
-    }
+    },
+    {"probe": "step.calls", "seq": ["222:54", "69:55", "222:55", "69:54"]},
+    {"probe": "object.69.joint", "eq": 0}
    ]
   },
   {
@@ -176,7 +271,9 @@
      "probe": "object.45.joint",
      "max": 5,
      "note": "the gate still stands"
-    }
+    },
+    {"probe": "step.calls", "seq": ["222:54", "69:55", "69:56", "45:54"]},
+    {"probe": "object.69.joint", "max": -1200}
    ]
   },
   {
@@ -212,46 +309,33 @@
     {
      "probe": "player.dead",
      "eq": false
-    }
+    },
+    {"probe": "step.calls", "seq": ["221:54", "70:55", "70:56", "45:54"]},
+    {"probe": "object.70.joint", "max": -1200},
+    {"probe": "step.events", "seq": ["checkpoint:72>72"]}
+   ]
+  },
+  {
+   "step": "through_the_gateway",
+   "plan": ["press drop", "wait 1", "go -450 -10560 60", "go 0 -12600 80", "go 0 -13400 80", "wait 0.5"],
+   "duration": 60,
+   "expect": [
+    {"probe": "grapple.attached", "eq": false, "note": "Drop lets the rope go"},
+    {"probe": "player.pos.y", "max": -13200},
+    {"probe": "step.teleports", "eq": 0},
+    {"probe": "player.dead", "eq": false}
    ]
   },
   {
    "step": "to_the_gauntlet",
-   "plan": [
-    "press drop",
-    "wait 1",
-    "go -450 -10560 60",
-    "go 0 -12600 80",
-    "go 0 -14300 150",
-    "wait 3"
-   ],
-   "duration": 60,
+   "plan": ["run -90 1"],
+   "duration": 120,
+   "until": {"probe": "world.checkpoint", "eq": 42},
    "expect": [
-    {
-     "probe": "grapple.attached",
-     "eq": false,
-     "note": "Drop lets the rope go"
-    },
-    {
-     "probe": "step.events",
-     "has": [
-      "cross:224>224"
-     ],
-     "note": "plane 224 before the gauntlet: the script hands over to cinematic 160 (050_med_thor; skipped here) and dispatcher 43"
-    },
-    {
-     "probe": "player.pos.y",
-     "max": -14000,
-     "note": "through the gateway, at the gauntlet's plinth (64 at y -14616)"
-    },
-    {
-     "probe": "step.teleports",
-     "eq": 0
-    },
-    {
-     "probe": "player.dead",
-     "eq": false
-    }
+    {"probe": "step.events", "seq": ["cross:224>224", "activate:224>42", "cinematicend:42>42", "checkpoint:42>42"]},
+    {"calls": ["68:55", "65:54"]},
+    {"probe": "player.pos.y", "max": -14000, "note": "the scene returns control on the far side of the gate"},
+    {"probe": "player.dead", "eq": false}
    ]
   }
  ]

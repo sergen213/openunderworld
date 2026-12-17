@@ -84,8 +84,37 @@ IDs, inventory changes, door traversal and the water exit. It ends before the se
 The [alternate handle route](../tests/selftests/ch02_avalon_handle_recovery.json) starts on
 the same yacht and fits 970 first. It checks the actual loose body and its velocity
 during a drop, pickup, the other turn order and passage into the flooded hall.
-The [continuous campaign recording](puzzles/TEST_RESULTS.md#continuous-input-from-the-manor)
-also covers the shelf, treasure 10, the exit pole, the serpent gate and the Niflheim jar alcove.
+With Python 3 available at configure time, both suites include `campaign_yacht` and CTest registers
+`game_selftest_campaign_yacht`. The [joined recording](puzzles/TEST_RESULTS.md#kraken-hall)
+uses a single chapter start. It continues through the shelf, exit pole and serpent gate, then checks
+the Niflheim pits, both health packs, treasures 11–14 and the Kraken intro. It reaches the west
+switch by sliding, swinging and climbing, tests it jammed and pulls the pillar down from below.
+Checkpoint 58 is the stopping point for that order. Both suites also run `ch03_west_walkway`
+(CTest: `game_selftest_ch03_west_walkway`). It starts in the same burning manor, pulls the pillar
+from the lower entrance before climbing and operates the freed switch. It checks the four
+handholds, jumps across the statue's fingers to the disk, crosses the other bridge and tests
+the east switch before and after pulling the gear. From checkpoint 56 it reaches the central
+switch, shoots the two links, collects treasures 15–19 and leaves the pool. The climb, beam
+somersault and roll lead to Thor's tomb. The recording uses the same inputs as `ch04_gate_room`
+after the entrance cinematic, **not** its spawn. It collects the medicine, throws both weights,
+rolls under the shutter, opens the gate and collects treasures 20–23. The return route crosses
+the broken columns, rolls into the hall, swings over the pool and climbs to the horizontal
+pole. Two side jumps over the entrance lead to treasure 26. After taking the relic the test
+saves, walks away, reloads and checks position, inventory, health and the new maximum.
+The return uses the left-wall ledges, the low opening, the spanning ledge and the small shelf
+beside the pool. A swan dive leads through the flooded tunnel and back out of the eye door.
+Only the departure script places Lara on the cinematic stage and then the second yacht. The
+recording checks both moves, the checkpoint (1554) and the autosave, then verifies her footing
+in the moving deck's frame.
+From there the recording uses a kit, boards by the anchor chain, crosses the container deck,
+fights through the stern, meets Natla and escapes through the smoke door. The separate
+`ch05_boarding` test still starts on the second yacht.
+
+With Python enabled, `ch07_thailand_route` continues to the first gem and the opposite approach,
+`ch11_crypt_to_chapel` continues into Mexico, and `ch19_arctic_sea_from_ice` includes the relic
+and the final chamber. Each joined case takes the place of its first leg in the suite.
+There is no runtime Python dependency. Without Python at configure time, the individual scenarios
+remain available but the joined cases are absent.
 
 Two Mexico fixtures start on the window sill. [Drop and return](../tests/selftests/ch12_trailstart_lever_gate.json)
 checks how the post and gate move after detachment. [Jump and pickup](../tests/selftests/ch12_window_to_jaguar_head.json)
@@ -103,13 +132,32 @@ engagement checks, rope anchors, grapple candidates, sounds and inventory. Picku
 ID and fractional animation frame. During carrying, use, grappling or pushing, `contact_bones` gives the
 world positions of feet (6, 11), hands (55, 80) and the seafloor key's marker parent (71) when available.
 During a cinematic the world can run many script ticks before the next player tick. Each watched
-event carries its own `script_tick`. A row preserves repeated events in dispatch order, while
-`step.events` keeps the first occurrence of each event for assertions.
+event and call carries its own `script_tick`. A row preserves repeated events in dispatch order, while
+`step.events` keeps the first occurrence of each event for assertions. `player_anim_posts` lists the last
+script tick's animation requests, not proof they played. Compare the upper clip and weight.
 The [chart input mask](re/PLAYER_CHART.md) appears as `input_mask`, alongside the original analog
 `move` vector and Lara's `yaw` and `pitch` in radians. For a watched portable, `loose` is the script flag.
 When Jolt has its loose body, `motion` gives the center of mass, velocity in game units per second
 and angular velocity in radians per second. Multiply a PC velocity in units per 30 Hz frame by 30 to compare.
 Keep the watch list short for long traces.
+
+To diagnose a missed interaction, read `engagements` in order. Each record is a check in the live
+scan, not a button press. A red cross marks a rejection (`rejected: true`, reason in `result`),
+yellow a candidate and green the selected record. Selection does not guarantee activation. Check
+`used` for a switch or graph use and `inserted_in` for a completed transfer. For an animation graph,
+`graph.accepts` reports outgoing stimulus masks while idle, not whether a particular press will succeed.
+
+`required_any` lists alternative object types by ID and name. Its `source` is `held`, `stowed`,
+`gear`, `unavailable` or `unresolved` (unknown object ID). `uid` identifies a matching portable.
+`held_uid` and `held_name` describe the hands **at the check**. Holding the wrong item prevents
+a search of stowed objects and gear. For example, watch socket 232 and handle 970 in Avalon.
+Before pickup, the kind 5 record can reject a missing item even far from the socket. After pickup,
+an `outside radius` rejection with `source: "held"` means the item matches but the player is too far away.
+
+For a trigger, `trigger.player_active` indicates whether the runtime tests the player. A dead trigger
+or one registered only for cinematics gives an `inactive_reason`. `inside` and `first_in` record
+membership and first entry, not eligibility. `door_open`, `switch_used` and `collected` report separate
+outcomes, not a universal puzzle-complete flag. `collected` remains visible after a pickup streams out.
 
 ### Compare two runs
 
@@ -408,6 +456,7 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `grapple.wall_run` | running along the wall: grapplerappel playing `ng_ground_to_wallrun_*` or `grapple_rappel_left/right*` |
 | `water.in`, `water.under`, `water.air` | in a water volume or swimming; head under water; breath 0..1 |
 | `water.volume`, `water.flow_speed` | Active volume UID and current speed at the player in world units per second. Both are null outside water. |
+| `water.<uid>.height` | World Z of the loaded water volume's surface, including scripted filling or draining but not waves. Works outside the volume. Missing or disabled volumes return null. |
 | `water.depth` | her root under her volume's wave surface (treading: 44.1); unavailable out of the water |
 | `bike.count`, `bike.mounts` | bikes known to the World; mounts so far |
 | `bike.mounted` | Lara is mounting, riding or leaving a bike. The probes below are unavailable when she is not |
@@ -445,6 +494,7 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `portable.held` | uid of the portable she carries in her hands, 0 none |
 | `portable.stowed` | how many key items are stowed on her (docs/GAMEPLAY.md "Key items are stowed") |
 | `object.<uid>.stowed`, `object.<uid>.unit` | that object is stowed on her; the unit the instance lives in (it changes unit with her while she carries it; a bike's is the unit it stands in) |
+| `markup.<id>.enabled` | Whether the current unit's traversal box is enabled in live collision. A missing ID yields null, not false. |
 | `portable.<uid>.in`, `object.<uid>.in` | the receptacle that portable is inserted in, 0 none |
 | `object.<uid>.exists` `.name` `.hidden` `.dead` | a script object by intro uid (objectlist name; instance hidden / killed) |
 | `object.<uid>.broken` | a class-30 breakable is broken (`World::breakablePhase`); null for other objects |
@@ -528,6 +578,7 @@ Recorded for every step and written to the report whether or not anything expect
 | `step.ticks`, `step.seconds` | the step's length |
 | `step.teleports` | relocations: ticks that moved her more than 600 units, and respawns (leaving the dead state). They are not counted as motion |
 | `step.health_start`, `step.health_end`, `step.health_min`, `step.health_lost` | health; lost = start - min |
+| `step.health_delta` | End minus start. Use with `step.health_lost` to check a heal without assuming how many hits the player took earlier. |
 | `step.rope_change` | the grapple rope's length range over the step's roped ticks (max - min of `grapple.rope`); unavailable when she was never roped. States "the rope did not change" independently of where a swing left it |
 | `step.states` | the states she was in, in order (a state re-entered is listed again) |
 | `step.clips` | the clips she played, in order |
@@ -602,7 +653,7 @@ tested behaviour happen.
         "moved": 173.281, "distance": 137.23, "horizontal": 119.609, "height_gain": 67.268, "peak_height": 89.674,
         "drop": 0.0, "peak_speed": 449.757, "peak_rise_speed": 918.461, "peak_fall_speed": 724.838,
         "air_time": 0.267, "air_ticks": 16.0, "ticks": 62.0, "seconds": 1.033, "teleports": 0.0,
-        "health_start": 1000.0, "health_end": 700.0, "health_min": 700.0, "health_lost": 300.0,
+        "health_start": 1000.0, "health_end": 700.0, "health_min": 700.0, "health_lost": 300.0, "health_delta": -300.0,
         "states": ["idle", "jumpprep", "jump", "hang"],
         "clips": ["ng_idle", "ng_standing_jump", "NG_InAir_Feet_Forward_stage1_standing", "ledgeb_attach_M", "ledgeb_idle"],
         "calls": ["4538:73"], "events": ["enter:4478>4478"], "pickups": []
@@ -730,7 +781,7 @@ tested behaviour happen.
 | `ch13_ballcourt_calendar_locked` | l4_ballcourt | Xibalba: at calendar 5477 without the jaguar head a gripped push handle turns nothing (hinge joint 2 stays 0, section 5 waits in state 3) |
 | `ch13_temple_headdress` | l4_temple | Xibalba: from the pit floor's checkpoint 4971 to the altar, the headdress 5228 taken out of its holder 5249 |
 | `ch13_temple_block_topple` | l4_temple | Xibalba (C13-22): from the east ledge (checkpoint 4976) the rope onto post 4951, a walk north until it bends round statue head 5236, eight Interact taps: the head tips off its pillar and falls through floor 5234 (broken) to z -2523 (tru.exe under Wine: -2523; docs/GAMEPLAY.md "Rope bends on bodies") |
-| `ch13_ballcourt_pole_gate` | l4_ballcourt | Xibalba: `puzzle_pole_block_door`'s six steps, then on the pole the turn across it, the swing, the fling to the gate (1550), through the doorway into calendar 2's court (cinematic 6388) |
+| `ch13_ballcourt_pole_gate` | l4_ballcourt | Xibalba: insert the pole, move the block, jump and hang to raise the gate, turn, swing and roll under the closing gate into calendar 2's court (6388). Checks lever and door return. |
 | `ch13_mask_to_calendar` | l4_trailstart → l4_ballcourt | the jaguar head 6604 taken from its pedestal (stowed by the pick-up clip), a level load to checkpoint 5478 (the `level` fixture stands for the ride), set on calendar 5477's jaguar by one Interact (section 5: 3 -> 4 -> 5, vt 54) |
 | `ch13_ballcourt_calendar_solve` | l4_trailstart → l4_ballcourt | the steps of `ch13_mask_to_calendar`, then the jaguar handle (section 1's push / pull record at (3975, 10908), facing -135 degrees) gripped and pushed forward 4 s: the ring's hinge j2 turns negative past -0.2 rad. The lever east of the ring (section 0, record 540) is locked in the data (docs/re/PUZZLE_BLOCKERS.md OU-PZL-007) |
 | `ch14_traprooms_bike_arrival` | l4_traprooms | Midgard Serpent: the chapter's motorcycle 5482 (born in l4_trailstart) stood on marker 5704 by the arrival cinematic's handlers, its instance living in her unit; walked to, mounted with Interact, ridden across the hall |

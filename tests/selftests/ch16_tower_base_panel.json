@@ -123,6 +123,16 @@
       "7331:55"
      ],
      "note": "'Wheel in solved position': the floor glyphs and the first beam"
+    },
+    {
+     "calls": ["7336:54", "7336:55", "7351:54", "7351:55"],
+     "note": "Steam columns at opposite ends of the vertical run cycle while the base turns. This does not test contact."
+    },
+    {
+     "probe": "object.7334.uber.2",
+     "over": "all",
+     "eq": 0,
+     "note": "One aligned panel must not release the four-part lock."
     }
    ]
   },
@@ -144,6 +154,9 @@
      "eq": 1,
      "note": "let go inside the solved second (state 3 has no way to the braked state 2): back in the gripped state 1, its 54 940 holding the wheel"
     },
+    {"probe": "object.7334.uber.2", "over": "all", "eq": 0},
+    {"probe": "object.7334.uberjoint.0", "over": "all", "near": 0, "tol": 0.01},
+    {"probe": "object.7334.uberjoint.1", "over": "all", "near": 0, "tol": 0.01},
     {
      "probe": "player.state",
      "eq": "idle"

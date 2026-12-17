@@ -1,0 +1,442 @@
+{
+  "manor": {
+    "log_ramp": {
+      "plan": [
+        "ride 10300 -53000 450 1 2600",
+        "ride 12300 -54400 460",
+        "ride 13755 -56600 420",
+        "ride 15200 -61200 1300",
+        "ride 15600 -63500 1000 1 3200 0.4"
+      ]
+    },
+    "hang_and_reach_past_the_column": {
+      "plan": [
+        "run 0 .45 drop .08",
+        "wait 1.0",
+        "run -90 2.0",
+        "wait .55",
+        "press jump",
+        "wait 4.7"
+      ]
+    },
+    "cross_the_pit_beside_the_fallen_head": {
+      "plan": [
+        "go -68950 -127135 100",
+        "go -69680 -126950 70 walk",
+        "go -69750 -126250 55 walk",
+        "face 90",
+        "wait .3",
+        "run 90 .40 jump .1",
+        "wait 1.3"
+      ]
+    },
+    "fight_the_spiders_below_the_altar": {
+      "duration": 52,
+      "plan": [
+        "run -65 .75",
+        "wait 1.2",
+        "fight 3100 22",
+        "wait .5"
+      ]
+    },
+    "climb_the_column_in_the_corner": {
+      "duration": 28,
+      "plan": [
+        "press drop",
+        "wait .85",
+        "go -70160 -126560 105",
+        "go -68810 -126530 90",
+        "go -68610 -126080 75",
+        "go -68490 -125884 60 walk",
+        "face 0",
+        "wait .36",
+        "run 0 .42 jump .12",
+        "wait 1.15",
+        "hold forward 3.8",
+        "wait 1.25"
+      ]
+    },
+    "fight_on_the_return_to_the_terrace": {
+      "plan": [
+        "run 90 2.2",
+        "wait .35",
+        "face 90",
+        "fight 7000 55",
+        "wait .35"
+      ]
+    },
+    "ride_around_the_broken_corner": {
+      "plan": [
+        "ride -49400 -49500 500 1 1300",
+        "ride -49100 -52000 430 1 980",
+        "ride -47500 -52950 350 1 1070",
+        "ride -45800 -52200 360 1 980",
+        "ride -44600 -51750 350 1 800"
+      ]
+    },
+    "hurdle_the_step_below_the_guard": {
+      "plan": [
+        "press jump",
+        "wait .98",
+        "run -90 1.22 jump .11",
+        "wait .8"
+      ]
+    },
+    "west_push_block_east": {
+      "plan": [
+        "go -47548.5 -43719.8 60",
+        "go -47948.5 -43819.8 60",
+        "go -47749.5 -44316.8 10 walk",
+        "face 24",
+        "push 1 0 4.85",
+        "wait 1"
+      ]
+    },
+    "west_push_block_south": {
+      "plan": [
+        "go -46248.5 -43549.8 40 walk",
+        "go -46054 -43383 20 walk",
+        "face -62",
+        "push 1 0 2.98",
+        "wait 0.5"
+      ]
+    },
+    "cross_above_the_floor_jets": {
+      "plan": [
+        "hold jump .2",
+        "wait 24.567",
+        "run 180 4.65",
+        "wait .5",
+        "run 90 1.5 jump .06",
+        "wait 1.3",
+        "hold jump .16",
+        "wait 2.4",
+        "run 180 1.82",
+        "wait .66",
+        "hold jump .17",
+        "wait 1.56",
+        "run 90 3.5 jump 1.48",
+        "wait .5"
+      ]
+    },
+    "recover_treasure_44_from_behind_the_cave_in": {
+      "plan": [
+        "press",
+        "wait 3",
+        "face 172",
+        "run 172 1.5 jump .34",
+        "wait .6",
+        "go -65495.0 62104.9 170",
+        "engage 5666",
+        "press",
+        "wait 2.5",
+        "go -67309.0 63022.9 95",
+        "press",
+        "wait 1.5",
+        "go -65495.0 62104.9 170",
+        "engage 5482",
+        "press",
+        "wait 4"
+      ]
+    },
+    "tranquilize_the_jaguar": {
+      "input": [
+        "1.9 weapon 1",
+        "2 weapon 0",
+        "2.4 draw 1",
+        "2.5 draw 0",
+        "2.8 aim 1",
+        "2.8 fire 1",
+        "4.2 fire 0",
+        "4.3 aim 0"
+      ]
+    },
+    "clear_the_screw_platform": {
+      "plan": [
+        "go -22306.061 73922.453 125",
+        "face 90",
+        "wait 0.35",
+        "fight 3800 12",
+        "wait 0.25",
+        "go -22016.061 73772.453 110"
+      ]
+    },
+    "turn_the_screw_from_the_south": {
+      "input": [
+        "0 interact 1",
+        "1.58 interact 0"
+      ],
+      "plan": [
+        "wait 1.75"
+      ]
+    },
+    "start_winding_up_from_the_west": {
+      "input": [
+        "0 interact 1",
+        "2.5 interact 0"
+      ],
+      "plan": [
+        "wait 2.75"
+      ]
+    },
+    "push_the_rune_pillar_into_the_hollow": {
+      "plan": [
+        "go -22336.061 73912.453 85",
+        "go -23051.061 73887.453 60",
+        "face 90",
+        "wait 0.14",
+        "go -23037.061 74126.453 40 walk",
+        "wait 0.2",
+        "push 1 0 3.5",
+        "wait 1.8"
+      ]
+    },
+    "jump_back_from_the_slabs_east_corner": {
+      "plan": [
+        "go -23506.061 77571.453 32 walk",
+        "face -79",
+        "wait 0.25",
+        "run -79 1.13 jump 0.15",
+        "wait 1.35"
+      ]
+    },
+    "jump_to_the_block_beside_the_neck": {
+      "plan": [
+        "stick 0 -1 1.365",
+        "wait 0.12",
+        "stick 1 0 1.48 jump .84",
+        "wait 1.11"
+      ]
+    },
+    "approach_the_stone_beside_the_entrance": {
+      "plan": [
+        "go -33760.061 74455.453 300",
+        "go -29842.061 74736.453 300",
+        "go -28254.061 74736.453 300",
+        "go -27118.061 74477.453 300",
+        "wait 2",
+        "go -26600 72322.453 200",
+        "face -55",
+        "wait 0.18",
+        "fight 1650 16",
+        "wait 0.5",
+        "go -27016.061 70722.453 200",
+        "go -26916.061 69422.453 150"
+      ]
+    },
+    "cross_the_first_pit_on_the_raised_ramp": {
+      "plan": [
+        "ride -36070 10400 565 1 4200 .5",
+        "ride -36070 3360 600 1 4740 .5"
+      ]
+    },
+    "clear_the_third_pit": {
+      "input": [
+        "0 forward 1",
+        "1.38 jump 1",
+        "1.64 jump 0"
+      ]
+    },
+    "ride_out_of_xibalba": {
+      "input": [
+        "0 forward 1",
+        "0.01 jump 1",
+        "0.800 jump 0",
+        "5.15 forward 0"
+      ]
+    }
+  },
+  "prologue": {
+    "log_ramp": {
+      "plan": [
+        "ride 10300 -53000 450 1 2600",
+        "ride 12300 -54400 460",
+        "ride 13755 -56600 420",
+        "ride 15200 -61200 1300",
+        "ride 15600 -63500 1000 1 3200 0.4"
+      ]
+    },
+    "hang_and_reach_past_the_column": {
+      "plan": [
+        "run 0 .45 drop .08",
+        "wait 1.0",
+        "run -90 2.0",
+        "wait .55",
+        "press jump",
+        "wait 4.7"
+      ]
+    },
+    "cross_the_pit_beside_the_fallen_head": {
+      "plan": [
+        "go -68950 -127135 100",
+        "go -69680 -126950 70 walk",
+        "go -69750 -126250 55 walk",
+        "face 90",
+        "wait .3",
+        "run 90 .40 jump .1",
+        "wait 1.3"
+      ]
+    },
+    "fight_the_spiders_below_the_altar": {
+      "plan": [
+        "run -65 .75",
+        "wait 1.2",
+        "fight 3100 22",
+        "wait .5"
+      ]
+    },
+    "climb_the_column_in_the_corner": {
+      "plan": [
+        "press drop",
+        "wait .85",
+        "go -70160 -126560 105",
+        "go -68810 -126530 90",
+        "go -68610 -126080 75",
+        "go -68490 -125884 60 walk",
+        "face 0",
+        "wait .36",
+        "run 0 .42 jump .12",
+        "wait 1.15",
+        "hold forward 3.8",
+        "wait 1.25"
+      ]
+    },
+    "fight_below_the_west_terrace": {
+      "plan": [
+        "go -47340 -46830 30 walk",
+        "face -85",
+        "fight 4900 37",
+        "wait .5"
+      ]
+    },
+    "ride_around_the_broken_corner": {
+      "plan": [
+        "ride -49400 -49500 500 1 1300",
+        "ride -49100 -52000 430 1 980",
+        "ride -47500 -52950 350 1 1070",
+        "ride -45800 -52200 360 1 980",
+        "ride -44600 -51750 350 1 800"
+      ]
+    },
+    "hurdle_the_step_below_the_guard": {
+      "plan": [
+        "press jump",
+        "wait .98",
+        "run -90 1.22 jump .11",
+        "wait .8"
+      ]
+    },
+    "west_push_block_east": {
+      "plan": [
+        "go -47548.5 -43719.8 60",
+        "go -47948.5 -43819.8 60",
+        "go -47783 -44316.8 10 walk",
+        "face 24",
+        "push 1 0 4.85",
+        "wait 1"
+      ]
+    },
+    "turn_toward_the_ball_court": {
+      "plan": [
+        "ride -48300 -68700 960 1 2820",
+        "ride -45900 -65600 820 1 2500",
+        "ride -42800 -63200 950 1 2900",
+        "ride -38900 -64800 730 1 2500",
+        "ride -35100 -65700 790 1 2500",
+        "ride -31900 -65350 990 1 2430 0.55",
+        "ride -30700 -63000 1090 1 2100 0.6",
+        "ride -30700 -58150 680 1 3350 0.55"
+      ]
+    },
+    "face_the_left_jaw": {
+      "plan": [
+        "go -57879.8 34554.9 20 walk",
+        "face 0"
+      ]
+    },
+    "sidestep_around_the_upper_corner": {
+      "plan": [
+        "run -45 .4 jump .03",
+        "wait 1.65",
+        "run -132 2.94",
+        "run -40 6.44",
+        "run 47 4.66",
+        "wait .64"
+      ]
+    },
+    "leap_to_the_carved_pillar": {
+      "plan": [
+        "run 135 2.78",
+        "wait .42",
+        "run 45 .66 jump .03",
+        "stick 0 1 .50",
+        "wait .8"
+      ]
+    },
+    "leap_to_the_first_pole": {
+      "plan": [
+        "wait 2.9167",
+        "go -42869.0 32320.9 35",
+        "wait .42",
+        "hold jump .15",
+        "wait 2"
+      ]
+    },
+    "recover_treasure_44_from_behind_the_cave_in": {
+      "plan": [
+        "press",
+        "wait 3",
+        "face 172",
+        "run 172 1.5 jump .34",
+        "wait .6",
+        "go -65495.0 62104.9 170",
+        "engage 5666",
+        "press",
+        "wait 2.5",
+        "go -67309.0 63022.9 95",
+        "press",
+        "wait 1.5",
+        "go -65495.0 62104.9 170",
+        "engage 5482",
+        "press",
+        "wait 4"
+      ]
+    },
+    "tranquilize_the_jaguar": {
+      "input": [
+        "1.9 weapon 1",
+        "2 weapon 0",
+        "2.4 draw 1",
+        "2.5 draw 0",
+        "2.8 aim 1",
+        "2.8 fire 1",
+        "4.2 fire 0",
+        "4.3 aim 0"
+      ]
+    },
+    "clear_the_screw_platform": {
+      "plan": [
+        "go -22306.061 73922.453 125",
+        "face 90",
+        "wait 6.15",
+        "fight 3000 12",
+        "wait 0.25"
+      ]
+    },
+    "jump_back_from_the_slabs_east_corner": {
+      "plan": [
+        "go -23506.061 77571.453 32 walk",
+        "face -79",
+        "wait 0.25",
+        "run -79 1.13 jump 0.15",
+        "wait 1.35"
+      ]
+    },
+    "ride_out_of_xibalba": {
+      "until": {
+        "probe": "world.chapter",
+        "eq": 5
+      }
+    }
+  }
+}

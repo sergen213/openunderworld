@@ -53,7 +53,9 @@
     {
      "probe": "object.62.dead",
      "eq": false
-    }
+    },
+    {"probe": "step.events", "seq": ["use:30>30"]},
+    {"probe": "step.calls", "seq": ["27:56", "61:55", "62:55"]}
    ]
   },
   {
@@ -148,7 +150,8 @@
     {
      "probe": "object.27.uber.3",
      "eq": 0
-    }
+    },
+    {"probe": "step.calls", "seq": ["61:54", "27:58"]}
    ]
   },
   {
@@ -173,7 +176,9 @@
      "probe": "object.27.uber.3",
      "eq": 0,
      "note": "one chain still holds"
-    }
+    },
+    {"probe": "step.sounds", "has": ["script:27:128"]},
+    {"probe": "object.62.dead", "eq": false}
    ]
   },
   {
@@ -295,7 +300,8 @@
     {
      "probe": "combat.has_target",
      "eq": false
-    }
+    },
+    {"probe": "step.calls", "seq": ["62:54", "27:59"]}
    ]
   },
   {
@@ -317,7 +323,9 @@
     {
      "probe": "player.dead",
      "eq": false
-    }
+    },
+    {"probe": "step.events", "seq": ["activate:-2>40", "checkpoint:46>46", "cinematicend:40>40"]},
+    {"probe": "step.calls", "seq": ["33:84", "33:83"]}
    ]
   }
  ]

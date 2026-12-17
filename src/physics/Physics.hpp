@@ -235,7 +235,9 @@ struct Joint1 {
     bool allowSleep = false;    // an idle gear train may settle between pushes
     bool counterweighted = false; // free slider pair, including travel after the link parts
     bool linkedMotor = false;     // both sliders of a motor-driven pair
+    bool insertedSlider = false;  // a portable constrained to its receptacle's marker
     bool pairedSlider() const { return counterweighted || linkedMotor; }
+    bool multibodyGravity() const { return pairedSlider() || rail || insertedSlider; }
     bool grappleLoaded = false;   // the hook is loading this counterweight assembly this step
     float payload = 0;         // carried sections and the attached hook
     float velocityDelta = 0;   // external impulse / mass for this step, applied after a pending restore
@@ -444,8 +446,8 @@ public:
     };
     void setTerrain(std::span<const Terrain> units);
     void setColliders(std::span<const collision::Dynamic> dynamics);
-    // Pressure plates: each plate's joint (setJoints key, a prismatic joint whose motor lifts it) is built with `meshes`
-    // (world transforms at coordinate 0) as its collision; it collides with loose bodies, vehicles and ragdolls (not
+    // Pressure plates and powered gears: the joint (setJoints key) is built with `meshes` (world transforms at
+    // coordinate 0) as its collision; it collides with push blocks, loose bodies, vehicles and ragdolls (not
     // the terrain it sits in). Kinematic weights (Lara, push blocks) press `mass` (kg) under gravity onto the plate a
     // ray finds below `at` (from 40 above to 30 below); loose bodies weigh through their contacts. Call before setJoints.
     struct Plate { uint64_t joint = 0; std::span<const collision::Dynamic> meshes; };

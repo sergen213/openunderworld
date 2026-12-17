@@ -230,6 +230,8 @@ struct Object {
     // A rigid-body grapple target ("_rb_grapple") a pull knocked loose (Runtime::grapplePulled): it falls under gravity onto what is
     // below (World::tickObjects; it weighs on pressure plates). [I] tru.exe's Havok body; saved.
     bool loose = false;
+    uint16_t releasedAtoms = 0; // class 34: independently released child models, bit k for model k (model 0 uses loose)
+    bool atomReleased(uint32_t k) const { return k < 16 && (releasedAtoms & (1u << k)); }
     glm::mat4 body{1};      // Door: model-space rigid transform set by src/physics (physics doors), identity = at rest
     // Uber objects: the skin palette of the section drawn as model 0 at its anim component's clip (World::uberSectionPose),
     // under `body`; empty = bind pose. Set by src/game each update, not saved (the section state is).
@@ -336,6 +338,7 @@ struct TickInput {
     // z is yaw + pi/2 (Player::modelMatrix); `anchor` 3..5 on her read the rows of that rotation.
     float yaw = 0;
     std::optional<vec3> volumeOrigin = std::nullopt; // instance position before the player chart moves
+    uint64_t heldActions = 0; // DTP 47 input actions, before a hosted clip or reveal consumes movement
 };
 
 class Runtime {
@@ -375,7 +378,7 @@ public:
     using MarkupNative = std::function<bool(const std::string& unit, uint32_t id, uint32_t function,
                                             std::span<const vm::Value> args, uint32_t& result)>;
     void setMarkupNative(MarkupNative native) { markup_ = std::move(native); }
-    // "sound" natives (tru.exe thunks 0x79C570..0x79C5D0): 1/3 Play3D(anchor), 2/4 Play, 5 Stop. plex = the member's
+    // "sound" natives (tru.exe thunks 0x79C570..0x79C610): 1/3 Play3D(anchor), 2/4 Play, 5 Stop, 8 cue. plex = the member's
     // initial value (an inline SoundPlex node in the owner's unit DRM); anchor = intro uid for 3D plays, 0 for 2D.
     using SoundNative = std::function<bool(int32_t owner, uint32_t member, cdc::Pointer plex, uint32_t function, int32_t anchor)>;
     void setSoundNative(SoundNative native) { sound_ = std::move(native); }
@@ -545,11 +548,9 @@ public:
     void endCinematic(int32_t uid);
     // A release handler can sleep before requesting the next chapter (Croft Manor).
     std::optional<std::string> takeLevelRequest() { return std::exchange(levelRequest_, std::nullopt); }
-    // Message channels: messagechannel Send (tru.exe 0x4A2E70 MessageChannel_Send -> 0x5D0670 MessageChannel_Post) posts {id, payload} to the channel's
-    // subscribers. Ours [I: the subscriber modes, IMessageChannelReferrer +8]: every other script instance with a
-    // messagechannel member on `channel` runs its vt 0 override OnMessage(channel, id, payload). Queued; delivered at
-    // the start of the next tick, after a load's units and their scripts exist. Script Sends queue here too.
-    void sendMessage(uint32_t channel, uint32_t id, std::string payload = {}, int32_t sender = 0);
+    // Engine post. Like script Send, delivers OnMessage at the next tick, after a load's units
+    // and scripts exist. An engine post has no sending script member.
+    void sendMessage(uint32_t channel, uint32_t id, std::string payload = {});
     // A PDA open is delivered while the world is paused. Its subscribers publish the named sonar
     // markers for the resident units, including any portable she picked up and then left behind.
     struct PdaMarker { vec3 position{0}, color{0}; };
@@ -635,6 +636,8 @@ public:
 
     const std::vector<Object>& objects() const { return objects_; }
     const Object* find(int32_t uid) const;
+    // Resident-only units can receive cinematics, but their objects do not test the player.
+    bool playerTriggerActive(const Object& o) const { return !o.dead && !residentOnly_.contains(o.unit); }
     const std::vector<Event>& events() const { return events_; } // last tick, dispatch order
     uint64_t visibilityVersion() const { return visibilityVersion_; }
     // Dormant intros (formats::dormant) of the loaded units exist only once introduced: instanceref Birth (fn 3, tru.exe
@@ -643,10 +646,14 @@ public:
     // their unit like the others. born: introduced (a dormant intro without it does not exist: its mesh is not drawn).
     void birth(int32_t uid);
     bool born(int32_t uid) const { return std::ranges::find(born_, uid) != born_.end(); }
+    bool unintroduced(int32_t uid) const { return dormant_.contains(uid) && !born(uid); }
     std::function<void(int32_t uid)> onBirth; // a birth, before its object exists (World: the enemy spawns for its constructor)
+    std::function<void(const Object&)> onReset; // retire the old physical instance before the intro runs again
     // Lara's hidden draw groups (Instance +0x23C hiddenGroupMask, tru.exe 0x5B3DD0 INSTANCE_HideUnhideDrawGroup): bit n-1 hides model primgroups of group n
     // (SubMesh::drawGroup). Changes bump visibilityVersion. Default: the Thor gear groups of lara.drm type 205
     // (+40/+44/+48 = 10, 11 gauntlets, 12 belt) hidden; instance native 61 from scripts shows/hides them.
+    // Whole-actor visibility during a reveal is independent of which gear Lara wears.
+    bool playerHidden() const { return playerHidden_; }
     uint32_t playerHiddenGroups() const { return playerHiddenGroups_; }
     // Lara's weapon slots a cinematic hid: bit n = slot n (0..14), larabase 16 (0x779480 Lara_SetWeaponSlotVisible) sets / clears it as tru.exe sets /
     // clears flag 0x800 on the slot's two models (0x6E7B90 Player_GetHandleSlotInstance). Cleared at a cinematic's end; not saved (only cutscenes read it).
@@ -738,6 +745,13 @@ public:
     // Hit message 0x11C on an anim-graph object (0x6B4440 AnimGraph_HandleMessage): a mask 0x800 transition listing the damage class starts
     // (0x6A52E0 AnimGraph_PickHitTransition); the damage is also posted as stimulus 0x800 on the object's next update (0x6B4390 AnimGraph_PostUpdateStimuli). False = no graph.
     bool graphHit(int32_t uid, uint32_t damageClass, float damage);
+    // WaterVolume_Process (0x6C1276) writes the linked instance's world Z, preserving its X/Y.
+    const Object* setSurfaceZ(int32_t uid, float z) {
+        auto* o = findMut(uid);
+        if (!o || o->dead) return nullptr;
+        o->offset.z = z - o->pos.z;
+        return o;
+    }
     void setBody(int32_t uid, const glm::mat4& model); // physics door transform (Object::body); unknown uids ignored
     void setAnimPose(int32_t uid, std::vector<glm::mat4> palette); // Object::animPose; unknown uids ignored
     // Moves a joint object's prismatic position; each range newly entered runs vt 34 with its id, in range order.
@@ -759,7 +773,7 @@ private:
         UnitRef unit;
         std::shared_ptr<vm::Program> program;
         formats::Intro intro;
-        std::shared_ptr<vm::Instance> pending; // enemy visible to a Get immediately after Birth
+        std::shared_ptr<vm::Instance> pending; // VM instance visible to Get before the object is attached
     };
     std::map<int32_t, Dormant> dormant_; // dormant intros of the loaded units, born or not
     // Dormant intros introduced (any unit), in birth order; saved as "born". Their objects follow every unit's own
@@ -789,6 +803,7 @@ private:
     bool resume(Object& o);   // o was live in the save: its saved threads, true (no birth); false = a new object
     void attachSavedThreads();
     void fire(EventKind k, Object& o, bool announce = true);
+    void resetIntro(Object& o);
     Object* findMut(int32_t uid);
     void recordFailure(const Object& o);
     void recordFailure(int32_t uid, const std::string& name, const vm::Machine& m);
@@ -858,6 +873,7 @@ private:
     std::vector<std::string> cameraUnits_; // unit names by cameraspline value high word
     bool playerControl_ = true;
     bool monsterControl_ = true; // gamebase 30; saved only when off
+    bool playerHidden_ = false;
     bool uiFlag_ = false; // uigamedata 17 / 18 (0x77BB70 UIGameData_SetFadeWhiteFlag / 0x77BB90 UIGameData_GetFadeWhiteFlag: byte 0xFAE8DB g_FadeToWhiteFlag, level changes fade to white when set)
     uint32_t cameraSplineValue(const vm::Value& v); // (unit ordinal << 16) | spline index; 0xFFFFFFFF = unknown
     // Runs `uid`'s override of the prototype `prototype` of native base `base` (an engine callback) with `args`.
@@ -872,7 +888,13 @@ private:
     std::vector<StickyChange> stickyChanges_; // delivered after the running machine step (adopt)
     std::set<std::pair<int32_t, uint32_t>> stickyNotifying_;
     bool flushingStickies_ = false;
-    struct Message { uint32_t channel, id; std::string payload; int32_t sender; };
+    std::vector<std::pair<int32_t, uint32_t>> soundCues_; // (owner, member); its handler can replace the running state
+    struct Message {
+        uint32_t channel, id;
+        std::string payload;
+        int32_t sender;
+        std::optional<uint32_t> member = {}; // absent for engine posts and saves predating member identity
+    };
     void deliverMessage(Message msg);
     std::map<std::string, PdaMarker> pdaMarkers_;
     std::vector<Message> messages_;
@@ -881,6 +903,7 @@ private:
     int32_t lastBike_ = 0; // larabase 52's bike (Lara +0xF00 mount) for larabase 53; saved
     std::vector<PlayerAnimPost> playerAnimPosts_; // playerAnimPosts (cleared each tick)
     vec3 playerPos_{0};   // this tick's TickInput (anchor natives on Lara); not saved: every tick sets it
+    uint64_t heldActions_ = 0;
     float playerYaw_ = 0;
     EnemyNative enemy_;
     WaterNative water_;

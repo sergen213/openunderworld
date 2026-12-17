@@ -122,6 +122,7 @@ TEST(SelfTest, MeasurementsOfAJump) {
     EXPECT_NEAR(std::get<double>(m.get("peak_rise_speed")), vz - g * dt / 2, 2.0);
     EXPECT_GT(std::get<double>(m.get("moved")), std::get<double>(m.get("horizontal")) + 150); // the path goes up and down
     EXPECT_EQ(std::get<double>(m.get("health_lost")), 120.0);
+    EXPECT_EQ(std::get<double>(m.get("health_delta")), -120.0);
     EXPECT_EQ(std::get<double>(m.get("ticks")), 6 + air + 2);
     EXPECT_EQ(std::get<List>(m.get("states")), (List{"idle", "jumpprep", "jump", "fall", "land", "idle"}));
     EXPECT_EQ(std::get<List>(m.get("clips")), (List{"ng_idle", "ng_standing_jump", "jump_loop", "ng_land", "ng_idle"}));
@@ -137,6 +138,8 @@ TEST(SelfTest, MeasurementsOfAJump) {
     const json j = m.json();
     EXPECT_EQ(j.at("start"), (json{100.0, 200.0, 50.0}));
     EXPECT_EQ(j.at("air_ticks"), air);
+    EXPECT_EQ(j.at("health_delta"), 0.0); // recovered, but the landing still cost 120
+    EXPECT_EQ(j.at("health_lost"), 120.0);
     EXPECT_EQ(j.at("states").size(), 6u);
 }
 
@@ -214,10 +217,11 @@ TEST(SelfTest, ScenarioChecks) {
                           "object.6505.body.z", "enemy.6531.health", "target.0.hits", "portable.7190.in", "step.peak_height", "step.states",
                           "engine.sdl.video", "engine.renderer", "engine.ao_as_requested", "engine.water_surfaces", "hud.health_alpha", "hud.bar_kind",
                           "audio.music_state", "camera.type", "camera.mode_name", "inventory.weapons", "inventory.health_packs", "physics.bodies", "save.restored",
-                          "save.differs", "pose.bone.71.held_distance", "object.971.loose_body", "object.971.velocity.z"})
+                          "save.differs", "pose.bone.71.held_distance", "object.971.loose_body", "object.971.velocity.z", "water.5608.height"})
         EXPECT_TRUE(SelfTest::probeKnown(p)) << p;
     for (const char* p : {"", "player", "player.pos", "player.pos.w", "object.x.joint", "object.6505", "object.6505.uber", "enemy.1.mood", "step.nothing",
                           "object.971.velocity", "object.971.velocity.w", "object.971.loose_body.x",
+                          "water.height", "water.x.height", "water.5608.depth", "water.5608.height.z",
                           "target.0", "portable.held.in", "pose.bone.left.held_distance", "engine", "engine.sdl", "engine.gpu", "hud", "audio.volume", "inventory", "save"})
         EXPECT_FALSE(SelfTest::probeKnown(p)) << p;
     // save / load input lines mark the scenario (ou-game then wants a redirected XDG_DATA_HOME)
@@ -247,6 +251,32 @@ TEST(SelfTest, ScenarioChecks) {
 
 // The engine.* / hud.* / audio.* probes read ou-game's selftest::Engine: each answers from its own field, and the
 // frame-derived ones are unavailable until a frame was drawn (--draw-last), so an engine scenario cannot pass headless.
+TEST(SelfTest, WaterHeightFollowsTheScriptAwayFromLara) {
+    game::World world([](const std::string& name) {
+        game::UnitData unit;
+        unit.name = name;
+        auto& pool = unit.col.markup.emplace_back();
+        pool.type = 10;
+        pool.id = 42;
+        pool.points.resize(game::kWaterIds + 1);
+        pool.points[0] = {-100, -100, -200};
+        pool.points[1] = {100, 100, 200};
+        pool.points[3] = {100, 100, 200};
+        pool.points[4] = {1, 0, 0};
+        return unit;
+    }, "pool", {}, game::Spawn{{500, 500, 0}, 0});
+    SelfTest test;
+    const auto value = [&](const char* name) { return app::selftest::toJson(test.probe(world, name)); };
+    EXPECT_EQ(value("water.43.height"), nullptr);
+    EXPECT_EQ(value("water.42.height"), 200);
+    const int32_t drain[] = {0, 0};
+    uint32_t result = 0;
+    ASSERT_TRUE(world.waterNative(42, "watervolumebase", 1, drain, result));
+    world.tick({});
+    EXPECT_EQ(value("water.volume"), nullptr);
+    EXPECT_EQ(value("water.42.height"), -200);
+}
+
 TEST(SelfTest, EngineProbes) {
     using app::selftest::Engine;
     using app::selftest::engineProbe;

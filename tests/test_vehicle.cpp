@@ -219,6 +219,37 @@ TEST(VehicleReal, SaveRestoreMidRide) {
     EXPECT_GT(a.ridden()->speed, 1000); // still riding hard
 }
 
+// On the way to the shaft the bike crosses out of a translated tunnel. Its intro origin and
+// displacement must survive separately, even if the birth unit has already streamed out.
+TEST(VehicleReal, SaveRestoresTravellingBikeOrigin) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    script::Runtime runtime;
+    runtime.setBigfile(&bf);
+    const script::UnitRef hall{"l5_valgrind", game::loadUnitData(bf, "l5_valgrind").drm, {-24393, -21066, -39217}};
+    runtime.setUnits({{"l5_valgrind_tunnel", game::loadUnitData(bf, "l5_valgrind_tunnel").drm, {-48013, -22457, -37006}}, hall});
+    runtime.travel(7229, hall.name);
+    runtime.setUnits({hall});
+    const auto* bike = runtime.find(7229);
+    ASSERT_TRUE(bike);
+    const auto origin = bike->pos, offset = bike->offset;
+    const auto saved = runtime.serialize();
+    runtime.restore(saved);
+    const auto* restored = runtime.find(7229);
+    ASSERT_TRUE(restored);
+    EXPECT_EQ(restored->unit, hall.name);
+    EXPECT_EQ(restored->pos, origin);
+    EXPECT_EQ(restored->offset, offset);
+    // Loading into a different world frame must still place it at the same point in the hall.
+    script::Runtime rebased;
+    rebased.setBigfile(&bf);
+    rebased.setUnits({{hall.name, hall.drm, {0, 0, 0}}});
+    rebased.restore(saved);
+    const auto* moved = rebased.find(7229);
+    ASSERT_TRUE(moved);
+    EXPECT_LT(glm::distance(moved->pos + moved->offset, origin + offset - hall.offset), 0.01f);
+}
+
 // The ride replay at 30, 60 and 144 Hz render rates: the fixed tick drives the Jolt bike, so the bike and Lara end up
 // bit for bit at the same place.
 TEST(VehicleReal, RideIndependentOfRenderRate) {

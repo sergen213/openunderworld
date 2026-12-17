@@ -2,6 +2,7 @@
 #include "game/Game.hpp"
 #include "game/Progress.hpp"
 #include "config/Config.hpp"
+#include "app/game/Autopilot.hpp"
 #include "app/game/Graphics.hpp"
 #include "render/Renderer.hpp"
 #include "render/Water.hpp"
@@ -947,6 +948,7 @@ TEST(ChaptersReal, EndgameSaveAndRevisit) {
     const auto before = save::parse(save::serialize(save::captureCheckpoint(w)));
     EXPECT_THROW(save::startTreasureHunt(before, w), save::SaveError);
     const auto requests = w.autosaveRequests();
+    w.script().screenWipe(true, 0); // the movie has faded to black before handing off to credits
     w.script().call(8138, 60); // 342_hel_endgame's end handler
     w.tick({});
     EXPECT_EQ(w.script().takeMovies(), std::vector<std::string>{"credits"});
@@ -956,6 +958,7 @@ TEST(ChaptersReal, EndgameSaveAndRevisit) {
     using Fields = std::map<uint32_t, uint32_t>;
     const auto committed = save::parse(save::serialize(save::captureCheckpoint(w)));
     const auto& script = committed.checkpointSave.at("script");
+    ASSERT_EQ(script.at("runtime").at("fade").at(0), 1.0);
     ASSERT_TRUE(script.contains("globalStickies"));
     EXPECT_EQ(script.at("globalStickies").get<Fields>().at(16), 8u);
     const auto target = committed.checkpointSave.at("saveTarget").get<uint16_t>();
@@ -967,15 +970,25 @@ TEST(ChaptersReal, EndgameSaveAndRevisit) {
     EXPECT_EQ(w.currentUnit().data.name, "l1_seatop");
     w.tick({});
     EXPECT_FALSE(w.checkpointSave().contains("saveTarget"));
+    EXPECT_EQ(w.screenFade(), 0.0f);
     EXPECT_EQ(w.health().value(), w.health().max());
     save::startTreasureHunt(committed, w);
     EXPECT_TRUE(w.treasureHunt);
     EXPECT_EQ(w.currentUnit().data.name, "l1_seatop");
     EXPECT_EQ(w.respawns(), 0u);
+    const auto toward = [&w](glm::vec2 delta) {
+        const auto d = glm::normalize(delta);
+        const float yaw = w.camera().yaw;
+        return glm::vec2(d.x * std::sin(yaw) - d.y * std::cos(yaw), d.x * std::cos(yaw) + d.y * std::sin(yaw));
+    };
     for (const auto& r : game::kRevisits) {
         SCOPED_TRACE(r.unit);
-        if (r.chapter != 1) w.startChapter(r.chapter);
+        if (r.chapter != 1) {
+            w.script().screenWipe(true, 0);
+            w.startChapter(r.chapter);
+        }
         EXPECT_EQ(w.currentUnit().data.name, r.unit);
+        EXPECT_EQ(w.screenFade(), 0.0f) << "the previous location's blackout must not cover the playable world";
         EXPECT_TRUE(w.currentUnit().data.spawn && w.currentUnit().data.spawn->fromIntro);
         const int32_t spawner = r.chapter == 4 ? 6699 : r.chapter == 5 ? 6715 : 0;
         const int32_t volume = r.chapter == 4 ? 6700 : 7402;
@@ -1015,12 +1028,8 @@ TEST(ChaptersReal, EndgameSaveAndRevisit) {
                 if (!w.ridden()) {
                     const glm::vec2 delta(*mount - w.player().state().pos);
                     if (glm::length(delta) < 120) input.interact = i % 4 == 0;
-                    else {
-                        const auto d = glm::normalize(delta);
-                        const float yaw = w.camera().yaw;
-                        input.move = {d.x * std::sin(yaw) - d.y * std::cos(yaw), d.x * std::cos(yaw) + d.y * std::sin(yaw)};
-                    }
-                }
+                    else input.move = toward(delta);
+                } else input.interact = true; // hold the mount press through the seat handoff
                 w.tick(input);
                 if (const auto* bike = w.ridden()) {
                     ASSERT_EQ(bike->uid, motorcycle);
@@ -1033,6 +1042,9 @@ TEST(ChaptersReal, EndgameSaveAndRevisit) {
             ASSERT_EQ(w.ridden()->phase, game::BikePhase::Ride);
             EXPECT_EQ(w.bikeMounts, mounts + 1);
             save::apply(save::parse(save::serialize(save::capture(w))), w);
+            w.tick(interact(true)); // still held: not a second press
+            ASSERT_TRUE(w.ridden());
+            EXPECT_EQ(w.ridden()->phase, game::BikePhase::Ride);
             for (int i = 0; i < 30; ++i) w.tick({});
             ASSERT_TRUE(w.ridden());
             EXPECT_EQ(w.ridden()->uid, motorcycle);
@@ -1040,6 +1052,98 @@ TEST(ChaptersReal, EndgameSaveAndRevisit) {
             EXPECT_EQ(w.player().state().state, game::State::Vehicle);
             EXPECT_EQ(w.bikeMounts, mounts + 1);
             EXPECT_EQ(w.health().value(), w.health().max());
+            const auto released = save::parse(save::serialize(save::capture(w)));
+            const auto roll = w.player().state().roll;
+            auto legacy = released;
+            legacy.controller.at("interaction").at("tracker").erase(6);
+            save::apply(legacy, w);
+            w.tick(interact(true)); // old saves suppress the first edge
+            ASSERT_TRUE(w.ridden());
+            EXPECT_EQ(w.ridden()->phase, game::BikePhase::Ride);
+            save::apply(released, w);
+            EXPECT_EQ(w.player().state().roll, roll);
+            w.tick(interact(true)); // released before save: dismount on the first new press
+            ASSERT_TRUE(w.ridden());
+            EXPECT_EQ(w.ridden()->phase, game::BikePhase::Dismount);
+            EXPECT_EQ(w.bikeMounts, mounts + 1);
+        }
+        if (r.chapter == 2) {
+            // The story intro never wakes the deck marker during a hunt. Swim around the rock
+            // into the underwater pocket; no other checkpoint can save this find for us.
+            ASSERT_FALSE(w.checkpoint());
+            ASSERT_TRUE(w.script().unintroduced(3835));
+            ASSERT_FALSE(w.collected.contains(3840));
+            const auto previous = w.autosaveRequests();
+            auto swim = app::Autopilot::parse(
+                "run 43 1\nwait 1\npress drop\nwait 1\ngo -28000 -6500 250\nwait 1\npress drop\nwait 1\n"
+                "swim -29400 -2800 -2130 325\nswim -28600 -1240 -1350 280\nswim -26300 -840 -1110 180\n"
+                "swim -25200 -650 -1050 155\nswim -25700 280 -1020 165\nswim -27000 750 -1260 150\n"
+                "swim -27310 933 -1330 145\nwait .4\npress\nwait 3\n");
+            game::StickRateFilter stick(game::moveStickRate(bf).value_or(99));
+            for (int i = 0; i < 3600 && !swim.done() && !w.collected.contains(3840); ++i) {
+                auto input = swim.step(i, w);
+                input.move = stick.step(input.move, 0.5f);
+                w.tick(input);
+            }
+            ASSERT_TRUE(w.collected.contains(3840)) << swim.failure();
+            ASSERT_FALSE(w.checkpoint());
+            ASSERT_EQ(w.autosaveRequests(), previous + 1);
+            const auto earned = save::captureCheckpoint(w);
+            EXPECT_EQ(earned.ticks, w.ticks());
+            EXPECT_EQ(earned.unit, "l2_cliffclimb");
+            save::startTreasureHunt(save::parse(save::serialize(earned)), w);
+            EXPECT_TRUE(w.collected.contains(3840));
+            EXPECT_FALSE(w.checkpoint());
+            w.tick({});
+        }
+        if (r.chapter == 3) {
+            // Kick the missed urn at the Manor entrance and take its treasure by hand. The pickup
+            // must recommit 4302 on that very tick: quitting here gives no other autosave edge.
+            constexpr int urn = 4305, reward = formats::bornUid(urn);
+            for (int i = 0; i < 48; ++i) w.tick({});
+            ASSERT_EQ(w.checkpoint(), (game::CheckpointRef{"l3_caverns_start", 4302}));
+            ASSERT_EQ(w.prompt().uid, urn);
+            ASSERT_FALSE(w.born.contains(reward));
+            const auto pickupRequests = w.autosaveRequests();
+            const int previousCount = w.found[0];
+            w.tick(interact(true));
+            for (int i = 0; i < 150; ++i) w.tick({});
+            ASSERT_TRUE(w.born.contains(reward));
+            ASSERT_FALSE(w.collected.contains(reward));
+            const auto origin = w.objectOrigin(urn);
+            ASSERT_TRUE(origin);
+            const glm::vec2 target(*origin);
+            for (int i = 0; i < 90; ++i) {
+                const auto delta = target - glm::vec2(w.player().state().pos);
+                if (glm::length(delta) < 115) break;
+                const auto d = glm::normalize(delta);
+                const float yaw = w.camera().yaw;
+                game::Actions input;
+                input.move = {d.x * std::sin(yaw) - d.y * std::cos(yaw), d.x * std::cos(yaw) + d.y * std::sin(yaw)};
+                w.tick(input);
+            }
+            for (int i = 0; i < 10; ++i) w.tick({});
+            for (int i = 0; i < 140 && !w.collected.contains(reward); ++i) w.tick(interact(i == 0));
+            ASSERT_TRUE(w.collected.contains(reward));
+            ASSERT_EQ(w.autosaveRequests(), pickupRequests + 1);
+            const auto earned = save::captureCheckpoint(w);
+            ASSERT_EQ(earned.ticks, w.ticks());
+            ASSERT_EQ(earned.found[0], previousCount + 1);
+            const auto dir = std::filesystem::temp_directory_path() / ("ou_hunt_urn_" + std::to_string(::getpid()));
+            std::filesystem::remove_all(dir);
+            ASSERT_TRUE(save::archiveTreasureHunt(committed, dir));
+            ASSERT_TRUE(save::archiveTreasureHunt(earned, dir));
+            save::startTreasureHunt(save::readTreasureHunt(dir), w);
+            std::filesystem::remove_all(dir);
+            for (int i = 0; i < 60; ++i) w.tick({});
+            EXPECT_EQ(w.checkpoint(), (game::CheckpointRef{"l3_caverns_start", 4302}));
+            EXPECT_TRUE(w.collected.contains(reward));
+            EXPECT_EQ(w.found[0], previousCount + 1);
+            ASSERT_TRUE(w.uberState(urn));
+            EXPECT_EQ(w.uberState(urn)->at(0), 1u);
+            EXPECT_NE(w.prompt().uid, urn);
+            ASSERT_TRUE(w.uberState(4837));
+            EXPECT_EQ(*w.uberState(4837), (std::vector<uint32_t>{0, 2, 1, 0, 0, 1})) << "unvisited shadow pillars";
         }
         EXPECT_FALSE(w.health().dead());
         EXPECT_TRUE(w.script().playerControl());
@@ -2249,6 +2353,77 @@ TEST(ChaptersReal, ObjectiveListMatchesTheHelpLines) {
     for (const auto& [stream, text] : lines)
         if (stream.starts_with("vo\\lara\\sc_")) numbers.insert(stream.substr(0, stream.rfind('_')));
     EXPECT_EQ(numbers.size(), doc.objectives.size()) << "every help line is listed";
+}
+
+TEST(ChaptersReal, DormantCheckpointCannotSaveByProximity) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto load = [&](const std::string& n) { return game::loadUnitData(bf, n); };
+    // The walkway behind the first serpent, inside the proximity cylinder before the pole closes its jaw.
+    game::World w(load, "l4_pool", game::loadLaraAnims(bf), game::Spawn{{-2900, 4292, 2844}, 0});
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    w.chapter = 4;
+    w.tick({});
+    ASSERT_TRUE(w.script().unintroduced(5505));
+    EXPECT_FALSE(w.health().dead());
+    EXPECT_FALSE(w.checkpoint());
+    EXPECT_FALSE(save::captureCheckpoint(w).checkpoint);
+}
+
+// The eight cinematic UIDs in the original PC slots. Exercise the retail Cine_End callback in isolation:
+// it commits its own intro, not a proximity checkpoint or the stream tail (even with warpLara off in l4_pool).
+TEST(ChaptersReal, CinematicCheckpointRestore) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    const auto load = [&](const std::string& n) { return game::loadUnitData(bf, n); };
+    constexpr struct { int chapter; const char* unit; int uid; } slots[] = {
+        {1, "l1_baldrs_tomb", 42}, {1, "l1_ship_natla_room", 1288}, {2, "l2_puzzleroom", 2936},
+        {2, "l2_maproom", 2626}, {4, "l4_ballcourt", 6400}, {4, "l4_pool", 5548},
+        {7, "l7_helheim01", 8950}, {7, "l7_yggdrasil_end", 8261},
+    };
+    for (const auto& [chapter, name, uid] : slots) {
+        SCOPED_TRACE(name);
+        game::World w(load, name, anims);
+        w.chapter = chapter;
+        w.script().setBigfile(&bf);
+        w.enemies().setBigfile(&bf);
+        w.script().setPlayerObjects(game::chapterGear(chapter));
+        const auto& data = w.currentUnit().data;
+        const auto intro = std::ranges::find(data.markers, uid, &game::UnitData::IntroMarker::uid);
+        ASSERT_NE(intro, data.markers.end());
+        const vec3 pos = intro->pos;
+        const float yaw = intro->rotation.z - glm::radians(90.0f);
+        const game::CheckpointRef checkpoint{name, uid};
+        w.tick({});
+        w.script().cinematicEvent(uid, 1);
+        for (int i = 0; i < 30 && w.checkpoint() != checkpoint; ++i) w.tick({}); // includes the warp waits
+        ASSERT_EQ(w.checkpoint(), checkpoint);
+        const auto saved = save::parse(save::serialize(save::captureCheckpoint(w)));
+        save::apply(saved, w);
+        const auto checkBirth = [&] {
+            EXPECT_EQ(w.checkpoint(), checkpoint);
+            EXPECT_TRUE(w.checkpointSave() == saved.checkpointSave);
+            const auto& born = w.player().state();
+            EXPECT_LT(glm::length(glm::vec2(born.pos - pos)), 1.0f);
+            EXPECT_NEAR(born.pos.z, pos.z, 128.0f); // floor correction
+            EXPECT_NEAR(born.yaw, yaw, 0.001f);
+            w.tick({});
+            EXPECT_EQ(w.checkpoint(), checkpoint);
+            // Fresh l4_pool still has the lethal eitr and the unspent belt trigger: reaching the
+            // intro fires it and the tail placement again. An earned checkpoint follows both drains.
+            if (uid == 5548) {
+                EXPECT_TRUE(w.health().dead());
+            } else {
+                EXPECT_FALSE(w.health().dead());
+                EXPECT_LT(glm::length(glm::vec2(w.player().state().pos - pos)), 64.0f);
+            }
+        };
+        checkBirth();
+        w.respawn();
+        checkBirth();
+    }
 }
 
 // Every listed checkpoint, loaded the way a death loads it: the checkpoint goes through a save game (CheckpointRef round

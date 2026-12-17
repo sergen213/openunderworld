@@ -506,6 +506,27 @@ TEST(Physics, LooseBodiesLandStackAndTumble) {
     EXPECT_FALSE(s.loose(1));
 }
 
+TEST(Physics, RemovingOneOfTwoIdenticalPlatformsDoesNotLaunchItsLoad) {
+    auto platform = std::make_shared<collision::CollisionMesh>();
+    collision::addBox(*platform, glm::translate(glm::mat4(1), {0, 0, -50}), {600, 600, 100});
+    platform->build();
+    const collision::Dynamic pair[]{{1, platform, glm::mat4(1)}, {2, platform, glm::translate(glm::mat4(1), {0, 0, 500})}};
+    physics::ObjectPhysics box;
+    box.segments = {glm::mat4(1)};
+    physics::Prim p;
+    p.kind = physics::PrimKind::Box, p.size = {100, 100, 100}, p.pos = {0, 0, 50}, p.mass = 50;
+    box.prims = {p};
+    const physics::Scene::Loose load{3, &box, glm::mat4(1)};
+    physics::Scene scene;
+    scene.setLoose({&load, 1});
+    scene.setColliders(pair);
+    for (int i = 0; i < 10; ++i) scene.step(kDt);
+    ASSERT_NEAR((*scene.loose(3))[3].z, 0, 2);
+    scene.setColliders({&pair[1], 1}); // lower platform disappears; upper one has not moved
+    for (int i = 0; i < 16; ++i) scene.step(kDt);
+    EXPECT_LT((*scene.loose(3))[3].z, -40);
+}
+
 TEST(Physics, StreamedTerrainUsesTheFinalPortalOffset) {
     collision::CollisionMesh level;
     collision::addBox(level, glm::translate(glm::mat4(1), {0, 0, -50}), {600, 600, 100});
@@ -631,6 +652,27 @@ TEST(Physics, FirstJointImpulseSurvivesRestore) {
     EXPECT_EQ(copy.velocityDelta, 0);
     tick(loaded, copy);
     EXPECT_NEAR(copy.v, 0.995f * rail.v, 1e-5f);
+}
+
+// A slot from another topology can introduce a new joint before the first saved
+// body. Both constraints must remain independent when the new joint streams out.
+TEST(Physics, NewJointCannotStealReservedBodyOnRestore) {
+    physics::Joint1 rail;
+    rail.mass = 400, rail.axis = {1, 0, 0}, rail.counterweighted = true;
+    physics::Scene live, loaded;
+    live.setJoints({{751, &rail}}, {});
+    live.step(kDt);
+    ASSERT_TRUE(loaded.restore(live.save()));
+    auto extra = rail;
+    extra.pivot = {0, 500, 0};
+    loaded.setJoints({{750, &extra}, {751, &rail}}, {});
+    loaded.step(kDt);
+    EXPECT_FALSE(loaded.lastRestoreApplied());
+    rail.velocityDelta = 0.27f;
+    loaded.setJoints({{751, &rail}}, {});
+    loaded.step(kDt);
+    EXPECT_NEAR(rail.v, 0.27f, 1e-5f);
+    EXPECT_GT(rail.x, 0);
 }
 
 TEST(Physics, KnockClearanceSurvivesRestoreAndExpires) {
@@ -888,6 +930,42 @@ TEST(Physics, PushBlockWeighsOnAPlate) {
     EXPECT_NEAR(plate.x, -60, 2);
 }
 
+TEST(Physics, PlateTracksChangesToItsContactSurface) {
+    auto mesh = std::make_shared<collision::CollisionMesh>();
+    collision::addBox(*mesh, glm::translate(glm::mat4(1), {0, 0, -10}), {200, 200, 20});
+    mesh->build();
+    collision::Dynamic surface{1, mesh, glm::mat4(1)};
+    const physics::Scene::Plate pad{1, {&surface, 1}};
+    physics::Scene::Weight load{{0, 0, 0}, 55};
+    physics::Joint1 plate;
+    plate.mass = 20, plate.limited = true, plate.lo = -60, plate.hi = 0;
+    plate.motor = true, plate.speed = 4, plate.force = (plate.mass + 20) * physics::kJointGravity * 0.5f;
+    physics::Scene scene;
+    const auto settle = [&] {
+        for (int i = 0; i < 60; ++i) {
+            load.at.z = plate.x;
+            scene.setPlates({&pad, 1}, {&load, 1});
+            scene.setJoints({{1, &plate}}, {});
+            scene.step(kDt);
+        }
+    };
+    settle();
+    EXPECT_NEAR(plate.x, -60, 2);
+    surface.shape.reset();
+    settle();
+    EXPECT_NEAR(plate.x, 0, 1) << "disabled collision must not keep a weight on the plate";
+    surface.shape = mesh;
+    surface.transform[3].x = 400;
+    settle();
+    EXPECT_NEAR(plate.x, 0, 1);
+    load.at.x = 400;
+    settle();
+    EXPECT_NEAR(plate.x, -60, 2);
+    surface.transform[3].x = 0;
+    settle();
+    EXPECT_NEAR(plate.x, 0, 1) << "the previous bind transform no longer supports the load";
+}
+
 TEST(Physics, PlatesWeighedByContactsAndProxyPushesLooseBodies) {
     auto plateMesh = std::make_shared<collision::CollisionMesh>();
     collision::addBox(*plateMesh, glm::translate(glm::mat4(1), {0, 0, -10}), {200, 200, 20});
@@ -989,6 +1067,51 @@ TEST(Physics, VehicleDrivesBrakesAndSavesBitIdentically) {
     EXPECT_EQ(a.save(), b.save());
     a.setVehicles({}), a.step(kDt);
     EXPECT_FALSE(a.vehicle(5));
+
+    // The chassis must pass a mask-zero curtain, but stop at a motorcycle barrier. The wheels
+    // must stay on the road beneath a class-11-excluded surface, including across restore.
+    const auto ride = [&](uint8_t mask, bool narrow = false) {
+        collision::CollisionMesh road;
+        collision::addBox(road, glm::translate(glm::mat4(1), {0, 0, 95}), {4000, 20000, 10});
+        for (auto& f : road.faces) f.rays = collision::kSkipVehicle;
+        collision::addBox(road, glm::translate(glm::mat4(1), {0, 0, -50}), {4000, 20000, 100});
+        collision::addBox(road, glm::translate(glm::mat4(1), {0, -1100, 500}), {4000, 20, 1000}, mask);
+        if (narrow)
+            for (float x : {-200.0f, 200.0f})
+                collision::addBox(road, glm::translate(glm::mat4(1), {x, -1100, 500}), {200, 20, 1000});
+        road.build();
+        const physics::Scene::Terrain t{"road", &road, vec3(0), physics::Scene::prepareTerrain(road, vec3(0))};
+        physics::Scene s;
+        s.setTerrain({&t, 1});
+        physics::Scene::Vehicle v{5, &spec, glm::mat4(1), {}};
+        for (int i = 0; i < 180; ++i) {
+            if (i == 60) {
+                EXPECT_NEAR(s.vehicle(5)->model[3].z, 75, 15);
+                EXPECT_TRUE(s.restore(s.save()));
+                s.setTerrain({&t, 1});
+            }
+            v.drive.forward = i >= 60;
+            s.setVehicles({&v, 1});
+            s.step(kDt);
+        }
+        return -s.vehicle(5)->model[3].y;
+    };
+    EXPECT_GT(ride(0), 1500);
+    EXPECT_NEAR(ride(collision::kBikeTerrainBit), 840, 100);
+
+    // Like the passage past the displaced rubble in Mexico: only the central chassis fits. Changing just
+    // the category on the same outboard prims must make the narrow opening impassable again.
+    for (float x : {-150.0f, 150.0f}) {
+        auto side = chassis;
+        side.pos.x = x;
+        side.head[2] = 9;
+        side.mass = 0;
+        o.prims.push_back(side);
+    }
+    EXPECT_GT(ride(0, true), 1500);
+    EXPECT_NEAR(ride(collision::kBikeTerrainBit, true), 840, 100);
+    o.prims[1].head[2] = o.prims[2].head[2] = 0;
+    EXPECT_NEAR(ride(0, true), 840, 100);
 }
 
 // Ragdolls (Scene::setRagdolls): a three-bone chain (root, a hinged bone, a cone-twist bone) dropped over a 300-unit
@@ -1182,6 +1305,30 @@ TEST(PhysicsRealData, SwitchesCarryOneUseRecord) {
     // an anim-graph object keeps its list (+0x68): the default set is not added to it
     const auto eye = physics::loadObjectPhysics(cdc::parseDrm(*bf->read("pc-w\\ms_ani_eye_puzzle_piece.drm")));
     EXPECT_FALSE(eye.engagements.empty());
+}
+
+// Seal 5701 uncovers the ramp by switching model 1 off. The visible floor
+// and the ramp occupy the same tile, not the same elevation.
+TEST(PhysicsReal, TraproomsTerrainSwitchRetiresPreparedSeal) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP();
+    const cdc::BigfileSet bf(g);
+    const auto drm = cdc::parseDrm(std::move(*bf.read("pc-w\\l4_traprooms.drm")));
+    auto col = collision::loadLevelCollision(drm);
+    ASSERT_TRUE(col.setTerrainGroupEnabled(7, false));
+    ASSERT_TRUE(col.setTerrainGroupEnabled(1, true));
+    const auto prepared = physics::Scene::prepareTerrain(col, vec3(0));
+    const physics::Scene::Terrain t{"l4_traprooms", &col, vec3(0), prepared};
+    const physics::Scene::Segment ray{{7100, -32800, 4900}, {7100, -32800, 3000}};
+    physics::Scene scene;
+    for (bool closed : {true, false, true}) {
+        ASSERT_TRUE(col.setTerrainGroupEnabled(1, closed));
+        scene.setTerrain({&t, 1});
+        std::optional<physics::Scene::SegmentHit> hit;
+        scene.castSegments({&ray, 1}, {&hit, 1}, collision::kTerrainMask);
+        ASSERT_TRUE(hit);
+        EXPECT_NEAR(hit->point.z, closed ? 4422.f : 3591.f, 2.f);
+    }
 }
 
 // Scene::castSegments against the level collision it stands in for (CollisionMesh::raycast): 4096 vertical segments over

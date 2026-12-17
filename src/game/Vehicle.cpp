@@ -560,9 +560,12 @@ void World::readBikes(float dt) {
     b.wheel = wrap(b.wheel + (air ? 0.0f : b.speed) / t.wheelRadius * dt);
     const float spin = b.stunt == BikeStunt::Burnout ? t.burnoutSpin * std::min(1.0f, b.stuntT / std::max(t.burnoutCharge, 1e-3f)) : 0.0f;
     b.rearWheel = wrap(b.rearWheel + ((air ? 0.0f : b.speed) / t.wheelRadius + spin) * dt);
-    b.pos = p - bikeOffset(b);
-    const LoadedUnit& cur = currentUnit(); // re-home to the unit Lara is in (its neighbours may stream out)
-    if (b.unit != cur.data.name) b.pos = p - cur.offset, b.unit = cur.data.name;
+    // World::tick checked Lara's motion before physics, when the seat had not moved yet.
+    // Sweep only the bike's physics step, in world space (0x5D2AA0 Stream_HitPortal).
+    crossPortals(b.pos + bikeOffset(b), p);
+    const LoadedUnit& cur = currentUnit();
+    b.pos = p - cur.offset;
+    if (b.unit != cur.data.name) b.unit = cur.data.name;
     b.simWorld = p;
     ramEnemies(b);
     PlayerState s = player_.state();
@@ -748,7 +751,6 @@ void World::restoreVehicles(const nlohmann::json& j) {
     if (const auto p = j.find("placement"); p != j.end())
         bikePlace_ = p->at(0).get<std::array<int32_t, 3>>(), bikePlaceTick_ = p->at(1).get<uint64_t>();
     bikeMounts = j.value("mounts", 0);
-    bikeInteractHeld_ = true;
 }
 
 } // namespace ou::game

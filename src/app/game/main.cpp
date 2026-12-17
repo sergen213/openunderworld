@@ -4946,7 +4946,7 @@ int main(int argc, char** argv) {
             ou::hair::Inputs in{.palette = lara.palette, .toWorld = lara.toWorld, .head = lara.head, .cameraHidden = hideLara};
             fo.hair = hairFrame(in, fo);
         }
-        if (hideLara) { // The camera is inside her: not drawn, her shadow stays.
+        if (hideLara) { // The camera or a reveal hides her. Keep the shadow.
             for (const size_t i : lara.meshIndices) meshOpacity.push_back({uint32_t(i), 0.0f});
             for (const size_t i : streamed.gunIndices) meshOpacity.push_back({uint32_t(i), 0.0f});
             fo.meshOpacity = meshOpacity;

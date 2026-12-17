@@ -14,6 +14,7 @@
 #include <cstring>
 #include <deque>
 #include <future>
+#include <initializer_list>
 #include <mutex>
 #include <span>
 #include <stdexcept>
@@ -477,6 +478,14 @@ World::World(UnitLoader loader, const std::string& unit, AnimLibrary anims, std:
             ++autosaveRequests_; // 0x788A70 requests a disk write of the committed buffer
         } else if (const auto* o = script_.find(uid)) {
             pendingCheckpoint_ = CheckpointRef{o->unit, o->uid}; // 0x196 / 1 also refreshes an already active checkpoint
+        } else if (script_.unintroduced(uid)) {
+            // Birth → Get → Activate can run before the checkpoint joins the object list.
+            // The VM has resolved the receiver, so take the unit from its loaded intro.
+            for (const auto& u : units_)
+                if (std::ranges::any_of(u.data.checkpoints, [uid](const auto& c) { return c.id == uid; })) {
+                    pendingCheckpoint_ = CheckpointRef{u.data.name, uid};
+                    break;
+                }
         }
     });
     registerCinematicUnits();
@@ -531,6 +540,13 @@ void World::enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32
     if (!spawn) {
         for (const auto& c : base.data.checkpoints)
             if (c.id == checkpointId) spawn = Spawn{c.pos, c.yaw, true};
+        // 0x5D40C0 resolves a stored UID across all intros; 0x698180 copies its transform before birth.
+        // A cinematic's end script can save itself, even when its stream tail leaves Lara elsewhere.
+        if (!spawn && checkpointId != 0) {
+            const auto& markers = base.data.markers;
+            const auto intro = std::ranges::find(markers, checkpointId, &UnitData::IntroMarker::uid);
+            if (intro != markers.end()) spawn = Spawn{intro->pos, intro->rotation.z - kPi / 2, true};
+        }
         if (!spawn) spawn = base.data.spawn;
         if (spawn) spawn->pos += origin;
     }
@@ -561,7 +577,7 @@ void World::enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32
     player_.clearUse();
     pendingUse_ = {}, inserting_ = {}, removing_ = {}, uberHandle_ = {};
     inUse_ = engagedUid_ = lastPulled_ = releasingHook_ = 0, pullT_ = 0;
-    interactHeld_ = grappleHeld_ = true;
+    interactHeld_ = grappleHeld_ = bikeInteractHeld_ = true;
     respawnDue_ = false;
     pickedUp_.clear();
     streamAround(0, true);
@@ -711,7 +727,8 @@ void Player::restoreUse(const nlohmann::json& j) {
 // its authored DRM offset (uber) or set index (ordinary), then the record index, never a process pointer.
 nlohmann::json World::serializeInteraction() const {
     auto j = player_.serializeUse();
-    j["tracker"] = {interactHeld_, grappleHeld_, inUse_, engagedUid_, lastPulled_, pullT_};
+    // Vehicles see the raw Interact button before World::tick masks it for the on-foot controller.
+    j["tracker"] = {interactHeld_, grappleHeld_, inUse_, engagedUid_, lastPulled_, pullT_, bikeInteractHeld_};
     // The portable's hosted clips are loaded lazily. A new process must load the same animations before
     // restoring the controller and its active crossfade, even after the item left Lara's hand.
     const auto& player = player_.state();
@@ -766,7 +783,8 @@ void World::restoreInteraction(const nlohmann::json& j) {
     player_.restoreUse(j);
     const auto& t = j.at("tracker");
     interactHeld_ = t.at(0), grappleHeld_ = t.at(1), inUse_ = t.at(2), engagedUid_ = t.at(3), lastPulled_ = t.at(4), pullT_ = t.at(5);
-    const auto ref = [&](const InteractionJson& a, int kind) -> const physics::Engagement* {
+    bikeInteractHeld_ = t.size() > 6 ? t.at(6).get<bool>() : true;
+    const auto ref = [&](const InteractionJson& a, std::initializer_list<int> kinds) -> const physics::Engagement* {
         const auto name = a.at(0).get<std::string>();
         const int32_t set = a.at(2).get<int32_t>();
         const auto index = a.at(3).get<size_t>();
@@ -781,7 +799,7 @@ void World::restoreInteraction(const nlohmann::json& j) {
             if (it != uberEngagements_.end() && it->second) records = &*it->second;
         } else if (const auto* data = objectPhysics(name); data && size_t(set) < data->engagements.size())
             records = &data->engagements[size_t(set)];
-        if (!records || index >= records->records.size() || records->records[index].kind != kind)
+        if (!records || index >= records->records.size() || std::ranges::find(kinds, records->records[index].kind) == kinds.end())
             throw std::runtime_error("saved receptacle missing in " + name);
         return &records->records[index];
     };
@@ -790,17 +808,17 @@ void World::restoreInteraction(const nlohmann::json& j) {
         const int what = a.at(5);
         if (what < PendingUse::Use || what > PendingUse::PickupStowing) throw std::runtime_error("bad pending use");
         pendingUse_ = {a.at(0), savedVec(a.at(1)), a.at(2), a.at(3), a.at(4), PendingUse::What(what),
-                       what == PendingUse::Insert ? ref(a.at(6), 5) : nullptr};
+                       what == PendingUse::Insert ? ref(a.at(6), {5}) : nullptr};
     }
-    const auto event = [&](const char* key, int kind, Inserting& e) {
+    const auto event = [&](const char* key, std::initializer_list<int> kinds, Inserting& e) {
         if (const auto it = j.find(key); it != j.end()) {
             const auto& a = *it;
-            e.at = {a.at(0), a.at(1), ref(a.at(2), kind), savedVec(a.at(3)), glm::mat3(savedVec(a.at(4)), savedVec(a.at(5)), savedVec(a.at(6)))};
+            e.at = {a.at(0), a.at(1), ref(a.at(2), kinds), savedVec(a.at(3)), glm::mat3(savedVec(a.at(4)), savedVec(a.at(5)), savedVec(a.at(6)))};
             e.clip = a.at(7).get<std::string>(), e.frame = a.at(8);
         }
     };
-    event("insert", 5, inserting_);
-    event("remove", 4, removing_);
+    event("insert", {5}, inserting_);
+    event("remove", {4, 5}, removing_); // ground pickup or hanging pull
     if (const auto it = j.find("handle"); it != j.end()) {
         const auto& a = *it;
         auto& h = uberHandle_;
@@ -1015,6 +1033,9 @@ void World::touchCheckpoints() {
     const vec3 p = player_.state().pos;
     for (const auto& u : units_)
         for (const auto& c : u.data.checkpoints) {
+            // 0x5C2360 skips dormant intros until instanceref.Birth (0x4AC0D0). An unborn checkpoint
+            // cannot receive 0x196/1; e.g. pool 5504 would replace the belt's 5548 on the first tick.
+            if (script_.unintroduced(c.id)) continue;
             // instance 16 switches checkpoint availability. In l4_pool 5506 stands over the pit until
             // 5620's hammer opens. Its script 13991 disables it on startup and on each closing event.
             if (const auto* o = script_.find(c.id); o && (o->dead || o->interactionDisabled)) continue;
@@ -1060,8 +1081,12 @@ void World::startChapter(int n, std::optional<Weapon> chosen) {
     health_.reset(); // [I] a chapter starts at full health, as a respawn (tru.exe 0x700060 Player_ResetHealthFull)
     script_.setPlayerObjects(chapterGear(n));
     chapterLoadout(n, chosen);
-    if (treasureHunt) script_.playerJumped(); // REVISIT LOCATION enters the unit directly, without a story chapter announcement
-    else announceChapter();
+    if (treasureHunt) {
+        // REVISIT LOCATION skips the story announcement and its fade-in. Retire the old
+        // unit's wipe (including the credits blackout); the loading screen owns the reveal.
+        script_.screenWipe(false, 0);
+        script_.playerJumped();
+    } else announceChapter();
 }
 
 void World::recordReveal() {
@@ -1077,6 +1102,11 @@ void World::collectPickups(bool pressed) {
     pickedUp_.clear();
     // The approach, the hand contact and the award may occur on three separate ticks.
     const auto& s = player_.state();
+    // A marker-mounted reward (the statue's eye in l4_pool) rides its host's current pose.
+    // The introductory position is just its placement before instance 23 attached it.
+    const auto position = [&](const Pickup& k, vec3 offset) {
+        return script_.anchor(k.id) ? objectOrigin(k.id).value_or(k.pos + offset) : k.pos + offset;
+    };
     const Pickup* walked = nullptr;
     vec3 walkedPos{0};
     PendingUse walkedPose;
@@ -1086,7 +1116,7 @@ void World::collectPickups(bool pressed) {
         walkedPose = pendingUse_;
         for (const auto& u : units_)
             for (const auto& k : u.data.pickups)
-                if (k.id == walkedPose.uid && !collected.contains(k.id)) walked = &k, walkedPos = k.pos + u.offset;
+                if (k.id == walkedPose.uid && !collected.contains(k.id)) walked = &k, walkedPos = position(k, u.offset);
         if (playing && walked) {
             // 0x716F30: commands 4E / 52 post contact / stow. 0x6B3BD0 awards on the graph's flagged transition.
             const auto* def = portableDef(walked->object);
@@ -1140,10 +1170,10 @@ void World::collectPickups(bool pressed) {
             if (k.kind == PickupKind::HealthPack && found[size_t(PickupKind::HealthPack)] >= kHealthPackMax) continue;
             if (selection.record && selection.record->kind == 8 && selection.uid == k.id && !collected.contains(k.id) &&
                 (!k.parent || born.contains(k.id))) {
-                best = &k, bestPos = k.pos + u.offset, bestD = 0, ammoId = 0;
+                best = &k, bestPos = position(k, u.offset), bestD = 0, ammoId = 0;
                 break;
             }
-            if (nearer(k.pos + u.offset, k.id)) best = &k, ammoId = 0;
+            if (nearer(position(k, u.offset), k.id)) best = &k, ammoId = 0;
         }
         for (const auto& k : u.data.weaponPickups)
             if (const auto w = room(k.object); w && nearer(k.pos + u.offset, k.id)) best = nullptr, ammoId = k.id, ammo = *w;
@@ -1167,8 +1197,10 @@ void World::collectPickups(bool pressed) {
             for (const auto& set : ph->engagements)
                 for (const auto& e : set.records) {
                     if (e.kind != 8 || (selection.uid == best->id && selection.record != &e)) continue;
-                    const glm::mat4 frame = glm::translate(glm::mat4(1), bestPos) * glm::rotate(glm::mat4(1), best->rot.x, {1, 0, 0}) *
-                                            glm::rotate(glm::mat4(1), best->rot.y, {0, 1, 0}) * glm::rotate(glm::mat4(1), best->rot.z, {0, 0, 1});
+                    const auto* rider = script_.anchor(best->id) ? script_.find(best->id) : nullptr;
+                    const glm::mat4 frame = rider ? recordModel(*rider, *ph, e).second :
+                        glm::translate(glm::mat4(1), bestPos) * glm::rotate(glm::mat4(1), best->rot.x, {1, 0, 0}) *
+                        glm::rotate(glm::mat4(1), best->rot.y, {0, 1, 0}) * glm::rotate(glm::mat4(1), best->rot.z, {0, 0, 1});
                     if (const auto pose = usePose(ph, frame, e); pose && !e.noAlign &&
                         (swim ? player_.swimApproach(*pose) : player_.approach(*pose))) {
                         pendingUse_ = {best->id, pose->pos, pose->yaw, settleSeconds(e), -1, PendingUse::Pickup};
@@ -1186,7 +1218,9 @@ void World::collectPickups(bool pressed) {
         const float yaw = walked ? walkedPose.yaw : std::atan2(bestPos.y - s.pos.y, bestPos.x - s.pos.x);
         const float settle = walked ? walkedPose.settle : 0;
         if (const auto* def = best ? portableDef(best->object) : nullptr; def && !def->rewardClips.empty()) {
-            const auto it = def->rewardClips.find(swim ? "hosted_swim_pickup" : crouching ? "lara_pickup_crouch" : "lara_pickup_ground");
+            // Standing reward pattern 1 can be a high reach (ca_rw_treasure), not the ground animation.
+            const auto it = def->rewardClips.find(swim ? "hosted_swim_pickup" : crouching ? "lara_pickup_crouch" :
+                                                  def->rewardClips.contains("lara_pickup_high") ? "lara_pickup_high" : "lara_pickup_ground");
             if (it == def->rewardClips.end()) return;
             const auto* clip = def->clip(it->first);
             const int start = it->second.startFrame;

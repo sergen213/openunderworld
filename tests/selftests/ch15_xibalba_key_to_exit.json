@@ -33,8 +33,21 @@
     {"step": "pull_the_switch", "plan": ["engage 5469 walk", "press", "wait 4"], "duration": 40,
      "expect": [{"calls": ["5464:54"], "note": "ReopenFromXibalba"},
                 {"probe": "object.5464.graph", "over": "max", "min": 3}]},
-    {"step": "exit_open", "duration": 200,
+    {"step": "timer_a", "duration": 75,
+     "until": {"probe": "object.5464.graph", "eq": 5},
+     "expect": [{"calls": ["5474:63", "5465:62"]},
+                {"probe": "object.5477.uber.1", "eq": 0},
+                {"probe": "object.5477.uber.9", "eq": 1}]},
+    {"step": "timer_b", "duration": 85,
+     "until": {"probe": "object.5464.graph", "eq": 6},
+     "expect": [{"calls": ["5465:63"]},
+                {"probe": "step.seconds", "min": 10, "note": "300 graph frames plus the closing animation"},
+                {"probe": "object.5477.uber.1", "eq": 0}]},
+    {"step": "exit_open", "duration": 40,
      "until": {"probe": "object.5464.graph", "eq": 7},
-     "expect": [{"probe": "object.5464.graph", "eq": 7}]}
+     "expect": [{"probe": "object.5464.graph", "eq": 7},
+                {"calls": ["5477:56"]},
+                {"probe": "object.5477.uber.9", "eq": 1},
+                {"probe": "object.5477.uber.1", "eq": 0, "note": "the key route has no jaguar head; do not release its handle"}]}
   ]
 }

@@ -67,6 +67,7 @@ private:
         std::vector<audio::SfxMarker> markers;
         audio::SfxMarkerTriggers triggers;
         std::map<std::pair<size_t, size_t>, audio::SoundPlayer::Handle> handles; // (marker, sound)
+        std::vector<audio::SoundPlayer::Handle> releasing; // End frees the trigger slot before the envelope finishes
         std::map<std::string, std::vector<uint32_t>> barks; // enemy chatter DTPs by category ("vo\\enemy\\merc\\b_M11_ADV_g_01": ADV)
     };
     const audio::Plex* objectPlex(const fx::ObjectFx& fx, cdc::Pointer at); // an inline graph of an object DRM (cached)

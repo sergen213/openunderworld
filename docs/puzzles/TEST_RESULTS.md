@@ -1,5 +1,379 @@
 # Puzzle test results
 
+## Joined input routes
+
+### The thrones and the return to the bike
+
+From the earned Xibalba save at 5704 the rider collects both clubs, turns the
+seats, brings back the crusher, dark, razor and fire keys and pushes each freed
+throne. The 109-step input recording passes 510 checks (59,146 ticks,
+`8a25ef3c9b4b56fc`). Its save at 5736 starts the next run.
+
+Parking on 5718 and walking onto 5717 triggers both plates, the throne sequence
+and seal 5719. The same bike rides down through 5792 and the cave-ins. Lara
+takes the Xibalba key, climbs through the gap and enters the pool, acquires
+the belt and relic, returns for the buried pair and drops back beside the
+parked bike. 143 steps, 592 checks, 50,607 ticks, `6d0cb7aec9f0b0d0`, checkpoint
+5669, 10 treasures and one relic. The carved hall's authored cinematic moves
+Lara once. These are consecutive saves, not a single session from the prologue.
+
+### Andaman chimney
+
+The alternate climb takes two rebounds from the deck, catches 1764 then 1763,
+and takes the kit. It reaches 7666 at tick 4561 and 7557 at 10716. It enters
+`l7_thin_ice` at 11434 (31 steps, 120 checks, `ca4e3bb3c64e45f2`).
+
+
+These local simulation runs used the supplied PC data and normal controls.
+A recording can begin at a chapter boundary or an earlier earned save. That
+is not evidence that the previous chapter reached it. The simulation hashes
+identify these runs, not expected hashes for future revisions. The older
+Kraken routes below record intermediate stops during the investigation.
+
+| Start → stop | Steps | Checks | Ticks | Simulation |
+|---|---:|---:|---:|---|
+| Manor chapter start → both calendars → trials → belt and relic → ride to Jan Mayen (23 treasures, 2 relics) | 662 | 3,145 | 287,525 | `36e893b30259ba91` |
+| Southern Mexico chapter start → same exit on bike 5482 (10 treasures, 1 relic) | 486 | 2,330 | 218,785 | `4e9afb77dbfe9f79` |
+| Earned map room ledge → two wall runs → Thai relic 2588 → grapple 2595 | 34 | 272 | 8,116 | `0ddf758e5d9e740a` |
+| Earned council arrival 5704 after prologue → snow (55 treasures, 3 relics) | 275 | 1,236 | 124,868 | `ef88b3d8b02dc963` |
+| Prologue → all 26 Mediterranean treasures and relic → both ship shafts → Thailand | 348 | 1,870 | 153,931 | `4ddc87df3502c9b3` |
+| Saved after the Mediterranean relic → second yacht → smoke door 1294 | 51 | 313 | 29,846 | `4eb500f29883b7b1` |
+| Thai yacht → first Shiva gem → 2086 | 199 | 703 | 66,815 | `934cc11942349c55` |
+| Thai yacht → both gems → both pits → pagoda | 268 | 964 | 88,003 | `26ea465bc28a967f` |
+| Earned pagoda save → upper doorway 1904 | 12 | 46 | 5,818 | `55c8592934d61ad7` |
+| Upper doorway → first Shiva beam → open opposite bracket 2983 | 28 | 106 | 15,096 | `8880817467448a0b` |
+| Upper doorway → both Shiva beams → statue activation at 2074 | 62 | 233 | 32,197 | `49a30428289f8bff` |
+| Earned 2074 → Naga statue → shaft swing → gauntlet door 2624 | 11 | 36 | 3,558 | `289d58b2ba364979` |
+| Earned 2769 → shrine → map bridge → both underwater gates → Manor | 103 | 312 | 29,241 | `718fafa51d9023bb` |
+| Croft Manor crypt → departure → first calendar → 6123 | 241 | 1,161 | 97,722 | `8cea4f0011f773ef` |
+| Earned crypt save → departure → first calendar → 4974 | 244 | 1,191 | 99,342 | `af8d8b764682a750` |
+| From 4974 → headdress → west dismount | 88 | 382 | 36,827 | `9b3f3d38f89badad` |
+| West dismount → align 6506 → log jump at 6128 | 32 | 180 | 16,489 | `66bcfddf3c720618` |
+| From 6128 → ramp → remount at 6122 | 4 | 26 | 1,584 | `bddf19087f2e8cd9` |
+| From 6122 → pits → lower pole 6016 | 8 | 48 | 2,265 | `8d015bb6f88f78c9` |
+| Mexico chapter start → first calendar → temple stairs 4974 | 68 | 375 | 31,017 | `a0f8fd956fe7f615` |
+| Mexico chapter start → upper temple → statue through floor (before dormant-marker correction) | 100 | 509 | 44,408 | `f05230c98ee99469` |
+| Mexico chapter start → fallen statue → headdress at 4971 | 110 | 559 | 47,165 | `f6f5a5ca39ffb2ce` |
+| Mexico → return to 6122 → wall rebound → weighted ledge → trial room | 211 | 1,079 | 90,849 | `0bc325f1f269196f` |
+| Reload at the earned remount → all four keys and thrones | 109 | 510 | 59,146 | `8a25ef3c9b4b56fc` |
+| Pool entrance → first serpent → chimney at 5499 | 30 | 133 | 8,644 | `72015ea82caeeb07` |
+| Pool entrance → both drains → shield → screw → belt at 5548 | 68 | 275 | 19,155 | `49891b344e146400` |
+| Pool entrance → belt → relic → rising water → 5669 | 110 | 416 | 30,062 | `7d152f9569eb59ae` |
+| Pool entrance → belt and relic → treasures 5488/5489 → key 5695 → rubble 5660 | 130 | 505 | 38,086 | `c47420a1af563757` |
+| Jan Mayen start → snapping pole → counterweight → second hammer | 116 | 684 | 81,911 | `13aad918854c2746` |
+| Jan Mayen → stone weight → pull jam → hammer release | 127 | 759 | 87,704 | `1be8ff8dbd620408` |
+| Jan Mayen → third hammer crossing | 136 | 821 | 92,235 | `d74ddeab8d1adb4d` |
+| Jan Mayen ride → four locks → Valgrind gate → 7281 | 68 | 382 | 40,143 | `5bd772612e5042f7` |
+| Same start → maze, pole lever and ledge 1603 at 7172 | 75 | 434 | 52,903 | `7def68d093d04a62` |
+| Same start → hammer hall and reward jar 7066 | 77 | 447 | 56,191 | `2f90ecce8b8209d8` |
+| Same start → collapsing walkway → snapping pole → beam 1563 | 83 | 485 | 59,798 | `98c9bc31339fdacd` |
+| Arctic ice → both towers → relic → monastery and credits | 211 | 1,344 | 134,686 | `f435ef1c2a17eca2` |
+| Andaman climb → Arctic → ending callback and save 8138 | 245 | 1,476 | 142,126 | `0196e02c4075d23f` |
+
+The Manor route leaves through 4128 → 4108 → 4070 with all 13 treasures,
+the relic and six save/load cycles. It keeps the same world through the
+movie and bike transition. Mexico adds two treasures before the calendar.
+The Thai route confirms that 2388 opens 2387 and 2400, not the other pair.
+The movement replay from 2769 carried 28 treasures and one relic into
+the shrine. It collected 27–30 of Thailand's 30 treasures, reached 2505
+through the pole gate, refilled air in the pocket, turned the wheel at
+2506 and fired 2564 → 2565. At the crypt it had 32 treasures and one
+relic. The five map-room sound checks require the game runner and are not
+in the 312 movement checks. This save is not a fresh Thai chapter start.
+
+The rows from the earned crypt save to 6016 are successive **save continuations**.
+They use ordinary movement, not placed starts. Do not count them as one uninterrupted
+game process. At the crypt Lara carried 32 treasures and one relic, and on the ride
+through the ramp she had 47 and two. The bike passed the gate during graph 5.
+The entry sequence ran through 5481, 6410 and 6389 before graph 7. The Windows
+Midgard 1 slot also records 6122. Neither this check nor the later Land 4 slot at
+the same location establishes a matching timer in both directions.
+
+The pool run starts at the room intro, not at the calendar. Lara crossed
+the cracking span, turned the shield, hung from the second nostril pole
+and wound down the screw from three sides without releasing the cable.
+Trigger 5566 played 5548 and granted the belt. The earlier 5623 → 5547
+is the introduction, not the reward.
+In the longer recording Lara then reversed the screw, moved the pillar, climbed
+the hammer and picked up 5496 with `hosted:3593`. The jaw grapple changed from
+pull to swing. The surface rose from −2466.46 through −2236.96 to −1846.96 on
+the climb. She jumped off beside the neck and escaped on foot to 5669, also
+the checkpoint in the PC Land 3 save. This route does not supply a motorcycle.
+
+The Arctic run uses four symbols, a return swing, the live relic save and
+checkpoint 8261. After the two dodges and final support, the credits event
+and end save at 8138 occur with 18 treasures and relic 8936. An earlier
+17-treasure run separately exercised the archive and re-entry into Treasure
+Hunt at `l1_seatop`. The earlier attacks reported an unsupported
+input query. With held movement available to the tracker, the 245-step run
+finished without script errors. See [the timer test](REVERSE_ENGINEERING.md#held-input-during-natlas-attacks)
+and [separate menu replay](CHECKPOINT_VALIDATION.md#treasure-hunt).
+Neither check watched the final movie or collected every reward.
+
+
+### What the joined opening checks
+
+`tools/puzzle-campaign.py ch03_west_walkway` starts at chapter zero.
+There are no placed starts or script faults in the 348-step report. Lara
+loaded her own quicksave after taking relic 321, returned to the ship with
+26 treasures, caught the chain 222 units higher than on the isolated ship
+recording and stood on the same rail (local Z 5425.94). The escape through
+both shafts fired 1005 then 2562, ending in `l2_cliffclimb`. Movie playback
+was off. These are event and progression checks, not a review of the films.
+
+### Windows movement comparison
+
+Of 14 supplied Windows takes played against the native chart, six matched
+the complete state sequence. They were `hang_grab`, the three `lad_a234`
+takes, `jh_stick_jump_wall` and `tr_pole_grab`. The last differed by up to
+11 ticks and 90° in yaw. A state match does **not** establish pose parity.
+`t1155_pullup` matched only to tick 174 and is not counted. Two other takes
+were truncated. `kraken_run_up_slope` had an unmarked drag at tick one and
+`mh_swing` already disagreed at tick zero. The 941 hurdle, 476 side jump
+and 2054 wall entry diverged at the first, fourth and first transitions
+respectively after their common states. Exact input edge timing was not
+recorded for these takes; a clean matched-start capture is still needed.
+
+### Solved eye opening
+
+Both recordings start on the yacht, turn the fitted handles and swim into
+`l1_norse_hallway_a` at checkpoint 779. The four-turn route passes 226 checks in
+45 steps (28,969 ticks, `40017f7093486562`); handle recovery and seven turns pass
+204 in 33 steps (14,672 ticks, `f585a7c050eb9238`). These are gameplay runs, not
+teleports to an already open door.
+
+After loading a save earned before the last turn, one press drives the right
+wheel from the first stop to the second. The opening is still closed at +440
+ticks, partway open at +766 and clear at +989. Before the correction the same
+view at tick 22,355 showed a solid wedge across the right side of the throat
+and a hole at the bottom. The visibility masks were identical. At the player's
+reported position (10421, −2191, −41758) both OpenGL and full-RT Vulkan now
+show a clear passage, including on a solved save from before the correction.
+The seven-turn recording also clears it after the left wheel wraps to zero.
+`ProgressionReal.EyeDoorSolvedByItsHandles` checks the pose during a turn,
+restoration, collision and the crossing. See [the PC comparison](REVERSE_ENGINEERING.md#why-the-right-eye-blocked-the-passage).
+
+**Last-turn input.** On each earned approach, 10 input variations used the
+normal input mapping with an isolated keyboard and mouse and a virtual
+controller. Interact was E or Y; middle mouse required rebinding. A single
+press, rapid repeats, a held button, an attempted interruption and disconnect
+or reconnect never generated an extra turn. In all 20 runs Lara was released
+at tick 151 and the opening completed once at tick 967. She could swim away
+while it opened. These tests cover input, not rendering or a physical gamepad.
+See [reload and death checks](CHECKPOINT_VALIDATION.md#reloading-the-mediterranean-eye-door).
+
+### Eye-door handle contact
+
+The 28-step yacht recording (`13ff2b8981faddcc`, 22,343 ticks) sampled
+the skinned hands, not just animation names. Distances are game units.
+The wrist pivot sits inside the arm. Its distance from a grip is not a
+gap between the visible hand and the handle.
+
+| Action | Three consecutive ticks | Wrist to grip | Hand surface to grip |
+|---|---|---|---|
+| Pickup, left | 16,544–16,546 | 93.26 → 86.76 → 87.56 | 0.013 → 0.006 → 0.012 |
+| Insertion, right | 19,283–19,285 | 84.52 → 88.47 → 88.37 | 0.021 → 0.002 → 0.002 |
+
+During the turn, the gaps reached 3.205 and 3.392 at tick 20,785.
+This measures Linux contact only. It does not establish the PC wrist pose,
+foot placement or the need for a change to the IK solver.
+
+### Shiva beam rendering
+
+Both the Fan and Long paths showed all five beam segments on Vulkan with
+RT off and full. Each pair agreed on the simulation: `f115efd0b34bd0d6`
+at tick 13,184 and `80ea2fd69e4dfe6b` at tick 13,808 respectively.
+The four original captures showed repeated gaps. After correcting the
+[strip coordinates](REVERSE_ENGINEERING.md#shivas-beams-and-the-tower-descent),
+both views showed continuous beams with RT off and full. The JSONL traces
+remained byte-identical within each view across both builds and both
+settings. The full runs built 6,267 BLAS each; the off runs built none.
+This is not a pixel comparison with the Windows version.
+
+## Kraken hall
+
+**Local Release build, after 0.79.0.** The [joined recording](../../tools/puzzle-campaign.py)
+starts in the burning manor. It passed **158 steps and 731 checks** in 62,510
+simulation ticks (`193743f89027c6c8`), with no fixtures, reloads, deaths or
+script faults. It ends at checkpoint **58** in `l1_kraken_room` with 14
+treasures and three health packs. It does not complete Niflheim.
+
+1. The prologue transitions to the yacht. Both handles, three discs, the
+   return from the shelf, pole, two serpent pulls and both plates lead to 633.
+2. The [Niflheim leg](../../tests/routes/niflheim.json) crosses the pits,
+   collects packs 596 and 320 and treasures 11–13. Plane 399 activates scene
+   84. `045_med_kraken` plays 2,161 frames before control returns.
+3. The next three side jumps reach 98, 100 and 99. The slide ends without
+   damage. Jar 317 yields treasure 14 at pickup frame 32.
+4. From the lower floor Lara climbs 1,896 units, jumps out of a slide, catches
+   pole 152, moves along it and swings to 128. Two reaches and the inside
+   corner lead to the jammed switch 57. The column remains upright.
+5. Dropping back to the floor costs 599.2 of 700 health. A mounted pull
+   produces `joint:32:18`, followed by `script:32:64` and `script:33:80`
+   during the fall. Gear 32 sections 12 and 0 end at 1 and 2. Both chains
+   stay locked. The return to operate the freed switch remains unrecorded.
+
+The position-jump counter is nonzero only at the prologue handoff (1),
+yacht scene (2), ruin scene (2) and Kraken intro (2). It is zero during
+the climb, swing, fall and pull. The minimum health over the run is 100.
+The simulation-only run records sound requests, not audible playback.
+It plays in-engine scenes but does not validate movies or screen output.
+
+### Pull before climbing
+
+`ch03_west_walkway` takes the same path from the fire to the lower room.
+From the foot of the steps, face the ring on the pillar, grapple and hold
+Interact. After the impact return to the steps, climb, slide to the pole and
+use 57. This avoids the high drop. The recording continues across the hall
+to the second gear. All **168 steps / 809 checks** passed in 68,627 ticks
+(`af34cc760f2a9516`) without a placed start, reload, death or script fault.
+The two recordings share the same climb and pillar input segments.
+
+The lever plays `use:2605`. The call sequence includes `32:55`, `30:63`,
+`33:70`, `27:55`, with sound request `script:33:48`. Gear 32 section 0
+leaves 2 for 8 for **one tick**, then moves for 19.01 seconds and settles
+at 3. Platform 27 ends at `[1, 6, 1, 1]`. Switch 57 ends in script state 2.
+Checkpoint 58 is saved. [Handholds 6–9](REVERSE_ENGINEERING.md#whose-handholds-disappear-when-the-west-gear-moves)
+exist and are enabled before the switch, then disabled in live collision.
+A missing box or an aborted script fails the suite.
+
+### Across the statue to the second gear
+
+Run down the west walkway. Jump slightly right to the statue's fingers,
+then left onto the round platform. Running straight off the walkway
+instead falls into the water. The recorded landings in room coordinates
+are (−3214, −11857, 2169) and (−1121, −11453, 2084). Both have a running
+jump and landing animation and finish on solid ground.
+
+Walk around the central post. At the far end leave the bridge to the
+south and go around the tentacle, not over the hole in the floor.
+The first use of 55 gives `36:56 → 55:58` and leaves platform section 1
+at 6. After that reset, grapple 36 and hold Interact. Joint 0 locks at
+518.34 inside the 512–537 watch. The rope releases. Use 55 again:
+`36:56 → 30:62 → 33:71 → 27:55`, sound requests `script:33:48` and
+`script:33:80`, then checkpoint 56. Both gears settle at 3. Platform
+27 ends at `[1, 5, 1, 1]`, both links intact. Health remains 700, with 14
+treasures and three packs. No damage or relocation during the crossing.
+The return along the statue's arm to switch 30 is not in this run.
+
+
+Reproduce with `ctest --test-dir build -R '^game_selftest_ch03_west_walkway$'`
+or use `build/ch03_west_walkway.json` in place of `build/campaign_yacht.json`
+with `--report-objects 27,28,29,30,32,33,36,55,56,57,58`. The [quicksave test](CHECKPOINT_VALIDATION.md#quicksave-at-58-use-a-pack-reload)
+is on the other branch, after trying the jammed switch.
+
+To reproduce with Python available when configuring CMake, use a writable
+scratch directory outside the original game. `$B` is the build directory
+and `$OU_GAME_DIR` points at the original PC installation.
+
+```sh
+out=$(mktemp -d)
+XDG_CONFIG_HOME="$out/config" XDG_DATA_HOME="$out/data" XDG_STATE_HOME="$out/state" \
+  "$B/ou-game" --game-dir "$OU_GAME_DIR" --renderer opengl --rt off \
+  --preset enhanced --no-audio --sync-loads --no-movies --no-vsync --no-overlay \
+  --draw-last --render-hz 60 --self-test "$B/campaign_yacht.json" \
+  --self-test-report "$out/route.json" --puzzle-log "$out/ticks.jsonl" \
+  --report-objects 231,232,233,970,971,743,748,749,750,751,752,753,696,633,634,593,594,595,596,314,320,410,84
+```
+
+### Matched original inputs and limits
+
+`tools/puzzle-wine.py` compared that tick log against eight original GOG
+captures. The recordings identify matching actions, **not identical starts**.
+Both pickups lasted 78 ticks each, both insertions 151 each and all four
+turns 145 each on both platforms. The two insertions ended within 0.05
+units of the PC position. The largest position error *during* a clip was
+505.11 units (`insert970`); the largest yaw error was 121.19° (`leftTurn`).
+The second right turn stayed within 0.46 units. The three available weight
+channels agreed. Held-object samples were absent. The timing result alone
+does not establish hand or body alignment.
+
+From the folder containing the original TSVs, with `R` pointing at the source:
+
+```sh
+python3 "$R/tools/puzzle-wine.py" "$out/ticks.jsonl" \
+  --window 1297 hosted:2672 collect971.tsv --window 1303 hosted:2675 insert971.tsv \
+  --window 1297 hosted:2672 collect970.tsv --window 1303 hosted:2675 insert970.tsv \
+  --window 1409 use:2671 topClose.tsv --window 1409 use:2671 leftTurn.tsv \
+  --window 1409 use:2671 rightTurn.tsv --window 1409 use:2671 rightTwice.tsv
+```
+
+### Traversal and recovery
+
+- `Game.HurdleUsesReachableFloorOnStackedLedges` checks both grounded and
+  jumping approaches. A low obstacle on an upper floor must not carry the
+  player from the floor below. PC query 96 (`lara.drm` entries `0x2BF54` and
+  `0x2C0C0`, predicate `tru.exe` `0x725870`) compares height with the query
+  origin, independently of the obstacle's height above its own floor.
+- `ch06_hallway_roll`: 66 checks, 3,444 ticks. From bar 251 through holds
+  213 and 228, a right reach settles on ladder 234. Climbing reaches z 1157.
+  The second shaft is a separate start.
+- `ch21_platform_ride`: 122 checks, 6,072 ticks. Contact at 8160, payout
+  and descent to 8180 have zero displacements flagged. The player collects
+  8171 and reaches the first support and checkpoint 8178. Earlier scene
+  placements and the orbit restore are separate from the descent.
+- The [weight-pole checks](PHYSICS_VALIDATION.md#weight-of-an-inserted-pole)
+  and [save checks](CHECKPOINT_VALIDATION.md) are subsystem evidence. No
+  placed start or isolated restoration extends the continuous run above.
+
+
+### Local regression and rendering checks · 2026-12-17
+
+Run each command with a separate writable profile, the original game
+directory and the same Release build. These runs used OpenGL, RT off
+and `--render-hz 60` with the default fixed simulation tick.
+
+| Command | Scenarios passed | Steps | Checks | Chapter input / local input / fixture |
+|---|---:|---:|---:|---:|
+| `--self-test-puzzles puzzles.json` | 123/123 | 1,346 | 6,054 | 17 / 10 / 96 |
+| `--self-test gameplay.json` | 158/158 | 1,518 | 6,640 | 18 / 11 / 129 |
+
+The 123 puzzle cases are included in the gameplay set. Every shared
+simulation hash matched. Neither report skipped a case or recorded a
+script failure. The [live save at 56](CHECKPOINT_VALIDATION.md#quicksave-at-56-after-both-gears)
+is a separate run. The route comparison tests passed 4/4. The focused
+native checks covered 83 distinct tests including construction, movement,
+puzzle logic and persistence. These counts are **not** counts of completed
+puzzles. Both reports set `campaign_parity_verified` to false.
+
+### Other gameplay regressions
+
+- `ch04_kraken_swing` lands on the return at tick 218. It no longer
+  pays out rope while standing on the far ledge.
+- `ch07_thailand_route` uses a hang and drop from the boat to platform
+  382, 57.55 units below deck. The old vault used a different floor.
+  The route passed 96 steps / 304 checks in 33,105 ticks (`1f6b22d7a95a66f8`).
+- `ch13_ballcourt_pole_gate` rolls under gate 6505 while it closes, with
+  no health loss. It reaches 6388 with the door down: 11 steps / 52 checks.
+  See [lever travel and timing](PHYSICS_VALIDATION.md#the-closing-gate-in-xibalba).
+
+The lift-switch test in Bhogavati drew the scene in a private KWin
+session at OpenGL 30, 60, 120, 144, 165, 240, variable and uncapped rates,
+plus Vulkan 60 with RT off and full. All ten runs took 392 simulation
+ticks, hash `1b30d9e95ab30288`. `tools/puzzle-compare.py` found no change
+against the 60 Hz control. Variable pacing dropped 26 presentation frames,
+uncapped dropped one. These are not missing simulation ticks.
+
+The separate fan recovery replay took 3,149 ticks (`39a3c20f2c007cbd`)
+under Vulkan 60 with RT inactive and active. This checks the unlit
+recovery, not the completed reflection puzzle or every lighting mode.
+
+## 0.79.1 release testing · 2026-12-17 UTC
+
+The signed Linux AppImage from `29d0cd8812` passed both Mediterranean gate
+routes. Each began on the yacht and swam through the solved door to 779. Neither
+reported a script failure. These results use the published build, separate
+from the [development captures](#solved-eye-opening).
+
+| Renderer and controls | Checks | Ticks | Simulation hash |
+|---|---:|---:|---|
+| Vulkan, four turns | 226 | 28,969 | `cc8c791f4262227e` |
+| OpenGL, handle recovery and seven turns | 204 | 14,661 | `2311f3c2c36964f9` |
+
+The six focused tests also passed in a clean release build, including reload
+at the last tick of the camera reveal. The signed update manifest, AppImage,
+checksum and delta file matched their downloads.
+
 ## 0.79.0 release testing · 2026-12-14 UTC
 
 The Release build passed **205 focused tests**. The first 203 covered gameplay

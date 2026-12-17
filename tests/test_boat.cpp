@@ -451,10 +451,8 @@ TEST(BoatReal, SaveRestoreMidDrive) {
     }
 }
 
-// Saves from before the first drive, and the deck checkpoint. A save of a game that never took the wheel has no boat
-// entry and loads over a driven game as the anchored yacht. A death before any checkpoint was touched comes back to the
-// level start with the yacht at anchor; the aft deck's checkpoint, touched after a drive, is where the deck is, and a
-// death comes back onto that deck.
+// A death without the chapter cinematic returns to the anchored yacht. Walking across dormant marker 3835
+// must not change that; a live save, unlike the checkpoint, does preserve the moved deck and its passenger.
 TEST(BoatReal, OldSavesAndTheDeckCheckpoint) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -488,8 +486,7 @@ TEST(BoatReal, OldSavesAndTheDeckCheckpoint) {
     EXPECT_EQ(w.player().state().state, State::Idle);
     EXPECT_NEAR(inYacht(w, w.player().state().pos).z, 281, 15);
 
-    // from the aft deck through the cabin to the wheel, drive again, walk aft onto the deck checkpoint 3835 (model 2543,
-    // -23): it is touched where the deck is now
+    // From the aft deck through the cabin to the wheel, drive again, then walk over the moved marker.
     {
         std::string plan;
         for (const glm::vec3 m : {glm::vec3(2450, 0, 281), glm::vec3(1250, -20, 281), glm::vec3(-170, -20, 281)}) {
@@ -501,28 +498,34 @@ TEST(BoatReal, OldSavesAndTheDeckCheckpoint) {
     }
     sail(w, "0 forward 1\n8 forward 0\n8 interact 1\n8.1 interact 0\n", 13, kNothing);
     ASSERT_GT(glm::distance(glm::vec3((*w.boatFrame(kYacht))[3]), anchorage), 8000);
-    // The chapter's start stands her on that checkpoint, so it is the active one already; as after any checkpoint
-    // touched in between (the sea bed's 2569, the shore's 3831) it must be touched anew, where the deck is now.
-    ASSERT_TRUE(w.checkpoint());
-    EXPECT_EQ(w.checkpoint()->id, 3835);
-    w.setCheckpoint(std::nullopt);
+    ASSERT_TRUE(w.script().unintroduced(3835));
+    EXPECT_FALSE(w.checkpoint());
+    const glm::vec3 marker = onYacht(w, {2543, -23, 281});
+    ASSERT_TRUE(pilot(w, walkAft(w) + "go " + std::to_string(marker.x) + " " + std::to_string(marker.y) + " 40 walk\n", 30, kNothing));
     for (int i = 0; i < 30; ++i) w.tick({});
-    EXPECT_FALSE(w.checkpoint()) << "not touched from the saloon";
-    ASSERT_TRUE(pilot(w, walkAft(w), 30, kNothing));
-    ASSERT_TRUE(w.checkpoint());
-    EXPECT_EQ(w.checkpoint()->id, 3835);
-    for (int i = 0; i < 30; ++i) w.tick({});
+    const glm::vec3 savedDeckPos = inYacht(w, w.player().state().pos);
+    ASSERT_LT(glm::distance(glm::vec2(savedDeckPos), glm::vec2(2543, -23)), 120);
+    EXPECT_TRUE(w.script().unintroduced(3835));
+    EXPECT_FALSE(w.checkpoint());
     const glm::vec3 yachtThen = (*w.boatFrame(kYacht))[3];
+    const auto onDeck = save::parse(save::serialize(save::capture(w)));
     { // off the stern into the sea (a world heading: the stick alone goes where the camera looks)
         const glm::vec3 stern = (*w.boatFrame(kYacht))[0];
-        pilot(w, "run " + std::to_string(glm::degrees(std::atan2(stern.y, stern.x))) + " 4\n", 6, kNothing);
+        // Running off the stern can leave her holding the platform. Let go before testing respawn.
+        ASSERT_TRUE(pilot(w, "run " + std::to_string(glm::degrees(std::atan2(stern.y, stern.x))) +
+                                 " 4\nhold drop 0.2\nwait 3\n", 10, kNothing));
     }
     EXPECT_GE(w.player().state().water, 0);
     w.respawn();
     for (int i = 0; i < 120; ++i) w.tick({});
-    EXPECT_LT(glm::distance(glm::vec2((*w.boatFrame(kYacht))[3]), glm::vec2(yachtThen)), 60) << "the yacht where the checkpoint save had it";
+    EXPECT_TRUE(w.boats().empty());
+    EXPECT_LT(glm::distance(glm::vec2((*w.boatFrame(kYacht))[3]), glm::vec2(anchorage)), 30);
+    save::apply(onDeck, w);
+    for (int i = 0; i < 120; ++i) w.tick({});
+    EXPECT_FALSE(w.checkpoint());
+    EXPECT_LT(glm::distance(glm::vec2((*w.boatFrame(kYacht))[3]), glm::vec2(yachtThen)), 60);
     const glm::vec3 born = inYacht(w, w.player().state().pos);
-    EXPECT_LT(glm::distance(glm::vec2(born), glm::vec2(2543, -23)), 120) << "born on the deck checkpoint of the moved yacht";
+    EXPECT_LT(glm::distance(glm::vec2(born), glm::vec2(savedDeckPos)), 30);
     EXPECT_NEAR(born.z, 281, 15);
     EXPECT_EQ(w.player().state().state, State::Idle);
 

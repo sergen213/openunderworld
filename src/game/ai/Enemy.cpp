@@ -920,6 +920,7 @@ bool Enemy::reachable(const collision::CollisionMesh& col, const Target& lara) c
 }
 
 void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const HurtFn& hurt, float dt, std::vector<Shot>* shots) {
+    held_ = false;
     prev_ = s_;
     const EnemyTuning& t = type_->tuning;
     const bool flyer = type_->flyer();
@@ -1025,8 +1026,12 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         break;
     }
     case Mode::Spawning:
+        // The spawn clip carries the actor out of the pool and onto the bank.
+        // Ground movement would discard the rise and pull it down to the pool bed.
+        s_.pos += delta;
         if (clipDone()) setMode(Mode::Chase);
-        break;
+        updatePose(dt, false);
+        return;
     case Mode::Idle: // NonCombat: Patrol (priority 15) before MoveToGuardZone (10) before Idle (soldier tree 0x612030 EnemyBehaviorTree_Soldier::Register)
         if (sees) {
             notice();
@@ -1170,6 +1175,9 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         if (swimBy) turnTowards(s_.pos + vec3(roundDir(s_.pos, s_.lastSeen, s_.yaw, kPassMiss), 0) * 100.0f, dt);
         else turnTowards(stands || held || (sees && flyer) ? s_.lastSeen : flyer ? goal : steer(goal), dt);
         const bool facing = aimError(lara.pos) < kFaceToAttack;
+        // 0x634BE1 -> 0x631220 -> 0x615440: the start volume (+0x1C)
+        // limits local Z separately from XY, not by capsule overlap.
+        const bool withinRise = !t.attackMaxRise || lara.pos.z - s_.pos.z < t.attackMaxRise;
         const int fire = type_->ranged() ? readyFire() : -1;
         if (!lara.alive) {
             setMode(Mode::Idle);
@@ -1180,7 +1188,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         } else if (swimBy) {
             play(Role::Run, true);
             flight = vec3(std::cos(s_.yaw), std::sin(s_.yaw), 0) * (t.flySpeed * dt);
-        } else if (sees && blowDist <= t.attackRange && facing && s_.cooldown <= 0 && type_->clip(Role::Attack) && clearBlow()) {
+        } else if (sees && blowDist <= t.attackRange && withinRise && facing && s_.cooldown <= 0 && type_->clip(Role::Attack) && clearBlow()) {
             s_.melee = -1;
             setMode(Mode::Attack);
         } else if (type_->spit >= 0 && sees && dist > t.attackRange && dist <= kSpitRange && facing && s_.cooldown <= 0 &&
@@ -1345,6 +1353,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
 }
 
 EnemyState Enemy::interpolated(double alpha) const {
+    if (held_) return s_;
     EnemyState s = s_;
     const float a = float(alpha);
     s.pos = glm::mix(prev_.pos, s_.pos, a);
@@ -1416,6 +1425,7 @@ void Enemy::setPieces(std::span<const glm::mat4> world, std::span<const vec3> ve
 }
 
 std::vector<glm::mat4> Enemy::pose(double alpha) const {
+    if (held_) return bones_;
     // ponytail: per-element matrix lerp between ticks (60 Hz; slerp as World::pose if it ever shows)
     std::vector<glm::mat4> out(bones_.size());
     for (size_t i = 0; i < out.size(); ++i) out[i] = prevBones_[i] + (bones_[i] - prevBones_[i]) * float(alpha);
@@ -1465,6 +1475,13 @@ void Enemies::reset() {
     std::erase_if(stash_, [&](const auto& kv) { return !keep(kv.first); }); // streamed back in from their intros
     ++version_;
     sync();
+}
+
+void Enemies::hold() {
+    shots.clear();
+    barks.clear();
+    // FX consumes [previous, current) even under streams (0x5B26C0). A held clip crosses no records.
+    for (const auto& e : enemies_) e->hold();
 }
 
 // 0x781510 Generator_Update: disabled generators pause their timer. A ready generator attempts one birth per tick.

@@ -1192,13 +1192,16 @@ GrappleTarget World::liveGrapple(const GrappleTarget& g, vec3 offset) const {
     t.pos += offset, t.sight += offset;
     if (g.sight == g.pos || g.kind == GrappleKind::Mounted)
         if (const glm::mat4 m = grappleTargetMotion(g.uid, g.model); m != glm::mat4(1)) {
-            t.sight = offset + vec3(m * glm::vec4(g.sight, 1));
+            // Motion is conjugated by the live instance's world transform. Rotate the
+            // translated feature, not the room-local point about a world-space hinge.
+            t.sight = vec3(m * glm::vec4(t.sight, 1));
             if (g.sight == g.pos) t.pos = t.sight;
         }
     return t;
 }
 
 std::optional<GrappleTarget> World::grappleTargetNow(int32_t uid, bool bindPose) const {
+    if (script_.unintroduced(uid)) return std::nullopt;
     for (const auto& u : units_)
         for (const auto& g : u.data.grapples) {
             if (g.uid != uid) continue;
@@ -1239,6 +1242,12 @@ std::optional<GrappleTarget> World::grappleTarget(std::vector<GrappleCheck>* che
     std::vector<C> cs;
     for (const auto& u : units_)
         for (const auto& g : u.data.grapples) {
+            // 0x6ECCA0 requires a live instance handle. 0x5C23B0 skips dormant intros
+            // until birth (l4_pool's revisit head); scriptless anchors still count.
+            if (script_.unintroduced(g.uid)) {
+                if (checks) checks->push_back({g.uid, "not introduced"});
+                continue;
+            }
             if (script_.grappleOff(g.uid) || uberGrappleOff(g.uid)) {
                 if (checks) checks->push_back({g.uid, script_.grappleOff(g.uid) ? "markers disabled" : "mechanism disabled"});
                 continue;

@@ -1,7 +1,7 @@
 {
  "version": 1,
  "name": "ch20_helheim01_rune_symbols",
- "chapter": "20 Yggdrasil: the rune symbol on the entrance's frame (docs/matrix/20_yggdrasil.md C20-02, C20-08)",
+  "chapter": "20 Yggdrasil: entrance rune, repeat use and the two entry-ledge jars (C20-02, C20-08; C19-27)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/19yggdrasil.html",
  "note": "l7_helheim01 from checkpoint 8939 on the entry ledge. Rune symbol 8995 (ar_uo_rune_wall_switch_d, an uber object) is on the west pillar of the door frame, 480 over the ledge, in the alcove beside it. Its one section offers a kind-8 'use' record in state 1 (a cylinder of r 553.1 and 632.1 high centred 158 under the symbol, cone 95 degrees about its facing): Interact inside it starts transition 1 -> 0 (trigger 20, kind 8), whose state event runs the script's vt 54 -> vt 55 -> dispatcher 8997 vt 65, which counts the four symbols [O bytecode: vt 63-66 set a flag each, vt 62 stops eitr fall 8998 (vt 56) for the 60 s of its clock once all four are set]. One symbol alone leaves the fall running.",
  "level": "l7_helheim01",
@@ -24,6 +24,8 @@
    ],
    "duration": 60,
    "expect": [
+     {"probe": "object.8995.uber.0", "eq": 1},
+     {"probe": "object.8998.uber.0", "eq": 0},
     {
      "probe": "player.grounded",
      "eq": true
@@ -48,6 +50,8 @@
      ],
      "note": "the symbol reports to the dispatcher"
     },
+     {"clips": ["use:4129", "ng_idle"]},
+     {"probe": "step.calls", "seq": ["8995:55", "8997:65", "8997:62"]},
     {
      "probe": "object.8995.uber.0",
      "eq": 0,
@@ -58,6 +62,83 @@
      "eq": 0,
      "note": "one of four: the eitr fall runs on"
     }
+   ]
+  },
+  {
+   "step": "retry_the_spent_symbol",
+   "plan": ["press", "wait 1", "press", "wait 1"],
+   "duration": 4,
+   "expect": [
+    {"visits": ["melee", "idle", "melee", "idle"], "note": "Both presses reach the player but neither uses the withdrawn record."},
+    {"probe": "object.8995.uber.0", "over": "all", "eq": 0},
+    {"probe": "object.8998.uber.0", "over": "all", "eq": 0}
+   ]
+  },
+  {
+   "step": "wait_longer_than_the_completed_circuit_window",
+   "duration": 62,
+   "expect": [
+    {"probe": "object.8995.uber.0", "over": "all", "eq": 0, "note": "The 60 s timer belongs to the completed circuit, not an individual switch."},
+    {"probe": "object.8998.uber.0", "over": "all", "eq": 0},
+    {"probe": "step.health_min", "min": 1}
+   ]
+  },
+  {
+   "step": "open_the_west_jar_and_collect_its_treasure",
+   "plan": ["go -2400 -2850 80", "go -2350 -5200 80", "engage 8930", "press interact", "wait 2.5", "go -2109 -5849 95", "press interact", "wait 1.9"],
+   "duration": 30,
+   "expect": [
+    {"clips": ["melee_kick_mid", "hosted:2409"]},
+    {"probe": "step.pickups", "has": ["treasure:536879842"]},
+    {"probe": "world.treasures", "eq": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "cross_the_entry_ledge_for_the_potion",
+   "plan": ["go -1700 -5200 80", "go 4200 -5200 90", "press interact", "wait 2"],
+   "duration": 20,
+   "expect": [
+    {"probe": "step.pickups", "has": ["healthpack:8934"]},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "open_the_east_jar_and_collect_its_treasure",
+   "plan": ["go 4120 -3500 80", "engage 8924", "press interact", "wait 2.5", "go 4523 -2967 95", "press interact", "wait 1.9"],
+   "duration": 20,
+   "expect": [
+    {"clips": ["melee_kick_mid", "hosted:2409"]},
+    {"probe": "step.pickups", "has": ["treasure:536879836"]},
+    {"probe": "world.treasures", "eq": 2},
+    {"probe": "object.8995.uber.0", "eq": 0},
+    {"probe": "object.8998.uber.0", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "save_the_partial_circuit",
+   "input": ["0.2 save 1", "0.3 save 0"],
+   "duration": 1,
+   "expect": [{"probe": "save.saves", "eq": 1}, {"probe": "save.failed", "eq": 0}]
+  },
+  {
+   "step": "walk_away_from_the_second_jar",
+   "plan": ["go 4200 -4900 100"],
+   "duration": 5,
+   "expect": [{"probe": "step.horizontal", "min": 1000}, {"probe": "player.pos.y", "max": -4600}]
+  },
+  {
+   "step": "restore_the_partial_circuit",
+   "input": ["0.2 load 1", "0.3 load 0"],
+   "duration": 1,
+   "expect": [
+    {"probe": "save.restored", "eq": true},
+    {"probe": "save.failed", "eq": 0},
+    {"probe": "player.pos.y", "near": -3097, "tol": 100},
+    {"probe": "world.treasures", "eq": 2},
+    {"probe": "object.8995.uber.0", "eq": 0},
+    {"probe": "object.8998.uber.0", "eq": 0}
    ]
   }
  ]

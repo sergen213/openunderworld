@@ -1,15 +1,16 @@
 {
  "version": 1,
  "name": "ch05_boarding",
- "chapter": "05 God of Thunder: boarding the tanker by its anchor chain, the first-aid kit on the deck (docs/matrix/05_god_of_thunder.md C05-01, C05-02)",
+ "chapter": "05 God of Thunder / 06 Realm of the Dead: from the yacht to the coast of Thailand (C05-01 .. C06-13)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/04thunder.html",
- "note": "l1_ship_exterior at its player intro (checkpoint 1554) on the yacht's deck. The anchor and the chain are stacked ledges on the hull (GameReal.ShipBoardingByTheAnchorChain: the anchor at z 2393, links every 237 up to 4275, two wider ones, the deck's edge at 5426): a running jump off the bow catches the anchor, Forward + Jump goes up from hang to hang and over the rail. Crossing plane 1633 at the top wakes the deck's first squad (dispatcher 1645).",
+ "note": "Isolated ship arrival, not a continuous run from Baldr's tomb. At the end of 052_med_shipapproach the game places Lara on yacht 1552 at marker 13 (local 2499.18, 131.64, 281.35), not at the level intro or at checkpoint 1554. Jump from the bow to the anchor and climb the chain. Plane 1633 wakes the first squad. Take the two-tier climb opposite the container-deck patrol, jump to the lookout's rail, follow the right walkway and descend the paired stairs beside the helipad. The approach to the stern opens the door before the fifth kit. Continue below decks to the engine room, Natla and the flooding corridor. As in ch05_natla_room, the cinematic end scripts run without movie playback. Past the smoke door, sprint through the blasts, climb the two valve walls and round the corner bar. Vault the divider onto the higher floor, scale the last shaft, drop onto the beam and climb out to Thailand.",
  "level": "l1_ship_exterior",
+ "level_chapter": 1,
  "spawn": [
-  6928.8,
-  22415,
-  1900,
-  -168.2
+  6943.6860352,
+  22336.1875,
+  1745.1483154,
+  -8.4150915
  ],
  "steps": [
   {
@@ -25,6 +26,29 @@
     {
      "probe": "world.checkpoint",
      "eq": 1554
+    },
+    {
+     "probe": "object.1552.lara.x",
+     "near": 2499.1848145,
+     "tol": 2
+    },
+    {
+     "probe": "object.1552.lara.y",
+     "near": 131.6406403,
+     "tol": 2
+    },
+    {
+     "probe": "player.grounded",
+     "eq": true
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "player.yaw",
+     "near": -8.4151,
+     "tol": 1
     }
    ]
   },
@@ -55,6 +79,12 @@
      "note": "on the hull at the anchor"
     },
     {
+     "probe": "player.unit_pos.z",
+     "min": 1896,
+     "max": 2122,
+     "note": "the running jump can catch either of the two low chain grips"
+    },
+    {
      "probe": "step.teleports",
      "eq": 0
     }
@@ -63,43 +93,30 @@
   {
    "step": "up_the_chain",
    "input": [
-    "0 forward 1",
     "0 jump 1",
     "0.07 jump 0",
-    "1 forward 1",
     "1 jump 1",
     "1.07 jump 0",
-    "2 forward 1",
     "2 jump 1",
     "2.07 jump 0",
-    "3 forward 1",
     "3 jump 1",
     "3.07 jump 0",
-    "4 forward 1",
     "4 jump 1",
     "4.07 jump 0",
-    "5 forward 1",
     "5 jump 1",
     "5.07 jump 0",
-    "6 forward 1",
     "6 jump 1",
     "6.07 jump 0",
-    "7 forward 1",
     "7 jump 1",
     "7.07 jump 0",
-    "8 forward 1",
     "8 jump 1",
     "8.07 jump 0",
-    "9 forward 1",
     "9 jump 1",
     "9.07 jump 0",
-    "10 forward 1",
     "10 jump 1",
     "10.07 jump 0",
-    "11 forward 1",
     "11 jump 1",
     "11.07 jump 0",
-    "12 forward 1",
     "12 jump 1",
     "12.07 jump 0"
    ],
@@ -127,9 +144,15 @@
      ]
     },
     {
-     "probe": "step.height_gain",
-     "min": 3400,
-     "note": "from the anchor to the rail"
+     "probe": "player.unit_pos.z",
+     "near": 5425.94,
+     "tol": 2,
+     "note": "stand on the same rail regardless of which grip she caught"
+    },
+    {
+     "probe": "player.unit_pos.x",
+     "near": 5172,
+     "tol": 5
     },
     {
      "probe": "step.drop",
@@ -151,6 +174,9 @@
      ],
      "note": "the boarding plane at the rail"
     }
+   ],
+   "plan": [
+    "run 180 14"
    ]
   },
   {
@@ -180,6 +206,2353 @@
     },
     {
      "probe": "player.dead",
+     "eq": false
+    }
+   ]
+  },
+  {
+   "step": "down_to_the_container_deck",
+   "plan": [
+    "go 4400 21650 60",
+    "go 4400 21250 60",
+    "go 1600 21200 80",
+    "go 900 21200 60",
+    "go 0 20900 60",
+    "go 0 20300 80"
+   ],
+   "duration": 40,
+   "expect": [
+    {
+     "probe": "player.pos.z",
+     "near": 3809.2,
+     "tol": 4,
+     "note": "the container deck, 1264 under the bow deck, by the stair"
+    },
+    {
+     "probe": "enemy.1652.mode",
+     "eq": "patrol",
+     "note": "not seen yet"
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "draw_and_advance",
+   "plan": [
+    "go 3000 20300 100",
+    "go 3300 18600 100",
+    "wait 12"
+   ],
+   "input": [
+    "0.1 draw 1",
+    "0.2 draw 0",
+    "0.4 aim 1",
+    "0.4 fire 1"
+   ],
+   "duration": 60,
+   "expect": [
+    {
+     "probe": "weapon.drawn",
+     "eq": true
+    },
+    {
+     "probe": "enemy.1652.mode",
+     "in": [
+      "investigate",
+      "alert",
+      "chase",
+      "attack"
+     ],
+     "note": "the patrolling mercenary noticed her and left his path (during the step: once he has lost her outside his guard zone he goes back to his post, so his mode at the step's end is not the claim)",
+     "over": "any"
+    },
+    {
+     "probe": "enemies.alive",
+     "eq": 5
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "first_mercenary",
+   "plan": [
+    "go 3300 16500 100",
+    "go 2600 16200 100",
+    "wait 8"
+   ],
+   "input": [
+    "0 aim 1",
+    "0 fire 1"
+   ],
+   "duration": 60,
+   "expect": [
+    {
+     "probe": "enemy.1652.mode",
+     "over": "any",
+     "eq": "chase",
+     "note": "he came for her"
+    },
+    {
+     "probe": "enemy.1652.alive",
+     "eq": false,
+     "note": "shot with the pistols on the lock"
+    },
+    {
+     "probe": "combat.locked",
+     "over": "any",
+     "eq": true
+    },
+    {
+     "probe": "enemies.alive",
+     "eq": 4
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "second_mercenary",
+   "plan": [
+    "go 3300 14500 100",
+    "wait 15"
+   ],
+   "input": [
+    "0 aim 1",
+    "0 fire 1"
+   ],
+   "duration": 60,
+   "expect": [
+    {
+     "probe": "enemy.1650.alive",
+     "eq": false
+    },
+    {
+     "probe": "enemies.alive",
+     "eq": 3
+    },
+    {
+     "probe": "weapon.shots_fired",
+     "min": 20
+    },
+    {
+     "probe": "player.health",
+     "min": 400,
+     "note": "survived both patrols"
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "over_the_crate_and_onto_the_container",
+   "plan": [
+    "go 3100 15900 70",
+    "go 1120 15900 50",
+    "face -90",
+    "go 1100 15750 30 walk",
+    "wait 0.5",
+    "run -90 0.6 jump 0",
+    "wait 1.3",
+    "run -90 0.7 jump 0",
+    "wait 1.5"
+   ],
+   "duration": 16,
+   "expect": [
+    {
+     "clips": [
+      "hurdle_ground_attach_high_150",
+      "hurdle_onto",
+      "hurdle_ground_attach_high_150",
+      "hurdle_onto"
+     ]
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 5144,
+     "tol": 6
+    },
+    {
+     "probe": "player.grounded",
+     "eq": true
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ],
+   "input": [
+    "0.1 draw 1",
+    "0.2 draw 0"
+   ]
+  },
+  {
+   "step": "jump_the_container_gap",
+   "plan": [
+    "run -90 1.5 jump 0.72",
+    "wait 0.9",
+    "run -90 0.5 jump 0",
+    "wait 1.5"
+   ],
+   "duration": 8,
+   "expect": [
+    {
+     "clips": [
+      "ng_running_jump_forwards",
+      "ledgeb_attach_M",
+      "ledgeb_jumpuptostand"
+     ]
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 5776,
+     "tol": 6
+    },
+    {
+     "probe": "player.grounded",
+     "eq": true
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "shoot_the_lookout_and_catch_the_rail",
+   "plan": [
+    "go 30 13100 50",
+    "face -90",
+    "wait 7",
+    "run -90 1.65 jump 0.66",
+    "wait 1"
+   ],
+   "duration": 18,
+   "expect": [
+    {
+     "probe": "combat.locked",
+     "over": "any",
+     "eq": true
+    },
+    {
+     "probe": "enemy.1667.alive",
+     "eq": false
+    },
+    {
+     "clips": [
+      "ng_running_jump_forwards",
+      "ledgeb_attach_M"
+     ]
+    },
+    {
+     "probe": "player.hanging",
+     "eq": true
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ],
+   "input": [
+    "0.1 draw 1",
+    "0.2 draw 0",
+    "1.4 aim 1",
+    "1.4 fire 1",
+    "7.4 fire 0",
+    "7.4 aim 0",
+    "7.6 draw 1",
+    "7.7 draw 0"
+   ]
+  },
+  {
+   "step": "up_to_the_second_kit",
+   "plan": [
+    "run -90 0.45 jump 0",
+    "wait 1",
+    "go 60 10100 70",
+    "go 433 9540 60",
+    "go 463 9333 45",
+    "press",
+    "wait 1"
+   ],
+   "duration": 12,
+   "expect": [
+    {
+     "clips": [
+      "ledgeb_jumpuptostand",
+      "hosted:2409"
+     ]
+    },
+    {
+     "probe": "step.events",
+     "seq": [
+      "cross:1634>1634",
+      "checkpoint:1558>1558"
+     ]
+    },
+    {
+     "probe": "step.pickups",
+     "has": [
+      "healthpack:1568"
+     ]
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 5705.5,
+     "tol": 6
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "right_walkway_ambush",
+   "plan": [
+    "wait 0.8",
+    "go -1700 9480 80",
+    "go -2300 8620 60",
+    "go -4600 8570 75",
+    "go -4780 6020 80",
+    "go -4800 4250 80",
+    "wait 4",
+    "go -4860 2600 90",
+    "go -4700 320 90",
+    "wait 3"
+   ],
+   "duration": 36,
+   "expect": [
+    {
+     "probe": "step.events",
+     "seq": [
+      "cross:1570>1570",
+      "enter:1642>1642",
+      "out:1642>1642"
+     ]
+    },
+    {
+     "probe": "combat.locked",
+     "over": "any",
+     "eq": true
+    },
+    {
+     "probe": "enemy.1655.alive",
+     "eq": false
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ],
+   "input": [
+    "1 draw 1",
+    "1.1 draw 0",
+    "1.3 aim 1",
+    "1.3 fire 1"
+   ]
+  },
+  {
+   "step": "past_the_vents",
+   "plan": [
+    "go -2100 260 80",
+    "go -2190 -1150 80",
+    "go -2450 -3400 80",
+    "wait 4",
+    "go -2150 -4900 80",
+    "go -1834 -5519 60",
+    "wait 1"
+   ],
+   "duration": 24,
+   "expect": [
+    {
+     "probe": "step.events",
+     "seq": [
+      "enter:1580>1580",
+      "enter:1769>1769"
+     ]
+    },
+    {
+     "probe": "combat.locked",
+     "over": "any",
+     "eq": true
+    },
+    {
+     "probe": "enemy.1657.alive",
+     "eq": false
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ],
+   "input": [
+    "0 aim 1",
+    "0 fire 1"
+   ]
+  },
+  {
+   "step": "take_the_kit_and_descend_to_the_helipad",
+   "plan": [
+    "press",
+    "wait 1.6",
+    "go -2500 -5400 60",
+    "go -2500 -5980 50",
+    "go 0 -5980 50",
+    "go 0 -6600 55",
+    "go -830 -7110 80",
+    "wait 4",
+    "go -850 -9300 80",
+    "go -840 -10900 80",
+    "wait 3"
+   ],
+   "duration": 32,
+   "expect": [
+    {
+     "probe": "step.pickups",
+     "has": [
+      "healthpack:1566"
+     ]
+    },
+    {
+     "probe": "world.checkpoint",
+     "eq": 1559
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 5073.4,
+     "tol": 6
+    },
+    {
+     "probe": "enemy.1668.alive",
+     "eq": false
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ],
+   "input": [
+    "2.3 draw 1",
+    "2.4 draw 0",
+    "2.5 aim 1",
+    "2.5 fire 1"
+   ]
+  },
+  {
+   "step": "clear_the_helipad_and_take_the_kit",
+   "plan": [
+    "go 950 -10920 80",
+    "go 970 -12290 55",
+    "wait 3",
+    "press",
+    "wait 1.5"
+   ],
+   "duration": 16,
+   "expect": [
+    {
+     "probe": "step.pickups",
+     "has": [
+      "healthpack:1567"
+     ]
+    },
+    {
+     "probe": "enemy.1658.alive",
+     "eq": false
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 5073.4,
+     "tol": 6
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ],
+   "input": [
+    "0 aim 1",
+    "0 fire 1",
+    "5.6 fire 0",
+    "5.6 aim 0"
+   ]
+  },
+  {
+   "step": "down_both_stairs_beside_the_helipad",
+   "plan": [
+    "wait 0.5",
+    "go 960 -11000 75",
+    "go 2550 -10900 70",
+    "go 2660 -9480 80",
+    "go 2650 -7040 75",
+    "go 4350 -7010 80",
+    "go 4400 -8450 65",
+    "go 4320 -10500 80",
+    "wait 2"
+   ],
+   "duration": 24,
+   "expect": [
+    {
+     "probe": "step.events",
+     "seq": [
+      "enter:1583>1583",
+      "enter:1766>1766"
+     ]
+    },
+    {
+     "probe": "step.height_gain",
+     "max": -2500
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 2545,
+     "tol": 6
+    },
+    {
+     "probe": "enemy.1669.alive",
+     "eq": false
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ],
+   "input": [
+    "0 aim 1",
+    "0 fire 1"
+   ]
+  },
+  {
+   "step": "fight_around_the_stern_and_open_the_aft_door",
+   "plan": [
+    "go 4220 -12800 80",
+    "go 4200 -15800 80",
+    "wait 4",
+    "go 4150 -17100 75",
+    "go 3050 -18400 75",
+    "go 0 -18550 80",
+    "go 0 -17380 80",
+    "wait 4"
+   ],
+   "duration": 32,
+   "expect": [
+    {
+     "probe": "combat.locked",
+     "over": "any",
+     "eq": true
+    },
+    {
+     "probe": "enemy.1660.alive",
+     "eq": false
+    },
+    {
+     "probe": "enemy.1665.alive",
+     "eq": false
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "step.events",
+     "seq": [
+      "enter:1582>1582",
+      "activate:1531>1529"
+     ]
+    },
+    {
+     "calls": [
+      "1529:54"
+     ]
+    }
+   ],
+   "input": [
+    "0 aim 1",
+    "0 fire 1"
+   ]
+  },
+  {
+   "step": "kit_outside_the_aft_door",
+   "plan": [
+    "go -850 -16790 65",
+    "press",
+    "wait 1.5",
+    "go 0 -16929 60",
+    "face 90",
+    "wait 0.5"
+   ],
+   "duration": 12,
+   "expect": [
+    {
+     "probe": "step.pickups",
+     "has": [
+      "healthpack:1565"
+     ]
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 2545,
+     "tol": 6
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "world.checkpoint",
+     "eq": 1562
+    }
+   ]
+  },
+  {
+   "step": "through_the_aft_door_and_down",
+   "plan": [
+    "go 0 -15150 80",
+    "go -1500 -15100 80",
+    "go -1550 -13700 80",
+    "go -1576 -11100 80",
+    "go -1601 -10300 80"
+   ],
+   "duration": 40,
+   "expect": [
+    {
+     "probe": "step.events",
+     "seq": [
+      "cross:1635>1635",
+      "firstin:1536>1536",
+      "activate:1532>1529",
+      "checkpoint:1524>1524"
+     ]
+    },
+    {
+     "calls": [
+      "1529:56"
+     ]
+    },
+    {
+     "probe": "enemy.1537.pos.x",
+     "max": 0,
+     "note": "guard 1537 advances across the passage"
+    },
+    {
+     "probe": "world.unit",
+     "eq": "l1_ship_upper_hallway_b"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 1281,
+     "tol": 6,
+     "note": "one deck down (the aft deck is at 2545), through door 1530"
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.sounds",
+     "has": [
+      "bark:1537:EAR"
+     ]
+    }
+   ]
+  },
+  {
+   "step": "fight_down_the_second_stair",
+   "plan": [
+    "go -1500 -9300 80",
+    "go 700 -9300 80",
+    "go 1300 -9800 60",
+    "go 1300 -12900 80",
+    "go 1700 -13900 80"
+   ],
+   "input": [
+    "0.1 draw 1",
+    "0.2 draw 0",
+    "0.4 aim 1",
+    "0.4 fire 1"
+   ],
+   "duration": 60,
+   "expect": [
+    {
+     "probe": "step.events",
+     "has": [
+      "activate:1492>1491"
+     ],
+     "note": "the stair door at the bottom opens by its volume"
+    },
+    {
+     "probe": "weapon.shots_fired",
+     "min": 4,
+     "note": "pistols on the lock while she runs"
+    },
+    {
+     "probe": "enemies.count",
+     "min": 2,
+     "note": "the generator's mercenaries"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 17,
+     "tol": 6,
+     "note": "the lower deck"
+    },
+    {
+     "probe": "step.health_lost",
+     "max": 600
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    }
+   ]
+  },
+  {
+   "step": "into_the_engine_room",
+   "plan": [
+    "go 1700 -14900 80",
+    "go 1700 -16000 80",
+    "go 530 -16800 80",
+    "go 530 -17100 80"
+   ],
+   "duration": 40,
+   "until": {
+    "probe": "step.events",
+    "has": [
+     "cinematicend:1453>1453"
+    ]
+   },
+   "expect": [
+    {
+     "probe": "step.events",
+     "seq": [
+      "activate:1493>1491",
+      "cross:1465>1465",
+      "activate:1465>1453",
+      "checkpoint:1447>1447",
+      "cinematicend:1453>1453"
+     ],
+     "note": "plane 1465 plays cinematic 1453 (055_med_merc: the ambush and the fuel pipe; skipped here, its events run)"
+    },
+    {
+     "probe": "world.unit",
+     "eq": "l1_ship_upper_hallway"
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "world.checkpoint",
+     "eq": 1447
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 1
+    }
+   ]
+  },
+  {
+   "step": "along_the_hall_to_the_t",
+   "plan": [
+    "wait 2",
+    "go -3044 -14100 60",
+    "go -3870 -14000 80",
+    "go -3870 -13000 80",
+    "go -3870 -10200 80",
+    "go -3870 -8100 80"
+   ],
+   "duration": 80,
+   "expect": [
+    {
+     "probe": "step.events",
+     "has": [
+      "checkpoint:1453>1453"
+     ],
+     "note": "the cinematic's end placed her in the hall beyond the engine room and saved"
+    },
+    {
+     "probe": "world.unit",
+     "eq": "l1_ship_engine_hall"
+    },
+    {
+     "probe": "player.pos.y",
+     "min": -8200
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 17,
+     "tol": 6
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "world.checkpoint",
+     "eq": 1448
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 1
+    },
+    {
+     "probe": "step.sounds",
+     "has": [
+      "script:1446:4",
+      "script:1446:8"
+     ]
+    }
+   ]
+  },
+  {
+   "step": "up_the_corridor_and_left_at_the_t",
+   "plan": [
+    "go -1257 -8000 80",
+    "go -1257 -6000 80",
+    "go -1257 -5000 80",
+    "go -2500 -4300 80",
+    "go -3852 -3886 80"
+   ],
+   "duration": 60,
+   "expect": [
+    {
+     "probe": "step.events",
+     "has": [
+      "enter:1437>1437",
+      "enter:1436>1436"
+     ],
+     "note": "the engine floor's volume 1437, then 1436 at the left wing's end (engine_hall -2595 -3769 491)"
+    },
+    {
+     "calls": [
+      "1288:63"
+     ]
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 17,
+     "tol": 6,
+     "note": "back up from the engine floor (z -299) in the left wing"
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "natla_cinematic",
+   "plan": [
+    "wait 20"
+   ],
+   "duration": 40,
+   "until": {
+    "probe": "step.events",
+    "has": [
+     "cinematicend:1288>1288"
+    ]
+   },
+   "expect": [
+    {
+     "probe": "step.events",
+     "seq": [
+      "activate:1436>1288",
+      "activate:1288>1290",
+      "activate:1288>1291",
+      "cinematicend:1288>1288"
+     ],
+     "note": "volume 1436 plays cinematic 1288 (060_med_natla)"
+    },
+    {
+     "probe": "world.unit",
+     "eq": "l1_ship_natla_room",
+     "note": "the cinematic's end lifts her out of the engine hall: chapter 6 starts in the Natla room"
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 1
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    }
+   ]
+  },
+  {
+   "step": "regain_control_in_the_flooding_ship",
+   "plan": [
+    "wait 2"
+   ],
+   "duration": 4,
+   "expect": [
+    {
+     "probe": "step.events",
+     "seq": [
+      "checkpoint:1288>1288"
+     ]
+    },
+    {
+     "probe": "world.checkpoint",
+     "eq": 1288
+    },
+    {
+     "probe": "world.unit",
+     "eq": "l1_ship_natla_room"
+    },
+    {
+     "probe": "player.dead",
+     "over": "all",
+     "eq": false
+    }
+   ]
+  },
+  {
+   "step": "leave_by_the_open_door",
+   "plan": [
+    "go -1100 1100 90",
+    "go 1200 1900 100",
+    "go 2500 2000 100",
+    "go 2800 3800 100",
+    "wait 1"
+   ],
+   "duration": 40,
+   "expect": [
+    {
+     "probe": "step.events",
+     "seq": [
+      "enter:1358>1358",
+      "enter:1298>1298"
+     ]
+    },
+    {
+     "probe": "world.unit",
+     "eq": "l1_ship_lower_hallway"
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "turn_right_twice_around_the_fire",
+   "plan": [
+    "go 0 3930 100",
+    "go -1010 3930 100",
+    "go -1010 8480 80",
+    "go 1850 8480 80",
+    "go 1850 10110 100",
+    "wait 1"
+   ],
+   "duration": 48,
+   "expect": [
+    {
+     "probe": "step.events",
+     "seq": [
+      "cross:1309>1309",
+      "enter:1300>1300",
+      "enter:1302>1302",
+      "activate:1176>1167"
+     ]
+    },
+    {
+     "calls": [
+      "1167:54"
+     ]
+    },
+    {
+     "probe": "world.checkpoint",
+     "eq": 1294
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "through_the_smoke_door",
+   "plan": [
+    "go 1850 11300 100",
+    "wait 2"
+   ],
+   "duration": 16,
+   "expect": [
+    {
+     "probe": "world.unit",
+     "eq": "l1_ship_sinking_hall"
+    },
+    {
+     "probe": "player.pos.y",
+     "min": 11100
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "object.1056.name",
+     "eq": "ms_ani_ship_hallway"
+    }
+   ]
+  },
+  {
+   "step": "down_the_hall_to_the_first_blast",
+   "plan": [
+    "go 1754.927734375 13072.7165527344 60",
+    "go 1754.927734375 15072.7165527344 80"
+   ],
+   "duration": 40,
+   "expect": [
+    {
+     "calls": [
+      "1199:62",
+      "1056:55",
+      "1200:62"
+     ],
+     "note": "plane 1201: dispatcher 1199's first stage (blast, shake), hallway 1056's command 1 (the first tilt), dispatcher 1200 (sinking_ship_tilt)"
+    },
+    {
+     "probe": "object.1056.uber.0",
+     "eq": 4,
+     "note": "the hallway's section after its first tilt"
+    },
+    {
+     "probe": "player.pos.z",
+     "max": -382.4862976074219,
+     "note": "she rode the tilting floor down (hall floor at 12 before)"
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    }
+   ]
+  },
+  {
+   "step": "past_the_second_blast",
+   "plan": [
+    "go 1754.927734375 17072.7165527344 80",
+    "go 1707.927734375 17872.7165527344 80",
+    "wait 6",
+    "go 507.927734375 18132.7165527344 80",
+    "wait 4"
+   ],
+   "duration": 90,
+   "expect": [
+    {
+     "calls": [
+      "1199:63",
+      "1056:56",
+      "1168:55"
+     ],
+     "note": "plane 1202: stage two, the hallway's command 2 (uber.0 -> 1), the equipment cases and barrel 1168 started"
+    },
+    {
+     "probe": "object.1056.uber.0",
+     "eq": 1
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.events",
+     "seq": [
+      "cross:1202>1202"
+     ]
+    }
+   ]
+  },
+  {
+   "step": "west_then_north_past_the_cases",
+   "plan": [
+    "go -992.072265625 18042.7165527344 80",
+    "go -3642.072265625 18042.7165527344 80",
+    "go -3642.072265625 20072.7165527344 80"
+   ],
+   "duration": 60,
+   "expect": [
+    {
+     "probe": "step.events",
+     "has": [
+      "cross:1203>1203"
+     ],
+     "note": "plane 1203 (lower-hallway frame -2675 16003 -1418): tru.exe under Wine took this route (2026-11-20): west along y ~15420..15480 (at y 15480..15690 the cabinets stop her at x ~-950), at the west wall north up the tilted floor, plane 1203 gone after the run"
+    },
+    {
+     "calls": [
+      "1199:64"
+     ],
+     "note": "dispatcher 1199's third stage"
+    },
+    {
+     "probe": "player.pos.z",
+     "min": -1382.4862976074219,
+     "note": "up the slope north (tru.exe: z rose ~2500 from the west end to y 19190)"
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "calls": [
+      "1190:55"
+     ]
+    }
+   ]
+  },
+  {
+   "step": "sprint_into_the_barrel_run",
+   "plan": [
+    "run 90 8",
+    "wait 1"
+   ],
+   "duration": 12,
+   "input": [
+    "0 sprint 1"
+   ],
+   "until": {
+    "probe": "player.pos.y",
+    "min": 21222.716552734375
+   },
+   "expect": [
+    {
+     "clips": [
+      "sprint_loop"
+     ]
+    },
+    {
+     "probe": "step.events",
+     "seq": [
+      "cross:1078>1078"
+     ]
+    },
+    {
+     "probe": "step.calls",
+     "seq": [
+      "1076:54",
+      "1077:60"
+     ]
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "sprint_right_past_the_barrels",
+   "input": [
+    "0 sprint 1"
+   ],
+   "plan": [
+    "run 0 9",
+    "wait 1"
+   ],
+   "duration": 13,
+   "expect": [
+    {
+     "probe": "combat.time_scale",
+     "over": "min",
+     "max": 0.5
+    },
+    {
+     "probe": "combat.time_scale",
+     "eq": 1
+    },
+    {
+     "probe": "step.events",
+     "seq": [
+      "cross:1079>1079"
+     ]
+    },
+    {
+     "probe": "step.calls",
+     "seq": [
+      "1077:55",
+      "1077:57",
+      "1077:58",
+      "1199:65",
+      "1056:57",
+      "1056:58",
+      "1056:59"
+     ]
+    },
+    {
+     "probe": "object.1056.uber.0",
+     "eq": 3
+    },
+    {
+     "probe": "object.1190.uber.0",
+     "eq": 1
+    },
+    {
+     "probe": "player.pos.x",
+     "min": 3407.927734375
+    },
+    {
+     "probe": "player.dead",
+     "over": "all",
+     "eq": false
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "jump_to_the_first_shaft_bar",
+   "plan": [
+    "go 3717.927734375 21832.7165527344 40 walk",
+    "face 90",
+    "wait 0.4",
+    "press jump",
+    "wait 1.5"
+   ],
+   "duration": 14,
+   "expect": [
+    {
+     "probe": "player.state",
+     "eq": "hang"
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 251
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "jump_to_the_valves",
+   "plan": [
+    "press jump",
+    "wait 1.5"
+   ],
+   "duration": 6,
+   "expect": [
+    {
+     "visits": [
+      "hang",
+      "climb"
+     ]
+    },
+    {
+     "clips": [
+      "ledgeb_jump_up",
+      "DICE_B_Idle"
+     ]
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 1065.5137023925781,
+     "tol": 5
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "climb_up_and_right",
+   "input": [
+    "0.2 forward 1",
+    "0.2 right 1",
+    "2.5 forward 0",
+    "2.5 right 0"
+   ],
+   "duration": 3,
+   "expect": [
+    {
+     "clips": [
+      "DICE_B_to_R_UpDiagR",
+      "DICE_R_Idle"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "over": "all",
+     "eq": "climb"
+    },
+    {
+     "probe": "player.pos.x",
+     "near": 3888.927734375,
+     "tol": 5
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 1224.5137023925781,
+     "tol": 5
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "reach_right_onto_the_first_ladder",
+   "input": [
+    "0.2 right 1",
+    "0.6 right 0"
+   ],
+   "duration": 3,
+   "expect": [
+    {
+     "clips": [
+      "DICE_R_reach_right",
+      "ladder_settle_right",
+      "ladder_idle"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "ladder"
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 234
+    },
+    {
+     "probe": "player.pos.x",
+     "near": 4280.927734375,
+     "tol": 5
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 959.5137023925781,
+     "tol": 10
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "climb_the_first_ladder",
+   "plan": [
+    "run 90 0.5",
+    "wait 1.5"
+   ],
+   "duration": 4,
+   "expect": [
+    {
+     "clips": [
+      "ladder_climb_up"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "ladder"
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 234
+    },
+    {
+     "probe": "player.pos.z",
+     "min": 1157.5137023925781
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "step_right_and_leap_to_the_high_valves",
+   "duration": 4,
+   "input": [
+    "0 forward 1",
+    "0.4 forward 0",
+    "1.35 forward 1",
+    "1.35 right 1",
+    "2.15 right 0",
+    "2.33 jump 1",
+    "2.55 jump 0",
+    "2.8 forward 0"
+   ],
+   "expect": [
+    {
+     "clips": [
+      "ladder_reach_right",
+      "DICE_R_settle_right",
+      "DICE_R_to_R_UpDiagR",
+      "DICE_R_jump_up",
+      "DICE_B_air_attach_M"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "climb"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 2499,
+     "tol": 8
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "move_left_to_the_upper_ladder",
+   "duration": 2.5,
+   "input": [
+    "0 right -1",
+    "1.7 right 0"
+   ],
+   "expect": [
+    {
+     "clips": [
+      "DICE_B_Reach_Left",
+      "ladder_settle_left"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "ladder"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 2234,
+     "tol": 8
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 236
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "climb_and_reach_left_to_the_last_wheels",
+   "plan": [
+    "run 90 1.95",
+    "wait 0.8",
+    "run 180 0.5",
+    "wait 1.5"
+   ],
+   "duration": 8,
+   "expect": [
+    {
+     "clips": [
+      "ladder_climb_up",
+      "ladder_reach_left",
+      "DICE_L_settle_left"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "climb"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 3618,
+     "tol": 8
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "jump_from_the_left_wheel_to_the_bar",
+   "duration": 1.9,
+   "input": [
+    "0 right -1",
+    "0.35 right 0",
+    "0.8 forward 1",
+    "0.9 jump 1",
+    "1.03 jump 0",
+    "1.3 forward 0"
+   ],
+   "expect": [
+    {
+     "clips": [
+      "DICE_L_to_B_Left",
+      "DICE_B_jump_up",
+      "ledgeb_attach_U"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "hang"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 4003,
+     "tol": 8
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 241
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "jump_twice_to_the_corner_bar",
+   "plan": [
+    "run 90 0.5 jump 0.1",
+    "wait 1.1",
+    "run 90 0.5 jump 0.1",
+    "wait 1.2"
+   ],
+   "duration": 6,
+   "expect": [
+    {
+     "clips": [
+      "ledgeb_jump_up",
+      "ledgeb_attach_U",
+      "ledgeb_jump_up",
+      "ledgeb_attach_U"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "hang"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 5295,
+     "tol": 8
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 242
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "shimmy_round_the_corner_and_pull_up",
+   "plan": [
+    "run 180 1.0",
+    "run -135 1.7",
+    "run -90 1.3",
+    "wait 0.6",
+    "press jump",
+    "wait 1.8"
+   ],
+   "duration": 10,
+   "expect": [
+    {
+     "clips": [
+      "ledgeb_concave_right_phase1",
+      "ledgeb_concave_right_phase2",
+      "ledgeb_jumpuptostand"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "idle"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 5818,
+     "tol": 8
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "vault_the_divider_to_the_higher_floor",
+   "plan": [
+    "run 180 0.75",
+    "wait 0.12",
+    "run 180 1.0 jump 0.05",
+    "wait .8"
+   ],
+   "duration": 5,
+   "expect": [
+    {
+     "clips": [
+      "hurdle_ground_attach_mid_100",
+      "hurdle_over"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "idle"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 6067,
+     "tol": 8
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "world.checkpoint",
+     "eq": 1055
+    },
+    {
+     "probe": "step.height_gain",
+     "min": 240,
+     "note": "The far floor is 249 higher than take-off. Landing at take-off height drops through it."
+    }
+   ]
+  },
+  {
+   "step": "to_the_ladder",
+   "plan": [
+    "go -199.234375 20351.67578125 80",
+    "go -2018.234375 20551.67578125 50",
+    "run 90 1.5"
+   ],
+   "duration": 40,
+   "expect": [
+    {
+     "probe": "player.state",
+     "eq": "ladder"
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 235,
+     "note": "the ladder on the second shaft's wall y = -1247, climbed from -Y"
+    },
+    {
+     "clips": [
+      "ladder_attach_ground_bottom"
+     ]
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "climb_to_its_top",
+   "plan": [
+    "run 90 20"
+   ],
+   "duration": 25,
+   "until": {
+    "probe": "player.pos.z",
+    "min": 6919.337890625
+   },
+   "expect": [
+    {
+     "probe": "player.state",
+     "over": "all",
+     "eq": "ladder"
+    },
+    {
+     "clips": [
+      "ladder_climb_up"
+     ]
+    },
+    {
+     "probe": "step.height_gain",
+     "min": 400
+    }
+   ]
+  },
+  {
+   "step": "jump_up_to_the_grating",
+   "plan": [
+    "wait 0.8",
+    "run 90 0.4 jump 0.1",
+    "wait 2"
+   ],
+   "duration": 6,
+   "expect": [
+    {
+     "visits": [
+      "ladder",
+      "hangjump",
+      "hang"
+     ]
+    },
+    {
+     "clips": [
+      "ladder_jump_up",
+      "ledgeb_attach_U",
+      "ledgeb_idle"
+     ]
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 250,
+     "note": "the grating's upper edge (z 8215)"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 7739.337890625,
+     "tol": 8
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "jump_up_to_the_valve_wheels",
+   "plan": [
+    "run 90 0.4 jump 0.1",
+    "wait 2"
+   ],
+   "duration": 6,
+   "expect": [
+    {
+     "visits": [
+      "hang",
+      "climb"
+     ]
+    },
+    {
+     "clips": [
+      "ledgeb_jump_up"
+     ]
+    },
+    {
+     "probe": "player.pos.z",
+     "min": 8719.337890625,
+     "note": "on the lowest wheels (hold 227's root point at z 8706, 491 over the grating's edge: inside the up-jump's 502.5)"
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "first_wheel_group",
+   "input": [
+    "0.20 forward 1",
+    "0.20 right 1",
+    "1.40 forward 0",
+    "1.40 right 0",
+    "1.70 forward 1",
+    "1.70 right 0",
+    "2.90 forward 0",
+    "2.90 right 0",
+    "3.20 forward 1",
+    "3.20 right 0",
+    "4.40 forward 0",
+    "4.40 right 0",
+    "4.70 forward 1",
+    "4.70 right 1",
+    "5.90 forward 0",
+    "5.90 right 0",
+    "6.20 forward 0",
+    "6.20 right 1",
+    "7.40 forward 0",
+    "7.40 right 0",
+    "7.70 forward 1",
+    "7.70 right 1",
+    "8.90 forward 0",
+    "8.90 right 0",
+    "9.20 forward 1",
+    "9.20 right 0",
+    "10.40 forward 0",
+    "10.40 right 0",
+    "10.70 forward 1",
+    "10.70 right 0",
+    "11.90 forward 0",
+    "11.90 right 0"
+   ],
+   "duration": 12.7,
+   "expect": [
+    {
+     "probe": "player.state",
+     "over": "all",
+     "eq": "climb"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 9741.337890625,
+     "tol": 8,
+     "note": "hold 231, the group's top (point 0 at z 9879)"
+    },
+    {
+     "probe": "step.height_gain",
+     "min": 850
+    },
+    {
+     "probe": "player.pos.x",
+     "near": -1488.234375,
+     "tol": 8
+    }
+   ]
+  },
+  {
+   "step": "jump_up_to_the_next_group",
+   "input": [
+    "0.1 forward 0.884",
+    "0.1 right -0.468",
+    "0.3 jump 1",
+    "0.4 jump 0",
+    "1.5 forward 0",
+    "1.5 right 0"
+   ],
+   "duration": 3,
+   "expect": [
+    {
+     "clips": [
+      "DICE_R_jump_up",
+      "DICE_B_air_attach_M"
+     ]
+    },
+    {
+     "probe": "player.state",
+     "eq": "climb"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 10409.937890625,
+     "tol": 8,
+     "note": "hold 212 (point 0 at z 10548)"
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "second_wheel_group",
+   "input": [
+    "0.20 forward 1",
+    "0.20 right 1",
+    "1.40 forward 0",
+    "1.40 right 0",
+    "1.70 forward 1",
+    "1.70 right -1",
+    "2.60 forward 0",
+    "2.60 right 0",
+    "3.20 forward 1",
+    "3.20 right 1",
+    "3.50 forward 0",
+    "3.50 right 0",
+    "4.40 forward 1",
+    "4.40 right -1",
+    "4.70 forward 0",
+    "4.70 right 0"
+   ],
+   "duration": 8.2,
+   "expect": [
+    {
+     "probe": "player.state",
+     "over": "all",
+     "eq": "climb"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 11078.737890625,
+     "tol": 8,
+     "note": "hold 209, the top wheel on the left"
+    },
+    {
+     "probe": "player.pos.x",
+     "near": -1435.234375,
+     "tol": 8
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    }
+   ]
+  },
+  {
+   "step": "lean_left_onto_the_bar",
+   "input": [
+    "0.1 right -1",
+    "2.5 right 0"
+   ],
+   "duration": 3,
+   "until": {
+    "probe": "player.state",
+    "eq": "hang"
+   },
+   "expect": [
+    {
+     "visits": [
+      "climb",
+      "hangjump",
+      "hang"
+     ]
+    },
+    {
+     "clips": [
+      "DICE_B_antic_Left"
+     ],
+     "note": "the lean; no jump press"
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 238,
+     "note": "the straight bar over the wheels (z 11377.8, x -5586 .. -4551)"
+    },
+    {
+     "probe": "player.pos.x",
+     "near": -1829.3343750000004,
+     "tol": 8,
+     "note": "tru.exe under Wine (2026-11-20): Left held on hold 209 -> the lean, then a straight 0.18 s transfer onto the bar's inset end, root (-4630.1, -1428.9, 10886.6)"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 10905.937890625,
+     "tol": 10
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "shimmy_left_over_the_beam",
+   "input": [
+    "0.2 right -1"
+   ],
+   "duration": 6,
+   "until": {
+    "probe": "player.pos.x",
+    "max": -2434.234375
+   },
+   "expect": [
+    {
+     "probe": "player.state",
+     "over": "all",
+     "in": [
+      "hang",
+      "shimmy"
+     ]
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 238
+    }
+   ]
+  },
+  {
+   "step": "drop_onto_the_beam",
+   "input": [
+    "0 right 0",
+    "0.3 drop 1",
+    "0.4 drop 0"
+   ],
+   "duration": 4,
+   "expect": [
+    {
+     "probe": "player.state",
+     "eq": "beam",
+     "note": "balance beam 233 under the bar"
+    },
+    {
+     "probe": "player.pos.z",
+     "near": 10789.337890625,
+     "tol": 20,
+     "note": "tru.exe under Wine (2026-11-20): Crouch on the bar at x -5243.5 flies her onto the beam's line at (-5183.8, -1415.1, 10770.1), 116 down in 0.25 s (a jump-to-target solve)"
+    },
+    {
+     "probe": "player.pos.x",
+     "near": -2384.234375,
+     "tol": 25,
+     "note": "on the beam's line (x -5209 at the wall, -5011 at its far end)"
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "player.dead",
+     "eq": false
+    }
+   ]
+  },
+  {
+   "step": "turn_and_walk_across_the_beam",
+   "plan": [
+    "run -90 7",
+    "wait 1"
+   ],
+   "duration": 10,
+   "expect": [
+    {
+     "probe": "player.state",
+     "over": "all",
+     "eq": "beam"
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 233
+    },
+    {
+     "clips": [
+      "bbeam_walk_turn180",
+      "bbeam_walk",
+      "bbeam_idle"
+     ]
+    },
+    {
+     "probe": "player.pos.y",
+     "near": 19756.67578125,
+     "tol": 60
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "jump_from_the_beam",
+   "plan": [
+    "press jump",
+    "wait 2"
+   ],
+   "duration": 5,
+   "expect": [
+    {
+     "visits": [
+      "beam",
+      "jumpprep",
+      "hangjump",
+      "hang"
+     ]
+    },
+    {
+     "clips": [
+      "bbeam_jump_vertical_stage2"
+     ]
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 239
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "jump_to_the_upper_ledge",
+   "plan": [
+    "press jump",
+    "wait 2"
+   ],
+   "duration": 5,
+   "expect": [
+    {
+     "visits": [
+      "hang",
+      "hangjump",
+      "hang"
+     ]
+    },
+    {
+     "probe": "player.ledge",
+     "eq": 237
+    },
+    {
+     "probe": "step.events",
+     "seq": [
+      "enter:1082>1082"
+     ]
+    },
+    {
+     "calls": [
+      "1005:63"
+     ]
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    },
+    {
+     "probe": "step.teleports",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "jump_out_of_the_ship",
+   "plan": [
+    "press jump",
+    "wait 4"
+   ],
+   "duration": 8,
+   "expect": [
+    {
+     "visits": [
+      "hang",
+      "climbup",
+      "idle"
+     ]
+    },
+    {
+     "clips": [
+      "ledgeb_jumpuptostand"
+     ]
+    },
+    {
+     "probe": "step.events",
+     "seq": [
+      "cross:1074>1074",
+      "cinematicend:1005>1005",
+      "cinematicend:2562>2562"
+     ]
+    },
+    {
+     "probe": "world.unit",
+     "eq": "l2_cliffclimb"
+    },
+    {
+     "probe": "world.chapter",
+     "eq": 2
+    },
+    {
+     "probe": "player.dead",
+     "over": "all",
      "eq": false
     }
    ]

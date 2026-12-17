@@ -148,6 +148,7 @@ struct EnemyTuning {
     // shark has no Sidestep, so a slot not Circle's is a Close pass. Seconds; 0: no limit.
     std::array<float, 2> closeTime{};
     std::array<uint8_t, 2> slotShare{}; // record bytes +0xC / +0xD (blueshark 50 / 50)
+    int16_t attackMaxRise = 0;     // alternate melee role record +0x20, above the attacker's origin; 0: no extra limit
     std::vector<Attack> attacks;   // every record, node order
     std::vector<DeathClip> deaths;
     Regenerate regenerate;
@@ -493,7 +494,8 @@ public:
     const EnemyType& type() const { return *type_; }
     const EnemyState& state() const { return s_; }
     uint32_t clipStarts() const { return clipSerial_; } // playClip count (a once clip replayed restarts at 0)
-    const EnemyState& previous() const { return prev_; }
+    void hold() { held_ = true; }
+    const EnemyState& previous() const { return held_ ? s_ : prev_; }
     std::string unit;     // owning unit (streaming); "" = added by hand
     int32_t generator = 0; // spawned by this generator intro (0 = placed)
     bool takeBirth() { return std::exchange(s_.birthPending, false); }
@@ -583,6 +585,7 @@ private:
 
     std::shared_ptr<const EnemyType> type_;
     int32_t uid_ = 0;
+    bool held_ = false; // No animation or interpolation interval this tick.
     EnemyState s_, prev_, start_;
     anim::AnimController anim_;
     std::vector<glm::mat4> bones_, prevBones_;
@@ -662,6 +665,8 @@ public:
     // Replaces all unit-spawned state with a serialize() result. The enemies come back from it on the next
     // setUnits() (World::restoreEnemies calls it at once). Throws std::runtime_error on a malformed value.
     void restore(const nlohmann::json& j);
+    // The world clock advanced without an enemy tick: expire the last frame's events.
+    void hold();
     // Ticks every enemy; `shots` then holds this tick's enemy shots.
     void tick(const collision::CollisionMesh& col, const Target& lara, const HurtFn& hurt, float dt,
               const std::function<void(const Enemy&)>& removed = {});

@@ -86,6 +86,12 @@
                 {"probe": "object.5477.uber.2", "eq": 1},
                 {"probe": "object.5477.uber.9", "eq": 3},
                 {"probe": "step.health_min", "min": 1},
+                {"probe": "step.teleports", "eq": 0}]},
+    {"step": "mask_half_only", "duration": 45,
+     "until": {"probe": "object.5464.graph", "eq": 2},
+     "expect": [{"probe": "object.5464.graph", "eq": 2},
+                {"probe": "object.5477.uber.1", "eq": 7},
+                {"probe": "object.5477.uber.9", "eq": 3},
                 {"probe": "step.teleports", "eq": 0}]}
   ]
 }

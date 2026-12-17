@@ -191,6 +191,65 @@ TEST(Game, WalkingIntoWallSlides) {
     EXPECT_NEAR(s.pos.z, 0, 1e-3);
 }
 
+// Two steps share an XY edge. The gallery's own floor makes its step look low too;
+// approaching from below must select the lower step even with the gallery listed first.
+TEST(Game, HurdleUsesReachableFloorOnStackedLedges) {
+    for (bool jump : {false, true}) {
+        SCOPED_TRACE(jump);
+        CollisionMesh m;
+        for (float z : {1800.0f, 0.0f}) {
+            addFloor(m, -800, -600, 0, 600, z);
+            addBox(m, {0, -600, z}, {800, 600, z + 200});
+            m.markup.push_back({1, uint16_t(m.markup.size() + 1), {{0, 600, z + 200}, {0, -600, z + 200}}});
+        }
+        m.build();
+        auto anims = syntheticAnims();
+        auto onto = rootClip(20, 20);
+        for (int i = 0; i < 20; ++i) onto.tracks[0][anim::TransZ].push_back(10.0f * float(i));
+        anims.clips["hurdle_low_onto"] = onto;
+        anims.clips["hurdle_low_onto_100"] = std::move(onto);
+        game::World w(std::move(m), std::move(anims), {{-game::defaultTuning().radius - 10, 0, 0}, 0});
+        Actions a = forward();
+        a.jump = jump;
+        w.tick(a);
+        const auto& s = w.player().state();
+        ASSERT_EQ(s.clip, "hurdle_low_onto");
+        for (int i = 0; i < 60 && s.state == State::ClimbUp; ++i) w.tick({});
+        EXPECT_NE(s.state, State::ClimbUp);
+        EXPECT_GT(s.pos.x, 0);
+        EXPECT_NEAR(s.pos.z, 200, 1);
+    }
+}
+
+TEST(Game, HurdleIgnoresMotorcycleBarrierButRequiresHeadroom) {
+    for (bool blocked : {false, true}) {
+        SCOPED_TRACE(blocked);
+        CollisionMesh m;
+        // The temple entrance has a motorcycle barrier flush with the first step.
+        addQuad(m, {0, 600, 0}, {0, -600, 0}, {0, -600, 1000}, {0, 600, 1000});
+        for (auto& f : m.faces) {
+            f.mask = collision::kBikeTerrainBit;
+            f.rays = collision::kSkipPlayerRays;
+        }
+        addFloor(m, -800, -600, 0, 600, 0);
+        addBox(m, {0, -600, 0}, {800, 600, 200});
+        m.markup.push_back({1, 1, {{0, 600, 200}, {0, -600, 200}}});
+        if (blocked) addBox(m, {80, -600, 400}, {120, 600, 800});
+        m.build();
+        auto anims = syntheticAnims();
+        auto onto = rootClip(20, 20);
+        for (int i = 0; i < 20; ++i) onto.tracks[0][anim::TransZ].push_back(10.0f * float(i));
+        anims.clips["hurdle_low_onto"] = onto;
+        anims.clips["hurdle_low_onto_100"] = std::move(onto);
+        game::World w(std::move(m), std::move(anims), {{-game::defaultTuning().radius - 10, 0, 0}, 0});
+        w.tick(forward());
+        const auto& s = w.player().state();
+        for (int i = 0; i < 60; ++i) w.tick({});
+        if (blocked) EXPECT_LT(s.pos.x, 0);
+        else EXPECT_GT(s.pos.x, 0);
+        EXPECT_NEAR(s.pos.z, blocked ? 0 : 200, 1);
+    }
+}
 // OU-PLY-012: a capsule that starts a tick inside a wall is pushed out along the wall's normal in that tick
 // (Player::depenetrate; tru.exe under Wine resolves 10..116 units in one frame), and walking on afterwards is unchanged.
 TEST(Game, EmbeddedCapsuleIsPushedOutInOneTick) {
@@ -1230,11 +1289,9 @@ TEST(GameReal, PoolRunReplayStaysOnFloor) {
     EXPECT_LT(moved, 1.05 * expected);
 }
 
-// l4_pool ledge markup id 1253 (rock ledge at z 3562, lower floor 523 below, rock top walkable; the line sits up to ~180
-// back from the rock face): the ledge class test measures the floor 94.8 out from the ledge point (tru.exe 0x728650 Ledge_ClassifyMarkup),
-// which is the rock top here, so it is no hurdle (pulling her up 523 squared to the line sank her into the rock): a
-// standing jump grabs it and a second jump climbs onto the top.
-TEST(GameReal, PoolRockGrabNotHurdle) {
+// At ledge 1253 the floor ray (0x72898F) passes group 3 and measures a 523-unit rise, inside
+// lara.drm's class 7 band (474.08..635.27). One standing jump takes the high hurdle onto the rock.
+TEST(GameReal, PoolRockHurdle) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
     auto bytes = bf.read("pc-w\\l4_pool.drm");
@@ -1247,14 +1304,15 @@ TEST(GameReal, PoolRockGrabNotHurdle) {
     const auto& s = w.player().state();
     std::vector<std::string> clips;
     for (int i = 0; i < 200; ++i) {
-        w.tick(i == 5 || i == 90 ? jump : Actions{});
+        w.tick(i == 5 ? jump : Actions{});
         if (clips.empty() || clips.back() != s.clip) clips.push_back(s.clip);
     }
-    EXPECT_TRUE(std::find(clips.begin(), clips.end(), "ledgeb_attach_M") != clips.end()) << ::testing::PrintToString(clips);
-    EXPECT_TRUE(std::find(clips.begin(), clips.end(), "ledgeb_jumpuptostand") != clips.end()) << ::testing::PrintToString(clips);
-    EXPECT_TRUE(std::none_of(clips.begin(), clips.end(), [](const std::string& c) { return c.starts_with("hurdle_"); }));
+    const auto attach = std::find(clips.begin(), clips.end(), "hurdle_ground_attach_high_150");
+    ASSERT_NE(attach, clips.end()) << ::testing::PrintToString(clips);
+    EXPECT_NE(std::find(attach, clips.end(), "hurdle_onto"), clips.end()) << ::testing::PrintToString(clips);
+    EXPECT_EQ(std::find(clips.begin(), clips.end(), "ledgeb_attach_M"), clips.end());
     EXPECT_EQ(s.state, State::Idle);
-    EXPECT_NEAR(s.pos.z, 3571, 1); // rock top
+    EXPECT_NEAR(s.pos.z, 3562.5f, 1); // ledge height, not the non-player cover above it
 }
 
 // Animation pops: per-tick change of the bones' model-space orientations over a scripted run / walk / stop /
@@ -2357,6 +2415,46 @@ TEST(GameReal, ValaskjalfRailSlideTraversesAndDetaches) {
     EXPECT_GE(s.pos.z, end.z - 100.0f) << "fell through the end of the rail";
 }
 
+// This short slide ends just before the lip of the sloping pillar. After crossing that lip,
+// the downhill endpoint is still within the air-attach radius but no longer under her.
+TEST(GameReal, ValaskjalfSlideRunsOffOntoBeam) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const vec3 start(5373, -80883, -11510);
+    auto w = unitWorld(bf, "l5_valaskjalf", {start, 0});
+    game::PlayerState air;
+    air.state = State::Fall, air.pos = start, air.clip = "NG_InAir_Feet_Forward_stage3";
+    w.restore(air, 0, -0.25f);
+    const auto& s = w.player().state();
+    for (int i = 0; i < 60 && s.state != State::RailSlide; ++i) w.tick({});
+    ASSERT_EQ(s.state, State::RailSlide);
+    ASSERT_EQ(w.collision().markup.at(size_t(s.ledge)).id, 1567);
+    for (int i = 0; i < 180 && s.state != State::Beam; ++i) w.tick({});
+    ASSERT_EQ(s.state, State::Beam) << s.clip << " at " << s.pos.y << ", " << s.pos.z;
+    EXPECT_EQ(w.collision().markup.at(size_t(s.ledge)).id, 1470);
+}
+
+// The aimed jump from the central island reaches the low end of the tilted beam. Its tip supports
+// the capsule slightly before there is any ground under the root (the eitr below is lethal).
+TEST(GameReal, HelheimAimedJumpLandsOnBeamTip) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    constexpr float yaw = -0.26f;
+    auto w = unitWorld(bf, "l7_helheim01", {{211.5f, -16510.65f, 442.5f}, yaw});
+    const auto& s = w.player().state();
+    for (int i = 0; i < 8; ++i) w.tick(fixedCamera(w, forward(1), yaw));
+    Actions jump = forward(1);
+    jump.jump = true;
+    w.tick(fixedCamera(w, jump, yaw));
+    ASSERT_EQ(s.state, State::JumpPrep);
+    for (int i = 0; i < 60 && s.state != State::Beam; ++i) w.tick(fixedCamera(w, forward(1), yaw));
+    ASSERT_EQ(s.state, State::Beam) << game::stateName(s.state);
+    EXPECT_EQ(s.clip, "bbeam_jumpland");
+    const auto& beam = w.collision().markup.at(size_t(s.ledge));
+    EXPECT_EQ(beam.id, 2017);
+    EXPECT_NEAR(glm::distance(s.pos, beam.points.back()), 0, 1);
+}
+
 // l4_temple balance beam 1079: (-5590, -8099) -> (-3986, -8099) at z 3061 over a 1734-unit drop (the log it
 // lies on reaches no walkable floor: Lara starts on it). Walk, jump ahead along it (the jump assist puts the
 // landing back on the line), walk on to the far end (nothing beyond: she stops there).
@@ -2825,8 +2923,7 @@ TEST(GameReal, TempleLedgeJumpsUpAndBack) {
     run({{-3300, -10900, -2800}, glm::radians(90.0f)}, 1207, forward(-1), 1208, 3);
 }
 
-// l4_pool rock ledge 1253 (hands z 3562; PoolRockGrabNotHurdle's spawn): grabbed and climbed onto the rock top, drop
-// (crouch button) goes back down into the hang on 1253.
+// Hurdle onto rock 1253, drop back into a hang on its edge, then climb back onto the same top.
 TEST(GameReal, PoolDropToHang) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -2835,9 +2932,9 @@ TEST(GameReal, PoolDropToHang) {
     jump.jump = true;
     auto w = unitWorld(bf, "l4_pool", spawn);
     const auto& s = w.player().state();
-    for (int i = 0; i < 200; ++i) w.tick(i == 5 || i == 90 ? jump : Actions{}); // grab, climb onto the top
+    for (int i = 0; i < 200; ++i) w.tick(i == 5 ? jump : Actions{});
     ASSERT_EQ(s.state, State::Idle);
-    EXPECT_NEAR(s.pos.z, 3571, 1);
+    EXPECT_NEAR(s.pos.z, 3562.5f, 1);
     Actions drop;
     drop.drop = true;
     w.tick(drop);
@@ -2846,6 +2943,14 @@ TEST(GameReal, PoolDropToHang) {
     ASSERT_EQ(s.state, State::Hang);
     EXPECT_EQ(w.collision().markup[size_t(s.ledge)].id, 1253);
     EXPECT_NEAR(handsOf(w, w.anims().hangHandOffset).z, 3562, 1);
+    bool climbed = false;
+    for (int i = 0; i < 160; ++i) {
+        w.tick(i == 30 ? jump : Actions{});
+        climbed |= s.clip == "ledgeb_jumpuptostand";
+    }
+    EXPECT_TRUE(climbed);
+    EXPECT_EQ(s.state, State::Idle);
+    EXPECT_NEAR(s.pos.z, 3562.5f, 1);
 }
 
 // l2_cliffclimb's basic obstacles (the shore plateau west of the start boat, floor ~3000-3200): walking into the
@@ -4022,6 +4127,106 @@ TEST(GameReal, CliffclimbDiceJumps) {
     jumpTo({1, 0}, 1, "DICE_R_antic_right", "DICE_R_jump_right", "DICE_R_air_attach_mid");
 }
 
+// A rounded lower cap touches an incline before the root reaches the ground. The
+// descent must stop counting as a fall on a marked slide, not at the platform below.
+TEST(Game, DropOntoMarkedSlide) {
+    for (const bool object : {false, true}) {
+        for (const bool marked : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << "object=" << object << " marked=" << marked);
+            CollisionMesh m;
+            if (object) {
+                physics::ObjectPhysics body;
+                body.oflags = 0x08; // solid to Lara
+                auto& box = body.prims.emplace_back();
+                box.head[1] = marked ? 0x03 : 0x01;
+                box.size = {6000, 2000, 100};
+                m.dynamics.push_back({1, physics::solidShape(body, 0), glm::rotate(glm::mat4(1), glm::radians(30.0f), vec3(0, 1, 0))});
+            } else {
+                addQuad(m, {-2500, -1000, 1445}, {2500, -1000, -1445}, {2500, 1000, -1445}, {-2500, 1000, 1445});
+                if (marked) for (auto& f : m.faces) f.clientFlags = 0x04;
+            }
+            m.build();
+            const game::AnimLibrary anims;
+            game::Player player(m, anims);
+            player.spawn({0, 100, 1500}, 0);
+            const auto& s = player.state();
+            bool slid = false;
+            for (int tick = 0; tick < 60; ++tick) {
+                player.tick({}, {}, game::kTickSeconds);
+                slid |= s.state == State::Slide;
+            }
+            EXPECT_EQ(slid, marked);
+            if (marked) EXPECT_GT(s.pos.x, 0);
+        }
+    }
+}
+
+// Out of Time, first timed shot. The next grips are at least 790 above
+// Lara's starting grip, beyond the apex of a free jump.
+TEST(GameReal, ArcticJumpUpCatchesUpperRow) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto col = collision::loadLevelCollision(cdc::parseDrm(std::move(*bf.read("pc-w\\l7_yggdrasil_end.drm"))));
+    col.build();
+    const auto from = std::find_if(col.markup.begin(), col.markup.end(), [](const auto& m) { return m.id == 1789; });
+    ASSERT_NE(from, col.markup.end());
+    const int lower = int(from - col.markup.begin());
+    const float yaw = glm::radians(-50.17f);
+    const vec3 feet = from->points.front() - vec3(0, 0, 158.025f);
+    game::World w(std::move(col), game::loadLaraAnims(bf), {feet, yaw});
+    auto s = w.player().state();
+    s.state = State::Climb;
+    s.climbHold = lower;
+    s.climbNormal = -vec3(std::cos(yaw), std::sin(yaw), 0);
+    s.clip = "DICE_B_Idle";
+    s.loop = true;
+    w.restore(s, yaw, 0);
+    Actions up;
+    up.move = {0, 1};
+    up.jump = true;
+    w.tick(up);
+    for (int i = 0; i < 150; ++i) w.tick({});
+    const auto& landed = w.player().state();
+    ASSERT_EQ(landed.state, State::Climb);
+    ASSERT_GE(landed.climbHold, 0);
+    EXPECT_GT(landed.pos.z, feet.z + 780);
+    const auto& grip = w.collision().markup.at(size_t(landed.climbHold));
+    EXPECT_LT(glm::distance(landed.pos, grip.points.front() - vec3(0, 0, 158.025f)), 0.1f);
+}
+
+// The lip above the first Shiva gem approach is within q31 from the hold's box centre,
+// but not from its bottom vertex. Jump halfway through the reach, as on the stairs.
+TEST(GameReal, NorsehubJumpFromRockHoldCatchesLip) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto col = collision::loadLevelCollision(cdc::parseDrm(std::move(*bf.read("pc-w\\l2_norsehub.drm"))));
+    col.build();
+    const auto grip = std::find_if(col.markup.begin(), col.markup.end(), [](const auto& m) { return m.id == 546; });
+    ASSERT_NE(grip, col.markup.end());
+    const int hold = int(grip - col.markup.begin());
+    const float yaw = glm::radians(-1.45f);
+    const vec3 feet = grip->points.front() - vec3(0, 0, 158.025f);
+    game::World w(std::move(col), game::loadLaraAnims(bf), {feet, yaw});
+    auto s = w.player().state();
+    s.state = State::Climb;
+    s.climbHold = hold;
+    s.climbStance = 4;
+    s.climbNormal = -vec3(std::cos(yaw), std::sin(yaw), 0);
+    s.clip = "DICE_RW_Idle";
+    s.loop = true;
+    w.restore(s, yaw, 0);
+    for (int i = 0; i < 12; ++i) w.tick(forward());
+    auto jump = forward();
+    jump.jump = true;
+    w.tick(jump);
+    ASSERT_EQ(w.player().state().state, State::HangJump);
+    for (int i = 0; i < 90; ++i) w.tick({});
+    const auto& landed = w.player().state();
+    ASSERT_EQ(landed.state, State::Hang);
+    ASSERT_GE(landed.ledge, 0);
+    EXPECT_EQ(w.collision().markup.at(size_t(landed.ledge)).id, 530);
+}
+
 namespace {
 // Pushes Lara into up to `limit` walls of `unit` she can walk up to (a floor 250-700 below the face centre 250 in
 // front of it, a wall at chest height), skipping walls with a free-climb hold (markup 16-20) within 1000.
@@ -4504,6 +4709,57 @@ TEST(Game, GrappleGroundChecksRayDepthAndSlope) {
     EXPECT_FALSE(player.grappleGround({700, 12, 240}));
 }
 
+TEST(Game, ReturningSwingLandsInsteadOfPayingOutRopeOnFoot) {
+    CollisionMesh m;
+    addFloor(m, -2200, -500, -1500, 500, 0);
+    m.build();
+    game::AnimLibrary anims;
+    game::Player player(m, anims);
+    game::PlayerState s;
+    s.state = State::GrappleSwing;
+    s.grappleUid = 1;
+    s.grappleAnchor = {0, 0, 3000};
+    s.pos = {-1700, 0, 3};
+    s.vel = {3000, 0, -1700}; // returning toward the pivot, just above the far ledge
+    s.ropeLength = glm::distance(s.pos, s.grappleAnchor) - 400;
+    s.ropeMax = 4000;
+    s.clip = "grapple_rappel_free_swing_forward_end";
+    s.clipTime = 0.5;
+    player.restore(s);
+    player.tick({-1, 0}, forward(), 1.0f / 60);
+    EXPECT_EQ(player.state().state, State::Idle);
+    EXPECT_EQ(player.state().grappleUid, 0);
+    EXPECT_NEAR(player.state().pos.z, 0, 0.01f);
+}
+
+TEST(Game, RappelContactDoesNotLaunchPastAnUnreachablePivot) {
+    CollisionMesh m;
+    addBox(m, {500, -3000, -3000}, {800, 3000, 3000});
+    m.build();
+    game::AnimLibrary anims;
+    game::Player player(m, anims);
+    game::PlayerState s;
+    s.state = State::GrappleRappel;
+    s.grappleKind = game::GrappleKind::Post;
+    s.grappleUid = 1;
+    s.pos = {400, 0, 0};
+    s.climbNormal = {-1, 0, 0};
+    s.grappleAnchor = {2035, 0, 405};
+    s.ropeMax = 4000;
+    s.ropeLength = 1557; // shorter than the normal gap, as when stepping off the Arctic post
+    player.restore(s);
+    player.tick({}, {}, 1.0f / 60);
+    ASSERT_EQ(player.state().state, State::GrappleRappel);
+    EXPECT_NEAR(player.state().pos.x, 400, 0.01f);
+    EXPECT_NEAR(player.state().pos.z, 0, 2);
+    EXPECT_FLOAT_EQ(player.state().ropeLength, s.ropeLength);
+
+    s.ropeLength = 1635; // tangent: the only taut position is directly opposite the pivot
+    player.restore(s);
+    player.tick({}, {}, 1.0f / 60);
+    EXPECT_NEAR(player.state().pos.z, 5, 0.01f);
+}
+
 TEST(Game, GrappleRappelSupportUsesTheWallAndTheLastPivot) {
     CollisionMesh m;
     addBox(m, {-400, 330, -100}, {400, 380, 700});
@@ -4530,6 +4786,40 @@ TEST(Game, GrappleRappelSupportUsesTheWallAndTheLastPivot) {
     ASSERT_TRUE(player.grappleSupport(root));
     for (auto& face : m.faces) face.clientFlags |= 0x0200;
     EXPECT_FALSE(player.grappleSupport(root));
+}
+
+TEST(Game, RappelStaysOnEligibleObjectFacesOnly) {
+    const game::AnimLibrary anims;
+    for (const bool visible : {false, true}) {
+        for (const bool excluded : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << "player ray=" << visible << " excluded=" << excluded);
+            physics::ObjectPhysics body;
+            body.oflags = visible ? 8 : 0;
+            auto& box = body.prims.emplace_back();
+            box.head[0] = excluded ? 0x40 : 0;
+            box.head[1] = 1;
+            box.pos = {550, 0, 0};
+            box.size = {100, 3000, 3000};
+            CollisionMesh mesh;
+            mesh.dynamics.push_back({12, physics::solidShape(body, 0), glm::mat4(1)});
+            mesh.build();
+            game::Player player(mesh, anims);
+            game::PlayerState s;
+            s.state = State::GrappleRappel;
+            s.grappleKind = game::GrappleKind::Mounted;
+            s.grappleUid = 12;
+            s.pos = {400, 0, 0};
+            s.climbNormal = {-1, 0, 0};
+            s.grappleAnchor = {480, 0, 1500};
+            s.ropeLength = 1200;
+            s.ropeMax = 4000;
+            player.restore(s);
+            const bool supported = visible && !excluded;
+            EXPECT_EQ(player.grappleSupport({400, 0, 230}).has_value(), supported);
+            player.tick({}, {}, 1.0f / 60);
+            EXPECT_EQ(player.state().state, supported ? State::GrappleRappel : State::GrappleSwing);
+        }
+    }
 }
 
 TEST(Game, GrappleSideWallUsesTheLastPivotAndPerpendicularDistance) {
@@ -4563,6 +4853,50 @@ TEST(Game, GrappleSideWallUsesTheLastPivotAndPerpendicularDistance) {
     player.restore(s);
     anims.grapple.wallRayLength = 350;
     EXPECT_FALSE(player.grappleSideWall(root));
+}
+
+TEST(Game, MountedGrappleFollowsTheBendThroughAStrokeAndRelease) {
+    CollisionMesh m;
+    addFloor(m, -500, -500, 500, 500, 0);
+    m.build();
+    auto block = std::make_shared<CollisionMesh>();
+    addBox(*block, {430, 2, 100}, {570, 500, 700});
+    block->build();
+    m.dynamics.push_back({8, block, glm::mat4(1)});
+    const game::AnimLibrary anims;
+    game::Player player(m, anims);
+    const auto& s = player.state();
+    const vec3 hook(1000, 0, 400);
+    const auto root = [&] { return s.pos + vec3(0, 0, 400); };
+    const auto tick = [&](glm::vec2 move, bool pull) {
+        player.trackMounted(hook, root(), 0, true);
+        Actions a;
+        a.interact = pull;
+        player.tick(move, a, 1.0f / 60);
+    };
+    player.attachGrapple(hook, 7, game::GrappleKind::Mounted);
+    for (int i = 0; i < 60 && s.state == State::GrappleThrow; ++i) tick({}, false);
+    ASSERT_EQ(s.state, State::GrapplePull);
+    tick({0, 1}, false); // walk until the line catches the corner
+    ASSERT_EQ(s.ropeBends, 1);
+    EXPECT_EQ(s.ropeBendOn[0], 8);
+    EXPECT_GT(s.ropeLength, glm::distance(root(), hook));
+
+    m.dynamics.front().transform[3].y = 150; // the block moves away while Lara stands still
+    tick({}, true);
+    ASSERT_EQ(s.ropeBends, 1);
+    EXPECT_EQ(s.ropeBendOn[0], 0);
+    EXPECT_GT(s.ropeBend[0].y, 100); // carried to the new frame, now sliding clear
+    EXPECT_NEAR(s.ropeLength, glm::distance(root(), s.ropeBend[0]) + glm::distance(s.ropeBend[0], hook), 0.001f);
+    EXPECT_GT(s.yaw, 0.1f) << "brace toward the last bend, not the hook";
+    for (int i = 0; i < 15; ++i) tick({}, true);
+    EXPECT_EQ(s.ropeBends, 0);
+    EXPECT_FLOAT_EQ(s.ropeLength, glm::distance(root(), hook));
+    EXPECT_EQ(s.stroke.ticks, 0) << "holding a blocked pull does not start another stroke";
+    tick({}, false);
+    tick({}, true);
+    EXPECT_EQ(s.stroke.ticks, 1);
+    EXPECT_EQ(s.grappleContact(), 7);
 }
 
 TEST(Game, MountedGrappleSupportsOnlyALoadedLineOffTheEdge) {
@@ -4599,6 +4933,86 @@ TEST(Game, MountedGrappleSupportsOnlyALoadedLineOffTheEdge) {
     }
 }
 
+TEST(Game, MountedGrappleCannotHoldStillOverEmptySpace) {
+    CollisionMesh m;
+    addFloor(m, -600, -500, 0, 500, 0);
+    m.build();
+    const game::AnimLibrary anims;
+    game::Player player(m, anims);
+    for (bool pulling : {false, true}) {
+        game::PlayerState s;
+        s.state = State::GrapplePull;
+        s.pos = {350, 20, 0};
+        s.grappleUid = 7;
+        s.grappleKind = game::GrappleKind::Mounted;
+        const vec3 root = s.pos + vec3(0, 0, 300);
+        const vec3 anchor(-1400, 20, 200); // A low pivot cannot arrest a fall.
+        s.ropeLength = glm::distance(root, anchor);
+        player.restore(s);
+        player.trackMounted(anchor, root, 0, true);
+        Actions input;
+        input.interact = pulling;
+        player.tick({0, 0}, input, 1.0f / 60);
+        EXPECT_EQ(player.state().state, State::Fall);
+        EXPECT_EQ(player.state().grappleContact(), 0);
+    }
+}
+
+TEST(GameReal, MountedGrappleJumpNeedsRoomToHang) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    CollisionMesh mesh;
+    addFloor(mesh, -100, -400, 2500, 400, 0);
+    addBox(mesh, {0, -400, 2160}, {690, 400, 2360});
+    mesh.build();
+    // As on a pull-down bracket, the hook sits inside its own collision.
+    auto housing = std::make_shared<CollisionMesh>();
+    addFloor(*housing, -40, -40, 40, 40, 3760);
+    housing->build();
+    mesh.dynamics.push_back({7, housing, glm::mat4(1)});
+    for (const bool approach : {false, true}) {
+        const vec3 anchor(0, 0, 3800);
+        game::Player player(mesh, anims);
+        player.spawn({2100, 0, 0}, glm::radians(180.0f));
+        player.attachGrapple(anchor, 7, game::GrappleKind::Mounted);
+        const auto tick = [&](Actions a) {
+            player.trackMounted(anchor, player.state().pos + vec3(0, 0, 320), 0, true);
+            player.tick(a.move, a, 1.0f / 60);
+        };
+        const auto& s = player.state();
+        for (int i = 0; i < 120 && s.state == State::GrappleThrow; ++i) tick({});
+        ASSERT_EQ(s.state, State::GrapplePull);
+        if (approach) {
+            Actions walk;
+            walk.move.x = -1;
+            for (int i = 0; i < 210; ++i) tick(walk);
+            tick({});
+            ASSERT_EQ(s.ropeBends, 1);
+            EXPECT_NEAR(game::ropePivot(s).x, 690, 12);
+        }
+        Actions jump;
+        jump.jump = true;
+        tick(jump);
+        if (!approach) {
+            EXPECT_NE(s.state, State::GrappleSwing) << "the oblique line cannot take her weight";
+            continue;
+        }
+        ASSERT_EQ(s.clip, "grapple_rappel_free_jumpon");
+        for (int i = 0; i < 60; ++i) tick({});
+        ASSERT_EQ(s.state, State::GrappleSwing);
+        EXPECT_EQ(s.grappleContact(), 7);
+        EXPECT_GT(s.pos.z, 200);
+        const float height = s.pos.z;
+        Actions climb;
+        climb.interact = true;
+        climb.move.y = 1;
+        for (int i = 0; i < 45; ++i) tick(climb);
+        EXPECT_GT(s.pos.z, height + 100);
+        EXPECT_EQ(s.clip, "grapple_rappel_free_ascend");
+    }
+}
+
 TEST(Game, MountedPullRequiresDistanceAndAnUnblockedTarget) {
     const CollisionMesh mesh;
     const game::AnimLibrary anims;
@@ -4625,7 +5039,9 @@ TEST(Game, MountedPullRequiresDistanceAndAnUnblockedTarget) {
 }
 
 TEST(Game, MovingCarrierResetsGrappleRestCounter) {
-    const CollisionMesh mesh;
+    CollisionMesh mesh;
+    addFloor(mesh, -500, -500, 500, 500, 0);
+    mesh.build();
     const game::AnimLibrary anims;
     game::Player player(mesh, anims);
     player.attachGrapple({800, 0, 0}, 1, game::GrappleKind::Mounted);
@@ -5315,6 +5731,38 @@ TEST(GameReal, HangShimmyRoundCorners) {
     }
 }
 
+// Adjacent pieces of the collapsing moulding in l4_pool have separate ledges. Going round a
+// seam must change the attachment, not just turn her pose on the piece about to break.
+TEST(GameReal, HangCornerAcrossPieces) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    for (const float gap : {15.f, 25.f}) {
+        CollisionMesh m;
+        addFloor(m, -3000, -3000, 3000, 3000, -2000);
+        m.markup.push_back({1, 1, {{400, 1000, 1200}, {400, 0, 1200}}});
+        m.markup.push_back({1, 2, {{400, 0, 1200 - gap}, {1400, 0, 1200 - gap}}});
+        auto w = climbWorld(std::move(m), {0, 500, 0});
+        auto st = w->player().state();
+        st.state = State::Hang, st.ledge = 0, st.ledgeSeg = 0, st.ledgeT = 700, st.ledgeSide = -1, st.vel = vec3(0);
+        st.clip = "ledgeb_idle", st.loop = true, st.yaw = 0;
+        w->restore(st, 0, -0.25f);
+        const auto& s = w->player().state();
+        w->tick({});
+        for (int i = 0; i < 240 && s.ledge == 0; ++i) w->tick(worldStick(*w, {1, -1}));
+        if (gap > 20) {
+            EXPECT_EQ(s.ledge, 0);
+            EXPECT_FALSE(s.clip.contains("convex"));
+            continue;
+        }
+        ASSERT_EQ(s.ledge, 1);
+        EXPECT_EQ(s.clip, "ledgeb_convex_right_phase2");
+        for (int i = 0; i < 90 && s.clip.ends_with("phase2"); ++i) w->tick({});
+        EXPECT_NEAR(s.yaw, 1.5707963f, 1e-3);
+        for (int i = 0; i < 240 && s.ledge == 1; ++i) w->tick(worldStick(*w, {-1, 1}));
+        EXPECT_EQ(s.ledge, 0);
+        EXPECT_TRUE(s.mirror);
+    }
+}
+
 // Pillar (markup 15, two points): from the floor pillar_attach_ground puts her 199 up the shaft (player data +0x7EE),
 // pillar_climb_right takes her round it (left: mirrored) facing the axis, pillar_climb_up climbs, the slide
 // (pillar_slide_down_start / _down) brings her down to pillar_detach_ground at its foot.
@@ -5616,6 +6064,25 @@ TEST(GameReal, ShipSinkingHallLadder) {
     EXPECT_NEAR(w.player().state().pos.x, 1401 + 79, 1.0f);
     EXPECT_NEAR(w.player().state().pos.y, 29 - 110.619f, 1.0f);
     EXPECT_NEAR(glm::degrees(w.player().state().yaw), 90.0f, 1.0f) << "facing the wall (+Y)";
+    // Her right arm cannot reach a valve two rungs below the top. On the top rung the
+    // same stick movement (no Jump) carries her onto the low right-hand valve.
+    const auto& s = w.player().state();
+    for (int i = 0; i < 120 && s.pos.z > 950; ++i) w.tick(worldStick(w, {0, -1}));
+    for (int i = 0; i < 120 && s.clip != "ladder_idle"; ++i) w.tick({});
+    ASSERT_NEAR(s.pos.z, 934, 1);
+    w.tick(worldStick(w, {1, 0}));
+    EXPECT_EQ(s.clip, "ladder_jump_right_prepare_untargeted");
+    w.tick({});
+    for (int i = 0; i < 180 && s.pos.z < 1150; ++i) w.tick(worldStick(w, {0, 1}));
+    for (int i = 0; i < 120 && s.clip != "ladder_idle"; ++i) w.tick({});
+    w.tick(worldStick(w, {1, 0}));
+    ASSERT_EQ(s.clip, "ladder_reach_right");
+    for (int i = 0; i < 120 && s.clip != "DICE_R_Idle"; ++i) w.tick({});
+    ASSERT_EQ(s.state, State::Climb);
+    ASSERT_GE(s.climbHold, 0);
+    EXPECT_EQ(w.collision().markup[size_t(s.climbHold)].id, 225);
+    EXPECT_NEAR(s.pos.z, 1559, 1);
+    EXPECT_NEAR(glm::degrees(s.yaw), 89, 1);
 }
 
 TEST(GameReal, TerrainGroupNativeUpdatesMergedCollision) {
@@ -7745,6 +8212,31 @@ TEST(GameReal, SwimWaterDataDecoded) {
     EXPECT_GT(glm::length(game::waterFlow(*v, v->points[2])), 0.0f);
 }
 
+// The root floats 44.1 below the water. A shelf 418.5 below the top (the kraken hall's west approach)
+// is still swimming depth, as is the exact 391 boundary. Only the last shelf permits standing.
+TEST(Game, SwimToWadeMeasuresDepthFromWaterTop) {
+    CollisionMesh m;
+    addFloor(m, -3000, -2000, 0, 2000, -2000);
+    addFloor(m, 0, -2000, 600, 2000, -418.5f);
+    addFloor(m, 600, -2000, 1200, 2000, -391);
+    addFloor(m, 1200, -2000, 3000, 2000, -322.65f);
+    m.markup.push_back({10, 1, {{-3000, -2000, -2500}, {3000, 2000, 0}}});
+    m.build();
+    auto anims = syntheticAnims();
+    for (const auto* clip : {"wading_idle", "wading_walk", "swim_to_wade"}) anims.clips[clip] = rootClip(30, 0);
+    game::World w(std::move(m), std::move(anims), game::Spawn{{-1000, 0, 0}, 0});
+    const auto& s = w.player().state();
+    for (int i = 0; i < 180; ++i) w.tick({});
+    ASSERT_EQ(s.state, State::SwimTread);
+    for (int i = 0; i < 180 && s.pos.x < 1200; ++i) {
+        w.tick(forward());
+        if (s.pos.x < 1200) ASSERT_EQ(s.state, State::SwimSurface) << s.pos.x << " " << s.clip;
+    }
+    ASSERT_GE(s.pos.x, 1200);
+    EXPECT_EQ(s.clip, "swim_to_wade");
+    EXPECT_NEAR(s.pos.z, -322.65f, 0.01f);
+}
+
 // Wading (tru.exe 0x5D3860 Water_GetDepthClass class 0x100: floor 154..391 under the surface): wading_idle standing, wading_walk moving;
 // shallower water keeps the on-foot clips.
 TEST(Game, WadingClipsAtTheDecodedDepth) {
@@ -7926,6 +8418,84 @@ void hangOnPole(game::World& w) {
 }
 } // namespace
 
+TEST(GameReal, ParallelGripCrossesConnectedPoleEndsAndReleasesOnWrap) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    CollisionMesh col;
+    col.markup.resize(2);
+    for (auto& pole : col.markup) pole.type = 4;
+    col.markup[0].points = {{-1200, 0, 1000}, {0, 0, 1000}};
+    game::Player player(col, anims);
+    game::PlayerState grip;
+    grip.state = State::PoleHang;
+    grip.ledge = 0;
+    grip.ledgeT = 1140;
+    grip.polePara = true;
+    grip.clip = "hpole_IdleHangPara";
+    grip.pos = col.markup[0].points.back() - vec3(60, 0, 0) - anims.poleParaHandOffset;
+    const auto& s = player.state();
+    const auto traverse = [&](vec3 a, vec3 b) {
+        col.markup[1].points = {a, b};
+        player.restore(grip);
+        for (int tick = 0; tick < 80; ++tick) {
+            Actions input;
+            input.interact = tick == 7 || tick == 71;
+            player.tick({1, 0}, input, game::kTickSeconds);
+        }
+        EXPECT_EQ(s.state, State::PoleHang);
+    };
+    traverse({21, 0, 1000}, {1221, 0, 1000}); // no continuation across a gap
+    EXPECT_EQ(s.ledge, 0);
+    EXPECT_NEAR(s.ledgeT, 1200, 1);
+    traverse({0, 0, 1000}, {0, 1200, 1000}); // a transverse bar is not a continuation
+    EXPECT_EQ(s.ledge, 0);
+    traverse({1200, 0, 1000}, {8, 0, 1000}); // same line, opposite vertex order
+    ASSERT_EQ(s.ledge, 1);
+    EXPECT_GT(s.pos.x, 350);
+    EXPECT_NEAR(s.yaw, 0, 0.01f);
+    EXPECT_EQ(s.clip, "HPole_ParaForward_fast");
+    const vec3 before = s.pos;
+    player.rideFrame(glm::translate(glm::mat4(1), vec3(-6, 0, 0)));
+    EXPECT_NEAR(s.pos.x, before.x - 6, 0.01f);
+    player.rideFrame(glm::translate(glm::mat4(1), vec3(850, 0, 0)));
+    EXPECT_EQ(s.state, State::Fall);
+    EXPECT_NEAR(s.pos.x, before.x - 6, 0.01f);
+}
+
+TEST(GameReal, TrapRoomsPoleHandOverHandInteractCadence) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = trapRooms(bf);
+    hangOnPole(w);
+    const auto& s = w.player().state();
+    for (int i = 0; i < 150 && s.clip != "HPole_ParaForward"; ++i) w.tick(worldStick(w, {1, 0}));
+    ASSERT_EQ(s.clip, "HPole_ParaForward");
+    const auto ready = s;
+    const auto stroke = [&](bool held, int retap) {
+        w.restore(ready, w.camera().yaw, w.camera().pitch);
+        for (int i = 0; i < 76; ++i) {
+            Actions a = worldStick(w, {1, 0});
+            a.interact = held || (retap >= 0 && (i == 0 || i == retap));
+            w.tick(a);
+        }
+        EXPECT_EQ(s.state, State::PoleHang);
+        return s.pos.x;
+    };
+    const float slow = stroke(false, -1);
+    const float single = stroke(true, -1);
+    EXPECT_GT(single, slow + 200) << "one faster stroke, not a permanent speed boost";
+    EXPECT_EQ(s.clip, "HPole_ParaForward");
+    EXPECT_NEAR(stroke(false, 12), single, 0.1f) << "a second tap early in the stroke is ignored";
+    EXPECT_GT(stroke(false, 51), single) << "a late tap continues the fast stroke";
+    ASSERT_EQ(s.clip, "HPole_ParaForward_fast");
+    Actions drop;
+    drop.drop = true;
+    w.tick(drop);
+    EXPECT_EQ(s.state, State::Fall);
+    EXPECT_EQ(s.clip, "Hpole_detach_dropPara");
+}
+
 // Stick along the pole: Hpole_PerptoPara turns her parallel (root turn +90), HPole_ParaForward_trans / HPole_ParaForward
 // move her hand over hand along it (hands on the axis), letting go stops her (_to_idle_*_hand), the stick back turns her
 // round (Hpole_Paraturn180), across turns her back square to it (Hpole_ParatoPerp, mirrored for that side).
@@ -8026,6 +8596,58 @@ TEST(GameReal, TrapRoomsJumpToPoleStraightLine) {
     EXPECT_NEAR(path.size() / 60.0, 0.183, 0.02) << "in the air";
     const vec3 a = path.front(), b = path.back();
     for (const vec3& p : path) EXPECT_LT(glm::length(glm::cross(p - a, glm::normalize(b - a))), 0.5f) << "off the line";
+}
+
+TEST(GameReal, XibalbaWallAndBeamReachBothUpperPoles) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w([&](const std::string& name) { return game::loadUnitData(bf, name); },
+                  "l4_staircase_upper", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    for (int i = 0; i < 30; ++i) w.tick({});
+    const auto* lower = w.script().find(6047);
+    ASSERT_TRUE(lower);
+    const int from = w.markupIndex("@6049", 100), to = w.markupIndex("@6048", 100);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    const auto& s = w.player().state();
+    const auto leap = [&](Actions a, int pole, bool parallel) {
+        a.jump = true;
+        vec3 last = s.pos;
+        float maxStep = 0;
+        for (int tick = 0; tick < 120 && s.state != State::PoleHang; ++tick) {
+            w.tick(tick == 0 ? a : Actions{});
+            maxStep = std::max(maxStep, glm::distance(last, s.pos));
+            last = s.pos;
+        }
+        ASSERT_EQ(s.state, State::PoleHang);
+        EXPECT_EQ(s.ledge, pole);
+        EXPECT_EQ(s.polePara, parallel);
+        EXPECT_LT(maxStep, 100.0f) << "the catch must not snap down from a gravity-free flight";
+    };
+    // Wall hold above the lower pole, from the ride back to Xibalba. Rebound to the high pole (q12).
+    auto wall = s;
+    wall.state = State::WallJump;
+    wall.clip = "wall_jump_idle";
+    wall.pos = wall.climbFrom = wall.climbTo = lower->pos + vec3(240.3f, -749.7f, 252.6f);
+    wall.yaw = wall.climbYawFrom = wall.climbYawTo = glm::radians(-90.0f);
+    wall.climbNormal = {0, 1, 0};
+    wall.wallTime = 0.3f;
+    w.restore(wall, wall.yaw, 0);
+    leap({}, from, false);
+    // Facing down its length at the tip, Forward + Jump must cross to the opposite pole (q102).
+    auto tip = s;
+    tip.state = State::Beam;
+    tip.clip = "bbeam_idle";
+    tip.ledge = from;
+    tip.ledgeSeg = 0;
+    tip.ledgeSide = 1;
+    tip.ledgeT = 908.85f;
+    const auto& line = w.collision().markup[size_t(from)].points;
+    tip.pos = line[0] + glm::normalize(line[1] - line[0]) * tip.ledgeT;
+    tip.yaw = 0;
+    w.restore(tip, tip.yaw, 0);
+    leap(worldStick(w, {1, 0}), to, true);
 }
 
 // Onto the top of a pole and off it (lara.drm's state chart, Player::poleTop): jump from the idle hang with no stick
@@ -8224,18 +8846,33 @@ TEST(GameReal, TemplePerchTurnsAndPillarTop) {
     EXPECT_EQ(s.state, State::Idle);
 }
 
-// Wall hug on l2_puzzleroom ledge 476 (a 88.5-139 deep shelf against a wall: tru.exe 0x74B920 WallHug_ShelfClass's test passes along
-// most of it): walking along the shelf from just past its first end, bbeam_walk_turn180 turns her back to the wall
-// (Wall_Hug_Idle), Wall_Hug_Shimmy_Left (mirrored the other way) carries her along it, its end walks her off. The
-// floor before that end lies under an overhang 293.5 over it (faces 12686 / 12687, out to x -14303.9): no room for
-// her standing capsule, so she starts 100 along the shelf, clear of it (OU-PLY-012: she is pushed out every tick).
+// Wine ph476_enter: run west along 476 into a drop and hang (S543 -> S480), never a wall hug.
+// Both 0x74B920 shelf rays use 0x2C19E7, so the group 22 wall behind the line doesn't count.
+TEST(GameReal, PuzzleRoomRunsPastNonPlayerWall) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l2_puzzleroom", {{-14421.7f, 43429.9f, 2005.1f}, glm::radians(180.0f)});
+    const int li = markupIndex(w, 476);
+    ASSERT_GE(li, 0);
+    EXPECT_FALSE(w.player().ledgeShelf(li, 0, 100));
+    const auto& s = w.player().state();
+    for (int i = 0; i < 260 && s.state != State::Hang; ++i) {
+        w.tick(i < 190 ? worldStick(w, {-1, 0}) : Actions{});
+        ASSERT_NE(s.state, State::WallHug);
+    }
+    EXPECT_LT(s.pos.x, -15900);
+    EXPECT_EQ(s.state, State::Hang);
+}
+
+// Ledge 712's third segment has a player-solid wall behind it: enter from a walk, shimmy and walk off.
 TEST(GameReal, PuzzleRoomWallHug) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
     auto probe = unitWorld(bf, "l2_puzzleroom", {{0, 0, 0}, 0});
-    const auto* m = markupById(probe, 1, 476);
+    const auto* m = markupById(probe, 1, 712);
     ASSERT_TRUE(m);
-    const vec3 p0 = m->points[0], p1 = m->points[1];
+    ASSERT_GE(m->points.size(), 4u);
+    const vec3 p0 = m->points[2], p1 = m->points[3];
     const vec2 d = glm::normalize(vec2(p1 - p0)), shelf(-d.y, d.x);
     const vec3 start = vec3(vec2(p0) + d * 100.0f + shelf * 88.496f, p0.z + 20);
     auto w = unitWorld(bf, "l2_puzzleroom", {start, std::atan2(d.y, d.x)});
@@ -8245,7 +8882,8 @@ TEST(GameReal, PuzzleRoomWallHug) {
     for (int i = 0; i < 120 && s.clip != "Wall_Hug_Idle"; ++i) w.tick({});
     ASSERT_EQ(s.state, State::WallHug) << game::stateName(s.state) << " at " << s.pos.x << " " << s.pos.y << " " << s.pos.z;
     EXPECT_TRUE(entered);
-    EXPECT_EQ(w.collision().markup[size_t(s.ledge)].id, 476);
+    EXPECT_EQ(w.collision().markup[size_t(s.ledge)].id, 712);
+    EXPECT_EQ(s.ledgeSeg, 2);
     EXPECT_NEAR(glm::dot(vec2(std::cos(s.yaw), std::sin(s.yaw)), -shelf), 1, 1e-3) << "back to the wall";
     const float t0 = s.ledgeT;
     bool shimmied = false;
@@ -9305,6 +9943,33 @@ TEST(GameReal, KrakenPoolRunningJumpClearsTheRampFromTheCorner) {
         EXPECT_NEAR(s.pos.y, 7160, 100);
         EXPECT_NEAR(s.pos.z, -205, 20);
     }
+}
+
+TEST(GameReal, KrakenPoolJumpLandsOnRewardShelf) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    cdc::BigfileSet bf(gameDir());
+    // West of the pool, on the lower step below treasure 19. The canopy limits
+    // the rise; the running jump's raised capsule clears the step before her feet.
+    UnitGame g(bf, "l1_kraken_room", {{-5501, -3468, -1264}, glm::radians(180.f)});
+    auto& w = g.w;
+    const auto& s = w.player().state();
+    for (int i = 0; i < 90; ++i) w.tick({});
+    ASSERT_EQ(s.state, State::Idle);
+    const auto rate = game::moveStickRate(bf);
+    ASSERT_TRUE(rate);
+    game::StickRateFilter stick(*rate);
+    bool jumped = false;
+    for (int i = 0; i < 180; ++i) {
+        Actions a;
+        a.move = stick.step({0, i < 37 ? 1.f : 0.f}, 0.5f);
+        a.jump = i >= 6 && i < 14;
+        w.tick(fixedCamera(w, a, glm::radians(180.f)));
+        jumped |= s.state == State::Jump && s.jumpQuery == 1;
+    }
+    EXPECT_TRUE(jumped);
+    EXPECT_EQ(s.state, State::Idle) << s.clip;
+    EXPECT_LT(s.pos.x, -5700);
+    EXPECT_NEAR(s.pos.z, -948, 2);
 }
 
 TEST(GameReal, KrakenPoolBackJumpFacesAcrossTheBar) {
@@ -10634,6 +11299,40 @@ TEST(Game, SavingGrabAfterAJumpDown) {
     }
 }
 
+// C16-21: the column posts 0x1D4 even on a firm catch. Only a fresh Interact saves it.
+TEST(GameReal, SteamForcesSavingGrabOnFirmHold) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    CollisionMesh m;
+    addFloor(m, -1000, -1000, 300, 1000, 0);
+    addBox(m, {300, -1000, 0}, {1000, 1000, 2000});
+    m.markup.push_back({1, 7, {{300, -800, 2000}, {300, 800, 2000}}});
+    m.build();
+    game::Player p(m, anims);
+    p.spawn({290 + anims.hangHandOffset.y, 0, 3200 - anims.hangHandOffset.z}, 0);
+    const auto& s = p.state();
+    constexpr float dt = 1.0f / 60;
+    for (int i = 0; i < 240 && s.state != State::Hang; ++i) p.tick({}, {}, dt);
+    ASSERT_EQ(s.state, State::Hang);
+    ASSERT_EQ(s.savingGrab, 0);
+    p.forceSavingGrab();
+    ASSERT_EQ(s.clip, "ledgeb_bad_attach_M");
+    ASSERT_GT(s.savingGrab, 0);
+    for (int i = 0; i < 25; ++i) p.tick({}, {}, dt);
+    Actions use;
+    use.interact = true;
+    p.tick({}, use, dt);
+    EXPECT_EQ(s.clip, "ledgeb_bad_attach_recover");
+    for (int i = 0; i < 120; ++i) p.tick({}, {}, dt);
+    ASSERT_EQ(s.state, State::Hang);
+    EXPECT_EQ(s.savingGrab, 0);
+    p.forceSavingGrab();
+    for (int i = 0; i < 240 && s.state == State::Hang; ++i) p.tick({}, {}, dt);
+    EXPECT_EQ(s.state, State::Fall);
+    EXPECT_EQ(s.ledge, -1);
+}
+
 // The real clips: ledgeb_bad_attach_M while she hangs by one hand, ledgeb_bad_attach_recover on Interact, then the idle.
 TEST(GameReal, SavingGrabClips) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -10701,6 +11400,33 @@ TEST(GameReal, ValaskjalfDropDownSavingGrabs) {
     for (; held < 300 && s.state == State::Hang; ++held) w.tick({});
     EXPECT_EQ(s.state, State::Fall) << "nobody pressed Interact";
     EXPECT_NEAR(held / 60.0, 50 / 30.0, 0.05);
+}
+
+// The low rim of the hammer-hall column projects 95 units beyond the sloping grip.
+// A vertical fall hits its bevel and throws Lara away before the hands can catch.
+TEST(GameReal, ValaskjalfDropOntoProjectingRim) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l5_valaskjalf", {{5084, -68314, -12600}, glm::radians(90.0f)});
+    const auto& s = w.player().state();
+    const auto caught = [&](int id) {
+        for (int i = 0; i < 100 && s.state != State::Hang; ++i) w.tick({});
+        return s.state == State::Hang && s.ledge == markupIndex(w, id);
+    };
+    ASSERT_TRUE(caught(1483)) << s.clip << " " << s.ledge;
+    for (int i = 0; i < 60; ++i) w.tick({});
+    Actions drop;
+    drop.drop = true;
+    w.tick(drop);
+    ASSERT_EQ(s.state, State::Fall);
+    ASSERT_TRUE(caught(1556)) << s.clip << " " << s.ledge;
+    EXPECT_EQ(s.savingGrab, 0);
+    for (int i = 0; i < 60; ++i) w.tick({});
+    Actions jump;
+    jump.jump = true;
+    w.tick(jump);
+    for (int i = 0; i < 120 && s.state != State::WallHug; ++i) w.tick({});
+    EXPECT_EQ(s.state, State::WallHug) << s.clip;
 }
 
 // Letting go of a ladder (Crouch) and catching it again lower down needs no key (tru.exe's fall states' air grab; no
@@ -11985,9 +12711,8 @@ TEST(GameReal, MovingMarkupChainPoleSlides) {
 }
 
 // Counterweight: l4_staircase_upper's ramps 6045 (ca_rb_hallway_ramps_b): the support column's sliding section (uber
-// section 0 on model 1, prismatic joint 0) carries a ledge item, the handhold of the walkthrough's pit 3; command 1 lets
-// the section fall 948 on its joint: hanging on the handhold she goes down with it, and letting go on the way she
-// falls on at its speed. [U] In the original her weight on the handhold is what lowers it; ours needs the command.
+// section 0 on model 1, prismatic joint 0) carries a ledge item. Her weight overcomes its motor; dropping partway
+// leaves her with its speed and lets the unloaded column rise again.
 TEST(GameReal, MovingMarkupColumnHandholdLowers) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -12005,7 +12730,6 @@ TEST(GameReal, MovingMarkupColumnHandholdLowers) {
         for (int i = 0; i < 10; ++i) w.tick({});
         ASSERT_EQ(s.state, State::Hang);
         const float rest = w.uberJoint(6045, 0)->x, z0 = s.pos.z;
-        ASSERT_TRUE(w.sendUberCommand(6045, 1));
         float last = rest;
         for (int i = 0; i < 240; ++i) {
             last = w.uberJoint(6045, 0)->x;
@@ -12015,7 +12739,7 @@ TEST(GameReal, MovingMarkupColumnHandholdLowers) {
             ASSERT_NEAR(s.pos.z - z0, w.uberJoint(6045, 0)->x - rest, 1.0f) << "tick " << i << ": she goes down with the section";
         }
         if (!letGo) {
-            EXPECT_LT(w.uberJoint(6045, 0)->x, rest - 900.0f);
+            EXPECT_NEAR(w.uberJoint(6045, 0)->x, -948.167f, 1.0f);
             return;
         }
         Actions drop;
@@ -12025,9 +12749,27 @@ TEST(GameReal, MovingMarkupColumnHandholdLowers) {
         const float speed = (w.uberJoint(6045, 0)->x - last) / float(game::kTickSeconds);
         EXPECT_LT(speed, -200.0f) << "the section is falling";
         EXPECT_NEAR(s.vel.z, speed, 0.1f * std::abs(speed) + w.player().tuning().gravity * float(game::kTickSeconds));
+        for (int i = 0; i < 240; ++i) w.tick({});
+        EXPECT_NEAR(w.uberJoint(6045, 0)->x, 0.0f, 1.0f);
     };
     run(false);
     run(true);
+}
+
+TEST(GameReal, MovingMarkupUnwatchedCliffLedgeIsNotACounterweight) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w(game::UnitLoader([&](const std::string& name) { return game::loadUnitData(bf, name); }),
+                  "l2_cliffclimb", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.onCinematic = [](const std::string&, bool) {};
+    for (int i = 0; i < 31; ++i) w.tick({});
+    ASSERT_TRUE(w.uberJoint(3844, 0));
+    const float rest = w.uberJoint(3844, 0)->x;
+    ASSERT_TRUE(hangOnObjectMarkup(w, 3844, 0, 150, false));
+    for (int i = 0; i < 90; ++i) w.tick({});
+    EXPECT_EQ(w.player().state().state, State::Hang);
+    EXPECT_NEAR(w.uberJoint(3844, 0)->x, rest, 1.0f);
 }
 
 // By input, l5_valgrind: cog wheel 7312 (ar_pu_cog_wheel_level_1a) at the foot of the tower has four ledge items on its
@@ -12091,7 +12833,7 @@ TEST(GameReal, MovingMarkupCogWheelByInput) {
 
 // l2_junglehub, the ramp series measured in tru.exe under Wine (gameplaygoal/slope/session.sh: Lara put on the
 // centroid of one large open face per client-flag value and normal-z bin, left alone): by tru.exe's ground check
-// 0x5DCE20 Instance_GroundCheck she stands on unflagged faces down to cos 52 deg = 0.6157 and on 0x20-flagged ones at any slope, and
+// 0x5DCE20 Instance_GroundCheck she stands on unflagged faces down to cos 52 deg = 0.6157 and
 // slides on 0x0004 faces from there to cos 28 deg = 0.8829.
 TEST(GameReal, SlopeJunglehubRampSeries) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -12112,8 +12854,7 @@ TEST(GameReal, SlopeJunglehubRampSeries) {
         {0x0004, 0.706f, {-29691.2f, 17582.3f, 8247.6f}, true},  {0x0004, 0.753f, {-9499.8f, 31289.9f, 10806.0f}, true},
         {0x0004, 0.807f, {-13334.5f, 27854.3f, 7999.4f}, true},  {0x0004, 0.850f, {-9680.7f, 28512.7f, 7895.6f}, true},
         {0x0004, 0.880f, {-12201.2f, 28203.6f, 7895.6f}, true},  {0x0004, 0.933f, {-14589.9f, 30848.6f, 10134.0f}, false},
-        {0x0004, 0.965f, {-7035.4f, 19594.8f, 6520.7f}, false},  {0x00A0, 0.417f, {-11766.5f, 8508.0f, 5617.6f}, false},
-        {0x00A0, 0.518f, {-16930.1f, 9631.3f, 5927.7f}, false},  {0x00A0, 0.595f, {-10313.4f, 9150.1f, 5623.9f}, false},
+        {0x0004, 0.965f, {-7035.4f, 19594.8f, 6520.7f}, false},
     };
     for (const Row& r : rows) {
         const auto g = col.groundProbe(r.at + vec3(0, 0, 50), 100);
@@ -12138,6 +12879,24 @@ TEST(GameReal, SlopeJunglehubRampSeries) {
         } else {
             EXPECT_GT(glm::distance(s.pos, g->point), 150.0f) << "flags " << r.flags << " nz " << r.nz;
         }
+    }
+}
+
+// These steep surfaces from the ramp survey belong to group 2 (0xE005FB00), not Lara's
+// ground. Her 0x2E19E7 ground ray skips the entire group before classifying any slope.
+TEST(GameReal, JunglehubNonPlayerSlopesDoNotSupportLara) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto bytes = bf.read("pc-w\\l2_junglehub.drm");
+    ASSERT_TRUE(bytes);
+    const auto col = collision::loadLevelCollision(cdc::parseDrm(std::move(*bytes)));
+    for (const vec3 p : {vec3{-11766.5f, 8508, 5617.6f}, vec3{-16930.1f, 9631.3f, 5927.7f}, vec3{-10313.4f, 9150.1f, 5623.9f}}) {
+        const vec3 from = p + vec3(0, 0, 50);
+        const auto slope = col.groundProbe(from, 100);
+        ASSERT_TRUE(slope);
+        EXPECT_EQ(col.faces[slope->face].group, 2);
+        EXPECT_EQ(col.faces[slope->face].clientFlags, 0x00A0);
+        EXPECT_FALSE(col.groundProbe(from, 100, collision::kLaraMask));
     }
 }
 
@@ -12575,6 +13334,45 @@ TEST(GameReal, BhogavatiTraverseTheRoughHandholds) {
     EXPECT_FALSE(w.health().dead());
 }
 
+// The east wall of Bhogavati, after the rough holds above 711. At the end of 710
+// the ledge-only back jump bypassed the broken column and grabbed 736 far below.
+TEST(GameReal, BhogavatiBackJumpToBrokenColumn) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    const auto u = game::loadUnitData(bf, "l2_puzzleroom");
+    const game::Spawn spawn{{-15511.34f, 36090.0f, 5685.6f}, glm::radians(-90.f)};
+    game::World w(u.col, anims, spawn);
+    game::PlayerState h;
+    h.state = State::Hang, h.ledge = markupIndex(w, 710), h.ledgeT = 371, h.ledgeSide = -1;
+    ASSERT_GE(h.ledge, 0);
+    h.pos = spawn.pos, h.yaw = spawn.yaw, h.clip = "ledgeb_idle", h.loop = true;
+    w.restore(h, spawn.yaw, -0.25f);
+    const auto* q = anims.traversalQuery(9);
+    ASSERT_NE(q, nullptr);
+    const auto hit = w.player().markupSearch(*q, false, glm::radians(90.f), true);
+    ASSERT_TRUE(hit.known);
+    const int perch = markupIndex(w, 734);
+    ASSERT_GE(perch, 0);
+    ASSERT_EQ(hit.target.markup, perch);
+
+    Actions a;
+    a.move = {0, -1};
+    for (int i = 0; i < 10; ++i) w.tick(a);
+    a.jump = true;
+    w.tick(a);
+    const auto& s = w.player().state();
+    ASSERT_EQ(s.state, State::HangJump);
+    EXPECT_EQ(s.ledge, perch);
+    for (int i = 0; i < 120; ++i) w.tick({});
+    EXPECT_EQ(s.state, State::Perch);
+    EXPECT_EQ(s.ledge, perch);
+    EXPECT_NEAR(s.ledgeT, hit.target.t, 1);
+    EXPECT_NEAR(std::sin(s.yaw), 1.0f, 0.01f);
+    EXPECT_NEAR(s.pos.z, 5769, 1);
+    EXPECT_FALSE(w.health().dead());
+}
+
 // Isolate the grip next to the corner on 850 (PC input capture in docs/puzzles/EARLY_CAMPAIGN.md).
 // Starting 74 units to one side of the pole used to miss it outright, while centering the player
 // could make her land on top of it. The longer chapter replay reaches the grip from 851 and 852.
@@ -12913,6 +13711,42 @@ TEST(GameReal, CrusherJawsOpenCloseAndKill) {
     EXPECT_LT(gap(5886), 2 * 79.01f + 80) << "closed on her";
 }
 
+// C14-13: with the grapple block on the aisle floor, a pair stops on
+// it. The same motor must open again and close fully once it is clear.
+TEST(GameReal, CrusherJawsStopOnGrappleBlock) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    HazardWorld h("l4_traprooms", game::Spawn{{55, -18100, 6400}, glm::radians(-90.0f)});
+    auto& w = h.w;
+    w.tick({});
+    const auto* jaw = w.script().find(5885);
+    ASSERT_TRUE(jaw && jaw->joint);
+    const auto travel = [&] { return w.script().find(5885)->joint->position; };
+    for (int i = 0; i < 180 && travel() < 450; ++i) w.tick({});
+    ASSERT_GE(travel(), 450);
+    // Start with the real translation-only body just off centre, as it is
+    // after the rope pulls it down from the doorway.
+    auto* block = const_cast<physics::Joint3*>(w.slide(5884));
+    ASSERT_TRUE(block);
+    const vec3 home = block->x;
+    const vec3 centre = w.script().find(5885)->pos;
+    block->x = centre + vec3(-50, 0, 10) - vec3(block->model[3]);
+    block->v = {};
+    for (int i = 0; i < 240 && travel() > 250; ++i) w.tick({});
+    for (int i = 0; i < 30; ++i) w.tick({});
+    // Two opposing sliders leave ~65 units at bind; the stone is 526 across.
+    EXPECT_NEAR(travel(), 231, 8);
+    EXPECT_NEAR(w.objectOrigin(5884)->x, centre.x, 20);
+    EXPECT_NEAR(w.objectOrigin(5884)->y, centre.y, 20);
+    for (int i = 0; i < 300 && travel() < 450; ++i) w.tick({});
+    ASSERT_GE(travel(), 450);
+    block = const_cast<physics::Joint3*>(w.slide(5884));
+    ASSERT_TRUE(block);
+    block->x = home;
+    block->v = {};
+    for (int i = 0; i < 240 && travel() > 0; ++i) w.tick({});
+    EXPECT_NEAR(travel(), 0, 1);
+}
+
 // l5_valaskjalf: the roller sets (ar_ei_grinders: three rollers of 400 each, overlap volumes) on the walkway of the
 // second hammer row. Running into them costs 400 a touch, once per invulnerability window.
 // tru.exe (Wine 2026-11-20, openunderworld-work/Hazards11-wine/ref/h4-roller*.txt): held in a roller, 400 every 1.016 s
@@ -12939,6 +13773,44 @@ TEST(GameReal, RollersCost400ATouch) {
     EXPECT_GE(hits[1] - hits[0], 60u);
     EXPECT_GE(hits[2] - hits[1], 60u);
     EXPECT_TRUE(w.health().dead());
+}
+
+// The west tentacle's animated segments cross the swimming route. After the kraken dies (instance.10)
+// a saved tentacle is still in the script table, but can no longer be a floor that carries Lara.
+TEST(GameReal, KilledKrakenTentacleCannotCarryLara) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    HazardWorld h("l1_kraken_room", game::Spawn{{-1115, -12390, -2566}, 0.0f});
+    auto& w = h.w;
+    const auto support = [&] {
+        const auto& col = w.collision();
+        const auto floor = col.groundProbe({-3560, -6025, -4575}, 300);
+        return floor && floor->dynamic >= 0 ? col.dynamics[floor->dynamic].id : -1;
+    };
+    for (int i = 0; i < 10; ++i) w.tick({});
+    ASSERT_EQ(h.name(496), "ms_ani_tentacle_hazard_d");
+    ASSERT_EQ(support(), 496);
+    auto saved = w.script().serialize();
+    saved["496"]["dead"] = true;
+    saved["496"]["hidden"] = true;
+    w.script().restore(saved);
+    for (int i = 0; i < 12; ++i) {
+        w.tick({});
+        EXPECT_NE(support(), 496) << i;
+    }
+}
+
+TEST(GameReal, KrakenExplosionDetectorDoesNotHurtSwimmers) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    // The swan dive from above the centre switch surfaces inside detector 508.
+    HazardWorld h("l1_kraken_room", game::Spawn{{-1115, -12390, -2566}, 0.0f});
+    auto& w = h.w;
+    for (int i = 0; i < 125; ++i) w.tick({});
+    ASSERT_EQ(h.name(508), "squib_explosion_detector");
+    const auto centre = w.objectOrigin(508);
+    ASSERT_TRUE(centre);
+    ASSERT_LT(glm::distance(w.player().state().pos, *centre), 927.f);
+    EXPECT_TRUE(w.hazardHits().empty());
+    EXPECT_EQ(w.health().value(), 1000);
 }
 
 // A solid damaging primitive at rest does not hurt: the crusher pairs stand closed (their plates of 12345 between the
@@ -14128,6 +15000,36 @@ struct EndgameWorld {
     std::vector<uint32_t> sent;
 };
 } // namespace
+
+TEST(GameReal, EndgameTrackerSamplesHeldStickAtStart) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    EndgameWorld e(bf);
+    auto& rt = e.w.script();
+    e.w.tick({});
+    // Tracker 8320 vt 61 tests the four DTP directions, not Jump or Roll. A held
+    // direction starts its own short clock; neutral must leave it stopped.
+    const uint64_t clock = (uint64_t(8320) << 32) | 204;
+    game::Actions input;
+    input.move = {0.09f, -0.09f};
+    input.jump = true;
+    rt.call(8320, 61);
+    e.w.tick(input);
+    EXPECT_FALSE(rt.clocks().contains(clock) && rt.clocks().at(clock).state == 2);
+    EXPECT_EQ(rt.memberBits(8320, 200), 0u);
+    input.jump = false;
+    input.move = {0, -0.75f};
+    e.w.tick(input);
+    rt.call(8320, 61);
+    e.w.tick(input);
+    EXPECT_EQ(rt.memberBits(8320, 200), 1u);
+    ASSERT_TRUE(rt.clocks().contains(clock));
+    EXPECT_EQ(rt.clocks().at(clock).state, 2);
+    EXPECT_NEAR(rt.clocks().at(clock).alarm, 0.133333f, 0.00001f);
+    for (int n = 0; n < 10; ++n) e.w.tick({});
+    EXPECT_EQ(rt.clocks().at(clock).state, 0);
+    for (const auto& [fault, count] : rt.failures()) EXPECT_NE(fault.first, 8320) << fault.second;
+}
 
 // Natural play: 340_hel_endgame runs to its last frame (dialogue to frame 5055), nothing stops it, and its end warps Lara to the monastery,
 // where 342_hel_endgame plays.

@@ -172,6 +172,16 @@ void Player::wallJump(bool jumpPressed, float dt) {
             return;
         }
         s_.ledge = -1;
+        // The ledge sweep above omits poles. S1295 runs q12 before the half turn: the
+        // offsets face the wall, but heading 19 reads +0x5D0 (0x725354) and flies away.
+        // The attachment normal also survives a save made during the wall hold.
+        if (const auto* profile = anims_.traversalQuery(12)) {
+            wallJumpNormal_ = s_.climbNormal;
+            s_.yaw = s_.climbYawTo;
+            const auto hit = markupSearch(*profile, false, s_.yaw, false);
+            s_.yaw = yawOf(out);
+            if (!hit.uncertain && jumpToPole(hit, 12, "NG_InAir_Feet_Forward_stage2")) return;
+        }
         s_.state = State::Jump;
         s_.vel = vec3(out * t_.wallJumpOut, t_.wallJumpVz);
         return;

@@ -13,11 +13,45 @@ on the command line is different from the 01–21 section index.
 
 ## Prologue and Mediterranean Sea
 
+The [joined input route](../../tools/puzzle-campaign.py) has one start, in the
+burning manor. The [Niflheim continuation](../../tests/routes/niflheim.json)
+covers the return from the jar shelf, checkpoints 634 and 593, the curved
+crawl, the pit climb, pack 596, jar 595, checkpoint 594, pack 320 and jar 314.
+After checkpoint 75 it plays the Kraken intro, takes the low route to jar 317,
+climbs to the jammed switch 57 and drops to grapple the pillar of gear 32.
+It ends at checkpoint 58. The second continuous route, `ch03_west_walkway`,
+pulls from the entrance before climbing. It operates 57, jumps from the
+west walkway to the statue's fingers and the disk, then crosses to 55.
+A jammed try, ring pull and second try finish both gears at checkpoint 56.
+From there the second recording follows the left arm to switch 30. It
+aims at both chains, takes treasure 15 above the switch and dives. The two
+submerged pickups, wading pickup and two jar pickups bring the count to 19.
+Switch 498 opens the exit. The handholds, beam and low passage lead to the tomb.
+The high route with the tentacle attack and the pit fall remain separate checks.
+
+The [Norse Connection route](../../tests/routes/norse_connection.json) continues
+from the entrance cinematic, not a placed character. Throw both blocks through
+the door, roll under the shutter and use the two plates and grapple. Take 20–23,
+cross the broken columns, take 24 in the passage and swing on ring 309. Treasure
+25, the kit, pole 324, the two gaps over the entrance and treasure 26 lead to
+relic 321. The return via the left wall uses different holds from the approach.
+The round hole under the first pool leads back through the solved eye door to
+the yacht. See [run boundaries](TEST_RESULTS.md) for which legs were joined.
+
+The joined boarding route takes the anchor from the second yacht. A higher
+grab shortens the climb by 222 units without changing the rail. In the
+sinking ship, traverse from ladder to valve, cross the divider from Z 5799
+to 6048, then climb through the second shaft. The final jump must trigger
+both the escape and the Thailand yacht arrival. A start inside the ship
+cannot establish that sequence.
+
 The eye door has two recorded solutions. In the [four-turn route](../../tests/selftests/ch02_avalon_eyes_and_treasures.json)
 fit both handles and turn top, left, right, right. In the [seven-turn route](../../tests/selftests/ch02_avalon_handle_recovery.json)
 fit the right handle first, turn right twice and top once, then fit the left handle.
 Turn left, top, left, left. The left disk finishes in a different orientation.
-Both routes check the display and the passage into the next unit.
+Both routes check the display and the passage into the next unit. The
+[opening regression](TEST_RESULTS.md#solved-eye-opening) also checks the wheel
+positions: correct hidden groups alone do not prove a clear opening.
 
 | Section and detailed rows | Required chain | Optional routes, failure and recovery |
 |---|---|---|
@@ -39,6 +73,20 @@ Both routes check the display and the passage into the next unit.
 | [C11 · Protected by the Dead](../matrix/11_protected_by_the_dead.md) · 01–36 | Cross the crypt and scaffolding, move the pole and blocks through the side rooms, keep the furnace lit and align the angel silhouettes. Retract both bars, open the timed doors and make the run. Continue through the study and pillar puzzle to the burning manor and tech room. | Verify pole retrieval, one and two weights, side gates and relic access, single correct window, expired turnstile, retry, optional pillar route, urns and the altered return through the prologue rooms. |
 
 ## Southern Mexico
+
+Track the two calendars separately. The head fits 5477; the headdress taken from the
+temple fits 6506. Aligning the linked rings is not the end: disengage, correct the
+centre, re-engage and race the bike back through the opening controlled by 5464.
+The [recorded course](../../tests/selftests/ch12_trailstart_ride_in.json) reaches
+6122, then uses the motorcycle, lower pole, rebound, upper pole and weighted ledge
+in the spike hallway. The return uses that hallway from the opposite side.
+
+In the pool, the 5547 introduction does not award the belt. The 5548 event does.
+Use the gear to reverse the screw and move the pillar, climb the hammer and take
+5496. Catching the slab makes the upper serpent jaw usable again. Releasing that
+jaw by hanging from the cable starts the rise; the escape is to the rock beside
+the neck and out to 5669. See the [saved poses](PHYSICS_VALIDATION.md#saved-mechanism-poses)
+for the two drains, screw and calendars.
 
 | Section and detailed rows | Required chain | Optional routes, failure and recovery |
 |---|---|---|

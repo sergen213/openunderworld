@@ -23,6 +23,19 @@ Value local(size_t frame, uint32_t offset) {
 Value member(int32_t uid, uint32_t offset) {
     Value v; v.kind = Value::Kind::Member; v.uid = uid; v.offset = offset; return v;
 }
+// A PC NtAnchor member holds one pointer (0x4AB320), not two consecutive words. Keep the saved
+// host UID in that word and the marker metadata beside it, outside both u16 members and DYNARRAY
+// element keys (bit 30, array < 0x4000). Ordinary anchors and old saves only have the UID.
+constexpr uint32_t kMarkerField = 0x80000000u;
+bool hasMarkerFields(const Instance& o) {
+    return !o.fields.empty() && o.fields.rbegin()->first >= kMarkerField;
+}
+bool anchorMember(const Program& program, const Member* member) {
+    return member && !std::strcmp(program.nativeName(member->typeId), "anchor");
+}
+bool uberRecord(const char* type) {
+    return !std::strcmp(type, "uberobjectcommand") || !std::strcmp(type, "uberobjectevent") || !std::strcmp(type, "uberobjectquery");
+}
 uint32_t nativeMoveSize(const ScriptType* type) {
     if (!type) return 0;
     const std::string& n = type->nativeName;
@@ -131,9 +144,8 @@ std::shared_ptr<Instance> Program::instantiate(int32_t uid, uint32_t typeId) {
             if (base == 4 && m.init) out->strings[m.offset] = m.initText;
             if (m.init && (base <= 4 || m.typeId == kInstanceRefType || channel || !std::strcmp(nativeName(m.typeId), "terraingroup")))
                 out->fields[m.offset] = channel && !m.initText.empty() ? channelId(m.initText) : *m.init;
-            // uberobjectcommand / uberobjectevent: {uber object DTP id, command / event index}
-            if (m.init && m.init2 && (!std::strcmp(nativeName(m.typeId), "uberobjectcommand") ||
-                                      !std::strcmp(nativeName(m.typeId), "uberobjectevent")))
+            // {object DTP id, index}. UberObject_Query (0x79D040 -> 0x4AB6A0) also needs the second word.
+            if (m.init && m.init2 && uberRecord(nativeName(m.typeId)))
                 out->fields[m.offset] = *m.init, out->fields[m.offset + 4u] = *m.init2;
             // A dynamic array's field is its element count (the exe's array +0x18); elements: elementOffset().
             if ((m.type & 0x8F) == kDataDynArray && !m.elements.empty() && m.offset < 0x4000) {
@@ -224,10 +236,8 @@ bool Machine::push(Instance& object, const Function& f, std::span<const Value> a
             fr.locals[l.offset] = Value::scalar((*l.init << 16) | (*l.init2 & 0xFFFF));
             continue;
         }
-        // uberobjectevent / uberobjectcommand locals {object, index} (l5_valaskjalf_entryb 7187 vt 54, l7_arctic_sea
-        // 9115's constructor): natives receive the local's value, so it holds the index.
-        if (l.init2 && (!std::strcmp(type, "uberobjectevent") || !std::strcmp(type, "uberobjectcommand") ||
-                        !std::strcmp(type, "uberobjectquery"))) {
+        // Unlike a member address, a local passes the index by value (l5_valaskjalf_entryb 7187 vt 54).
+        if (l.init2 && uberRecord(type)) {
             if (l.offset >= fr.locals.size()) fr.locals.resize(l.offset + 1);
             fr.locals[l.offset] = Value::scalar(*l.init2);
             continue;
@@ -242,9 +252,11 @@ bool Machine::push(Instance& object, const Function& f, std::span<const Value> a
         // `soundgroup` locals hold their sound category (cinematic base 3523 vt 58 / vt 60: 14, 10, 64; Runtime::soundCategories). `invslot` locals hold
         // their inventory slot (a byte, 0x778770 NtInvSlot_Assign): the cinematic base 3523 fn 10 hands three to larabase 16 (0x779480
         // Lara_SetWeaponSlotVisible), which read 0 before.
-        if (l.init && (!std::strcmp(type, "soundgroup") || !std::strcmp(type, "invslot"))) {
+        // NtInputAction_AssignByte (0x4A52C0): the low byte is the action id, not the local's offset.
+        const bool inputAction = !std::strcmp(type, "inputaction");
+        if (l.init && (inputAction || !std::strcmp(type, "soundgroup") || !std::strcmp(type, "invslot"))) {
             if (l.offset >= fr.locals.size()) fr.locals.resize(l.offset + 1);
-            fr.locals[l.offset] = Value::scalar(*l.init);
+            fr.locals[l.offset] = Value::scalar(inputAction ? *l.init & 0xFF : *l.init);
             continue;
         }
         // `damagetype` locals are constants a hit's damage class is compared with (damagetype 0): the base script of
@@ -306,6 +318,14 @@ Value Machine::read(const Value& v) const {
             if (m && (m->type & 0x0F) == 4) {
                 Value out; out.kind = Value::Kind::Constant; out.text = &o->strings[v.offset]; return out;
             }
+            if (v.offset <= UINT16_MAX && hasMarkerFields(*o) && anchorMember(*o->program, m)) {
+                const auto marker = o->fields.find(kMarkerField | v.offset);
+                if (marker != o->fields.end()) {
+                    Value out = Value::object(int32_t(load(v)));
+                    out.bits = marker->second;
+                    return out;
+                }
+            }
         }
     }
     if (v.kind == Value::Kind::Object || v.kind == Value::Kind::Constant) return v;
@@ -322,6 +342,15 @@ bool Machine::write(const Value& destination, const Value& source) {
     if (destination.kind == Value::Kind::Member) {
         auto o = resolveObject(destination);
         if (!o) return true; // the exe skips stores through a null object (MOVE cases 0x2E/0x2F)
+        if (destination.offset <= UINT16_MAX) {
+            const auto key = kMarkerField | destination.offset;
+            if (src.kind == Value::Kind::Object && src.bits) {
+                const auto* m = o->program->member(o->typeId, destination.offset);
+                if (anchorMember(*o->program, m)) o->fields[key] = src.bits;
+            } else if (hasMarkerFields(*o)) {
+                o->fields.erase(key);
+            }
+        }
         if (src.kind == Value::Kind::Constant && src.text) {
             o->strings[destination.offset] = *src.text;
             o->fields[destination.offset] = !src.text->empty();
@@ -369,6 +398,10 @@ int Machine::invoke(Instance& current, const Function& f, Value receiver, Frame&
         for (Value& a : args) a = deref(a); // natives get values, not addresses of the caller's locals (a cameraspline argument held in a local)
         NativeContext nc{type, index, receiver, args, {}};
         nc.name = current.program->nativeName(nc.typeId);
+        // l4_pool script 13982 passes its stored marker by address to 0x4A41D0, unlike a
+        // temporary marker which already arrived as an object through deref().
+        if (index == 23 && !std::strcmp(nc.name, "instance") && args.size() == 1 && args[0].kind == Value::Kind::Member)
+            args[0] = read(args[0]);
         nc.resuming = frame.nativeWait;
         if (!native_(nc)) {
             failure_ = std::string("native ") + nc.name + " fn " + std::to_string(nc.function);

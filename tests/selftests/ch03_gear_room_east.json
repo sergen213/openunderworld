@@ -10,7 +10,8 @@
     {"step": "jammed_switch", "plan": ["go 12990 -12900 60", "face 90", "press", "wait 15"], "duration": 60,
      "expect": [{"visits": ["use"]},
                 {"probe": "step.events", "has": ["use:55>55"]},
-                {"probe": "object.36.uber.0", "over": "all", "ne": 8, "note": "jammed: the mechanism does not run"}]},
+                {"probe": "object.36.uber.0", "over": "all", "ne": 8, "note": "jammed: the mechanism does not run"},
+                {"probe": "step.calls", "seq": ["36:56", "55:58"]}]},
     {"step": "to_the_pull_spot", "plan": ["go 13380 -12160 60", "face 108", "wait 1"], "duration": 40,
      "expect": [{"probe": "grapple.offered", "eq": 36},
                 {"probe": "player.pos.z", "near": 2055, "tol": 15}]},
@@ -19,13 +20,20 @@
                 {"probe": "grapple.kind", "eq": "mounted"},
                 {"probe": "object.36.uber.0", "ne": 2, "note": "roped only: the gear stays in, nothing is freed"}]},
     {"step": "pull", "input": ["0 interact 1"], "duration": 20, "until": {"probe": "grapple.attached", "eq": false},
-     "expect": [{"probe": "grapple.target", "eq": 0, "note": "locked in place: no target, she lets go"}]},
+     "expect": [{"probe": "grapple.target", "eq": 0, "note": "locked in place: no target, she lets go"},
+                {"probe": "step.sounds", "has": ["joint:36:0"]}]},
     {"step": "gear_locks", "duration": 10,
      "expect": [{"probe": "object.36.uber.1", "eq": 1},
-                {"probe": "object.36.uber.0", "eq": 2, "note": "the mechanism is free"}]},
+                {"probe": "object.36.uber.0", "eq": 2, "note": "the mechanism is free"},
+                {"probe": "object.36.uberjoint.0", "min": 512, "max": 537, "note": "the gear itself entered the lock window"}]},
     {"step": "switch", "plan": ["go 12990 -12900 60", "face 90", "press", "wait 12"], "duration": 60,
      "expect": [{"visits": ["use"]},
                 {"probe": "object.36.uber.0", "over": "any", "eq": 8, "note": "the switch's command runs the mechanism"},
-                {"probe": "player.dead", "eq": false}]}
+                {"probe": "player.dead", "eq": false},
+                {"probe": "step.calls", "seq": ["36:56", "30:62", "27:55"]},
+                {"probe": "step.events", "seq": ["use:55>55", "checkpoint:56>56"]},
+                {"probe": "step.sounds", "has": ["script:33:80"]},
+                {"probe": "object.27.uber.2", "eq": 1},
+                {"probe": "object.27.uber.3", "eq": 1}]}
   ]
 }

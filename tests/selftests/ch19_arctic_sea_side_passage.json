@@ -55,6 +55,17 @@
       ]
     },
     {
+       "step": "save_both_stowed_stones",
+      "input": ["0.2 save 1", "0.3 save 0"],
+      "duration": 1,
+      "expect": [
+        { "probe": "save.saves", "eq": 1 },
+        { "probe": "save.failed", "eq": 0 },
+        { "probe": "portable.stowed", "eq": 2 },
+        { "probe": "object.9103.graph", "eq": 2 }
+      ]
+    },
+    {
       "step": "seat_the_first_stone",
       "duration": 30,
       "until": [{"probe": "object.9137.uber.0", "eq": 1}, {"probe": "player.state", "eq": "swimunder"}],
@@ -91,6 +102,55 @@
         { "probe": "player.swimming", "eq": true },
         { "probe": "step.health_min", "min": 1 },
         { "probe": "step.teleports", "eq": 0 }
+      ]
+    },
+    {
+      "step": "restore_before_either_insertion",
+      "input": ["0.2 load 1", "0.3 load 0"],
+      "duration": 1,
+      "expect": [
+        { "probe": "save.restored", "eq": true },
+        { "probe": "save.failed", "eq": 0 },
+        { "probe": "portable.stowed", "eq": 2 },
+        { "probe": "object.9272.stowed", "eq": true },
+        { "probe": "object.9273.stowed", "eq": true },
+        { "probe": "object.9137.uber.0", "eq": 0 },
+        { "probe": "object.9136.uber.0", "eq": 0 },
+        { "probe": "object.9103.graph", "eq": 2 }
+      ]
+    },
+    {
+      "step": "swim_past_the_first_niche_and_use_the_other",
+      "plan": ["swim 10130 -40270 -23950 100", "swim 8850 -40270 -23900 100", "press", "wait 9"],
+      "duration": 30,
+      "expect": [
+        { "clips": ["hosted:4157"] },
+        { "calls": ["9121:56", "9136:55", "-2:24", "9112:57"] },
+        { "probe": "portable.9272.in", "eq": 9121 },
+        { "probe": "object.9273.stowed", "eq": true },
+        { "probe": "portable.stowed", "eq": 1 },
+        { "probe": "object.9136.uber.0", "eq": 1 },
+        { "probe": "object.9137.uber.0", "eq": 0 },
+        { "probe": "step.teleports", "eq": 0 }
+      ]
+    },
+    {
+      "step": "finish_the_pair_in_reverse_niche_order",
+      "plan": ["swim 10130 -40270 -23950 100", "press", "wait 9"],
+      "duration": 30,
+      "expect": [
+        { "clips": ["hosted:4157"] },
+        { "calls": ["9120:56", "9137:55", "-2:24", "9112:57"] },
+        { "probe": "portable.9272.in", "eq": 9121 },
+        { "probe": "portable.9273.in", "eq": 9120 },
+        { "probe": "portable.stowed", "eq": 0 },
+        { "probe": "object.9136.uber.0", "eq": 1 },
+        { "probe": "object.9137.uber.0", "eq": 1 },
+        { "probe": "object.9103.graph", "over": "all", "eq": 2 },
+        { "probe": "object.9116.uber.0", "over": "all", "eq": 0 },
+        { "probe": "world.checkpoint", "eq": 9112 },
+        { "probe": "step.teleports", "eq": 0 },
+        { "probe": "step.health_min", "min": 1 }
       ]
     }
   ]

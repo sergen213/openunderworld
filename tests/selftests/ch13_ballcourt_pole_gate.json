@@ -3,7 +3,7 @@
  "name": "ch13_ballcourt_pole_gate",
  "chapter": "13 Xibalba: the second calendar's gate: block under the wall socket, pole set in, her weight on it lifts the gate, turn, swing, fling and through (docs/matrix/13_xibalba.md C13-36 .. C13-38)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/details/xibalba13.html",
- "note": "l4_ballcourt, the yard before calendar 2. The first six steps are those of puzzle_pole_block_door (pole 6503 into lever 6502, block 6504 pushed under it, up onto the block, the standing jump to the pole: the lever slides to -600 and door 6505 rises 1200). This leg goes on as the section does: on the pole she turns from the hang along it to across it (stick towards the gate, Hpole_ParatoPerp), swings, flings herself off towards the gate (about 1550 over the yard's floor), walks through the doorway under the raised door and on into the calendar's court, where the arrival cinematic 6388 plays (its end places her: the step's two relocations are the cinematic's). What ours does not do: the original's gate comes down again once she is off the pole (the reason for the run / roll); ours leaves the lever at -600 and the door up (docs/GAMEPLAY.md Inserting a portable: the slide is [I]), so the last steps are not timed.",
+ "note": "The block supports the jump to pole 6503. Lever 6502's class-6 attachment has stops -400 and 0; -600..-350 is the script's watch, not the travel. The gate follows twice the drop. Once Lara flings off, the +70 units/s drive raises the unloaded pole. Run and roll through the closing gate before entering the calendar court.",
  "level": "l4_ballcourt",
  "spawn": [
   -20300,
@@ -52,11 +52,17 @@
      "probe": "object.6502.graph",
      "eq": 1
     },
-    {
-     "probe": "object.6502.joint",
-     "near": 0,
-     "tol": 1
-    },
+     {
+      "probe": "object.6502.joint",
+      "near": 0,
+      "tol": 0.1
+     },
+     {
+      "probe": "object.6503.pos.z",
+      "near": 4572.5,
+      "tol": 0.1,
+      "note": "the unloaded pole at the socket's upper stop"
+     },
     {
      "probe": "object.6505.body.z",
      "near": 0,
@@ -163,16 +169,22 @@
      "eq": "polehang"
     },
     {
-     "probe": "object.6502.joint",
-     "min": -601,
-     "max": -350,
-     "note": "the lever slides under her weight"
-    },
-    {
-     "probe": "object.6505.body.z",
-     "min": 700,
-     "max": 1210,
-     "note": "the door rises twice the lever's drop"
+      "probe": "object.6502.joint",
+      "near": -400,
+      "tol": 0.1,
+      "note": "her weight takes the slider to its lower stop"
+     },
+     {
+      "probe": "object.6503.pos.z",
+      "near": 4172.5,
+      "tol": 0.1,
+      "note": "the inserted pole itself descends 400"
+     },
+     {
+      "probe": "object.6505.body.z",
+      "near": 800,
+      "tol": 0.1,
+      "note": "the door rises twice the lever's drop"
     }
    ]
   },
@@ -199,8 +211,10 @@
      "note": "across the pole, facing east: the gate's side"
     },
     {
-     "probe": "object.6505.body.z",
-     "min": 1150
+      "probe": "object.6505.body.z",
+      "over": "all",
+      "near": 800,
+      "tol": 0.1
     }
    ]
   },
@@ -217,9 +231,21 @@
     },
     {
      "clips": [
-      "HPole_StartSwing"
-     ]
-    }
+       "HPole_StartSwing"
+      ]
+     },
+     {
+      "probe": "object.6502.joint",
+      "over": "all",
+      "near": -400,
+      "tol": 0.1
+     },
+     {
+      "probe": "object.6505.body.z",
+      "over": "all",
+      "near": 800,
+      "tol": 0.1
+     }
    ]
   },
   {
@@ -246,19 +272,45 @@
      "probe": "step.health_lost",
      "eq": 0
     },
-    {
-     "probe": "object.6505.body.z",
-     "min": 1150,
-     "note": "still up when she lands (ours never lowers it)"
-    }
+     {
+      "clips": ["hpole_perp_fling"]
+     },
+     {
+      "probe": "object.6502.joint",
+      "near": -354,
+      "tol": 3,
+      "note": "the unloaded pole rises about 46 units during the flight"
+     },
+     {
+      "probe": "object.6505.body.z",
+      "near": 708,
+      "tol": 6,
+      "note": "already closing at landing, still clear for the roll"
+     }
    ]
   },
   {
    "step": "through_the_gate",
    "plan": [
-    "go -18534 13814 120",
+    "run -112 1.7 drop 0.8"
+   ],
+   "duration": 3,
+   "expect": [
+    {"clips": ["ng_run_start", "ng_roll_front"]},
+    {"probe": "step.events", "has": ["cross:6518>6518"], "note": "the plane just inside the gate"},
+    {"probe": "step.teleports", "eq": 0},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "player.pos.y", "max": 13300},
+    {"probe": "object.6502.joint", "near": -231, "tol": 4},
+    {"probe": "object.6505.body.z", "over": "min", "near": 462, "tol": 8, "note": "still open as she clears the gate"}
+   ]
+  },
+  {
+   "step": "calendar_court",
+   "plan": [
     "go -17600 13000 150",
-    "go -16000 11800 300"
+    "go -16000 11800 300",
+    "wait 2"
    ],
    "duration": 40,
    "expect": [
@@ -268,12 +320,12 @@
      ],
      "note": "the calendar court's cinematic plays"
     },
-    {
-     "probe": "object.6505.body.z",
-     "over": "min",
-     "min": 1150,
-     "note": "the door was up all the way through (ours never lowers it)"
-    },
+    {"probe": "step.events", "seq": ["activate:6404>6388", "cinematicend:6388>6388", "checkpoint:6388>6388"]},
+    {"probe": "step.teleports", "eq": 2, "note": "both relocations belong to the calendar cinematic"},
+    {"probe": "object.6502.joint", "near": 0, "tol": 0.1},
+    {"probe": "object.6503.pos.z", "near": 4572.5, "tol": 0.1},
+    {"probe": "object.6505.body.z", "near": 0, "tol": 0.1, "note": "the gate shuts behind her"},
+    {"probe": "step.health_lost", "eq": 0},
     {
      "probe": "world.checkpoint",
      "eq": 6388

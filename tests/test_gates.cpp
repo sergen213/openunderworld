@@ -1517,6 +1517,57 @@ bool carries(const game::World& w, int32_t uid) {
 }
 } // namespace
 
+// The arrival cinematic parks the motorcycle at marker 5704. Ride it onto
+// one plate before solving the houses: two loads count, but cannot reveal the stairs yet.
+TEST(ProgressionReal, TraproomsParkedBikePlates) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l4_traprooms", anims,
+                  game::Spawn{{7400, -34900, 4440}, glm::radians(-135.0f)});
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    w.chapter = 4;
+    w.script().setPlayerObjects(game::chapterGear(w.chapter));
+    w.chapterLoadout(w.chapter);
+    w.announceChapter();
+    w.onCinematic = [](const std::string&, bool) {};
+    game::StickRateFilter filter(game::moveStickRate(bf).value_or(99));
+    const auto play = [&](const char* plan) {
+        auto ap = app::Autopilot::parse(plan);
+        for (int i = 0; i < 1800 && !ap.done() && !ap.failed(); ++i) {
+            auto a = ap.step(i, w);
+            a.move = filter.step(a.move, 0.5f);
+            w.tick(a);
+        }
+        EXPECT_FALSE(ap.failed()) << ap.failure();
+        return ap.done() && !ap.failed();
+    };
+    for (int i = 0; i < 240; ++i) w.tick({});
+    ASSERT_TRUE(play("engage 5482\npress\nwait 4\n"));
+    ASSERT_TRUE(play("ride 10169 -33580 320 .48 750 .45\nhold jump 2\n"));
+    const auto check = [&](int north, int south) {
+        for (auto uid : {5717, 5718, 5701}) {
+            const auto* o = w.script().find(uid);
+            ASSERT_TRUE(o && o->script);
+            const int expected = uid == 5717 ? north : uid == 5718 ? south : north + south;
+            EXPECT_EQ(o->script->fields[uid == 5701 ? 304 : 124], unsigned(expected)) << uid;
+        }
+    };
+    ASSERT_TRUE(w.ridden());
+    check(0, 1);
+    ASSERT_TRUE(play("wait .9\npress\nwait 4\ngo 10169 -32122 90\nwait 2\n"));
+    ASSERT_FALSE(w.ridden());
+    check(1, 1);
+    const auto saved = save::serialize(save::capture(w));
+    save::apply(save::parse(saved), w);
+    ASSERT_TRUE(play("wait .5\n"));
+    check(1, 1);
+    ASSERT_TRUE(play("engage 5482\npress\nwait 2.5\nhold forward 1\nhold jump 2\n"));
+    ASSERT_TRUE(w.ridden());
+    check(0, 0);
+}
+
 // l4_traprooms seal 5701: with the seal raised (sticky +268) and the four trap rooms done (sticky int +240 = 4), plates
 // 5717 / 5718 each set their sticky +124 and hear of it in vt 6 (sticky notification), which counts them on the seal
 // (+304) and runs its vt 58: both held opens it (seal sticky +20 of the unit's globals, modifiable +64). Lara stands on
@@ -1959,6 +2010,13 @@ TEST(ProgressionReal, TempleRevealReopens) {
         if (temple->graph->state != states.back()) states.push_back(temple->graph->state);
     }
     EXPECT_EQ(states, (std::vector<int>{0, 3, 5, 6, 7}));
+    // Transition 6 calls 5477 vt 56 even on this key-only route. Query 5 (s9 == 3) must
+    // reject the unsolved dial. Query 0 (s7 == 1) would incorrectly release it with command 6.
+    const auto dial = w.uberState(5477);
+    ASSERT_TRUE(dial && dial->size() > 9);
+    EXPECT_EQ((*dial)[7], 1u);
+    EXPECT_EQ((*dial)[9], 1u);
+    EXPECT_EQ((*dial)[1], 0u) << "the exit switch cannot unlock the headless jaguar";
     const auto open = w.script().pose(*temple);
     ASSERT_TRUE(open);
     EXPECT_TRUE(std::ranges::any_of(std::views::iota(size_t(0), open->size()), [&](size_t i) { return moved((*open)[i], closed[i]); }))
@@ -2193,17 +2251,32 @@ void alignBhogavatiMirrors(game::World& w) {
     w.script().onCall = [&](int32_t from, int32_t to, int16_t vt) {
         if ((from == 2072 || from == 2073) && to == 2057) calls.push_back(vt);
     };
+    // Entering slide range 4 starts 1 -> 2. Its unanimated transition finishes on the next
+    // section update (0x4D7550), so check the unlocked hinge on the first turn input, not mid-slide.
+    const auto startTurn = [&](int uid, float lo, float hi) {
+        const float slide = w.uberJoint(uid, 1)->x;
+        EXPECT_GE(slide, lo);
+        EXPECT_LT(slide, hi);
+        EXPECT_NEAR(glm::degrees(w.uberJoint(uid, 0)->x), -90.0f, 0.5f);
+        game::Actions turn;
+        turn.interact = true;
+        turn.move = {1, 0};
+        w.tick(turn);
+        EXPECT_EQ(w.player().state().state, game::State::Block);
+        EXPECT_EQ((*w.uberState(uid))[1], 2u);
+    };
     place(w, {-19160, 41087, -2348}, glm::pi<float>());
     runInput(w, 6);
     ASSERT_EQ(w.engaged().uid, 2073);
     ASSERT_TRUE(moveMirror(w, 2073, {0, 1}, 1, 1263));
-    EXPECT_EQ((*w.uberState(2073))[1], 2u);
+    startTurn(2073, 1254.74f, 1273.7f);
     EXPECT_LT(w.player().state().pos.x, -21100.0f) << "the turned slide carries her, too";
     EXPECT_TRUE(calls.empty());
     // Clockwise via -240 instead of counterclockwise via +120. The watch sees the same sector.
     ASSERT_TRUE(moveMirror(w, 2073, {1, 0}, 0, -240));
     runInput(w, 70);
     EXPECT_EQ((*w.uberState(2073))[1], 9u);
+    EXPECT_NEAR(glm::degrees(w.uberJoint(2073, 0)->x), -240.0f, 0.5f);
     EXPECT_NEAR(w.uberJoint(2073, 1)->x, 1264.22f, 1.0f);
     EXPECT_EQ(calls, std::vector<int16_t>{59});
     place(w, {-21000, 39750, -2348}, glm::radians(60.0f));
@@ -2212,10 +2285,13 @@ void alignBhogavatiMirrors(game::World& w) {
     ASSERT_TRUE(moveMirror(w, 2072, {1, 0}, 0, -90));
     EXPECT_EQ((*w.uberState(2072))[1], 8u);
     ASSERT_TRUE(moveMirror(w, 2072, {0, 1}, 1, 2527));
-    EXPECT_EQ((*w.uberState(2072))[1], 2u);
+    startTurn(2072, 2518.96f, 2537.93f);
+    EXPECT_EQ(calls, std::vector<int16_t>{59}) << "the second fan has not turned into its beam yet";
     ASSERT_TRUE(moveMirror(w, 2072, {1, 0}, 0, -61));
     runInput(w, 70);
     EXPECT_EQ((*w.uberState(2072))[1], 9u);
+    EXPECT_NEAR(glm::degrees(w.uberJoint(2072, 0)->x), -61.0f, 0.5f);
+    EXPECT_NEAR(w.uberJoint(2072, 1)->x, 2528.45f, 1.0f);
     EXPECT_EQ(calls, (std::vector<int16_t>{59, 61}));
     w.script().onCall = {};
     // Both mirrors and the crystal are ready. Neither hand received a gem, so there is no light.
@@ -2230,6 +2306,43 @@ TEST(ProgressionReal, BhogavatiMirrorTracksAndAlignment) {
     // Mechanics only. The full room fixture below includes generators, carried gems and both arms.
     auto wp = bhogavatiWorld(bf, false);
     alignBhogavatiMirrors(*wp);
+}
+
+TEST(ProgressionReal, BhogavatiPanTestsTheJumpProxyNotTheFeet) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = bhogavatiWorld(bf, false);
+    auto& w = *wp;
+    const auto pan = w.collision().groundProbe({-25466, 43977, 2000}, 1000, collision::kPlayerRayObjectMask);
+    ASSERT_TRUE(pan && pan->dynamic >= 0);
+    ASSERT_EQ(w.collision().dynamics[pan->dynamic].id, 2063);
+    game::PlayerState jump;
+    jump.state = game::State::Jump;
+    jump.clip = "NG_InAir_Feet_Forward_stage1";
+    jump.jumpQuery = 1;
+    jump.jumpTime = 0.5f;
+    jump.runJump = true;
+    // At the rim a running jump can put the feet 67 below the pan while the proxy clears it.
+    jump.pos = pan->point - vec3(0, 0, 67);
+    w.restore(jump, 0, 0);
+    uint32_t contact = 0;
+    ASSERT_TRUE(w.waterNative(2063, "larabase", 6, {}, contact));
+    EXPECT_EQ(contact, 0u);
+    // A plate driven into the torso still registers a deep contact.
+    jump.pos = pan->point - vec3(0, 0, 315);
+    w.restore(jump, 0, 0);
+    ASSERT_TRUE(w.waterNative(2063, "larabase", 6, {}, contact));
+    EXPECT_GT(contact, 0u);
+    // The upright proxy begins 141.6 above the feet. Even a quarter-unit
+    // penetration is one to the script, not rounded down to no contact.
+    place(w, pan->point - vec3(0, 0, 141.85f), 0);
+    ASSERT_TRUE(w.waterNative(2063, "larabase", 6, {}, contact));
+    EXPECT_EQ(contact, 1u);
+    const auto saved = save::serialize(save::capture(w));
+    place(w, pan->point, 0);
+    save::apply(save::parse(saved), w);
+    ASSERT_TRUE(w.waterNative(2063, "larabase", 6, {}, contact));
+    EXPECT_EQ(contact, 1u);
 }
 
 TEST(ProgressionReal, BhogavatiOppositePanBeforeArmStops) {
@@ -2268,6 +2381,89 @@ TEST(ProgressionReal, BhogavatiOppositePanBeforeArmStops) {
     EXPECT_EQ((*w.uberState(2063))[0], 5u);
     EXPECT_EQ((*w.uberState(2060))[0], 2u);
     EXPECT_TRUE(w.script().failures().empty());
+}
+
+TEST(ProgressionReal, SerpentChinLoadsValveOnlyWhenSuspended) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = receptacleWorld(bf, "l4_pool");
+    auto& w = *wp;
+    w.chapter = 4;
+    const auto depth = [&] {
+        uint32_t bits = 0;
+        EXPECT_TRUE(w.waterNative(5608, "watervolumebase", 4, {}, bits));
+        return std::bit_cast<float>(bits);
+    };
+    // Isolate the cable from the pillar route. First close the valve with the pole.
+    place(w, {-6302, -245, 2844}, 0);
+    runInput(w, 90);
+    place(w, {-2383, 1650, 3466}, -glm::half_pi<float>());
+    runInput(w, 210);
+    ASSERT_EQ(w.player().state().state, game::State::PoleHang);
+    game::Actions drop;
+    drop.drop = true;
+    w.tick(drop);
+    // Start the throw directly below the ring. The co-located revisit head has not been born.
+    const auto chin = w.grappleTargetNow(5612);
+    ASSERT_TRUE(chin && w.uberJoint(5612, 0));
+    EXPECT_FALSE(w.grappleTargetNow(5633));
+    place(w, chin->sight - vec3(0, 90, 1450), glm::half_pi<float>());
+    game::Actions hook;
+    hook.grapple = true;
+    w.tick(hook);
+    runInput(w, 26);
+    ASSERT_EQ(w.player().state().grappleContact(), 5612);
+    const float draining = depth();
+    game::Actions jump;
+    jump.jump = true;
+    w.tick(jump);
+    runInput(w, 10);
+    EXPECT_NEAR(glm::degrees(w.uberJoint(5612, 0)->x), -20, 0.1f);
+    EXPECT_LT(depth(), draining);
+    runInput(w, 80);
+    ASSERT_EQ(w.player().state().state, game::State::GrappleSwing);
+    EXPECT_NEAR(glm::degrees(w.uberJoint(5612, 0)->x), 0, 0.2f);
+    const float filling = depth();
+    runInput(w, 60);
+    EXPECT_GT(depth(), filling + 20);
+    // The same intro must resolve when a script really does birth it.
+    w.script().birth(5633);
+    w.tick({});
+    EXPECT_TRUE(w.grappleTargetNow(5633));
+}
+
+TEST(ProgressionReal, SerpentPoleClosesGooValve) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = receptacleWorld(bf, "l4_pool");
+    auto& w = *wp;
+    w.chapter = 4;
+    const auto depth = [&] {
+        uint32_t bits = 0;
+        EXPECT_TRUE(w.waterNative(5608, "watervolumebase", 4, {}, bits));
+        return std::bit_cast<float>(bits);
+    };
+    // Approach trigger 5626 extends the pole but does not load the hinge.
+    place(w, {-6302, -245, 2844}, 0);
+    runInput(w, 90);
+    ASSERT_TRUE(w.uberJoint(5612, 0));
+    EXPECT_NEAR(w.uberJoint(5612, 0)->x, 0, 0.002f);
+    ASSERT_NEAR(depth(), 2022.5f, 1);
+    // Catch the extended pole beside the first head, outside the hint volume.
+    place(w, {-2383, 1650, 3466}, -glm::half_pi<float>());
+    runInput(w, 60);
+    ASSERT_EQ(w.player().state().state, game::State::PoleHang);
+    EXPECT_NEAR(glm::degrees(w.uberJoint(5612, 0)->x), -20, 0.1f);
+    EXPECT_NEAR(w.player().state().pos.z, 3202, 5);
+    game::Actions release;
+    release.drop = true;
+    runInput(w, 30, release);
+    EXPECT_NE(w.player().state().state, game::State::PoleHang);
+    const float releasing = depth();
+    EXPECT_LT(releasing, 2022);
+    runInput(w, 90);
+    EXPECT_LT(depth(), releasing - 100);
+    EXPECT_NEAR(glm::degrees(w.uberJoint(5612, 0)->x), -20, 0.1f);
 }
 
 TEST(ProgressionReal, BhogavatiPoleLoadsScaleUntilRelease) {
@@ -2358,11 +2554,15 @@ void raiseBhogavatiRightHand(game::World& w) {
     EXPECT_EQ(w.heldPortable(), 2388) << "0x51 takes the gem from inventory first";
     EXPECT_EQ(graphStateId(w, 2388), 5);
     EXPECT_FALSE(w.script().find(2388)->hidden);
+    EXPECT_EQ(w.uberHiddenGroups(2060, -1), 2u) << "the hand's gem is still hidden";
     runInput(w, 220);
     ASSERT_EQ(w.insertedIn(2388), 2060);
     EXPECT_EQ(graphStateId(w, 2388), 4);
     EXPECT_EQ(w.stowedPortables(), std::vector<int32_t>{2398});
-    EXPECT_FALSE(w.script().find(2388)->hidden);
+    EXPECT_EQ(w.heldPortable(), 0);
+    EXPECT_TRUE(w.script().find(2388)->hidden) << "retire the carried mesh, not the attachment";
+    EXPECT_FALSE(w.script().find(2060)->hidden);
+    EXPECT_EQ(w.uberHiddenGroups(2060, -1), 0u) << "section 0 reveals the hand's gem";
     ASSERT_EQ(w.engagementCentres(2388, 4).size(), 1u);
     EXPECT_NEAR(w.engagementCentres(2388, 4).front().z, 5055, 4);
     EXPECT_NE(w.engaged().uid, 2388) << "a socketed gem does not have a removal path";
@@ -2372,6 +2572,8 @@ void raiseBhogavatiRightHand(game::World& w) {
     place(w, {-25800, 45003, 2250}, 0);
     runInput(w, 1246);
     EXPECT_EQ((*w.uberState(2060))[0], 2u);
+    EXPECT_TRUE(w.script().find(2388)->hidden);
+    EXPECT_EQ(w.uberHiddenGroups(2060, -1), 0u) << "the raised hand keeps the gem visible";
     ASSERT_EQ(w.engagementCentres(2388, 4).size(), 1u);
     EXPECT_NEAR(w.engagementCentres(2388, 4).front().z, 8616, 4);
     EXPECT_TRUE(w.script().failures().empty());
@@ -2458,12 +2660,16 @@ TEST(ProgressionReal, BhogavatiCageAndBothBeams) {
     place(w, {-16153, 49450, 4620}, glm::half_pi<float>());
     runInput(w, 32);
     ASSERT_EQ(w.engaged().uid, 2059);
+    EXPECT_EQ(w.uberHiddenGroups(2059, -1), 2u);
     game::Actions use;
     use.interact = true;
     w.tick(use);
     runInput(w, 280);
     ASSERT_EQ(w.insertedIn(2398), 2059);
     EXPECT_EQ(graphStateId(w, 2398), 4);
+    EXPECT_TRUE(w.script().find(2398)->hidden);
+    EXPECT_FALSE(w.script().find(2059)->hidden);
+    EXPECT_EQ(w.uberHiddenGroups(2059, -1), 0u);
     EXPECT_EQ(graphStateId(w, 2056), 0) << "the last beam is still off";
     EXPECT_TRUE(w.stowedPortables().empty());
     int reveals = 0;
@@ -2496,6 +2702,78 @@ TEST(ProgressionReal, BhogavatiCageAndBothBeams) {
     EXPECT_EQ(w.insertedIn(2398), 2059);
     EXPECT_EQ(reveals, 1) << "checkpoint load must not play the completion again";
     EXPECT_EQ(w.respawns(), 0u);
+}
+
+// C10-06 isolated mechanism: place Lara in catch range, not on the approach from the bridge.
+// No joint samples or script calls: the real pole, its load and the two exit watches drive the gate.
+TEST(ProgressionReal, MaproomPoleCarriesLaraToFlushGate) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = receptacleWorld(bf, "l2_maproom");
+    auto& w = *wp;
+    ASSERT_EQ(w.insertedIn(2665), 2664);
+    ASSERT_TRUE(w.script().find(2664) && w.script().find(2664)->joint);
+    ASSERT_TRUE(w.uberSectionState(2666, 0));
+    const auto position = [](const game::World& world) { return world.script().find(2664)->joint->position; };
+    const auto inside = [&](int id) {
+        return std::ranges::any_of(w.script().find(2664)->joint->ranges, [id](const auto& r) { return r.id == id && r.inside; });
+    };
+    runInput(w, 150);
+    ASSERT_NEAR(position(w), 2000, 0.1f);
+    ASSERT_TRUE(inside(9) && inside(4));
+    ASSERT_EQ(w.uberSectionState(2666, 0)->state, 0u);
+    const int grip = w.markupIndex("@2665", 0);
+    ASSERT_GE(grip, 0);
+    const auto& pole = w.collision().markup.at(size_t(grip));
+    ASSERT_EQ(pole.type, 6);
+    ASSERT_EQ(pole.points.size(), 2u);
+    const vec3 mid = (pole.points[0] + pole.points[1]) * 0.5f;
+    const vec3 along = glm::normalize(pole.points[1] - pole.points[0]);
+    place(w, mid + vec3(-along.y, along.x, 0) * 17.0f + vec3(0, 0, -594.0f), std::atan2(along.x, -along.y));
+    const auto& s = w.player().state();
+    for (int i = 0; i < 60 && s.state != game::State::PoleHang; ++i) w.tick({});
+    ASSERT_EQ(s.state, game::State::PoleHang);
+    ASSERT_EQ(s.ledge, grip);
+    const float start = s.pos.z;
+    bool opened = false;
+    w.script().onCall = [&](int32_t from, int32_t to, int16_t vt) {
+        if (from == 2664 && to == 2666 && vt == 55) opened = true;
+    };
+    for (int i = 0; i < 360 && position(w) > 1400; ++i) w.tick({});
+    ASSERT_LT(position(w), 1800);
+    ASSERT_GT(position(w), 800);
+    ASSERT_FALSE(inside(9));
+    ASSERT_TRUE(inside(4));
+    ASSERT_FALSE(opened);
+    EXPECT_LT(s.pos.z, start - 150);
+    const auto bytes = save::serialize(save::capture(w));
+    auto restored = receptacleWorld(bf, "l2_maproom");
+    ASSERT_NO_THROW(save::apply(save::parse(bytes), *restored));
+    ASSERT_EQ(restored->player().state().state, game::State::PoleHang);
+    ASSERT_EQ(restored->player().state().ledge, restored->markupIndex("@2665", 0));
+    ASSERT_NEAR(position(*restored), position(w), 0.01f);
+    for (int i = 0; i < 360 && position(w) > 750.1f; ++i) {
+        w.tick({});
+        restored->tick({});
+        ASSERT_EQ(s.state, game::State::PoleHang);
+        ASSERT_NEAR(position(*restored), position(w), 0.01f) << i;
+        ASSERT_EQ(opened, position(w) < 800) << i;
+    }
+    ASSERT_NEAR(position(w), 750, 0.1f);
+    EXPECT_FALSE(inside(4));
+    EXPECT_NEAR(w.collision().markup.at(size_t(grip)).points[0].z, mid.z - 1250, 1.0f);
+    for (auto* world : {&w, restored.get()}) {
+        EXPECT_EQ(world->script().find(2665)->engagement, 2);
+        game::Actions release;
+        release.drop = true;
+        world->tick(release);
+        ASSERT_NE(world->player().state().state, game::State::PoleHang);
+        runInput(*world, 540);
+        EXPECT_NEAR(position(*world), 2000, 0.1f);
+        ASSERT_TRUE(world->uberSectionState(2666, 0));
+        EXPECT_NE(world->uberSectionState(2666, 0)->state, 0u);
+        EXPECT_TRUE(world->script().failures().empty());
+    }
 }
 
 // l5_valaskjalf_entryb pole-hole lever 7189 (ar_uo_phole_lever) and pole 7190 (ar_pt_pole_a): carried to the lever and
@@ -2574,6 +2852,8 @@ TEST(ProgressionReal, PoleHoleLeverOpensRewardDoor) {
     EXPECT_LE(lever()->joint->position, -474.0f);
     EXPECT_EQ(doorCalls, std::set<int16_t>{57}) << "vt 34: \"Lever is trying to open the door\"";
     EXPECT_EQ(s.state, game::State::PoleHang) << "she rides the pole down";
+    runInput(w, 60);
+    EXPECT_NEAR(lever()->joint->position, -553, 0.1f);
     // Removal: from the floor below, interact takes the pole out (its pick-up record, kind 4 r 869 around marker 20).
     ASSERT_TRUE(interactFrom(w, engageSpots(bf, w, *w.script().find(7190), 4), [&] { return w.heldPortable() == 7190; }));
     EXPECT_EQ(w.insertedIn(7190), 0);
@@ -2628,7 +2908,7 @@ TEST(ProgressionReal, BallcourtPoleLeverOpensDoor) {
     for (int i = 0; i < 60 && s.state != game::State::PoleHang; ++i) w.tick({});
     ASSERT_EQ(s.state, game::State::PoleHang);
     for (int i = 0; i < 180; ++i) w.tick({});
-    EXPECT_LE(lever()->joint->position, -350.0f);
+    EXPECT_NEAR(lever()->joint->position, -400, 0.1f);
 
     for (const int32_t uid : {6502, 6503, 6505})
         for (const auto& [key, n] : w.script().failures()) EXPECT_NE(key.first, uid) << key.second;
@@ -2789,6 +3069,69 @@ TEST(ProgressionReal, ReceptaclesTakeTheirPortables) {
     }
 }
 
+// The loose pickup sphere also reaches the free end. Only the mounted pole's kind-5
+// cylinder at the wall permits a hanging removal (S623 / S652 T1150 -> S629).
+TEST(ProgressionReal, HangingPoleRemovalSurvivesReload) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = receptacleWorld(bf, "l3_chapel");
+    auto& w = *wp;
+    const int grip = w.markupIndex("@4823", 0);
+    ASSERT_GE(grip, 0);
+    const auto& points = w.collision().markup.at(size_t(grip)).points;
+    ASSERT_EQ(points.size(), 2u);
+    const vec3 along = glm::normalize(points[1] - points[0]);
+    const vec3 catchAt = glm::mix(points[0], points[1], 0.8f);
+    place(w, catchAt + vec3(-along.y, along.x, 0) * 17.0f + vec3(0, 0, -594), std::atan2(along.x, -along.y));
+    runInput(w, 120);
+    const auto& s = w.player().state();
+    ASSERT_EQ(s.state, game::State::PoleHang);
+    ASSERT_EQ(s.ledge, grip);
+    game::Actions use;
+    use.interact = true;
+    w.tick(use);
+    EXPECT_EQ(s.state, game::State::PoleHang);
+    EXPECT_EQ(w.insertedIn(4823), 4824);
+    game::Actions shuffle;
+    for (int i = 0; i < 180; ++i) {
+        shuffle.move = {-std::cos(w.stickYaw()), std::sin(w.stickYaw())};
+        w.tick(shuffle);
+    }
+    runInput(w, 65);
+    ASSERT_EQ(s.clip, "hpole_IdleHangPara");
+    ASSERT_EQ(w.engaged().uid, 4823);
+    w.tick(use);
+    const auto* def = w.portableDef("ma_pt_pole_a");
+    ASSERT_TRUE(def && def->clip("hosted_remove_high"));
+    ASSERT_EQ(s.clip, *def->clip("hosted_remove_high"));
+    runInput(w, 25);
+    ASSERT_EQ(w.insertedIn(4823), 4824);
+    auto restored = receptacleWorld(bf, "l3_chapel");
+    save::apply(save::parse(save::serialize(save::capture(w))), *restored);
+    for (auto* world : {&w, restored.get()}) {
+        SCOPED_TRACE(world == &w ? "uninterrupted" : "reloaded before removal");
+        runInput(*world, 13); // frame 19 of the 30 Hz clip, one frame before event 0x50
+        ASSERT_EQ(world->heldPortable(), 0);
+        ASSERT_EQ(world->insertedIn(4823), 4824);
+        runInput(*world, 3);
+        ASSERT_EQ(world->heldPortable(), 4823);
+        EXPECT_EQ(world->insertedIn(4823), 0);
+    }
+    auto carrying = receptacleWorld(bf, "l3_chapel");
+    save::apply(save::parse(save::serialize(save::capture(w))), *carrying);
+    for (auto* world : {&w, restored.get(), carrying.get()}) {
+        SCOPED_TRACE(world == &w ? "uninterrupted" : world == restored.get() ? "reloaded before removal" : "reloaded after removal");
+        const auto& player = world->player().state();
+        for (int i = 0; i < 30 && player.state == game::State::Use; ++i) world->tick({});
+        // A stale grip from the world being replaced would catch Lara a second time during this drop.
+        EXPECT_EQ(player.state, game::State::Fall);
+        runInput(*world, 120);
+        EXPECT_EQ(player.state, game::State::Idle);
+        EXPECT_NEAR(player.pos.z, -5057, 5);
+        EXPECT_EQ(world->heldPortable(), 4823);
+    }
+}
+
 // Taking an inserted pole out plays its remove clip (lara.drm S1309, property 213 key 8 -> the pole's `hosted_remove`
 // pattern) and the pole leaves the hole at the clip's event 0x50 (frame 18: tru.exe 0x716F30 Player_HandleAnimEvent -> message 0x186), not at the
 // press. l2_puzzleroom pole 2967 in hole 2969.
@@ -2940,19 +3283,34 @@ TEST(ProgressionReal, PoseType2StandsOffTheContactFace) {
 
 // l4_traprooms seal 5701 (ca_ani_traproom_seal_b): four kind-5 records, one per key (segments 11-14 need the dark,
 // blade, fire and crusher room keys); the insert calls its vt 49 (instance prototype 67) with the record's segment,
-// which sets that room's sticky (11 dark +156 ... 14 crusher +212) [O bytecode].
+// which sets that room's sticky and after a wait calls only the matching throne's vt 57 [O type 14803].
 TEST(ProgressionReal, TraproomSealTakesTheRoomKeys) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
     auto wp = receptacleWorld(bf, "l4_traprooms");
     auto& w = *wp;
     const auto* seal = w.script().find(5701);
-    ASSERT_TRUE(seal && w.script().find(5880) && seal->script); // 5880: ca_pt_dark_room_key
-    // The room keys lie in the trap rooms (not reachable by teleport here): the insert as the engine posts it.
-    w.script().insertPortable(5880, 5701, 11); // its graph takes 0x20 only once the seal has risen (state 1)
-    for (int i = 0; i < 30; ++i) w.tick({});
-    const auto& f = w.script().find(5701)->script->fields;
-    EXPECT_TRUE(f.contains(156) && f.at(156) != 0) << "vt 49(11, 5): the dark room sticky";
+    ASSERT_TRUE(seal && seal->script);
+    struct Slot { int key, segment, sticky, throne; };
+    const Slot slots[] = {{5880, 11, 156, 5712}, {5878, 12, 128, 5709}, {5881, 13, 184, 5710}, {5879, 14, 212, 5711}};
+    std::vector<int32_t> releases;
+    w.script().onCall = [&](int32_t, int32_t to, int16_t vt) {
+        if (vt == 57 && to >= 5709 && to <= 5712) releases.push_back(to);
+    };
+    // Only the insertion callback, not fetching the keys or raising the seal (graph state 1).
+    for (const auto& slot : slots) {
+        SCOPED_TRACE(slot.segment);
+        ASSERT_TRUE(w.script().find(slot.key));
+        releases.clear();
+        w.script().insertPortable(slot.key, 5701, slot.segment);
+        for (int i = 0; i < 30; ++i) w.tick({});
+        const auto& f = w.script().find(5701)->script->fields;
+        for (const auto& other : slots)
+            EXPECT_EQ(f.contains(other.sticky) && f.at(other.sticky) != 0, other.segment <= slot.segment) << other.segment;
+        EXPECT_TRUE(releases.empty()) << "the throne is still locked during the scripted wait";
+        for (int i = 30; i < 4 * 60; ++i) w.tick({});
+        EXPECT_EQ(releases, std::vector<int32_t>{slot.throne});
+    }
 }
 
 // The four keys of the trap houses (ca_pt_blade / crush / dark / fire_room_key, l4_traprooms 5878-5881) are portables
@@ -3707,6 +4065,8 @@ TEST(ProgressionReal, TempleHeadToppledByTheRopeBend) {
     for (int i = 0; i < 10; ++i) w.tick({});
     EXPECT_TRUE(w.script().find(5236)->loose) << "the bend enables the head";
     EXPECT_LT(glm::distance(head(), head0), 10.0f) << "the bend alone leaves it on its pillar";
+    EXPECT_TRUE(w.script().unintroduced(4975)) << "the rope alone must not enable the landing checkpoint";
+    EXPECT_TRUE(w.script().unintroduced(5250)) << "bats wait for the floor";
     game::Actions tug;
     tug.interact = true;
     const auto tap = [&] { // 0.2 s held, 0.3 s let go
@@ -3728,6 +4088,9 @@ TEST(ProgressionReal, TempleHeadToppledByTheRopeBend) {
     EXPECT_LT(head().z, 1700.0f) << "it left its pillar and went down through the floor (1652)";
     EXPECT_GT(head().y, head0.y + 300.0f) << "to the north";
     EXPECT_EQ(w.breakablePhase(5234), game::World::BreakPhase::Broken) << "plane 5247 saw it cross: the floor broke";
+    EXPECT_TRUE(w.script().born(4975)) << "the sound cue armed the break monitor without a mixer";
+    EXPECT_TRUE(w.script().unintroduced(4976)) << "the unused upper marker stays dormant";
+    for (int uid = 5250; uid <= 5254; ++uid) EXPECT_TRUE(w.script().born(uid)) << uid;
 }
 
 namespace {
@@ -4291,6 +4654,33 @@ TEST(ProgressionReal, TombGateNeedsBothBlocksAndThePull) {
     EXPECT_LT(glm::length(vec2(w.player().state().pos - p221)), 150.0f) << "she stood on the pad throughout";
     for (const int32_t uid : {45, 69, 70, 221, 222})
         for (const auto& [key, n] : w.script().failures()) EXPECT_NE(key.first, uid) << key.second;
+}
+
+// Isolated return fixture: seed the old switch/door and the remote story
+// flag. The waiting retail dispatcher must do the reset, and only once.
+TEST(ProgressionReal, ManorReturnResetsBedroomOnce) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = receptacleWorld(bf, "l3_main_bedroom");
+    auto& w = *wp;
+    auto slot = w.script().serialize();
+    slot["4525"]["state"] = 2;
+    slot["4520"]["state"] = 2;
+    slot["boolProperties"].push_back({{4520, 11165}, true});
+    slot["boolProperties"].push_back({{4086, 10817}, true});
+    w.script().restore(slot);
+    ASSERT_EQ(w.script().find(4525)->state, 2);
+    runInput(w, 330);
+    EXPECT_EQ(w.script().memberBits(4527, 120), 1u);
+    EXPECT_EQ(w.script().find(4525)->state, 0);
+    EXPECT_EQ(w.script().find(4520)->state, 0);
+    EXPECT_TRUE(w.uberJoint(4526, 1));
+    slot = w.script().serialize();
+    slot["4525"]["state"] = 2;
+    w.script().restore(slot);
+    runInput(w, 330);
+    EXPECT_EQ(w.script().find(4525)->state, 2);
+    for (const auto& [key, n] : w.script().failures()) EXPECT_NE(key.first, 4527) << key.second;
 }
 
 // Prologue ring door (C01-07; l3_main_bedroom 4526, ma_uo_bedroom_door) [O data]: the ring is model 0's grapple feature
@@ -5340,6 +5730,138 @@ TEST(ProgressionReal, XibalbaPlannerPointSurvivesLoad) {
     const auto body = loaded->physics().ragdoll(5927);
     ASSERT_TRUE(body && !body->frames.empty());
     EXPECT_LT(glm::distance(vec3(body->frames.front()[3]), marker), 500.0f);
+}
+
+TEST(ProgressionReal, ValaskjalfFallingBridgeReleasesIndividualSlabs) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    // Stand in volume 7010 on the first pair of slabs. Its script progressively releases
+    // the floor behind a runner; a single loose body would take the far landing with it.
+    game::World w(game::UnitLoader([&](const std::string& n) { return game::loadUnitData(bf, n); }), "l5_valaskjalf", anims,
+                  game::Spawn{{5368, -86600, -8180}, 0});
+    w.script().setBigfile(&bf);
+    w.tick({});
+    const auto* bridge = w.script().find(6974);
+    ASSERT_NE(bridge, nullptr);
+    const vec3 top = bridge->pos + vec3(0, 0, 632);
+    const auto supports = [&](float y) {
+        return w.collision().raycast(top + vec3(0, y, 100), {0, 0, -1}, 120).has_value();
+    };
+    ASSERT_TRUE(supports(1145));
+    ASSERT_TRUE(supports(1750));
+    ASSERT_TRUE(supports(-2528));
+    for (int i = 0; i < 160 && supports(1750); ++i) w.tick({});
+    ASSERT_LT(w.script().find(6974)->offset.z, -20.0f);
+    ASSERT_FALSE(supports(1750));
+    ASSERT_TRUE(supports(-2528));
+    const auto falling = save::serialize(save::capture(w));
+    w.tick({});
+    const auto motion = w.uberSectionBody(6974, 1);
+    ASSERT_TRUE(motion);
+    EXPECT_LT((*motion)[3].z, -20.0f);
+    save::apply(save::parse(falling), w);
+    w.tick({});
+    const auto restored = w.uberSectionBody(6974, 1);
+    ASSERT_TRUE(restored);
+    EXPECT_NEAR((*restored)[3].z, (*motion)[3].z, 0.1f);
+    EXPECT_FALSE(supports(1750));
+    EXPECT_TRUE(supports(-2528));
+    for (int i = 0; i < 240 && supports(-2528); ++i) w.tick({});
+    EXPECT_FALSE(supports(-2528));
+}
+
+// The two banded stones ride opposite markers on a pair whose initial graph clip loops by itself.
+// Its script has no modifiable or animated field. Both usable handholds must still travel.
+TEST(ProgressionReal, ValaskjalfBandedCounterweightsTravel) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = receptacleWorld(bf, "l5_valaskjalf");
+    const int left = w->markupIndex("@6953", 0), right = w->markupIndex("@6954", 0);
+    ASSERT_GE(left, 0);
+    ASSERT_GE(right, 0);
+    const auto height = [&](int i) { return w->collision().markup.at(size_t(i)).points.at(0).z; };
+    const float z0 = height(left), z1 = height(right);
+    for (int i = 0; i < 600; ++i) {
+        w->tick({});
+        const float dl = height(left) - z0, dr = height(right) - z1;
+        if ((dl > 1000 && dr < -1000) || (dl < -1000 && dr > 1000)) return;
+    }
+    FAIL() << "The banded handholds never exchanged height";
+}
+
+// The upper gear shafts rotate on their powered hinge. The later jammed set has the same
+// motor, but its startup script locks the joint until the gear sends vt 54.
+TEST(ProgressionReal, ValaskjalfGearShaftsRespectTheJam) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = receptacleWorld(bf, "l5_valaskjalf");
+    const int first = w->markupIndex("@6983", 0), jammed = w->markupIndex("@6984", 0);
+    ASSERT_GE(first, 0);
+    ASSERT_GE(jammed, 0);
+    const auto bar = [&](int i) { return w->collision().markup.at(size_t(i)).points.at(0); };
+    const vec3 a = bar(first), b = bar(jammed);
+    runInput(*w, 120);
+    EXPECT_GT(glm::distance(bar(first), a), 300.0f);
+    EXPECT_LT(glm::distance(bar(jammed), b), 1.0f);
+    w->script().call(6984, 54);
+    runInput(*w, 120);
+    EXPECT_GT(glm::distance(bar(jammed), b), 300.0f);
+}
+
+// Angle watch 45..180 on the powered hinge. The block physically arrests it: merely waiting,
+// reloading, or taking hold of the block must not start the shafts or the hammer.
+TEST(ProgressionReal, ValaskjalfPullBlockFreesTheGear) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = receptacleWorld(bf, "l5_valaskjalf");
+    ASSERT_TRUE(w->objectOrigin(6973));
+    const vec3 start = *w->objectOrigin(6973);
+    place(*w, start - vec3(0, 710, 0), glm::half_pi<float>());
+    runInput(*w, 180);
+    const auto checkJam = [&] {
+        const auto* gear = w->rigidJoint(6985, 0, 1);
+        const auto* bars = w->rigidJoint(6984, 0, 1);
+        ASSERT_NE(gear, nullptr);
+        ASSERT_NE(bars, nullptr);
+        EXPECT_TRUE(gear->motor);
+        EXPECT_LT(std::abs(glm::degrees(gear->x)), 45.0f);
+        EXPECT_TRUE(bars->limited);
+        EXPECT_LT(glm::distance(*w->objectOrigin(6973), start), 10.0f);
+    };
+    checkJam();
+    const auto locked = save::serialize(save::capture(*w));
+    save::apply(save::parse(locked), *w);
+    runInput(*w, 180);
+    checkJam();
+    game::Actions pull;
+    pull.interact = true;
+    runInput(*w, 70, pull);
+    ASSERT_EQ(w->player().state().state, game::State::Block);
+    checkJam();
+    pull.move = {0, -1};
+    runInput(*w, 240, pull);
+    runInput(*w, 120);
+    EXPECT_LT(w->objectOrigin(6973)->y, start.y - 1000);
+    const auto checkFree = [&] {
+        const auto* gear = w->rigidJoint(6985, 0, 1);
+        const auto* bars = w->rigidJoint(6984, 0, 1);
+        ASSERT_NE(gear, nullptr);
+        ASSERT_NE(bars, nullptr);
+        EXPECT_GT(glm::degrees(gear->x), 45.0f);
+        EXPECT_FALSE(bars->limited);
+        EXPECT_GT(glm::degrees(bars->x), 15.0f);
+        for (int uid : {6943, 6944}) {
+            const auto* chain = w->uberState(uid);
+            ASSERT_TRUE(chain && !chain->empty());
+            EXPECT_EQ((*chain)[0], 1u);
+        }
+    };
+    checkFree();
+    const auto free = save::serialize(save::capture(*w));
+    save::apply(save::parse(free), *w);
+    runInput(*w, 30);
+    checkFree();
 }
 
 // Independent script fixture. Here the point is a member of the caller, while

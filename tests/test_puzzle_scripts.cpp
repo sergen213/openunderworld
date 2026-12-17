@@ -25,7 +25,10 @@ TEST(PuzzleScripts, InspectorChainsAndReleasesObservers) {
         world.script().tick({});
         world.script().endCinematic(80);
         world.script().endCinematic(79);
-        world.onEngagement(79, -1, {}, {}, "missing item");
+        physics::Engagement socket;
+        socket.kind = 5;
+        socket.needs = {999};
+        world.onEngagement(79, -1, socket, {}, "missing item");
         game::Actions a;
         a.aim = a.fire = true;
         a.move = {-0.75f, 0.25f};
@@ -48,8 +51,105 @@ TEST(PuzzleScripts, InspectorChainsAndReleasesObservers) {
     EXPECT_EQ(row.at("input_mask"), 0xc04u);
     EXPECT_EQ(row.at("move"), nlohmann::json::array({-0.75, 0.25}));
     EXPECT_EQ(row.at("calls").at(0).at("vt"), 31);
+    EXPECT_LT(row.at("calls").at(0).at("script_tick"), row.at("script_tick"));
     EXPECT_EQ(row.at("engagements").at(0).at("result"), "missing item");
+    const auto& attempt = row.at("engagements").at(0);
+    EXPECT_EQ(attempt.at("rejected"), true);
+    EXPECT_EQ(attempt.at("required_any").at(0).at("source"), "unresolved");
+    EXPECT_EQ(attempt.at("required_any").at(0).at("id"), 999);
     EXPECT_EQ(row.at("objects").at("79").at("loaded"), false);
+}
+
+TEST(PuzzleScripts, InspectorDistinguishesInactiveTriggersFromEmptyVolumes) {
+    game::World w(collision::CollisionMesh{}, game::AnimLibrary{}, game::Spawn{});
+    auto& rt = w.script();
+    script::Object trigger;
+    trigger.uid = 71;
+    trigger.unit = "hall";
+    trigger.kind = script::Kind::Volume;
+    trigger.pos.z = script::kTestPointHeight;
+    trigger.shape = {script::ShapeKind::Box, {50, 50, 50}};
+    trigger.links[script::kVtOnFirstIn] = {73};
+    rt.addObject(trigger, false);
+    trigger.uid = 72;
+    trigger.dead = true;
+    rt.addObject(trigger, false);
+    script::Object door;
+    door.uid = 73;
+    door.unit = "hall";
+    door.kind = script::Kind::Door;
+    rt.addObject(door, false);
+
+    const auto path = std::filesystem::temp_directory_path() / ("ou-triggers-" + std::to_string(::getpid()) + ".jsonl");
+    {
+        app::PuzzleInspect inspector(w, {71, 72, 73}, path);
+        const script::UnitRef resident{"hall", {}, {}, true};
+        rt.setUnits({resident});
+        rt.tick({});
+        EXPECT_TRUE(inspector.tick({}, {}));
+        rt.setUnits({resident, {"hall", {}, {}, false}});
+        rt.tick({{100, 0, 0}});
+        EXPECT_TRUE(inspector.tick({}, {}));
+        rt.tick({});
+        EXPECT_TRUE(inspector.tick({}, {}));
+    }
+    std::ifstream input(path);
+    std::filesystem::remove(path);
+    nlohmann::json dormant, outside, inside;
+    input >> dormant >> outside >> inside;
+    const auto& inactive = dormant.at("objects").at("71");
+    EXPECT_EQ(inactive.at("trigger").at("player_active"), false);
+    EXPECT_EQ(inactive.at("trigger").at("inactive_reason"), "resident only");
+    EXPECT_EQ(inactive.at("first_in"), false);
+    EXPECT_EQ(outside.at("objects").at("71").at("trigger").at("player_active"), true);
+    EXPECT_EQ(outside.at("objects").at("71").at("inside"), false);
+    EXPECT_EQ(outside.at("objects").at("73").at("door_open"), false);
+    EXPECT_EQ(inside.at("objects").at("71").at("inside"), true);
+    EXPECT_EQ(inside.at("objects").at("72").at("trigger").at("inactive_reason"), "dead");
+    EXPECT_EQ(inside.at("objects").at("72").at("first_in"), false);
+    EXPECT_EQ(inside.at("objects").at("73").at("door_open"), true);
+}
+
+TEST(PuzzleScriptsReal, InspectorSeparatesMissingHandleFromOutOfReachSocket) {
+    const char* dir = std::getenv("OU_GAME_DIR");
+    if (!dir || !*dir) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(dir);
+    // The measured 970 pickup approach from ProgressionReal.EyeKeySwimAlignmentAndAnimationEvents.
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l1_seafloor", game::loadLaraAnims(bf),
+                  game::Spawn{{8711.41f, -912.44f, -2936.05f}, glm::radians(61.215f)});
+    w.script().setBigfile(&bf);
+    const auto path = std::filesystem::temp_directory_path() / ("ou-eye-" + std::to_string(::getpid()) + ".jsonl");
+    const auto sample = [&] {
+        {
+            app::PuzzleInspect inspector(w, {231, 232}, path);
+            w.tick({});
+            EXPECT_TRUE(inspector.tick({}, {}));
+        }
+        auto row = nlohmann::json::parse(std::ifstream(path));
+        std::filesystem::remove(path);
+        return row;
+    };
+    for (int i = 0; i < 24; ++i) w.tick({});
+    const auto before = sample();
+    game::Actions use;
+    use.interact = true;
+    w.tick(use);
+    for (int i = 0; i < 130; ++i) w.tick({});
+    ASSERT_EQ(w.heldPortable(), 970);
+    const auto after = sample();
+    const auto socket = [](const auto& e) { return e.at("uid") == 232 && e.at("kind") == 5; };
+    const auto missing = std::find_if(before.at("engagements").begin(), before.at("engagements").end(), socket);
+    ASSERT_NE(missing, before.at("engagements").end());
+    EXPECT_EQ(missing->at("result"), "missing item");
+    EXPECT_EQ(missing->at("required_any").at(0).at("name"), "ms_pt_seafloor_key_a");
+    EXPECT_EQ(missing->at("required_any").at(0).at("source"), "unavailable");
+    const auto distant = std::find_if(after.at("engagements").begin(), after.at("engagements").end(), socket);
+    ASSERT_NE(distant, after.at("engagements").end());
+    EXPECT_EQ(distant->at("result"), "outside radius");
+    EXPECT_EQ(distant->at("required_any").at(0).at("source"), "held");
+    EXPECT_EQ(distant->at("required_any").at(0).at("uid"), 970);
+    EXPECT_EQ(after.at("objects").at("231").at("graph").at("accepts").at("insert"), false);
+    EXPECT_EQ(after.at("objects").at("232").at("graph").at("accepts").at("insert"), true);
 }
 
 TEST(PuzzleScriptsReal, InspectorExplainsTheClosedGemChestWithoutChangingIt) {
@@ -83,6 +183,120 @@ TEST(PuzzleScriptsReal, InspectorExplainsTheClosedGemChestWithoutChangingIt) {
     EXPECT_EQ(condition.at("value"), 2);
     EXPECT_EQ(condition.at("actual"), lid->state);
     EXPECT_EQ(condition.at("met"), false);
+}
+
+// The pole, ring and switch have separate player-input routes. Exercise their original
+// object callbacks together: a premature pull must jam but must not consume either catch.
+TEST(PuzzleScriptsReal, BhogavatiLiftRequiresBothIndependentCatches) {
+    const char* dir = std::getenv("OU_GAME_DIR");
+    if (!dir || !*dir) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(dir);
+    const auto anims = game::loadLaraAnims(bf);
+    using Signals = std::vector<std::pair<int, int>>;
+    for (bool poleFirst : {false, true}) {
+        SCOPED_TRACE(poleFirst);
+        Signals signals;
+        game::World world([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l2_puzzleroom", anims);
+        auto& script = world.script();
+        script.setBigfile(&bf);
+        for (int i = 0; i < 30; ++i) world.tick({});
+        ASSERT_NE(script.find(2961), nullptr);
+        script.onCall = [&](int32_t from, int32_t to, int16_t vt) {
+            if (from == 2961 && (to == 2959 || to == 2960 || to == 2973 || to == 2945))
+                signals.emplace_back(to, vt);
+        };
+        const auto freeSide = [&](bool pole) {
+            if (pole) script.call(2969, 20, {0}); // pole removed from its hole
+            else script.call(2972, 55);           // grapple pulled debris free
+            for (int i = 0; i < 90; ++i) world.tick({});
+        };
+        freeSide(poleFirst);
+        ASSERT_TRUE(signals.empty());
+        script.call(2961, 20, {0});
+        world.tick({});
+        ASSERT_EQ(signals, (Signals{{2959, 56}, {2960, 56}, {2973, 55}}));
+        EXPECT_FALSE(script.find(2961)->interactionDisabled);
+        signals.clear();
+        freeSide(!poleFirst);
+        ASSERT_TRUE(signals.empty()); // freeing the other side is not a second pull
+        script.call(2961, 20, {0});
+        world.tick({});
+        EXPECT_EQ(signals, (Signals{{2945, 62}, {2959, 55}, {2960, 55}, {2973, 56}}));
+        EXPECT_TRUE(script.find(2961)->interactionDisabled);
+    }
+}
+
+// One gemstone opens one grate at EACH doorway, not both grates near its lotus.
+// Start at each pedestal independently so the other gem is always still in place.
+TEST(PuzzleScriptsReal, BhogavatiGemOpensOnlyItsCrossCourtPair) {
+    const char* dir = std::getenv("OU_GAME_DIR");
+    if (!dir || !*dir) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(dir);
+    const auto anims = game::loadLaraAnims(bf);
+    struct Lotus { int gem, local, opposite; game::Spawn start; };
+    for (const auto& lotus : {Lotus{2388, 2387, 2400, {{-27500, 27574, 981}, 3.141593f}},
+                              Lotus{2398, 2386, 2401, {{-13429, 27535, 981}, 0}}}) {
+        SCOPED_TRACE(lotus.gem);
+        game::World world([&](const std::string& n) { return game::loadUnitData(bf, n); },
+                          "l2_norsehub", anims, lotus.start);
+        world.script().setBigfile(&bf);
+        for (int i = 0; i < 60; ++i) world.tick({});
+        for (int grate : {2386, 2387, 2400, 2401}) {
+            const auto* section = world.uberSectionState(grate, 0);
+            ASSERT_NE(section, nullptr) << grate;
+            ASSERT_EQ(section->state, 0u) << grate;
+        }
+        game::Actions press;
+        press.interact = true;
+        world.tick(press);
+        for (int i = 0; i < 65; ++i) world.tick({});
+        ASSERT_EQ(world.heldPortable(), lotus.gem);
+        for (int i = 0; i < 720; ++i) world.tick({});
+        ASSERT_EQ(world.stowedPortables(), std::vector<int32_t>{lotus.gem});
+        for (int grate : {2386, 2387, 2400, 2401}) {
+            const auto* section = world.uberSectionState(grate, 0);
+            ASSERT_NE(section, nullptr) << grate;
+            EXPECT_EQ(section->state, grate == lotus.local || grate == lotus.opposite ? 1u : 0u) << grate;
+        }
+    }
+}
+
+// C10-06 subsystem only. Sample joint 0 as the pole descends, not the missing
+// player-weight drive. Type 9654 watches [1800,2500] (9) and [800,2500] (4).
+TEST(PuzzleScriptsReal, MaproomPoleOpensFlushGateOnlyPastTheLowerEdge) {
+    const char* dir = std::getenv("OU_GAME_DIR");
+    if (!dir || !*dir) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(dir);
+    int openings = 0;
+    game::World world([&](const std::string& n) { return game::loadUnitData(bf, n); },
+                      "l2_maproom", game::loadLaraAnims(bf));
+    auto& script = world.script();
+    script.setBigfile(&bf);
+    for (int i = 0; i < 180; ++i) world.tick({});
+    ASSERT_EQ(world.insertedIn(2665), 2664);
+    ASSERT_NE(script.find(2665), nullptr);
+    ASSERT_NE(script.find(2664), nullptr);
+    ASSERT_TRUE(script.find(2664)->joint);
+    ASSERT_NE(world.uberSectionState(2666, 0), nullptr);
+    ASSERT_EQ(world.uberSectionState(2666, 0)->state, 0u);
+    script.onCall = [&](int32_t from, int32_t to, int16_t vt) {
+        if (from == 2664 && to == 2666 && vt == 55) ++openings;
+    };
+    for (float position : {2000.f, 1800.f, 1799.f, 800.f}) {
+        script.setJointPosition(2664, position);
+        ASSERT_EQ(openings, 0) << position;
+    }
+    script.setJointPosition(2664, 799);
+    // onCall sees nested script dispatches, not the number of physical gate openings.
+    const int callsAtExit = openings;
+    ASSERT_GT(callsAtExit, 0);
+    EXPECT_EQ(script.find(2665)->engagement, 2);
+    script.setJointPosition(2664, 0);
+    EXPECT_EQ(openings, callsAtExit); // staying below the threshold is not another exit
+    for (int i = 0; i < 180; ++i) world.tick({});
+    ASSERT_NE(world.uberSectionState(2666, 0), nullptr);
+    EXPECT_NE(world.uberSectionState(2666, 0)->state, 0u);
+    EXPECT_TRUE(script.failures().empty());
 }
 
 TEST(PuzzleScriptsReal, PoolPotionWorksAtThePromptAndCanOnlyBeTakenOnce) {

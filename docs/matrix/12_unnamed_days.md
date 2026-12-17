@@ -48,12 +48,12 @@ Abbreviations as in `08_bhogavati.md`. Screenshot base: https://tombraiders.net/
 | C12-19 | Roll through the low opening; approaching the stone circle starts the calendar cinematic (section end) | M15, M72 | l4_ballcourt calendar_b 5477 [I]; cinematic volume among 6404 / 6405 → 6388 / 6400 (sweep PASS) [I which] | IMPLEMENTED BUT UNVERIFIED | sweep l4_ballcourt 6404 → 6388, 6405 → 6400 PASS; mapping to this cinematic unknown | — |
 
 ### Gaps
-- **Window lever and gate (C12-07–08, M26)**. The gate rides joint 1 of 6695. The porch fixture confirms movement and return. The intended route still needs a roped exit from room 6696, the swing and a landing inside before the gate closes. See the [script trace](../puzzles/REVERSE_ENGINEERING.md#mexico-window-lever).
+- **Window lever and gate (C12-07–08, M26)**. `ch12_window_to_jaguar_head` starts on the sill, loads post 6695 by backing out on the rope, climbs the rope and wall-runs right to enter before joint 1 drops. The [PC two-swing approach](https://tombraiders.net/stella/walks/TR8walk/details/unnamed2.html) is a separate timing check. See the [script trace](../puzzles/REVERSE_ENGINEERING.md#mexico-window-lever).
 - **All nine treasures are in jars**: collectible since 0.42.0 (urn births, shots / kicks); the bike does not break jars yet (M50).
 - **Manual aim (M28)** exists since 0.42.0 and the tranquilizer is tested on a real l4_pool panther (`CombatReal.PoolRifleAndTranquilizer`); sleep time [I]; neither played in l4_trailstart.
 - **Pit jump with launch boost (C12-03, M48)**: untested; distance / speed not compared with tru.exe.
 - **Headlight (C12-16)** not implemented.
-- **Jaguar-head pickup (C12-09)**: the key's placement and take are untested; unit of uid 6499 not confirmed.
+- **Jaguar-head pickup (C12-09)**: the pedestal holds 6604. The parked ballcourt copy 6499 is not the item that should travel with Lara.
 - Scripted dismount at the approach cutscene (C12-04), panther 2's scripted leap, cinematic trigger at the calendar (C12-19): unverified.
 - Short side hop by tapping (C12-06): no evidence.
 - Start-of-level outfit / weapon choice (M75).
@@ -67,7 +67,7 @@ Abbreviations as in `08_bhogavati.md`. Screenshot base: https://tombraiders.net/
 | `ch12_trailstart_lever_gate` | l4_trailstart porch under the lever | ring 6695 thrown at, lever drawn down by Interact while she stays on the rope; let go, the rope detaches and the unloaded post returns as the gate falls (OU-GRP-005, 0.53.0) | C12-07 (C12-08 not played) |
 
 Open after this pass:
-- **Critical path**. No input run has reached jaguar head 6604 in the temple through this timed gate (C12-07–09).
+- **Critical path**. The sill-to-pedestal segment covers C12-07–09. The approach climb, return to the bike and [road order at the fork](https://tombraiders.net/stella/walks/TR8walk/11unnamed.html) still need a continuous run. Check the later ramps with the recommended right turn and the alternate order separately.
 - Fixed on the way: larabase 54 (tru.exe 0x777E40) bound: the temple reveal's forced dismount (C12-04).
 - Not played by input: the jar treasures (C12-02, -05, -10, -15, -18), the climb to the window (C12-06), the panthers (C12-12, C12-13), the ride from the courtyard through l4_trailtube to l4_ballcourt and the calendar cinematic (C12-15 .. C12-19: the courtyard's exit was not found by the autopilot).
 

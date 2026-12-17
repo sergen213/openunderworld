@@ -424,6 +424,43 @@ TEST(Ai, RangedFireNeedsLineOfSight) {
     for (const auto& b : hurt.blows) EXPECT_EQ(b.second, 75);
 }
 
+// The world and its FX still tick under a stream. Hold on the second shot of a burst:
+// neither that shot nor the interval of animation records it crossed may run again.
+TEST(Ai, HeldEnemiesDoNotRepeatAnimationEventsOrShots) {
+    CollisionMesh m;
+    addFloor(m, -1000, -1000, 4000, 1000, 0);
+    game::World w(built(std::move(m)), {}, game::Spawn{{3000, 0, 0}, 0});
+    auto& es = w.enemies();
+    const auto& e = es.add(syntheticPoacher(), 1, {0, 0, 0}, 0);
+    int fired = 0;
+    for (int i = 0; i < 300 && fired < 2; ++i) {
+        w.tick({});
+        fired += int(es.shots.size());
+    }
+    ASSERT_EQ(fired, 2);
+    ASSERT_EQ(e.state().clip, "burst");
+    const auto t = e.state().clipTime;
+    ASSERT_LT(e.previous().clipTime, t);
+    w.freezeEnemies(true);
+    for (int i = 0; i < 15; ++i) {
+        w.tickWhileCinematicPlays();
+        EXPECT_TRUE(es.shots.empty());
+        EXPECT_EQ(e.state().clipTime, t);
+        EXPECT_EQ(e.previous().clip, e.state().clip);
+        EXPECT_EQ(e.previous().clipTime, t);
+    }
+    w.freezeEnemies(false);
+    w.tickWhileCinematicPlays();
+    EXPECT_EQ(e.previous().clipTime, t);
+    EXPECT_NEAR(e.state().clipTime, t + kDt, 1e-6);
+    // The poacher's next round is five 30 Hz counts after the last, ignoring the hold.
+    for (int i = 1; i < 10; ++i) {
+        EXPECT_TRUE(es.shots.empty());
+        w.tick({});
+    }
+    EXPECT_EQ(es.shots.size(), 1u);
+}
+
 // Line of fire: shots fired after a wall comes between them stop at the wall and do no damage.
 TEST(Ai, ShotsStopAtWalls) {
     CollisionMesh m;
@@ -1447,6 +1484,32 @@ TEST(AiReal, CliffclimbSharksSpareATreadingLara) {
     EXPECT_LE(firstMedian, 45.0f);
 }
 
+// C14-52: the pool thrall can see Lara hanging above it. Its tall body
+// overlaps her in Z, but its simple_attack cannot reach that far up.
+TEST(AiReal, PoolThrallCannotSwingAtHighCrevice) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto thrall = game::ai::loadEnemyType(bf, "mayan_thrall");
+    CollisionMesh floor;
+    addFloor(floor, -1000, -1000, 1000, 1000, 0);
+    const auto col = built(floor);
+    for (float rise : {0.0f, 315.0f, 317.0f, 622.0f}) {
+        SCOPED_TRACE(rise);
+        game::ai::Enemies es;
+        auto& e = es.add(thrall, 1, {0, 0, 0}, 0);
+        const game::ai::Target lara{{473, 0, rise}};
+        ASSERT_TRUE(e.perceives(col, lara));
+        Hurt hurt;
+        bool attacked = false;
+        for (hurt.tick = 0; hurt.tick < 150 && hurt.blows.empty(); ++hurt.tick) {
+            es.tick(col, lara, hurt.fn(), kDt);
+            attacked |= e.state().mode == Mode::Attack;
+        }
+        EXPECT_EQ(attacked, rise < 316);
+        EXPECT_EQ(!hurt.blows.empty(), rise < 316);
+    }
+}
+
 // l4_pool's mayan_thrall_pool_generator 5637 spawns a mayan_thrall that plays spawn_from_pool, then hunts Lara.
 TEST(AiReal, PoolGeneratorSpawnsThrall) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1478,9 +1541,17 @@ TEST(AiReal, PoolGeneratorSpawnsThrall) {
     EXPECT_EQ(e.generator, 5637);
     EXPECT_EQ(e.state().mode, Mode::Spawning);
     EXPECT_EQ(e.state().clip, "spawn_from_pool");
-    for (int i = 0; i < 6.7 / kDt + 2; ++i) es.tick(unit.col, {g->pos + vec3(1500, 0, 0)}, {}, kDt);
-    EXPECT_NE(e.state().mode, Mode::Spawning); // 6.7 s clip done
-    es.tick(unit.col, {g->pos + vec3(1500, 0, 0)}, {}, kDt);
+    // The generator is over a deep shaft. The clip lifts the thrall clear of the pool
+    // and carries it forward onto the walkway, not down to the floor at z=-3477.
+    const auto tick = [&] { es.tick(unit.col, {inRange}, {}, kDt); };
+    for (int i = 0; i < 180; ++i) tick();
+    EXPECT_NEAR(e.state().pos.z, 3276, 2); // 3 seconds into the rise
+    for (int i = 180; i < 6.7 / kDt + 2 && e.state().mode == Mode::Spawning; ++i) tick();
+    ASSERT_NE(e.state().mode, Mode::Spawning); // 6.7 s clip done
+    EXPECT_NEAR(e.state().pos.x, 4721, 2);
+    EXPECT_NEAR(e.state().pos.y, -3090, 2);
+    tick(); // ordinary ground movement resumes on the bank
+    EXPECT_NEAR(e.state().pos.z, 2865, 5);
     EXPECT_EQ(es.all().size(), placed + 1); // 5637 permits only one live child
 }
 
@@ -2229,6 +2300,9 @@ TEST(AiReal, MercsGuardZonesCoverAndAlert) {
         EXPECT_EQ(es->barks[0].category, "EAR");
         EXPECT_EQ(es->barks[0].uid, spotter->uid());
         for (const auto* b : blind) EXPECT_EQ(b->state().mode, Mode::Alert) << b->uid(); // told by the spotter
+        es->hold();
+        EXPECT_TRUE(es->barks.empty());
+        EXPECT_EQ(spotter->previous().clip, spotter->state().clip);
         std::fprintf(stderr, "merc %d spots Lara at (%.0f %.0f %.0f): %zu squad mates who cannot see her alerted\n", spotter->uid(),
                      spot->x, spot->y, spot->z, blind.size());
         int hurt = 0;

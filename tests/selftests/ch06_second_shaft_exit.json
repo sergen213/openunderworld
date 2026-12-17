@@ -1,9 +1,9 @@
 {
  "version": 1,
  "name": "ch06_second_shaft_exit",
- "chapter": "06 Realm of the Dead: from the top wheel onto the bar, along it and down onto the beam (docs/matrix/06_realm_of_the_dead.md C06-10 end, C06-11)",
+ "chapter": "06 Realm of the Dead: second shaft, balance beam and escape to Thailand (docs/matrix/06_realm_of_the_dead.md C06-09 .. C06-12)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/details/realm3.html",
- "note": "ch06_second_shaft_valves's steps, then the walkthrough's 'climbing from the valves to the straight metal bar' and the shimmy left over the beam. tru.exe under Wine (2026-11-20, private session, l1_ship_sinking_hall): on hold 209 Left alone (no jump) leans (chart S585 under S583) and, once the lean clip is done, S583's T702 takes her on to the quadrant's jump target (cond 0x262: not a beam) [O chart]: a straight 0.18 s transfer onto bar 238's inset end, root (-4630.1, -1428.9, 10886.6). From hold 219 Left first moves to 209 (q82), then the same. Ours: the lean ends on the antic clip's end (0.80 s; tru 0.66..0.72), the transfer is the hold -> ledge rush, and entry 3 of the side jumps' record takes the bar's end 394 from the hold point (its record value 360; the decoded +0x28 410 would refuse it) [I]. Then Crouch over beam 233: tru.exe re-aims the drop onto the beam's line (0x73EDC0 targets MUD 0x10000 markup; Wine: 60 aside, 116 down, 0.25 s); ours takes the beam point nearest her within 150 [I]. The walk across and the three up-jumps beyond the beam (ledges 239 at z 11456, 237 at z 12100) are not played.",
+ "note": "ch06_second_shaft_valves's steps, then the walkthrough's 'climbing from the valves to the straight metal bar' and the shimmy left over the beam. tru.exe under Wine (2026-11-20, private session, l1_ship_sinking_hall): on hold 209 Left alone (no jump) leans (chart S585 under S583) and, once the lean clip is done, S583's T702 takes her on to the quadrant's jump target (cond 0x262: not a beam) [O chart]: a straight 0.18 s transfer onto bar 238's inset end, root (-4630.1, -1428.9, 10886.6). From hold 219 Left first moves to 209 (q82), then the same. Ours: the lean ends on the antic clip's end (0.80 s; tru 0.66..0.72), the transfer is the hold -> ledge rush, and entry 3 of the side jumps' record takes the bar's end 394 from the hold point (its record value 360; the decoded +0x28 410 would refuse it) [I]. Then Crouch over beam 233: tru.exe re-aims the drop onto the beam's line (0x73EDC0 targets MUD 0x10000 markup; Wine: 60 aside, 116 down, 0.25 s); ours takes the beam point nearest her within 150 [I]. Turn around, walk across beam 233, then jump three times: grab 239, reach 237, climb out across plane 1074. The cinematics are skipped but the chapter handoff must run.",
  "level": "l1_ship_sinking_hall",
  "spawn": [
   -417,
@@ -397,6 +397,57 @@
      "probe": "player.dead",
      "eq": false
     }
+   ]
+  },
+  {
+   "step": "turn_and_walk_across_the_beam",
+   "plan": ["run -90 7", "wait 1"],
+   "duration": 10,
+   "expect": [
+    {"probe": "player.state", "over": "all", "eq": "beam"},
+    {"probe": "player.ledge", "eq": 233},
+    {"clips": ["bbeam_walk_turn180", "bbeam_walk", "bbeam_idle"]},
+    {"probe": "player.pos.y", "near": -2295, "tol": 60},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_from_the_beam",
+   "plan": ["press jump", "wait 2"],
+   "duration": 5,
+   "expect": [
+    {"visits": ["beam", "jumpprep", "hangjump", "hang"]},
+    {"clips": ["bbeam_jump_vertical_stage2"]},
+    {"probe": "player.ledge", "eq": 239},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_to_the_upper_ledge",
+   "plan": ["press jump", "wait 2"],
+   "duration": 5,
+   "expect": [
+    {"visits": ["hang", "hangjump", "hang"]},
+    {"probe": "player.ledge", "eq": 237},
+    {"probe": "step.events", "seq": ["enter:1082>1082"]},
+    {"calls": ["1005:63"]},
+    {"probe": "step.health_lost", "eq": 0},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
+   "step": "jump_out_of_the_ship",
+   "plan": ["press jump", "wait 4"],
+   "duration": 8,
+   "expect": [
+    {"visits": ["hang", "climbup", "idle"]},
+    {"clips": ["ledgeb_jumpuptostand"]},
+    {"probe": "step.events", "seq": ["cross:1074>1074", "cinematicend:1005>1005", "cinematicend:2562>2562"]},
+    {"probe": "world.unit", "eq": "l2_cliffclimb"},
+    {"probe": "world.chapter", "eq": 2},
+    {"probe": "player.dead", "over": "all", "eq": false}
    ]
   }
  ]

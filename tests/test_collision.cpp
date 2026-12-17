@@ -525,8 +525,8 @@ TEST(CollisionRealData, SightSkipsTheTerrainGroupsTruSkips) {
 }
 
 // tru.exe's ray filter 0x48EF50 Collision_TerrainGroupFilter drops terrain groups flagged 0x800 for the player's rays (flags 0x2C19E7: class bit
-// 4) and those flagged 0x400 for the enemies'. A group with both is no character's; ours takes it out of Lara's
-// collision (collision::kSolidMask; groups with 0x800 alone stay hers: docs/formats/COLLISION.md). l4_traprooms group 1
+// 4) and those flagged 0x400 for the enemies'. A group with both is no character's; ours takes it out of
+// general collision (collision::kSolidMask). l4_traprooms group 1
 // (flags 0xE004CF00) is such a wall: two faces across the entrance of the crusher aisle at y -22123.5, between the
 // doorway and the first pair of jaws. A default query (Lara's) passes it; the faces are still loaded.
 TEST(CollisionRealData, LaraSkipsTheTerrainGroupsTruSkipsForThePlayer) {
@@ -550,6 +550,52 @@ TEST(CollisionRealData, LaraSkipsTheTerrainGroupsTruSkipsForThePlayer) {
     }
     EXPECT_FALSE(u.col.sweepCapsule({54, -22400, 6440}, {54, -22400, 6760}, 79, {0, 600, 0}));
     EXPECT_TRUE(u.col.groundProbe({54, -22100, 6500}, 400)) << "the aisle's floor is hers";
+}
+
+// 0x72898F casts 94.815 out from the ledge with flags 0x3C19E7. Group 3 (0xE004E800) spans both
+// sides of this edge, obscuring the full height of the step if the general collision mask is used.
+TEST(CollisionRealData, PoolRockPlayerRaysSeeTheStepUnderTheNonPlayerCover) {
+    if (!std::getenv("OU_GAME_DIR")) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const Unit u = loadUnit("pc-w\\l4_pool.drm");
+    const auto& c = u.col;
+    const auto ledge = std::find_if(c.markup.begin(), c.markup.end(), [](const auto& m) { return m.type == 1 && m.id == 1253; });
+    ASSERT_NE(ledge, c.markup.end());
+    ASSERT_GE(ledge->points.size(), 2u);
+    const vec3 along = glm::normalize(ledge->points[1] - ledge->points[0]);
+    const vec3 edge = ledge->points[0] + along * 525.0f;
+    const vec3 out{along.y, -along.x, 0};
+    const vec3 approach = edge + out * 94.815f + vec3(0, 0, 31.605f);
+    const auto cover = c.groundProbe(approach, 600);
+    ASSERT_TRUE(cover);
+    EXPECT_EQ(c.faces[cover->face].group, 3);
+    EXPECT_GT(cover->point.z, edge.z);
+    const auto floor = c.playerRayOneSided(approach, {0, 0, -1}, 600);
+    ASSERT_TRUE(floor);
+    EXPECT_NEAR(floor->point.z, 3039.5f, 1);
+    const auto top = c.groundProbe(edge - out * 88.496f + vec3(0, 0, 256), 512, collision::kLaraMask);
+    ASSERT_TRUE(top);
+    EXPECT_NEAR(top->point.z, edge.z, 1);
+    EXPECT_NEAR(top->point.z - floor->point.z, 523, 1);
+}
+
+// In l7_helheim01 the low end of the inclined beam is inside a group 4 box (0x6005FB00).
+// A character-class 7 sweep must cross its side, and Lara must not land on its invisible lid.
+TEST(CollisionRealData, HelheimBeamExcludesTheNonPlayerBox) {
+    if (!std::getenv("OU_GAME_DIR")) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const Unit u = loadUnit("pc-w\\l7_helheim01.drm");
+    const vec3 side{800, -17300, 490}, top{800, -17300, 590}, delta{420, 0, 0};
+    const auto wall = u.col.sweepCapsule(side, top, 79, delta);
+    ASSERT_TRUE(wall);
+    ASSERT_EQ(u.col.faces[wall->face].group, 4);
+    EXPECT_FALSE(u.col.sweepCapsule(side, top, 79, delta, collision::kLaraMask));
+    const vec3 above{1200, -17300, 900};
+    const auto lid = u.col.groundProbe(above, 300);
+    ASSERT_TRUE(lid);
+    EXPECT_EQ(u.col.faces[lid->face].group, 4);
+    EXPECT_FALSE(u.col.groundProbe(above, 300, collision::kLaraMask));
+    EXPECT_FALSE(u.col.playerRay(above, {0, 0, -1}, 300));
+    EXPECT_FALSE(u.col.groundProbe(above, 300, collision::kCameraMask));
+    EXPECT_FALSE(u.col.groundProbe(above, 300, collision::kSightMask));
 }
 
 // Group 9 is a 0x20000 curtain across the intact staircase up to the second club, not the

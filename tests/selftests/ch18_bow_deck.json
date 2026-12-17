@@ -94,7 +94,7 @@
    "step": "down_the_stairs",
    "plan": [
     "go 4249 21702 150",
-    "go 3656 21161 150",
+    "go 3570 21200 95",
     "go 2956 21161 150",
     "go 2256 21161 150",
     "go 1556 21161 150",
@@ -125,15 +125,17 @@
     },
     {
      "probe": "player.pos.x",
-     "min": -99999
+     "near": 3570,
+     "tol": 180
     },
     {
      "probe": "player.pos.y",
-     "min": -99999
+     "near": 21200,
+     "tol": 180
     },
     {
      "probe": "step.health_lost",
-     "min": -1
+     "eq": 0
     },
     {
      "probe": "step.moved",

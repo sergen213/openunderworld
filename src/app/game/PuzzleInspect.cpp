@@ -12,6 +12,50 @@ using glm::vec3;
 namespace {
 json xyz(vec3 p) { return {p.x, p.y, p.z}; }
 constexpr uint32_t green = 0xff66ff66, red = 0xff5050ff, cyan = 0xffffff20, yellow = 0xff20eaff;
+
+// Snapshot the inventory in the scan, not at frame end: a clip can transfer the item in between.
+// 0x6F3C60 tests alternatives. With an item in hand, 0x6F3BB0 never searches the stowed slots.
+void inspectInventory(json& record, const game::World& w, const physics::Engagement& e) {
+    const auto& rt = w.script();
+    const auto* held = w.heldPortable() ? rt.find(w.heldPortable()) : nullptr;
+    record["held_uid"] = w.heldPortable();
+    if (held) record["held_name"] = held->name;
+    for (const uint16_t id : e.needs) {
+        const auto* name = rt.objectName(id);
+        json option = {{"id", id}, {"source", name ? "unavailable" : "unresolved"}};
+        if (name) {
+            option["name"] = *name;
+            if (held) {
+                if (held->name == *name) option.update({{"source", "held"}, {"uid", held->uid}});
+            } else {
+                if (rt.playerObjects().contains(*name)) option["source"] = "gear";
+                for (const int32_t uid : w.stowedPortables()) {
+                    const auto* item = rt.find(uid);
+                    if (!item || item->name != *name) continue;
+                    option.update({{"source", "stowed"}, {"uid", uid}});
+                    break;
+                }
+            }
+        }
+        record["required_any"].push_back(std::move(option));
+    }
+}
+
+json inspectTrigger(const script::Object& o, const script::Runtime& rt) {
+    const bool active = rt.playerTriggerActive(o);
+    json trigger = {{"player_active", active}, {"tracks_lara", o.tracksLara}, {"added", o.added}};
+    if (!active) trigger["inactive_reason"] = o.dead ? "dead" : "resident only";
+    if (o.shape.kind == script::ShapeKind::Sphere) {
+        trigger["shape"] = "sphere";
+        trigger["radius"] = o.shape.radius;
+    } else {
+        const bool plane = o.shape.kind == script::ShapeKind::Plane;
+        trigger["shape"] = plane ? "plane" : "box";
+        trigger["half_extents"] = xyz(o.shape.half);
+        if (plane) trigger["one_sided"] = o.shape.oneSided;
+    }
+    return trigger;
+}
 }
 
 bool PuzzleInspect::watches(int32_t uid) const {
@@ -35,7 +79,7 @@ PuzzleInspect::PuzzleInspect(game::World& w, std::vector<int32_t> ids, const std
     if (!out_) throw std::runtime_error("cannot create puzzle log (use a new path) " + path.string());
     previousCall_ = [this](int32_t from, int32_t to, int16_t vt) {
         if (previousCall_) previousCall_(from, to, vt);
-        if (watches(from) || watches(to)) calls_.push_back({{"from", from}, {"to", to}, {"vt", vt}});
+        if (watches(from) || watches(to)) calls_.push_back({{"from", from}, {"to", to}, {"vt", vt}, {"script_tick", world_.script().ticks()}});
     };
     previousEvent_ = [this](const script::Event& e) {
         if (previousEvent_) previousEvent_(e);
@@ -45,10 +89,13 @@ PuzzleInspect::PuzzleInspect(game::World& w, std::vector<int32_t> ids, const std
     previousEngagement_ = [this](int32_t id, int section, const physics::Engagement& e, vec3 p, const char* result) {
         if (previousEngagement_) previousEngagement_(id, section, e, p, result);
         if (!watches(id)) return;
-        json record = {{"uid", id}, {"section", section}, {"kind", e.kind}, {"centre", xyz(p)}, {"shape", e.shape},
+        const std::string_view reason(result);
+        json record = {{"uid", id}, {"section", section}, {"kind", e.kind}, {"segment", e.segment}, {"centre", xyz(p)}, {"shape", e.shape},
                        {"radius", e.radius}, {"height", e.height}, {"heading", e.heading}, {"half_angle", e.half},
-                       {"required_object_ids", e.needs}, {"result", result}};
-        if (engagements_.empty() || engagements_.back() != record) engagements_.push_back(std::move(record));
+                       {"script_tick", world_.script().ticks()}, {"required_object_ids", e.needs}, {"result", result},
+                       {"rejected", reason != "candidate" && reason != "selected"}};
+        if (!e.needs.empty() || reason == "hands occupied") inspectInventory(record, world_, e);
+        engagements_.push_back(std::move(record));
     };
     previousCall_.swap(w.script().onCall);
     previousEvent_.swap(w.script().onEvent);
@@ -78,6 +125,12 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
                 {"relics", w.found[size_t(game::PickupKind::Relic)]},
                 {"grapple_target", s.grappleUid}, {"attached", s.grappleContact()}, {"rope", s.ropeLength},
                 {"pulled", w.lastPulled()}, {"active_bodies", w.physics().activeBodyCount()}};
+    row["script_tick"] = rt.ticks();
+    row["used"] = rt.used();
+    row["treasure_hunt"] = w.treasureHunt;
+    row["autosave_requests"] = w.autosaveRequests();
+    for (const auto& post : rt.playerAnimPosts())
+        row["player_anim_posts"].push_back({{"message", post.message}, {"pattern", post.pattern}});
     row["input_mask"] = game::chart::inputMask(a);
     if (!w.units().empty()) row["unit_origin"] = xyz(w.currentUnit().offset);
     row["move"] = {a.move.x, a.move.y};
@@ -126,7 +179,7 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
                                            {"facing_deg", c.facing}, {"camera_deg", c.camera}, {"elevation_deg", c.elevation}});
     for (const auto& r : engagements_) {
         const auto& p = r.at("centre");
-        cross({p[0], p[1], p[2]}, 35, r.at("result") == "selected" ? green : red);
+        cross({p[0], p[1], p[2]}, 35, r.at("rejected").get<bool>() ? red : r.at("result") == "selected" ? green : yellow);
     }
     row["engagements"] = std::exchange(engagements_, json::array());
     row["calls"] = std::exchange(calls_, json::array());
@@ -152,6 +205,7 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
         const auto* o = rt.find(id);
         auto& obj = row["objects"][std::to_string(id)];
         obj["loaded"] = o != nullptr;
+        obj["collected"] = w.collected.contains(id);
         if (!o) {
             overlay.push_back("Puzzle " + std::to_string(id) + " unloaded");
             last_.erase(id);
@@ -167,12 +221,25 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
             obj["motion"] = {{"com", xyz(body->com)}, {"velocity", xyz(body->vel)}, {"angular_velocity", xyz(body->spin)}};
         if (const auto phase = w.breakablePhase(id)) obj["broken"] = *phase == game::World::BreakPhase::Broken;
         obj["interaction_disabled"] = o->interactionDisabled;
+        if (o->kind == script::Kind::Volume || o->kind == script::Kind::Plane) obj["trigger"] = inspectTrigger(*o, rt);
+        if (o->kind == script::Kind::Door) obj["door_open"] = o->state == 2;
+        if (o->kind == script::Kind::Switch) obj["switch_used"] = o->state == 2;
         if (o->script) obj["script_fields"] = o->script->fields;
         if (o->graph) {
             const auto& g = *o->graph;
             obj["graph"] = {{"state", g.state}, {"transition", g.transition}, {"frames", g.frames}, {"clip_seconds", g.t}};
             if (const auto& graph = g.set->graph) {
-                if (size_t(g.state) < graph->states.size()) obj["graph"]["state_id"] = graph->states[size_t(g.state)].index;
+                if (size_t(g.state) < graph->states.size()) {
+                    const auto& state = graph->states[size_t(g.state)];
+                    obj["graph"]["state_id"] = state.index;
+                    // Same mask test as Runtime::graphAccepts, in one pass. Don't run the random transition picker.
+                    uint32_t mask = 0;
+                    if (g.transition < 0)
+                        for (const auto ti : state.out) mask |= graph->transitions[ti].mask;
+                    obj["graph"]["accepts"] = {{"use", bool(mask & formats::kStimulusUse)}, {"insert", bool(mask & formats::kStimulusInsert)},
+                                                {"remove", bool(mask & formats::kStimulusRemove)}, {"pickup", bool(mask & formats::kStimulusPickup)}};
+                }
+                if (rt.used() == id && g.usedSwimPattern != UINT16_MAX) obj["graph"]["used_swim_pattern"] = g.usedSwimPattern;
                 if (size_t(g.transition) < graph->transitions.size()) obj["graph"]["transition_id"] = graph->transitions[size_t(g.transition)].index;
             }
             if (size_t(g.clip) < g.set->names.size()) obj["graph"]["clip"] = g.set->names[size_t(g.clip)];
@@ -230,7 +297,8 @@ bool PuzzleInspect::tick(const game::Actions& a, const std::vector<std::string>&
             const auto* live = w.uberSectionState(id, k);
             if (live) {
                 json timing = {{"section", k}, {"state", live->state}, {"transition", live->transition},
-                               {"elapsed_seconds", live->time}, {"removed", live->removed}, {"hidden_groups", live->hiddenGroups}};
+                               {"elapsed_seconds", live->time}, {"removed", live->removed}, {"hidden_groups", live->hiddenGroups},
+                               {"engagement_offset", live->engagement}, {"held_by_joint", live->held}, {"freed", live->freed}};
                 if (live->transition >= 0) timing["duration_seconds"] = live->length;
                 if (data->sections[k].takesDamage) timing["health"] = live->health;
                 obj["section_details"].push_back(std::move(timing));

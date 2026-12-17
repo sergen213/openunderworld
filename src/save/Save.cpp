@@ -387,6 +387,7 @@ void applyController(const json& c, const game::World& w, game::PlayerState& p) 
     p.sprintUsed = c.at("sprintUsed");
     p.polePara = c.value("polePara", false); // older saves: the perpendicular hang
     p.swimSpeed = c.value("swimSpeed", -1.0f); // older saves: from the velocity, as on entering the swim
+    p.roll = c.value("roll", 0.0f);
     p.jumpStart = p.pos, p.jumpTime = 0, p.jumpAimed = false, p.wallJumps = 0, p.wallTime = 0; // older saves: no chimney jump
     p.jumpLedge = game::vec3(0), p.jumpFromLedge = false;
     if (const auto wj = c.find("wallJump"); wj != c.end()) {
@@ -414,6 +415,7 @@ SaveGame capture(const game::World& world) {
     s.player = world.player().state();
     if (const auto owner = world.markupOwner(s.player.ledge)) s.ledgeUnit = owner->first, s.ledgeIndex = owner->second;
     s.controller = controllerJson(world, s.player);
+    if (s.player.roll != 0) s.controller["roll"] = s.player.roll;
     // Leaving a pillar or a ledge clears the markup reference but the traversal controller keeps its last
     // segment parameters. Preserve them without treating a detached player as attached to an old room.
     if (s.ledgeUnit.empty() && (s.player.ledgeSeg || s.player.ledgeT != 0 || s.player.ledgeSide != 1))
@@ -643,19 +645,20 @@ static void writeAtomic(const fs::path& path, std::string_view bytes, bool keepO
 
 void writeFile(const fs::path& path, std::string_view bytes) { writeAtomic(path, bytes, true); }
 
+static SaveGame readSlot(const fs::path& path) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) throw SaveError("cannot open " + path.string());
+    return parse(std::string(std::istreambuf_iterator<char>(f), {}));
+}
+
 SaveGame readFile(const fs::path& path, bool* usedBackup) {
-    auto read = [](const fs::path& p) {
-        std::ifstream f(p, std::ios::binary);
-        if (!f) throw SaveError("cannot open " + p.string());
-        return parse(std::string(std::istreambuf_iterator<char>(f), {}));
-    };
     if (usedBackup) *usedBackup = false;
     try {
-        return read(path);
+        return readSlot(path);
     } catch (const SaveError& e) {
         const fs::path bak = path.string() + ".bak";
         try {
-            auto s = read(bak);
+            auto s = readSlot(bak);
             if (usedBackup) *usedBackup = true;
             return s;
         } catch (const SaveError& e2) {
@@ -690,7 +693,7 @@ bool huntSource(const SaveGame& s) {
 }
 
 // Only reward IDs participate. Used health packs and ammunition legitimately vary between visits.
-bool preservesHunt(const SaveGame& newer, const SaveGame& previous) {
+bool preservesHunt(const SaveGame& newer, const SaveGame& previous, bool allowSameRewards = true) {
     bool added = false;
     const auto lost = [&](int32_t id) {
         const bool had = previous.collected.contains(id), has = newer.collected.contains(id);
@@ -701,7 +704,7 @@ bool preservesHunt(const SaveGame& newer, const SaveGame& previous) {
         const auto& ids = game::chapterRewards(r.chapter);
         if (lost(ids.relic) || std::ranges::any_of(ids.treasures, lost)) return false;
     }
-    return added || newer.ticks >= previous.ticks;
+    return added || (allowSameRewards && newer.ticks >= previous.ticks);
 }
 
 } // namespace
@@ -731,9 +734,11 @@ SaveGame readTreasureHunt(const fs::path& dir) {
     const auto autosave = slotPath("autosave", dir);
     for (const auto& path : {autosave, fs::path(autosave.string() + ".bak")}) {
         try {
-            auto s = readFile(path);
-            if (s.treasureHunt && (!archive || preservesHunt(s, *archive))) return s;
-            if (!archive && huntSource(s)) return s; // legacy ending, only reached from a finished profile
+            // The frontend writes the autosave first. After an interrupted archive write and another
+            // rotation, only .bak may have the latest rewards. Never mix the worlds of two branches.
+            auto s = readSlot(path);
+            if (!archive ? huntSource(s) : (s.treasureHunt || endingTransfer(s)) && preservesHunt(s, *archive, path == autosave))
+                archive = std::move(s);
         } catch (const SaveError&) {
             // The archive is independent of user-visible slots and remains available after deleting the autosave.
         }

@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import runpy
+import struct
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,9 @@ class PuzzleComparison(unittest.TestCase):
         self.assertEqual(names[names.index("c01_level_end") + 1], "c02_on_deck")
         self.assertEqual(names[names.index("c02_pool_treasure") + 1], "c02_swim_to_the_stone_ramp")
         self.assertEqual(names[names.index("c02_beyond_the_gate") + 1], "c03_kraken_stairs")
-        self.assertIn("c03_alcove_treasure", names)
+        self.assertEqual(names[names.index("c03_alcove_treasure") + 1], "c03_return_from_the_alcove")
+        self.assertLess(names.index("c03_low_tunnel"), names.index("c03_rim_treasure"))
+        self.assertLess(names.index("c03_rim_treasure"), names.index("c03_top_of_stairs"))
         self.assertEqual(len(names), len(set(names)))
         with tempfile.TemporaryDirectory() as work:
             files = Path(work) / "selftests"
@@ -55,8 +58,14 @@ class PuzzleComparison(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "transition"):
                 campaign(files)
             first.write_bytes((root / "tests/selftests/ch01_prologue_to_avalon.json").read_bytes())
-            stairs.write_text('[{"step":"placed","fixtures":[{"teleport":[0,1,2,3]}]}]')
+            branches = json.loads(stairs.read_text())
+            branches["working_switch"][0]["fixtures"] = [{"teleport": [0, 1, 2, 3]}]
+            stairs.write_text(json.dumps(branches))
             with self.assertRaisesRegex(ValueError, "without fixtures"):
+                campaign(files, "ch03_west_walkway")
+            branches["climb"] = []
+            stairs.write_text(json.dumps(branches))
+            with self.assertRaisesRegex(ValueError, "missing Niflheim segment"):
                 campaign(files)
 
     def compare(self, before, after, suffix=".json", success=False):
@@ -94,6 +103,59 @@ class PuzzleComparison(unittest.TestCase):
         result = self.compare([a, b, c], [dict(a, sounds=["turn"]), dict(b, sounds=[]), c], ".jsonl")
         self.assertEqual((result["tick"], result["field"]), (1, "event.sounds.length"))
         self.assertIn("error", self.compare([a, b, c], [a, b], ".jsonl"))
+
+
+class PcSave(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pc = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/puzzle-pc-save.py"))
+
+    def test_non_reward_bits_and_corrupt_category(self):
+        state = bytearray(0x41028)
+        for i in (0, 58, 59, 78, 79, 205, 1034):
+            state[0x3ED90 + i // 8] |= 1 << (i % 8)
+        struct.pack_into("<III", state, 0x3EED0, 2, 1, 1)
+        struct.pack_into("<III", state, 0x3EF10, 1, 0, 1)
+        struct.pack_into("<III", state, 0x3EF50, 3, 1, 2)
+        self.assertEqual(self.pc["checkpoint"](state)["reward_indices"], [58, 79, 205])
+        struct.pack_into("<III", state, 0x3EF50, 3, 2, 1)
+        with self.assertRaisesRegex(ValueError, "category totals"):
+            self.pc["checkpoint"](state)
+
+    def test_pose_offsets_are_relative_to_the_matching_intro(self):
+        block = bytearray(64)
+        struct.pack_into("<I16xi", block, 0, 16 << 8 | 4, 21)
+        struct.pack_into("<3f4x4f", block, 29, 1, 2, -3, 0, 0, 0, -1)
+        other = bytearray(block)
+        struct.pack_into("<i", other, 20, 20)
+        struct.pack_into("<3f4x4f", other, 29, 0, 0, 0, 0, 0, 0, 1)
+        pose = self.pc["section"]
+        start, end = pose(other + block, 20, 29), pose(other + block, 21, 29)
+        self.assertEqual(self.pc["motion"](start, end), dict(delta=[1, 2, -3], shortest_angle_deg=0))
+        with self.assertRaisesRegex(ValueError, "outside intro"):
+            pose(other + block, 20, 33)
+        with self.assertRaisesRegex(ValueError, "block size"):
+            pose(other + block[:-1], 21, 29)
+
+    def test_corrupt_save_container(self):
+        crc = self.pc["checksum"]
+        self.assertEqual(crc(b"123456789"), 0xFC891918)
+        payload = bytearray(0x140000)
+        struct.pack_into("<I6xH", payload, 0, 0x1040A06, 0xC2C)
+        struct.pack_into("<I", payload, 0x1357F4, 0x41028)
+        table = struct.pack("<III", len(payload), 40, crc(payload))
+        info = struct.pack("<4sI4sII", b"PCUD", 0x100, b"SURT", 0x100, 1) + struct.pack("<I", crc(table))
+        data = bytearray(info + struct.pack("<I", crc(info)) + table + payload)
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "slot.TRUSave"
+            path.write_bytes(data)
+            self.assertEqual(len(self.pc["save_buffer"](path)), 0x41028)
+            for byte in (24, 36, -1):
+                data[byte] ^= 1
+                path.write_bytes(data)
+                with self.subTest(byte=byte), self.assertRaisesRegex(ValueError, "damaged"):
+                    self.pc["save_buffer"](path)
+                data[byte] ^= 1
 
 
 class WineComparison(unittest.TestCase):

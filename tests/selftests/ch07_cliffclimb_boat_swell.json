@@ -9,7 +9,8 @@
   "steps": [
     {"step": "on_the_boat", "duration": 2,
      "expect": [{"probe": "world.unit", "eq": "l2_cliffclimb"},
-                {"probe": "world.checkpoint", "eq": 3835},
+                {"probe": "world.checkpoint", "eq": 2569},
+                {"probe": "step.events", "seq": ["cinematicend:2562>2562", "checkpoint:2569>2569"]},
                 {"probe": "player.state", "eq": "idle"},
                 {"probe": "water.in", "eq": false, "over": "all", "note": "the heaving deck keeps her dry"}]},
     {"step": "over_the_side", "plan": ["go -23835 -3900 150"], "duration": 10,

@@ -185,6 +185,7 @@ struct LightningDef {
     glm::vec3 offset{0}, offset2{0}; // +0x10 / +0x18 endOffset s16 x3 in the segments' frames
     float spread = 0, spread2 = 0;   // +0x6C randomEndOffsetA / +0x6E randomEndOffsetB random end offsets (+-)
     int segments = 1;                // +0x22
+    float vStep = 1;                 // +0x4E signed tiling: repeats per segment, negative = segments per repeat
     float width = 0, width2 = 0;     // +0x24 coreWidthStart / +0x52 coreWidthEnd core width at start / end
     float glow = 0, glow2 = 0;       // +0x26 glowWidthStart / +0x54 glowWidthEnd glow width
     float wave = 0, jag = 0;         // +0x28 waveAmplitude / +0x2A jagAmplitude amplitudes

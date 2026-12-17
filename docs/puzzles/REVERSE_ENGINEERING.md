@@ -6,6 +6,17 @@ These addresses refer to the GOG x86 `tru.exe` with SHA-256
 [chapter index](https://tombraiders.net/stella/walks/TR8walk/) define the player routes.
 The timings and state numbers below come from this executable and the supplied PC data.
 
+## Thailand · catch after stepping off the map ledge
+
+S722 transitions 1408/1409 check falling even with the stick centred. S380
+466/467 looks for a wall under the pivot. In the supplied PC executable,
+`0x739F60` → `0x7396E0` tests toward the point below the pivot, then in four
+horizontal directions; `0x72CCD0` limits wall depth to about 316.05 units.
+On the ledge opposite ring 2667 the neutral catch previously stayed in
+`grapplepull` without a floor. The release and wall-run checks use an earned
+ledge save. The chart and disassembly establish the tests, not a measured
+frame-by-frame match with Windows.
+
 ## How to check an observation
 
 1. Match the executable hash. Use [Zword](https://github.com/sai2fast/zword) to locate the direct caller,
@@ -60,6 +71,25 @@ See [physics checks](PHYSICS_VALIDATION.md#bedroom-rail-and-ring) and
 [restore checks](CHECKPOINT_VALIDATION.md#bedroom-door).
 
 ## The Path to Avalon
+
+### Why the right eye blocked the passage
+
+The second clockwise turn is relative to the **first stop**, not the rest mesh.
+In `tru.exe` the transition path `0x6A5C50 → 0x69A900 → 0x5B1EA0` restarts the
+clip at zero. In the PC unit, scripts 3930 and 3936 store the eye position in
+sticky integer 6732 at +4. Their slot 20 callbacks advance it modulo three.
+`src/script/Script.cpp` composes those stops with the playing clip on the root
+joint. A turn held on its last frame already contributes one stop. Counting it
+twice would introduce another 120° jump. The central opening clip also unwinds
+one turn. The same pose drives drawing and contacts.
+
+In order 231 (top), 232 (right), 233 (left), the four-turn solution settles at
+0°, 180°, 180°. The PC **Avalon 2** checkpoint 780 records 0.74°, 179.74°,
+179.86°. That is a comparison of the solved pose, not identical checkpoint
+locations or a measurement of the entire PC cutscene. The seven-turn solution
+ends at 120°, 180°, 60°. Its `2a 5c 56` hidden-group bytes also match a live PC
+reading after the third left turn. The four-turn masks `2a 5c 74` alone could
+not distinguish the old obstruction from the [clear opening](TEST_RESULTS.md#solved-eye-opening).
 
 [PC route](https://tombraiders.net/stella/walks/TR8walk/01avalon.html) · [chapter rows](../matrix/02_path_to_avalon.md)
 
@@ -344,6 +374,9 @@ while the door itself is still solid.
 | Leave 749 and 750 on 753 | Both plates stay below −45. Section 2 is 4. Running toward the closed door stops near world Y −32547 in the yacht frame. |
 | Operate 748 | Calls 702:62 and 743:59 precede the reveal. Section 2 goes through 8 and settles at 5. Scene 696 ends and the player can reach checkpoint 633. |
 
+**Historical result (0.78.0).** For the current streamed solution see
+[Serpent 751](PHYSICS_VALIDATION.md#streamed-anchors-and-wall-contact).
+
 Five 220 ms Interact presses spaced 350 ms apart release the head in the native test.
 Four 100 ms presses failed. `World::tick` accumulates held time for a scripted pull before
 `Runtime::grapplePulled` calls the handler. The one-second threshold in 0.78.0
@@ -381,6 +414,77 @@ The chart stops a blocked pull on slow tick 13. Joint 0 leaves its watched
 range at 31.6056 units. The section drops link 3, then releases the slider
 after 0.9 seconds. Script 5395 slot 54 dispatches event 0 to the override
 in 5368 slot 55. This order matters for sound and detachment.
+
+## Whose handholds disappear when the west gear moves?
+
+`tru.exe` (Zword): `0x4A5640` resolves a markup reference from its ID and
+owner. `0x4A56B0` (SetEnabled) changes bit 31 of the flags at +0x28 on
+the direct-box path. It also has a unit-specific path via `0x5B5B00`.
+`0x4A5720` (IsEnabled) reports false without a box. This is not a search
+for the first object in the calling level file.
+
+The PC files give `l1_krakenstairs_a`, `l1_kraken_room` and
+`l1_krakenstairs_b` unit script types 4735, 3477 and 5184 respectively.
+All three files contain type 3477. Only the hall owns its boxes 6–9.
+A full recording reached the working switch but reported `native markup fn 0`
+from the first stair's copy of 3477. There was no surviving scripted intro
+in that stair. Starting directly in the hall missed this failure.
+
+The unit script type now identifies the target of a cross-unit reference.
+Ordinary objects still use the unit they live in. The association must exist
+before intro constructors run: the Thailand lift room uses type 8742 to
+disable box 475 during construction. Starting the unit's own thread still
+waits for the intros. `StreamReal.PoleRemovalAndMarkupSurviveLiveSave`
+checks that order as well as restoration. `ch03_west_walkway` checks the
+four live boxes before and after switch 57; a missing box is not a pass.
+
+## What the Kraken explosion volumes detect
+
+With `OU_PROGRESSION_DUMP=l1_kraken_room:540,544,32,84` the
+`ProgressionReal.DumpScripts` diagnostic resolves 540 and 544 to types
+4698 and 4702. Their common parent 4745 handles slot 19. For argument
+zero it resolves the six instance references at offsets 4 through 24
+and sends commands to the machinery, including slot 56 on 32.
+This is an incoming explosion path, not proof that standing in the volume hurts.
+
+On the supplied PC executable, Zword shows overlap handlers `0x4928C0`
+and `0x492980` dispatching special primitive categories 7 and 9 separately.
+The damage path `0x4923C0` needs damage, two owners and an enabled attacker.
+Its helper `0x48E040` reads the primitive kind at +2. The PC selector
+bytes at `0x48E0A0` and addresses at `0x48E08C` map kinds 1, 5, 10 and
+13 to 16-bit damage at +0x1C, +0x3E, +0x32 and +0x62 respectively.
+Other kinds return zero. This lookup supplies an amount, not a hit test.
+The earlier native run lost 200 near (−9065, −11186) and twice that much
+after the dive to treasure 16. Both hits came from `squib_explosion_detector`.
+
+Trace the pair before the dispatch. The registration at `0x496360` and
+`0x496CB0` leads to `0x48D700` for classes 7/3: primitive bit 0 and
+`ObjectBase.oflags & 8` gate the call to `0x4928C0`. For 7/1 and 7/6,
+`0x48D590` also requires that object bit before `0x492590`. The detector's
+class-6 sphere has radius 927 and damage 200, but its object flags are
+`0xD0000010`. It is not a player attacker. `src/game/Hazards.cpp` checks
+the model flags, leaving explosion messages and script handling intact.
+`GameReal.KrakenExplosionDetectorDoesNotHurtSwimmers` puts the swimmer inside
+the sphere, not on a route around it. This is evidence for the pair filter,
+not a PC recording of a successful return after the high drop.
+
+## The return over the pool
+
+- Trigger 559 leads back to the upper room. Check checkpoint 76 and the
+  dead Kraken separately: entering the right unit alone does not prove
+  the old mechanism state survived unloading.
+- Jump with the ceiling rope attached. The first takeoff reaches the
+  lower lip, then walking off it starts `grapple_rappel_free_swing_forward`.
+  The input ends on grounded contact on the other side, **not** after
+  a fixed time. Position tests use the local frame of the re-entered room.
+- The relic path goes via 106, 125, 126 and the high pole. The ledge slide
+  leads to 109 → 146 → 110. Contact on the right part of 110 plays
+  `ledgeu_climbupground`, not the braced pull-up.
+- For 321 check PC `0x5DB6A0` (collect) and `0x6E7990` (max health).
+  Zword confirms the latter calls `0x5D6170`. See [relic rules](../GAMEPLAY.md#collectibles)
+  for the reward table. At 700 health this is **not** a full heal:
+  it gives 1000 of 1166.67, not 1166.67 of 1166.67.
+
 
 ## Beam clearance in Niflheim and the chapel
 
@@ -436,7 +540,69 @@ XY separation and calls 0x6497C0, which checks height against EnemyData
 is separate at 0x662EC0. See [the restore test](CHECKPOINT_VALIDATION.md#croft-manor)
 for the observed descent. Pursuit limits on the stairs and pillars remain open.
 
+## Contact and return paths
+
+- **Kraken pool.** Death handling at `0x4A3EC0` calls `0x5B5740`, which
+  sets bit `0x20` at `+0x14`. The removal path through `0x5BCC10` and
+  `0x5BC4E0` includes the call at `0x5BCAF9` to `0x48EA80`. This differs
+  from hiding an object: killed 496 no longer carries a swimmer down with
+  the tentacle. For wading compare `0x5D79E6` and `0x5D3860`. Measure
+  depth from the water surface, not the bobbing animation root. The
+  [pool return](PHYSICS_VALIDATION.md#moving-objects-after-death-or-re-entry)
+  tests the two effects separately.
+- **Moving between units.** The PC relocation sequence at `0x5D120C` adds
+  the offset and calls `0x46D5A0`, `0x46D6C0` and `0x45A240`. Native
+  `Objects.cpp` applies the room displacement to cached joint pivots as
+  well as object transforms. Compare 326 and 36 after the return, not just
+  the visible mesh before the save. For the freighter approach, track
+  trigger 1840, cinematic 1780 and the handoff to marker 13 on yacht 1552
+  before checkpoint 1554. The arrival placement belongs to the script.
+- **Terrain masks.** The player query at `0x4964EB` passes callback
+  `0x48D2D0`. Its flag rejections include the `0x0800` bit (`0x48D2EC`),
+  which excludes a non-player surface over the Arctic beam. This is not
+  a universal collision mask. Ledge clearance at `0x72785E` pushes
+  `0x2C19E7`; `0x4616B6`–`0x4616D3` rejects the non-front hit. The
+  vehicle-only barrier in the temple approach must stop the bike but not
+  a jump onto the steps. The wall queries at `0x74B9E8` and `0x74BAA4`
+  also matter at the Thai wall: the player passes 476 and catches 712.
+- **Relic swing.** A release near the portal caught 2021 but then moved
+  back toward the previous grip, 2019. The native fix distinguishes a
+  targeted hang jump from a physical catch. The recording checks that the
+  latter stays at X ≤ −13300 throughout, without a position jump. This
+  is native regression evidence, not proof of the PC interpolation curve.
+
+
 ## Shared runtime records
+
+### Xibalba calendar retry
+
+Transition 6 on 5464 calls slot 56 on 5477. At member +176, the typed
+`uberobjectquery` record is `{569, 5}`. PC `0x79D040 → 0x4AB6A0` uses the
+second word to select a query. Query 5 tests section 9 for three alignments;
+query 0 tests section 7 for one. Substituting zero could release the handle on
+a key-only timeout. Native VM initialization now reads both words. An isolated
+zero at +180 in a pre-fix save could have been inserted by the old query
+read; a new explicit zero override is saved with the first word to distinguish it.
+See `ScriptRealData.BallcourtCalendarQuerySurvivesLegacyAndExplicitZeroSaves`.
+The retry gate does not prove the timed ride between the two calendars.
+
+### Which channel members receive a post
+
+Zword, Windows `tru.exe` SHA-256 `1fdbd34560ffe6b5fa959666e023e405d6f3166ce3b63b0ae16a6aa4121d1011`.
+At `0x4A36A4` the channel constructor copies the first initialization word to +8.
+Vtable `0x84586C` has a getter at slot +8 (`0x5247C0`) returning that word.
+`0x4A2E70` passes the sending **member** to `0x5D0670`. The checks at `0x5D0681–93`
+permit send modes 0, 2 and 3 only. `0x5D06C2` compares the list entry's member
+pointer with the sender. A different reference receives in mode 1 or 2, even
+on the same script. The sending reference receives only in mode 3. Each eligible
+entry calls slot +4 (`0x4A3800` → `0x796140`, three arguments).
+
+Native `Runtime::deliverMessage` now distinguishes members by instance and offset.
+A queued script post saves the offset; older four-field posts retain the owner
+comparison because there is no way to reconstruct which member sent them.
+`ScriptRuntime.MessageModesAndSiblingListenersSurviveQueuedRestore` exercises this
+distinction. This does not establish identical PC dispatch latency: the native queue
+delivers at tick start, after unit loads.
 
 ### Message delivery on the Arctic dive
 
@@ -645,7 +811,224 @@ and descending use `0x748EA0` and `0x749150`. The layer moves at most
 on descent. These are Windows measurements. The 0.79.0 build retains
 the tested wall approximation while this difference remains open.
 
+## Leaving the ship exterior while a sound fades
+
+The Windows marker dispatcher at `0x594870` dispatches the end action
+through vtable offset `0x10` at `0x5949AE`. The envelope stop path
+`0x587B80` also dispatches to its child. A stop need not be an immediate
+cut. On the native ship route, the exterior left the loaded set at tick
+9,170, on entry to `l6_ship_upper_hallway_b`. A released voice still read
+the exterior marker's curve from `SoundPlayer::apply` after unload.
+
+`GameSound` now keeps the fading handles with the owning unit, separately
+from the trigger slots. Another Start may use the same slot while the old
+voice releases. Streaming the unit out cuts remaining voices before freeing
+the inline graphs. Reset clears both sets. Muting device output alone does
+not prevent the fault: the game clock still advances these envelopes.
+
+## Reading a retail checkpoint without launching the game
+
+The Windows `tru.exe` build above reads `PCUD` in `0x6DB9B0`. The sample files wrap
+it in `RGMH` at `0x2028`. The directory stores the absolute offset of the SAVE
+payload, not a fixed screenshot size. The header, directory and payload have
+separate MSB-first CRC-32 checks. The used length at payload `+0x1357F4` bounds
+a sequence of blocks: low byte = class, upper 24 bits = length in words **including**
+the header. The first is class 6, version `0xC2C`, length `0x41028`. Its `+0x10`
+unit and `+0x90` intro ID select the checkpoint. `0x5BB653` reads the ID from
+`+0x14` of a class-4 block before the lookup at `0x5BB66F`.
+
+The award routine at `0x5DB6A0` splits the index into word (`>> 5`) and bit
+(`& 31`), tests the word at `+0x3ED90` at `0x5DB6CA` and sets the bit at
+`0x5DB6D7` only on first acquisition. `0x5DB738–0x5DB752` update per-kind and
+combined counters. Read eight little-endian words each at `+0x3EED0` (treasures),
+`+0x3EF10` (relics) and `+0x3EF50` (both): total, then seven regions. Counting
+all set bits as pickups is wrong. The two completed slots contain precisely
+1–58 and 79–205 from the placed reward list. They have 46 and 48 additional
+flags respectively, including flags 1034 and 1035 set only in the Hunt of the two.
+
+`0x4D6F70` calls `0x4D69C0`, writes one presence byte per section, calls
+its serializer at vtable `+0x0C` if present, then calls `0x4D66C0` for kind
+`0x0B`. **Do not assume a single fixed offset**: a change in preceding saved
+links shifts the data. For the sections in the [measured pairs](PHYSICS_VALIDATION.md#saved-mechanism-poses),
+the observed record is three floats, four padding bytes and a unit quaternion.
+The calendar records are 320 bytes apart. Check the ID, the other sections, the
+quaternion norm and an adjacent stationary save before interpreting a displacement.
+The tool takes decimal offsets relative to the start of the selected block, not
+the container or the first byte after the block header. It never writes the save.
+
+```sh
+python3 tools/puzzle-pc-save.py "$slots"/*.TRUSave
+python3 tools/puzzle-pc-save.py --motion 6506 464 469 "$slots/Xibalba 10.TRUSave" "$slots/Midgard 1.TRUSave"
+python3 tools/puzzle-pc-save.py --motion 5611 119 119 "$slots/Land 1.TRUSave" "$slots/Land 3.TRUSave"
+```
+
+## Why the burning rooms reset a second time
+
+The prologue and the route out of the study use the same objects.
+Script 11568, method 60, passes zero for the last flag of `uigamedata`
+27 (`0x7A0D44`). The branch at `0x77E189` bypasses the call to
+`0x556940` at `0x77E283`. Changing chapter does **not** by itself
+discard the saved room. See the [PC saves](CHECKPOINT_VALIDATION.md#croft-manor).
+
+The second visit sets symbol 10817 on dispatcher 4086. The three room
+scripts 12133 (4527), 11949 (4377) and 11609 (4170) read it through
+`instanceref` 15, wait for the target instances with 6, then resolve each
+one with 7. The bedroom's calls at offsets 209, 219 and 229 reset the
+door, wall switch and grapple door. The hall separately resets the health
+pack and the movable chest. Each dispatcher records its own completion
+in sticky symbol 10881. These are targeted calls, not a unit restart.
+
+Zword: `instance` 11 (`0x798D20` → `0x4AB3A0`) reads the intro at
+instance +0x100, sets flag 0x20, calls `0x5BCBA0` and passes the original
+intro and unit to `0x5BD080`. `Runtime::resetIntro` keeps the live slot
+stable, discards that receiver's script state and runs its startup again.
+`World::bindUber` retires its old sections and detached bodies. Merely
+showing the models leaves switch 4525 used and ring 4526 unavailable.
+
+## Skipping a cinematic
+
+The PC skip path runs from `0x4ADBB0` through `0x5B2550` and `0x588C60`
+to Stop at vtable +0x14. At `0x585A32` it calls `0x57FFE0`. The path
+through `0x580037` pushes `0x800` and calls `0x5BBFD0` at `0x580046`
+for variant 2. This is not a loop over the remaining normal timeline
+events. In particular, a skip before frame 60 can miss 2626's glow
+change. Keep skipped and played-through recordings separate.
+
+## Ending and replay fades
+
+The ending at 8138 leaves a fully opaque black wipe with no time
+remaining. On Windows the game loop calls the wipe routine `0x52E8B0`
+twice, at `0x5DE266` / `0x5DE270` and `0x5DE7A0` / `0x5DE7AA`.
+The pairs select slot 9, first at 100 with no transition, then at zero
+over 30 frames. They do not leave the old black layer over the new view.
+On a Treasure Hunt chapter change, `World::startChapter` clears the
+ending's script fade; the application handles the reveal. Do not clear a
+live story fade on ordinary restore. Compare the drawn scene, not just the
+PDA, HUD, or log: all three still worked during the permanent blackout.
+
+## Held input during Natla's attacks
+
+The GOG executable registers `NtInput` at `0x7AC4B0`. Slot 1 (`0x798B20`)
+passes an action record and pad index to `0x4A5290`. It reads bit `0x04`
+at a stride of 48 bytes. `0x482C20` sets that bit both on the initial press
+and while held; a release is not another press. `0x4A52C0` copies the action
+number from the low byte of the initializer. A zero-filled script local
+therefore asks the wrong question even if the input device works.
+
+In the last arena, volumes 8326 and 8323 enter the two timed attacks.
+Tracker 8320, type 18710, uses its input member at +196. Slot 61 checks
+directions 1–4 before the sequence starts. Generalbank DTP 47 binds these
+to negative and positive Y, then negative and positive X, with the inner
+threshold at 0.1. The native movement convention reverses the sign of Y.
+Slot 9 also checks Jump (14) and Roll (13). The held-stick path sets +200
+and starts clock +204 with an alarm of 0.133333 seconds. It is not a test
+of whether the movement animation consumed the stick.
+
+`GameReal.EndgameTrackerSamplesHeldStickAtStart` checks that Jump with
+sub-threshold motion does not start the clock, an already held direction
+does, and the alarm stops it. The older run reached the credits even
+though both handlers stopped at the input query. A successful ending alone
+is not enough: inspect `script_failures` in the replay report.
+
+## Shiva's beams and the tower descent
+
+The PC saves **Bhogavati 12–15** were paired with native checkpoints 2820,
+2064, 2067 and 2769 in that order. All 88 transition fields and 28 beam and
+arm animation IDs match. One of the 88 section states differs: at 2769 the
+PC stores 3 for section 0 of mirror 2072, while the port stores 2.
+
+| Mirror | PC travel in local units | Native travel | Absolute turn error |
+|---|---:|---:|---:|
+| 2072 | 2,526.458 | 2,528.466 | 2.236° |
+| 2073 | 2,054.513 | 2,051.086 | 3.518° |
+
+The cage endpoints are farther apart in the native recording (4,583.174 units
+versus 2,258.488 on PC). This compares displacement, not path length or speed.
+The scale can operate from different starting placements. The saves establish
+neither identical pushes nor identical timing.
+
+The five Shiva paths are class-3 FX, not triangles in models 10408–10412.
+The model resources have no index batches. PC `0x46DACC`–`0x46DB9A` checks
+the active model's HInfo markers before other lists by ID. Restricting the
+search to one list found only three of the fourteen required markers.
+`FxReal.BhogavatiBeamClipsMeetAtMirrorsAndCrystal` checks the authored
+endpoints. Do not use emitted pixels or a ray hit to decide mirror alignment.
+
+**The dotted shafts were a texture error.** Texture 131 fades out on the two
+U edges. Running U along the beam repeated the transparent edge between
+segments. The PC reads a signed repeat at `+0x4E` (`0x5374D2` →
+`0x5317E7`–`0x531882`). Negative counts give the reciprocal after reserving
+any end textures. The Shiva record uses −10, hence V advances by 0.1 along
+the shaft. U spans its width. [Both render paths](TEST_RESULTS.md#shiva-beam-rendering)
+now draw the continuous strips with the same gameplay trace.
+
+**Lift-room ring.** Object 2070, type 8782, starts a highlight in slot 54.
+It alternates play and wait until slot 55 cancels it. Animated native 3
+(`0x7ABD37` → `0x796910` → `0x4A4730`) creates the sequence but does not
+play the clip. `0x4A46C0` polls channel zero. Replaying the clip during the
+wait prevented the loop from finishing. The native wait also covers a
+restore inside the loop (`StreamReal.BhogavatiGrappleFlashWaitsAndRepeatsAfterLoad`).
+
+PC `0x70A77E` tests the jumping player's collision proxy at the pan. A
+separate test for feet touching the plate can claim the pan with the
+proxy already clear. That arms the return watch prematurely and leaves
+the mechanism at state 6 when the opposite plate comes down. See
+`ProgressionReal.BhogavatiPanTestsTheJumpProxyNotTheFeet`.
+
+
+At the upper Valgrind shelves the standing side-jump query is not sufficient.
+PC `0x724F77` → `0x7253A1` → `0x6FDD20` runs query 55; the fallback direction
+at `0x6FDF97` uses Lara's yaw. The [tower recording](../../tests/selftests/ch16_tunnel_door.json)
+waits for the moving pole, catches it from the narrow shelf and continues to
+the fourth panel. This tests a successful crossing, not the steam injury.
+
 ## Xibalba and the Andaman Sea
+
+### Why the checkpoint and bats depend on a sound
+
+In the temple, loosening head 5236 on the rope lets floor 5234 (type 13229)
+cue its sound member at +12. `0x79C610` calls `0x4AE500`, which leaves a
+live sound alone. Otherwise it prepares a sound with a timeout and calls
+`0x7980D0` on the owner. Gamebase prototype 8 is slot 2, **not** the end
+notification. Slot 2 compares its argument with the member (`0x4AE670`,
+non-null handle identity) and enters state 1. The 60-second argument
+does not mean the game waits a minute before it can break the floor.
+
+Plane 5247 posts the break action through slot 54. State 1 waits for
+multibody 93 to report broken, plays the positioned sound, and posts
+`floor_break` with ID 1 and text `broken`. Dispatcher 5260 enters its
+own state 1, creates 4975 and starts the sequence for bats 5250–5254.
+The sound notification must work even with no audio device. In the native
+runtime the graph can be cached at cue time; playback still belongs to
+sound 3. The mixer timeout and the end callback are not proved equivalent.
+
+### Why the walk back from the exit key could freeze
+
+In `l4_ragnarok_room`, entering 5671 calls 5681 (type 14617). Slot 62 tests
+whether 5482 is Lara's current bike before hiding bike, rider and equipment.
+The **end** override, slot 64, shows them even if Lara arrived on foot.
+`NsInstance` registers 12 at `0x7B4D46`; the thunk `0x798D30` tests a
+byte and calls `0x4A4000`. That posts message 7 to an attached component or
+updates the instance flags directly. It is not a gear-group operation.
+
+Lara's script is not an ordinary object in the native runtime. Looking up
+only objects stopped the handler on the show call. The parent script never
+re-enabled enemies or Lara's controls. Both the uninterrupted reveal and the
+save made during it return control in `StreamReal.RagnarokRevealReturnsControlOnFoot`.
+The key-carrying run climbed past (−32883, −2933, 6927), where the old
+recording stopped with nonzero movement input, and reached (−34733, −10003,
+7964) on the next flight of stairs.
+
+### Moving water in the belt chamber
+
+On PC, `0x6AC827` reads the signed link ID from the water hook at
+`+0x0E` (intro `+0x12`) into `+0xB8`. `0x6C127C` resolves it via
+`0x5B3950` into `+0xB4`. The update at `0x6C1238`–`0x6C1276` writes
+the current water height (`+0x58`) to the linked instance (`+0x28`),
+leaving X and Y alone. In the pool this connects 5608 to 5607.
+Check both the surface and collision at the west lip, including on reload;
+the linked actor can look right while Lara stands on an invisible shelf.
+
 
 ### A script call with no side effect
 

@@ -62,7 +62,7 @@ Abbreviations and evidence conventions as in `15_land_of_the_dead.md`. Screensho
 - Five of six treasures are in jars: collectible since 0.42.0 (M63); shiny-jar look: no evidence.
 - Start-of-level outfit / weapon choice (M75).
 
-- **Base panel (C16-15)**: plays by input (`ch16_tower_base_panel`): the first beam lights. The gate needs every tier's wheel (dispatcher 7318's flags), and those need the ring climbs.
+- **Base panel (C16-15)**: `ch16_tower_base_panel` checks that the first beam lights but door 7334 stays locked, including after the grip ends. Dispatcher 7318 requires every tier. The same run sees both calls 54 and 55 on steam columns 7336 and 7351 while the wheel turns. This tests the cycle, not steam contact, the climb, the remaining left/right/left alignments or the final door push.
 - Chapter self-tests written: `ch16_tunnel_door` (C16-01, -03, -04, -05), `ch16_tower_power` (C16-14). Not played: the spiral ramp ride (C16-08: a 201 000-unit route exists on the unit's collision; the bike over-speeds on slopes, see C16-03), the gate fight, the tiers.
 
 ### Proposed self-test scenarios

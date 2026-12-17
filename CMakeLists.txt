@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(OpenUnderworld VERSION 0.79.1 LANGUAGES CXX)
+project(OpenUnderworld VERSION 0.80.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -631,6 +631,33 @@ add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/
 # Bundle the same input scenarios in installed and development builds, even without CTest.
 file(GLOB OU_SELF_TESTS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/selftests/*.json)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${OU_SELF_TESTS})
+# Run the joined recording as one case, not separate chapter starts. Keep Python
+# build-time only; builds without the optional interpreter still bundle individual legs.
+find_program(OU_PYTHON3 python3)
+if(OU_PYTHON3)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    tools/puzzle-campaign.py tests/routes/avalon_exit.json tests/routes/niflheim.json
+    tests/selftests/ch04_gate_room.json tests/selftests/ch04_column_hall_perches.json
+    tests/selftests/ch04_kraken_swing.json tests/routes/norse_connection.json tests/routes/bhogavati.json
+    tests/routes/mexico_approaches.json
+    tests/selftests/ch16_tunnel_door.json
+    tests/selftests/ch18_container_climb.json tests/routes/andaman.json tests/selftests/ch12_trailstart_ride_in.json)
+  # Joined recordings replace their opening legs under the same suite and CTest names.
+  list(REMOVE_ITEM OU_SELF_TESTS "${CMAKE_SOURCE_DIR}/tests/selftests/ch07_thailand_route.json"
+                                 "${CMAKE_SOURCE_DIR}/tests/selftests/ch11_crypt_to_chapel.json"
+                                 "${CMAKE_SOURCE_DIR}/tests/selftests/ch16_tunnel_door.json"
+                                 "${CMAKE_SOURCE_DIR}/tests/selftests/ch18_container_climb.json")
+  foreach(route IN ITEMS campaign_yacht ch03_west_walkway ch07_thailand_route ch11_crypt_to_chapel
+                         ch16_tunnel_door ch18_container_climb ch18_wall_kicks)
+    set(ou_campaign "${CMAKE_CURRENT_BINARY_DIR}/${route}.json")
+    execute_process(COMMAND "${OU_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/puzzle-campaign.py" "${route}"
+                    OUTPUT_FILE "${ou_campaign}" COMMAND_ERROR_IS_FATAL ANY)
+    list(APPEND OU_SELF_TESTS "${ou_campaign}")
+    list(APPEND ou_joined_tests game_selftest_${route})
+  endforeach()
+else()
+  message(WARNING "Python 3 missing: the joined campaign recording will not be bundled")
+endif()
 set(ou_scenarios "")
 foreach(scenario IN LISTS OU_SELF_TESTS)
   get_filename_component(name ${scenario} NAME_WE)
@@ -720,7 +747,7 @@ if(OU_BUILD_TESTS)
   # state; the report goes to <build>/selftest/<name>.report.json. 77 = skipped (no OU_GAME_DIR or display).
   # XDG_DATA_HOME is a fresh <name>.report.json.data: a scenario's save / load input never reaches the user's saves.
   file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/selftest)
-  function(ou_self_test name)
+  function(ou_self_test name scenario)
     add_test(NAME game_selftest_${name} COMMAND sh -c [=[
       [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
       rm -rf "$2.data" && mkdir -p "$2.data" || exit 1
@@ -728,14 +755,18 @@ if(OU_BUILD_TESTS)
         --no-audio --no-movies --no-overlay --draw-last --sync-loads --width 160 --height 120 2>"$2.log"
       code=$?
       [ $code = 0 ] || grep -E 'self-test|error' "$2.log" | tail -n 40
-      exit $code]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/selftests/${name}.json ${CMAKE_BINARY_DIR}/selftest/${name}.report.json)
+      exit $code]=] $<TARGET_FILE:ou-game> "${scenario}" ${CMAKE_BINARY_DIR}/selftest/${name}.report.json)
     set_tests_properties(game_selftest_${name} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   endfunction()
   list(REMOVE_ITEM OU_SELF_TESTS ${CMAKE_SOURCE_DIR}/tests/selftests/engine.json) # drawn, with audio: below
   foreach(scenario ${OU_SELF_TESTS})
     get_filename_component(name ${scenario} NAME_WE)
-    ou_self_test(${name})
+    ou_self_test(${name} "${scenario}")
   endforeach()
+  if(ou_joined_tests)
+    # Joined chapter routes can simulate more than 130,000 ticks in one process.
+    set_tests_properties(${ou_joined_tests} PROPERTIES TIMEOUT 1200)
+  endif()
   # The engine scenario (docs/SELFTEST.md "Engine, HUD, audio"): drawn (no --draw-last) and with sound (SDL's dummy
   # audio driver: a real mixer and device, nothing played), the default graphics (an empty XDG_CONFIG_HOME: no user
   # config) on the GL renderer; its steps check SDL, the renderer, Jolt, the water / AO / RT paths, the HUD and the mixer.
@@ -1201,12 +1232,19 @@ PY
   set_tests_properties(game_cine_yacht_lighting PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # A chapter's loading screen stays up until its opening stream runs, then fades out over it in 0.85 s (tru.exe 0x4BDD60 colour timeline +0x3B0;
   # Wine 030 / 080: gone at stream frame 23), docs/formats/CINEMATICS.md "Loading screen over the opening stream". Up to 0.72 the stream hid it at
-  # once. A direct --chapter start shows it too; the scripted skip (OU_CINE_SKIP_AT) ends 080 early.
+  # once. A direct --chapter start shows it too. Confirm the skip before the macaw cue that game_cine_stream_events
+  # observes at frame 245 during ordinary playback: releasing the stream must not dispatch it early.
   add_test(NAME game_cine_chapter_loading_screen COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
-    log=$(OU_CINE_SKIP_AT=40 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --chapter 2 --render-hz 30 --frames 30 \
+    log=$(OU_CINE_SCENE_LOG=1 OU_CINE_SKIP_AT=40 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --chapter 2 --render-hz 30 --frames 30 \
       --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
-    echo "$log" | grep -E 'cinematic 080_tha_yacht: chapter loading screen faded out at frame (2[4-8]) ']=] $<TARGET_FILE:ou-game>)
+    echo "$log" | grep -E 'cinematic 080_tha_yacht: chapter loading screen faded out at frame (2[4-8]) ' || exit 1
+    echo "$log" | awk '
+      /cinematic 080_tha_yacht scene: Lara draw groups/ { scene = 1 }
+      /cinematic 080_tha_yacht: scripted Jump at frame [0-9]+: prompt hidden, skip confirmed/ { skipped = ($8 + 0 < 245); print }
+      /cinematic 080_tha_yacht scene: .*stream event 22 sent/ { premature = 1; print }
+      END { exit !(scene && skipped && !premature) }
+    ']=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_chapter_loading_screen PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
@@ -1240,7 +1278,7 @@ PY
   target_compile_definitions(ou_save_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   target_link_libraries(ou_save_tests PRIVATE ou_save ou_render_common GTest::gtest_main)
   gtest_discover_tests(ou_save_tests DISCOVERY_TIMEOUT 60)
-  add_executable(ou_progress_tests tests/test_progress.cpp)
+  add_executable(ou_progress_tests tests/test_progress.cpp src/app/game/Autopilot.cpp)
   target_link_libraries(ou_progress_tests PRIVATE ou_ui ou_game ou_save ou_audio ZLIB::ZLIB GTest::gtest_main)
   target_compile_definitions(ou_progress_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}") # docs/CHECKPOINTS.md
   gtest_discover_tests(ou_progress_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 2400) # CheckpointRespawn/chN: a unit load per checkpoint

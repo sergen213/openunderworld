@@ -4,6 +4,79 @@
 chapter-entry fixtures. They do not establish a complete campaign playthrough or timing parity with Windows.
 All file tests used temporary directories or isolated XDG paths. The original game data was read only.
 
+## Return from the tomb and fresh world loads
+
+**Live save, not a respawn.** At checkpoint 76, picking up relic 321 took
+health from 700 to 1,000 and maximum health from 1,000 to about 1,166.67.
+With an earlier shark bite, health went from 400 to 700 instead. The
+recording checks the 300-point gain and zero change across the reload,
+not a fixed arrival health. The relic did not fill the new capacity. Save in the
+alcove, walks away and reloads with 26 treasures, one relic and five kits.
+The first comparison caught a mismatch in both the joint records and the
+dynamic transforms for 326 and 36 despite the correct inventory. After the
+[relocation fix](PHYSICS_VALIDATION.md#moving-objects-after-death-or-re-entry)
+the 71-step replay from the earned west-pool save passed 412 checks, including
+the exact first-tick restore. It is not a fresh process playthrough from the
+prologue.
+
+**Registration after loading.** An enemy produced by a generator is not
+proof that the original room contents were registered. At Helheim 8951 a
+cold restore with 28 such enemies skipped 103 original objects. The corrected
+restore and the already loaded room agree on 205 objects and 150 physics
+bodies, including 8956, 8925 and 8996. The same error at Norse Hub 2085
+hid both gems and the grates when a bat was restored first. The two paths
+now agree on the 173 Norse Hub object IDs and names. These probes tested
+the saved states reached by play, not every checkpoint in those chapters.
+
+## From the burning manor to the Kraken hall
+
+### Quicksave at 56 after both gears
+
+The [pillar-first recording](TEST_RESULTS.md#pull-before-climbing) reaches
+checkpoint 56 without a load. The tick log shows `checkpoint_saved` true.
+In a separate continuation, save for 0.1 s at 0.2 s of a one-second step,
+walk away from 55 (`go 48938 -59185 95`, `wait .7`), then Load with the
+same timing. This produced 171 passing steps and 849 checks in 68,888 ticks.
+
+- Room position before saving: (13180.926, −12640.836). Walking moved X to
+  12173.715. After loading, both coordinates returned to the saved values.
+- Gears 32 and 36 stayed at 3. Platform 27 section 1 stayed at 5 and both
+  links were still intact. Handholds 6–9 remained disabled.
+- Health 700, 14 treasures, three packs and checkpoint 56 were preserved.
+  One save, one load, `save.restored` true, no save or script failures.
+
+This checks a live slot after the puzzle. It does not check death or
+loading during the retraction, and is not used to advance the recording.
+
+### The jammed-switch route
+
+The [joined route](TEST_RESULTS.md#kraken-hall) logs checkpoint 75 at the
+approach. Crossing 399 activates scene 84. Its end precedes `checkpoint:84>84`
+in the same step. The checkpoint is saved, but there is no separate
+`autosave:84>84` script event. The final reaction records `checkpoint:58>58`.
+At the last tick of the recording `checkpoint_saved` is true, with 16
+autosave requests, 14 treasures and three health packs. These observations
+show the saves being requested and committed, **not** a successful restore
+from every one. No reload or death is used to get to switch 57.
+
+### Quicksave at 58, use a pack, reload
+
+A separate run continued the joined route for 240 ticks. In a fresh profile,
+save at 0.2 s, release at 0.3 s in a one-second step. Do the same with Heal
+in a two-second step, then Load in a one-second step. This goes through
+`ou-game`'s normal save slot, not a placed start or an edited save.
+
+- Before saving: health 250, three packs. After healing: 890, two packs.
+- After loading: health 250, three packs, 14 treasures, checkpoint 58.
+  Gear 32 still has section 12 at 1 and section 0 at 2. Platform 27 still
+  has sections 2 and 3 at 1. Neither walkway has been solved by reloading.
+- One save, one load, no errors. `save.restored` was true on the first
+  comparable tick. The branch passed 161 steps / 747 checks in 62,750 ticks
+  (`236f5a1e4fbbed8f`). No position discontinuity in the three added steps.
+
+This tests **manual reload** after the impact. It does not establish that
+dying during the impact or choosing Restart Checkpoint produces the same state.
+
 ## PC behavior and native implementation
 
 The [PC controls and save notes](https://tombraiders.net/stella/walks/controls/TR8controls.html) describe returning
@@ -24,6 +97,69 @@ The native format remains version 3. Older live saves remain readable. A new com
 before a slot can be used. F5 keeps the port's existing live-save behavior, including the next death's
 checkpoint. Airborne F5 loads still resume on an intro. [Save format](../SAVES.md) and
 [PC save layout](../re/SAVEGAME.md) give field details and migration rules.
+
+## Checkpoints in actual Windows saves
+
+The [Stella PC archives](https://tombraiders.net/stella/savegame/TR8saves.html) supplied
+142 comparison slots from Avalon to the ending and Treasure Hunt. Use the **PC**
+archives, extract into a private directory and run the [read-only decoder](REVERSE_ENGINEERING.md#reading-a-retail-checkpoint-without-launching-the-game).
+The saves are not shipped with the engine. The 142 decoded `(unit, checkpoint)` pairs,
+treasure and relic totals and placed reward sets all agreed with an independent block walk.
+There are 131 distinct pairs in 56 units. Of the 142 slots, 134 use 123 different
+entries from the proximity survey. The other eight store **cinematic intros**:
+
+| PC slot | Unit | Saved ID |
+|---|---|---:|
+| Norse 3 | `l1_baldrs_tomb` | 42 |
+| Realm 1 | `l1_ship_natla_room` | 1288 |
+| Bhogavati 1 | `l2_puzzleroom` | 2936 |
+| Puppet 1 | `l2_maproom` | 2626 |
+| Xibalba 1 | `l4_ballcourt` | 6400 |
+| Land 1 | `l4_pool` | 5548 |
+| Helheim 9 | `l7_helheim01` | 8950 |
+| Out of Time 1 | `l7_yggdrasil_end` | 8261 |
+
+Windows `0x5D40C0` searches the unit's intros by positive ID without restricting
+the search to proximity objects. `0x698180` uses the intro transform. Native
+`Stream.cpp` previously fell back to the unit start. `ChaptersReal.CinematicCheckpointRestore`
+checks the cinematic destination as well as the proximity path. This is not an
+importer for PC save games. In particular 5548 needs the *earned* lower water level:
+restoring the position alone over a full pool is lethal. With the belt and lowered
+pool, the load and death return to (2484, −145, −22.7) and survive 120 idle ticks.
+The nearby marker 5504 used to replace it after one tick. It is dormant. The
+proximity scan now skips it, and the earned save still reports 5548 after a death.
+
+### When a marker becomes live
+
+25 of the 309 unique markers start dormant. The PC skips them on introduction
+(`0x5C2360`). A script can create a marker, retrieve it and activate it without
+waiting for the next tick (`0x4AC0D0` → `0x4AC137` → `0x5BD080`; activation at
+`0x776CB0`). 22 of the 25 have direct birth references. Do not infer activation
+from the marker appearing in the level data or from Lara walking past it.
+
+- After the Thai yacht movie, 2562 creates and activates 2569. The PC Remnants 1
+  slot records 2569. The deck marker 3835 has no direct birth reference.
+- Dropping into the Bhogavati courtyard leaves 2817 current, as in Bhogavati 4.
+  Crossing 2977 calls 2058 slot 56. Slot 57, reached via grapple 2974, creates
+  2068 instead.
+- Xibalba slots 5–8 record 4973, 4972, 4975 and 4975. The last two
+  mark floor 5234, plane 5247 and bats 5250–5254 dead, unlike the first
+  two. [The floor event](REVERSE_ENGINEERING.md#why-the-checkpoint-and-bats-depend-on-a-sound)
+  creates 4975. The descent must also reach its 250-unit radius. The
+  new descent crosses the marker after fighting all five bats. No direct introduction of the
+  dormant 4976 was found in the 82-unit survey.
+- The first serpent (5612) waits one second and creates and activates 5505 in
+  one handler. 5512 introduces 5503 before the second drain.
+- In Jan Mayen the gate movie gives 7403. The first niche only gives 7329 after
+  7514 introduces it.
+- At Helheim the jar sequence writes 8951 at tick 65,609 of the carried recording,
+  then 8940 at 65,669. The latter survives both symbol operations.
+
+Do not concatenate all numbered saves as if they were one replay. Gate 2 has
+122 treasures and four relics; Gate 3 has 119 and four, missing 144, 146 and 148.
+Gate 4 restores them. Out of Time 9 and Treasure Hunt – Rewards both have
+179 treasures (26, 30, 13, 50, 30, 0, 30) and six relics. This checks the inventory
+reference, not reachability of all 185 prizes on Linux.
 
 ## Checkpoint placement survey
 
@@ -48,6 +184,21 @@ The 64 progress tests passed in 510.849 seconds with the original PC data. Of th
 294 stayed near the original support and 25 followed the exceptions listed above.
 An expected exception counts as a successful observation only. It cannot establish that a real save is safe.
 In particular the pool needs the water state at activation and the Arctic arena needs the authored machinery state.
+
+## Reloading the Mediterranean eye door
+
+The save before the last turn is not the save after the reveal. A shark
+death before solving returned Lara to checkpoint 234, where she could finish
+the puzzle. A jellyfish death after swimming through returned her to 779 on
+the far side. A separate menu reload at 234 with the puzzle already solved
+preserved the opening.
+
+The four-turn and seven-turn approaches were also replayed with live saves
+during the mechanism and the reveal. Across 15 reloads the final saves and
+trigger histories matched uninterrupted play. At the last camera tick, loading
+used to finish the camera during setup and finish it again when play resumed.
+`StreamReal.ReloadAtRevealEndNotifiesOnce` checks that only the normal tick
+notifies the script. The door reveal (235:64) still occurs once.
 
 ## Persistence fixtures
 
@@ -150,7 +301,7 @@ at load. The ray starts at (36902, −31653, −38375) in the yacht frame and ru
 | 37519 | −1 | 31 | Clear |
 | 38528 | 5 | 32 | Clear |
 
-The last save is beyond the door at checkpoint 633. The ray comparison is a
+The last of these four saves is beyond the door at checkpoint 633. The ray comparison is a
 loaded-world probe. The separate `ch02_serpent_door` scenario restores one
 weight, two weights and the open gate through player save and load inputs.
 
@@ -164,6 +315,27 @@ motorcycle and player proxy, restores Jolt, then applies this tick's riding chan
 checks the return value of `PhysicsSystem::RestoreState` through `Scene::lastRestoreApplied()`.
 
 ### Croft Manor
+
+**Two visits, one save history.** In [Stella's PC saves](https://tombraiders.net/stella/savegame/TR8saves.html),
+the type-4 PCUD records for wall switch 4525, door 4520, ring 4526 and
+health pack 4364 are byte-identical from Avalon 1 through Remnants 1
+and Manor 1–4 (checkpoint 4598 in the secret chamber). At Manor 5,
+checkpoint 4453, the bedroom has reset, but main-hall object 4106
+has not. At Manor 6, checkpoint 4083, the player has used the four
+objects again. The values below are record observations, not a decoded
+animation-state enum. `0x5BB653` → `0x5BB66F` identifies the intro
+by the word at record offset 0x14.
+
+| PC record | Through 4598 | At 4453 | At 4083 |
+|---|---:|---:|---:|
+| 4525, DWORD +0x20 | `0x20003` | `1` | `0x20003` |
+| 4520, DWORD +0x20 | `0xb0002` | `0` | `0xb0002` |
+| 4526, bytes | 688 | 704 | 688 |
+| 4364, bytes | 292 | 268 | 292 |
+
+Use the [room dispatchers](REVERSE_ENGINEERING.md#why-the-burning-rooms-reset-a-second-time)
+as the boundary. A direct crypt start with no prologue history cannot
+catch a second-visit failure.
 
 `ch11_crypt_to_chapel` starts at the ordinary chapter spawn. All 127 checks passed in 19 steps
 and 7,858 simulation ticks with KWin, Vulkan and ray tracing. Interact kicks urns 4305 and 4306 and collects
@@ -226,13 +398,30 @@ The manual checkpoint fixture restores 5498, 5499, 5500, 5501, 5503, 5504 and 55
 The former proximity test could activate 5506 while its support was absent. Checkpoint script 13991
 consults sticky value 12543 on startup. Hammer 5620 event 2 enables the checkpoint and event 1 disables it
 through `instance` function 16. The proximity test now honors that state. This fixture isolates callbacks
-and checkpoint placement. Pulling the hammer and standing on its extended geometry still need a gameplay run.
+and checkpoint placement. The separate [pool input run](../../tests/selftests/ch14_pool_entry.json)
+winds the screw back up, puts the rune pillar in place, reaches the hammer, collects relic
+5496 and returns to the upper walkway. The subsequent climb uses the rising pool, not a
+reset to a dry room.
 
 Animation 5593 vt54 starts clip 7, waits two seconds and launches clip 0. On the supplied Windows binary,
 `animated` function 0 at `0x7968C0` creates a sequence through `0x4ADA50`. Startup calls `0x4ABB10`.
 Polling goes through `0x4A46C0` and `0x5B1FE0` to the channel completion flag. The VM saves whether the
 native call has already started. On restore it waits for completion or replacement. Handler vt55 can
 replace clip 0 with clip 5 without the waiting call launching clip 0 again.
+
+### Arctic relic and final supports
+
+Starting from the earned ship arrival, two deaths at relic 8936 (running off
+and dropping) restored checkpoint 8940 with the relic, 36 treasures, five
+kits and 1,166.667 health. Live reload kept the actual 1,021.278 health in
+the alcove. Both continued to 8884. The 68 checks include the distinction
+between respawn health and current health.
+
+Both 8362 → 8364 → 8363 (579 checks) and 8362 → 8363 → 8364 (589) reached
+monastery checkpoint 8138. The second break fired 8297 → 8262, the last
+8298 → 8263. Striking a broken mount did not fire it twice. After death,
+checkpoint 8155 restored an intact 8363 (63 checks). These are simulation
+runs, not a comparison of the two ending movies.
 
 ### Arctic Sea generator shutdown
 
@@ -245,6 +434,64 @@ that Jolt accepts the recording and confirms all four children leave without pos
 It repeats the check with a save after the removal request.
 
 ## Treasure Hunt
+
+`ChaptersReal.EndgameSaveAndRevisit` continues with the archive earned at the
+ending. In the Manor, breaking jar 4305 and taking reward 80 changes the count
+from 17 to 18. It writes the 4302 autosave once. Both leaving and revisiting,
+and reading the archive in a fresh world, retain the pickup. A separate
+recording reached it at tick 121117. The PC reward bit changes between the
+first two Manor saves (`0x5DB6CA`, `0x5DB6D7`, checkpoint request `0x5DB86A`).
+This proves a missed pickup, not a complete second playthrough.
+
+A separate six-destination run started with 17 treasures. It kept 794 at the
+Mediterranean gate, 536875217 in the Manor, 536877529 in Mexico, 536878337
+in Jan Mayen, 9198 in the Arctic and 3840 in Thailand through archive saves,
+restarts and return visits (23/179, 0/6 relics). The final pickup previously
+vanished on restart: in a Thai hunt the deck marker 3835 has not been born.
+The port saves the reward against the level start without activating that
+marker. PC `0x5C23B0` skips dormant markers and `0x5DB6D7` records the reward
+before the checkpoint request; a PC disk write without a marker is unverified.
+
+Returning to the solved Mediterranean gate keeps the three disc masks at
+`2a 5c 74`. The retired startup script no longer overwrites the turn counts.
+PC `0x5B5740` retires the instance, `0x5BC6A2` saves that fact and `0x5BCC30`
+checks it before introduction. This prevents a new reset, not recovery of
+turns already overwritten by an older build.
+
+The PC reads the reward bit and translates it into a checkpoint request at
+`0x5DB6A0`; `0x788A70` handles the two save targets. Native recovery now also
+examines rotated autosaves for progress, without making a synthetic union of
+different branches. `Save.TreasureHuntRecoversRewardCheckpointFromRotatedAutosave`
+uses real reward identifiers and simulated revisit rooms. A replay of the ending
+followed by natural collection of every missed item is still required.
+
+**Menu replay.** Two ordinary ending runs supplied the finished profile
+and the checkpoint archive respectively. The archive belonged to the
+17-treasure run, not the later 18-treasure run with the relic. Each replay
+used a fresh copy of these files, entered Treasure Hunt from the menu and
+selected a destination on the PDA. All six selections loaded the units in
+the table below, with Treasure Hunt active, 17 treasures and zero relics.
+The distinct counters also check that a different ending's relic was not
+silently added. This tests the menu and save boundary, not a single
+uninterrupted campaign or acquisition of every remaining treasure.
+
+The ending archive retained an opaque script wipe `[1,1,0]`. Before the
+fix, the HUD and saves worked but all six worlds appeared black. In the
+repeat run the rendered scenes were visible at 1000, 3835, 4302, 5486,
+7369 and 9094. The new quicksave **and** its nested checkpoint each
+contained `[0,0,0]` at every stop. This checks recovery after the final
+wipe, not just successful PDA navigation.
+
+### Dismount input across a save
+
+The on-foot interact action is masked while riding. A live save now tracks the
+raw motorcycle button separately, as well as rider roll. Holding the button
+across a live load must not dismount twice. Releasing it before saving must
+leave the first new press usable. Older trackers and checkpoint restores
+lack a reliable saved edge, so they consume a button already held on entry.
+`ChaptersReal.TreasureHuntEntriesFromPda` exercises the Mexico and Jan Mayen
+starts. A chapter entry is not evidence for respawning beyond every timed ramp.
+
 
 `g_pda.drm` script 3364 vt 17 names six destinations. `ChaptersReal.TreasureHuntEntriesFromPda` checks the
 list against the authored program. `ChaptersReal.EndgameSaveAndRevisit` exercises the ending callback, loads
@@ -279,6 +526,21 @@ eight snapshots compare the continued simulation hash. The separate
 [pickup replay](../../tests/selftests/ch12_window_to_jaguar_head.json) checks
 that the interaction stows item 6604 and triggers checkpoint 6621. Loading
 that checkpoint and returning to the road still need continuous coverage.
+
+## Xibalba return gate
+
+After solving the four houses, leaving the council room used to discard its
+local completion flag (10130). The doors and thrones could look solved, yet
+the return trigger would not open gate 5702. The flag now survives unloading
+the room, saving and restoring the checkpoint. `ScriptRealData.TraproomsExitSurvivesUnitEvictionAndRewind`
+checks the state. The uninterrupted Manor and Mexico runs both rode through
+the gate to the snow without repeating the plates.
+
+An older save can lack the flag in **both** copies. From the cave side, park
+the bike on the south plate, dismount, clear the spiders and stand on the
+north plate. Walk west past the ramp lip and back. Wait four seconds before
+remounting. This opened 5702 and reached checkpoint 6022 in a recovered save
+(21 checks, no teleport). The original reveal did not replay.
 
 ## Running the checks
 

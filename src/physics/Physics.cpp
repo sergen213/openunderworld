@@ -205,6 +205,7 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& d, uint32_t model) {
     const auto& ob = d.sections[*base];
     o.oflags = at<uint32_t>(ob, 0);
     o.oflags2 = at<uint32_t>(ob, 4);
+    std::optional<uint32_t> attachment;
     if (const auto p = cdc::internalPointer(ob, 0xC8); p && *p + 6 <= ob.data.size() && at<uint16_t>(ob, *p + 4) == 0xB00B) {
         o.physClass = at<uint16_t>(ob, *p + 2);
         // A class 34 assembly's models can have different stops, drives and SoundPlex nodes.
@@ -233,8 +234,10 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& d, uint32_t model) {
         if (o.physClass == 6 && o.engagements.empty() && *p + 0x7C <= ob.data.size() && at<uint32_t>(ob, *p + 0x78) >= 1 &&
             at<uint32_t>(ob, *p + 0x78) <= 32 && cdc::internalPointer(ob, *p + 0x74))
             if (auto set = engagementSetAt(ob, *p + 0x70); set && !set->records.empty()) o.engagements.push_back(std::move(*set));
-        if (o.physClass == 6)
-            if (const auto a = cdc::internalPointer(ob, *p + 0x3C); a && *a < ob.data.size()) o.attachMarker = ob.data[*a];
+        if (o.physClass == 6) {
+            attachment = cdc::internalPointer(ob, *p + 0x3C);
+            if (attachment && *attachment < ob.data.size()) o.attachMarker = ob.data[*attachment];
+        }
     }
     // Models: ObjectBase +0xA0 numModels_A0 u16 count, +0xA4 -> resource refs of the model DTPs (formats::objectRenderModels).
     const auto ptrs = cdc::sectionPointers(d, *base);
@@ -265,6 +268,20 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& d, uint32_t model) {
             const uint32_t q = *mk + 0x30 * i;
             o.markers.push_back({vec(*m, q), vec(*m, q + 0x10), at<uint32_t>(*m, q + 0x20), at<int32_t>(*m, q + 0x24)});
         }
+    // 0x6C22A0 passes the class-6 attach record itself to 0x6B6440, not a class-34 joint array.
+    // Only a sliding marker has linear stops and a drive along marker Z.
+    if (attachment && size_t(o.attachMarker) < o.markers.size() && o.markers[size_t(o.attachMarker)].kind == 2) {
+        const auto r = *attachment;
+        if (size_t(r) + 0x68 > ob.data.size()) throw FormatError("physics: bad receptacle joint");
+        const auto flags = at<uint32_t>(ob, r + 0x34);
+        if (!(flags & 0x200)) {
+            o.jointLimit = ObjectPhysics::Limit{at<float>(ob, r + 4), at<float>(ob, r + 8)};
+            o.jointLimitOn = (flags & 1) != 0;
+            o.jointMotor = {at<float>(ob, r + 0x1C), at<float>(ob, r + 0x20), (flags & 8) != 0};
+            o.jointSoundAt = at<uint8_t>(ob, r + 0x61);
+            if (const auto s = ptrs.find(r + 0x64); s != ptrs.end()) o.jointSound = s->second;
+        }
+    }
     const uint32_t nmu = m->data.size() >= 0x5C ? at<uint32_t>(*m, 0x54) : 0;
     if (const auto mu = nmu ? cdc::internalPointer(*m, 0x58) : std::nullopt; mu && nmu < 256)
         for (uint32_t i = 0; i < nmu; ++i) {
@@ -339,7 +356,12 @@ std::shared_ptr<const collision::CollisionMesh> solidShape(const ObjectPhysics& 
         const vec3 size = p.kind == PrimKind::Box      ? p.size
                           : p.kind == PrimKind::Sphere ? vec3(2 * p.radius)
                                                        : vec3(2 * p.radius, 2 * p.radius, p.length + 2 * p.radius);
+        const size_t first = shape->faces.size();
         collision::addBox(*shape, glm::translate(mat4(1), p.pos) * glm::mat4_cast(p.rot), size, mask);
+        // 0x5D3AF0: translate primitive flags into the equivalent terrain flags
+        // for slide surfaces (0x5DD356) and the rappel exclusion (0x739488).
+        const uint16_t flags = (p.head[1] & 2 ? 0x04 : 0) | (p.head[1] & 8 ? 0x40 : 0) | (p.head[0] & 0x40 ? 0x200 : 0);
+        if (flags) for (size_t i = first; i < shape->faces.size(); ++i) shape->faces[i].clientFlags = flags;
     }
     if (shape->faces.empty()) return nullptr;
     shape->build();
@@ -402,7 +424,8 @@ float multibodyGravityFactor(float dt) {
 }
 constexpr float kJoint3Friction = 0.2f; // a three-axis joint body on the floor: Jolt's default, as it was made before
 constexpr float kSolver = 60.0f; // [I] motor impulse bounds are per 1/60 s solver step (PHYSICS.md "Uber joints")
-enum : JPH::ObjectLayer { kLayerJoint, kLayerSolid, kLayerLoose, kLayerVehicle, kLayerPlate, kLayerLara, kLayerHeavy, kLayerRope, kLayerRail, kLayers };
+enum : JPH::ObjectLayer { kLayerJoint, kLayerSolid, kLayerLoose, kLayerVehicle, kLayerPlate, kLayerLara, kLayerHeavy, kLayerRope, kLayerRail,
+                          kLayerNonVehicleTerrain, kLayerVehicleTerrain, kLayers };
 
 JPH::Vec3 J(vec3 v) { return {v.x, v.y, v.z}; }
 JPH::Vec3 Jm(vec3 p) { return J(p * kM); } // game units -> metres
@@ -518,7 +541,13 @@ JPH::RefConst<JPH::Shape> made(const JPH::ShapeSettings& s) {
 // Triangles of `mesh` (each vertex through `to`, then in metres) as a Jolt mesh shape; null without triangles.
 // `faces`: each triangle keeps its face index as Jolt per-triangle user data (Scene::castSegments; kept apart from the
 // bodies' shapes, whose sanitising would otherwise keep duplicate triangles that differ only in it).
-JPH::RefConst<JPH::Shape> meshShape(const collision::CollisionMesh& mesh, const mat4& to, bool faces = false) {
+// 0x462ED2/0x462ED7: a zero face mask or 0x40 adjacency flag excludes the triangle before
+// narrow phase. Preserve class 11's separate group predicate for both chassis and wheel rays.
+bool vehicleFace(const collision::Face& f) {
+    return !(f.rays & collision::kSkipVehicle) && !(f.flags & 0x40) && (f.mask || (f.rays & collision::kVehicleOnly));
+}
+
+JPH::RefConst<JPH::Shape> meshShape(const collision::CollisionMesh& mesh, const mat4& to, bool faces = false, bool vehicle = false) {
     JPH::VertexList v;
     JPH::IndexedTriangleList t;
     v.reserve(mesh.vertices.size()), t.reserve(mesh.faces.size());
@@ -528,6 +557,8 @@ JPH::RefConst<JPH::Shape> meshShape(const collision::CollisionMesh& mesh, const 
     }
     for (uint32_t i = 0; i < mesh.faces.size(); ++i) {
         const auto& f = mesh.faces[i];
+        // TerrainGroup_SetEnabled (0x5C2440) also changes bit 8, tested for the bike at 0x69CEA3.
+        if (!mesh.groupEnabledAt(f.group) || (vehicle && !vehicleFace(f))) continue;
         t.push_back({f.v[0], f.v[1], f.v[2], 0, faces ? i : 0u});
     }
     if (t.empty()) return nullptr;
@@ -563,6 +594,7 @@ JPH::RefConst<JPH::Shape> looseShape(const ObjectPhysics& o, vec3 com) {
         } else {
             s = new JPH::SphereShapeSettings(std::max(p.radius * kM, 0.002f));
         }
+        s->mUserData = p.head[2]; // authored primitive category, also available on individual compound leaves
         c.AddShape(Jm(vec3(f[3]) - com), J(r), s);
     }
     if (c.mSubShapes.empty()) c.AddShape(Jm(vec3(0, 0, 20) - com), JPH::Quat::sIdentity(), new JPH::SphereShapeSettings(20 * kM));
@@ -595,6 +627,7 @@ struct Scene::Impl {
         Joint1* live = nullptr;
         bool solid = false; // carries a rail-riding loose body's shape (Scene::Loose::rail)
         bool plate = false; // carries a pressure plate's collision (Scene::setPlates)
+        bool plateChanged = false; // rebuild with its links in setJoints, not while constraints still refer to it
     };
     std::vector<JointE> joints;
     struct LinkE { JointLink l; JPH::Ref<LinkConstraint> c; };
@@ -645,9 +678,25 @@ struct Scene::Impl {
     // the corner it stands in (one contact 35 deep along (0, -0.54, 0.84)).
     struct Contacts final : JPH::ContactListener {
         JPH::ValidateResult OnContactValidate(const JPH::Body& a, const JPH::Body& b, JPH::RVec3Arg, const JPH::CollideShapeResult& r) override {
-            const bool knocked = (a.GetUserData() == 1 && b.GetObjectLayer() == kLayerSolid) || (b.GetUserData() == 1 && a.GetObjectLayer() == kLayerSolid);
-            if (!knocked) return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
-            const bool floor = std::abs(r.mPenetrationAxis.NormalizedOr(JPH::Vec3::sAxisZ()).GetZ()) >= 0.9f;
+            // tru.exe 0x496360: class 11 vs terrain (0x69CE70) and rigid shapes (0x69CCF0) rejects category 9
+            // (0x69CC90). The bike's two outboard capsules still contribute mass and meet actors (0x69CDF0).
+            const bool bikeA = a.GetObjectLayer() == kLayerVehicle;
+            if (bikeA || b.GetObjectLayer() == kLayerVehicle) {
+                const auto layer = (bikeA ? b : a).GetObjectLayer();
+                if (layer == kLayerVehicleTerrain || layer == kLayerSolid || layer == kLayerPlate || layer == kLayerHeavy) {
+                    const auto& bike = bikeA ? a : b;
+                    const auto id = bikeA ? r.mSubShapeID1 : r.mSubShapeID2;
+                    // Accept only this leaf: a chassis contact must not enable its siblings for the body pair.
+                    return bike.GetShape()->GetSubShapeUserData(id) == 9 ? JPH::ValidateResult::RejectContact : JPH::ValidateResult::AcceptContact;
+                }
+            }
+            const auto solid = [](JPH::ObjectLayer l) { return l == kLayerSolid || l == kLayerNonVehicleTerrain; };
+            const bool knockedA = a.GetUserData() == 1 && solid(b.GetObjectLayer());
+            if (!knockedA && !(b.GetUserData() == 1 && solid(a.GetObjectLayer())))
+                return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+            // The axis pushes B out of A. Keep support from below, not the underside of a lintel.
+            const float z = r.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero()).GetZ();
+            const bool floor = (knockedA ? -z : z) >= 0.9f;
             return floor ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::RejectContact;
         }
     } contacts;
@@ -665,9 +714,11 @@ struct Scene::Impl {
         JPH::RefConst<JPH::Shape> query;
         QueryFaces faces{};
         const collision::Face* source = t.mesh ? t.mesh->faces.data() : nullptr;
+        JPH::BodyID vehicleBody{};
+        std::vector<bool> groups = t.mesh ? t.mesh->terrainGroupStates() : std::vector<bool>{};
     };
     std::vector<TerrainE> terrain;
-    struct ProxyE { std::shared_ptr<const collision::CollisionMesh> shape; mat4 transform; JPH::BodyID body; JPH::RefConst<JPH::Shape> query; QueryFaces faces{}; };
+    struct ProxyE { int32_t id; std::shared_ptr<const collision::CollisionMesh> shape; mat4 transform; JPH::BodyID body; JPH::RefConst<JPH::Shape> query; QueryFaces faces{}; };
     std::vector<ProxyE> proxies;
     std::vector<Weight> weights;          // Scene::setPlates, for the next step
     std::map<uint64_t, std::vector<collision::Dynamic>> plateMeshes; // Scene::setPlates: plate joint key -> collision
@@ -711,7 +762,9 @@ struct Scene::Impl {
             id = it->second, reserved.erase(id.GetIndex()), pendingIds.erase(it);
         } else {
             uint32_t i = 0;
-            while (i < used.size() && (used[i] || reserved.contains(i))) ++i;
+            // A fresh scene can have reservations beyond the end of used. A new body
+            // must not take the ID of a saved collider that will be rebuilt later.
+            while ((i < used.size() && used[i]) || reserved.contains(i)) ++i;
             id = JPH::BodyID(i, 0);
         }
         if (used.size() <= id.GetIndex()) used.resize(id.GetIndex() + 1);
@@ -725,6 +778,8 @@ struct Scene::Impl {
         layers.MapObjectToBroadPhaseLayer(kLayerJoint, JPH::BroadPhaseLayer(1));
         layers.MapObjectToBroadPhaseLayer(kLayerRail, JPH::BroadPhaseLayer(1));
         layers.MapObjectToBroadPhaseLayer(kLayerSolid, JPH::BroadPhaseLayer(0));
+        layers.MapObjectToBroadPhaseLayer(kLayerNonVehicleTerrain, JPH::BroadPhaseLayer(0));
+        layers.MapObjectToBroadPhaseLayer(kLayerVehicleTerrain, JPH::BroadPhaseLayer(0));
         layers.MapObjectToBroadPhaseLayer(kLayerLoose, JPH::BroadPhaseLayer(1));
         layers.MapObjectToBroadPhaseLayer(kLayerVehicle, JPH::BroadPhaseLayer(1));
         layers.MapObjectToBroadPhaseLayer(kLayerPlate, JPH::BroadPhaseLayer(1));
@@ -738,6 +793,8 @@ struct Scene::Impl {
         pairs.EnableCollision(kLayerSolid, kLayerLoose), pairs.EnableCollision(kLayerLoose, kLayerLoose);
         pairs.EnableCollision(kLayerRail, kLayerLoose); // the guide itself intersects its surrounding masonry
         pairs.EnableCollision(kLayerSolid, kLayerVehicle), pairs.EnableCollision(kLayerLoose, kLayerVehicle);
+        pairs.EnableCollision(kLayerNonVehicleTerrain, kLayerLoose), pairs.EnableCollision(kLayerNonVehicleTerrain, kLayerHeavy);
+        pairs.EnableCollision(kLayerVehicleTerrain, kLayerVehicle);
         pairs.EnableCollision(kLayerPlate, kLayerLoose), pairs.EnableCollision(kLayerPlate, kLayerVehicle);
         pairs.EnableCollision(kLayerPlate, kLayerHeavy); // a push block weighs on a plate through its contacts
         pairs.EnableCollision(kLayerLara, kLayerLoose);
@@ -880,10 +937,10 @@ struct Scene::Impl {
         }
         // A pressure plate's body has its collision from creation (a later SetShape would drop its contact cache, so a
         // restored scene would not continue alike).
-        const auto plate = !j.hinge ? plateShape(key, j.pivot + j.arm) : nullptr;
-        e.plate = plate != nullptr;
-        e.body = body(plate ? plate : new JPH::SphereShape(0.05f), j.pivot + j.loadedArm(), quat(1, 0, 0, 0), plate ? kLayerPlate : kLayerJoint, mass,
-                      mat3(inertia), jointKey(key), carrier ? kLooseDamping : 0, j.allowSleep, j.pairedSlider() || j.rail ? kLooseDamping : 0);
+        const auto mesh = plateShape(key, j.pivot + j.arm);
+        e.plate = mesh != nullptr && !j.hinge; // a gear meets heavy bodies but never takes a plate's downward ray load
+        e.body = body(mesh ? mesh : new JPH::SphereShape(0.05f), j.pivot + j.loadedArm(), quat(1, 0, 0, 0), mesh ? kLayerPlate : kLayerJoint, mass,
+                      mat3(inertia), jointKey(key), carrier ? kLooseDamping : 0, j.allowSleep, j.multibodyGravity() ? kLooseDamping : 0);
         if (j.mass <= 0) bi->SetGravityFactor(e.body, 0);
         e.ax = axis(e.body, j.hinge, j.pivot, j.axis, jointKey(key), carrier);
         placeJoint(e, j.x, j.v);
@@ -919,8 +976,8 @@ struct Scene::Impl {
             bi->ActivateBody(e.body);
         // impulse per 1/60 s step (mass * units per frame) -> force (N) / torque (N m); unbounded: <= 0, massless, pushed
         const float impulse = pushed ? j.pushBound : j.force;
-        // Linked slider motors apply their bound over a game frame, including the brake at zero speed.
-        const float rate = j.linkedMotor && !pushed ? kFrame : kSolver;
+        // Linked sliders and inserted portables use a bound per game frame, including the brake at zero speed.
+        const float rate = (j.linkedMotor || j.insertedSlider) && !pushed ? kFrame : kSolver;
         const float bound = impulse <= 0 || j.mass <= 0 ? FLT_MAX : impulse * kFrame * rate * kM * (j.hinge ? kM : 1.0f);
         float lower = -bound, upper = bound;
         // 0x4EEE50 passes 0.035 radians or world +0x20E0 (1 unit) to the unilateral
@@ -965,11 +1022,21 @@ struct Scene::Impl {
     void createSolids() {
         const bool active = landing();
         for (auto& t : terrain) {
+            if (vehicles.empty()) remove(t.vehicleBody);
             if (!active) { remove(t.body); continue; }
-            if (!t.built) t.shape = meshShape(*t.t.mesh, glm::translate(mat4(1), t.t.offset)), t.built = true;
-            if (t.shape && t.body.IsInvalid())
-                t.body = add(JPH::BodyCreationSettings(t.shape, JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static,
-                                                       kLayerSolid), "t" + t.t.name, JPH::EActivation::DontActivate);
+            if (!t.built) {
+                const auto to = glm::translate(mat4(1), t.t.offset);
+                if (!t.query) t.query = meshShape(*t.t.mesh, to, true);
+                t.shape = std::ranges::all_of(t.t.mesh->faces, vehicleFace) ? t.query : meshShape(*t.t.mesh, to, false, true);
+                t.built = true;
+            }
+            const bool shared = t.shape == t.query;
+            if (t.query && t.body.IsInvalid())
+                t.body = add(JPH::BodyCreationSettings(t.query, JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static,
+                                                       shared ? kLayerSolid : kLayerNonVehicleTerrain), "t" + t.t.name, JPH::EActivation::DontActivate);
+            if (!shared && !vehicles.empty() && t.shape && t.vehicleBody.IsInvalid())
+                t.vehicleBody = add(JPH::BodyCreationSettings(t.shape, JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static,
+                                                              kLayerVehicleTerrain), "b" + t.t.name, JPH::EActivation::DontActivate);
         }
         for (size_t i = 0; i < proxies.size(); ++i) {
             auto& p = proxies[i];
@@ -1018,7 +1085,10 @@ struct Scene::Impl {
         }
         for (const Weight& w : weights) {
             if (w.joint) {
-                if (const auto* e = findJoint(w.joint)) bi->AddImpulse(e->body, sys.GetGravity() * (w.mass * dt), Jm(w.at));
+                if (const auto* e = findJoint(w.joint)) {
+                    const float scale = e->j.insertedSlider ? multibodyGravityFactor(dt) : 1.0f;
+                    bi->AddImpulse(e->body, sys.GetGravity() * (w.mass * dt * scale), Jm(w.at));
+                }
                 continue;
             }
             const JPH::RRayCast ray(Jm(w.at + vec3(0, 0, 40)), Jm(vec3(0, 0, -70)));
@@ -1171,7 +1241,7 @@ std::shared_ptr<const Scene::SegmentCaster> Scene::segmentCaster(uint8_t mask) c
     c->parts_.reserve(m.terrain.size() + m.proxies.size());
     for (auto& t : m.terrain) {
         if (!t.t.mesh) continue;
-        if (!t.query) t.query = meshShape(*t.t.mesh, glm::translate(mat4(1), t.t.offset), true);
+        if (!t.query && !t.built) t.query = meshShape(*t.t.mesh, glm::translate(mat4(1), t.t.offset), true);
         if (t.query) c->parts_.push_back({t.query, mat4(1), faces(t.faces, *t.t.mesh), t.t.mesh, false});
     }
     for (auto& p : m.proxies) {
@@ -1272,17 +1342,18 @@ void Scene::setJoints(std::vector<std::pair<uint64_t, Joint1*>> joints, std::vec
     std::vector<Impl::JointE> next;
     std::vector<uint64_t> made; // joints (re)created now: their links are new too
     next.reserve(joints.size());
-    const auto matches = [](const Joint1& a, const Joint1& b) {
-        return a.hinge == b.hinge && a.axis == b.axis && a.pivot == b.pivot && a.arm == b.arm &&
+    const auto matches = [](const Impl::JointE& e, const Joint1& b) {
+        const auto& a = e.j;
+        return !e.plateChanged && a.hinge == b.hinge && a.axis == b.axis && a.pivot == b.pivot && a.arm == b.arm &&
                a.mass == b.mass && a.inertia == b.inertia && a.allowSleep == b.allowSleep && a.rail == b.rail &&
-               a.hookArm == b.hookArm && a.payload == b.payload && a.pairedSlider() == b.pairedSlider();
+               a.hookArm == b.hookArm && a.payload == b.payload && a.pairedSlider() == b.pairedSlider() && a.insertedSlider == b.insertedSlider;
     };
     // Detach a child before its rail goes away, even when both joints disappear on the same tick.
     for (auto& e : m.joints) {
         if (!e.j.onRail()) continue;
         const auto it = std::ranges::find_if(joints, [&](const auto& pair) { return pair.first == e.j.rail; });
         const auto* parent = m.findJoint(e.j.rail);
-        if (!parent || it == joints.end() || !matches(parent->j, *it->second)) m.dropJoint(e), e.key = ~uint64_t(0);
+        if (!parent || it == joints.end() || !matches(*parent, *it->second)) m.dropJoint(e), e.key = ~uint64_t(0);
     }
     const auto independent = [](const auto& pair) { return !pair.second->onRail(); };
     if (!std::ranges::is_partitioned(joints, independent)) std::stable_partition(joints.begin(), joints.end(), independent);
@@ -1294,7 +1365,7 @@ void Scene::setJoints(std::vector<std::pair<uint64_t, Joint1*>> joints, std::vec
             carrier = &*it;
         }
         Impl::JointE* e = m.findJoint(key);
-        if (e && !matches(e->j, *j)) m.dropJoint(*e), e->key = ~uint64_t(0), e = nullptr;
+        if (e && !matches(*e, *j)) m.dropJoint(*e), e->key = ~uint64_t(0), e = nullptr;
         if (!e) made.push_back(key);
         Impl::JointE n = e ? std::move(*e) : m.makeJoint(key, *j, carrier);
         if (e) e->key = ~uint64_t(0); // moved
@@ -1564,12 +1635,15 @@ struct Scene::PreparedTerrain {
     const collision::Face* faces;
     vec3 offset;
     JPH::RefConst<JPH::Shape> solid, query;
+    std::vector<bool> groups;
 };
 
 std::shared_ptr<const Scene::PreparedTerrain> Scene::prepareTerrain(const collision::CollisionMesh& mesh, vec3 offset) {
     initJolt();
     const auto to = glm::translate(mat4(1), offset);
-    return std::make_shared<PreparedTerrain>(mesh.faces.data(), offset, meshShape(mesh, to), meshShape(mesh, to, true));
+    auto query = meshShape(mesh, to, true);
+    auto solid = std::ranges::all_of(mesh.faces, vehicleFace) ? query : meshShape(mesh, to, false, true);
+    return std::make_shared<PreparedTerrain>(mesh.faces.data(), offset, std::move(solid), std::move(query), mesh.terrainGroupStates());
 }
 
 void Scene::setTerrain(std::span<const Terrain> units) {
@@ -1577,18 +1651,21 @@ void Scene::setTerrain(std::span<const Terrain> units) {
     std::vector<Impl::TerrainE> next;
     for (const auto& u : units) {
         // Removing a room can move a surviving unit in World's vector. Its face storage stays put.
+        // A script may have opened the floor in place (l4_traprooms). Compare the live
+        // group bits with the ones baked into the cached or worker-prepared shapes.
         const auto it = std::ranges::find_if(m.terrain, [&](const Impl::TerrainE& e) {
             return e.t.name == u.name && e.t.offset == u.offset && e.t.prepared == u.prepared &&
-                   e.t.mesh && u.mesh && e.source == u.mesh->faces.data();
+                   e.t.mesh && u.mesh && e.source == u.mesh->faces.data() && e.groups == u.mesh->terrainGroupStates();
         });
         if (it != m.terrain.end() && it->t.mesh == u.mesh) next.push_back(std::move(*it)), it->t.mesh = nullptr;
         else if (it != m.terrain.end()) next.push_back({u, it->shape, {}, it->built, it->query});
-        else if (const auto& p = u.prepared; p && u.mesh && p->faces == u.mesh->faces.data() && p->offset == u.offset)
+        else if (const auto& p = u.prepared; p && u.mesh && p->faces == u.mesh->faces.data() && p->offset == u.offset &&
+                                            p->groups == u.mesh->terrainGroupStates())
             next.push_back({u, p->solid, {}, true, p->query});
         else next.push_back({u, nullptr, {}, false, nullptr});
     }
     for (auto& e : m.terrain)
-        if (e.t.mesh) m.remove(e.body);
+        if (e.t.mesh) m.remove(e.body), m.remove(e.vehicleBody);
     m.terrain = std::move(next);
 }
 
@@ -1597,9 +1674,13 @@ void Scene::setColliders(std::span<const collision::Dynamic> dynamics) {
     std::vector<Impl::ProxyE> next;
     for (const auto& d : dynamics) {
         if (!d.shape) continue;
-        const auto it = std::ranges::find(m.proxies, d.shape, &Impl::ProxyE::shape);
-        if (it != m.proxies.end()) next.push_back({std::move(it->shape), d.transform, it->body, std::move(it->query), std::move(it->faces)}), it->body = JPH::BodyID();
-        else next.push_back({d.shape, d.transform, {}});
+        // Reusing another instance's body turns a removal into a one-tick kinematic sweep.
+        const auto it = std::ranges::find_if(m.proxies, [&](const auto& p) { return p.id == d.id && p.shape == d.shape; });
+        if (it != m.proxies.end()) {
+            next.push_back(std::move(*it));
+            next.back().transform = d.transform;
+            it->body = JPH::BodyID();
+        } else next.push_back({d.id, d.shape, d.transform, {}});
     }
     for (auto& p : m.proxies) m.remove(p.body);
     m.proxies = std::move(next);
@@ -1608,8 +1689,21 @@ void Scene::setColliders(std::span<const collision::Dynamic> dynamics) {
 void Scene::setPlates(std::span<const Plate> plates, std::span<const Weight> weights) {
     Impl& m = *impl_;
     m.weights.assign(weights.begin(), weights.end());
-    m.plateMeshes.clear();
-    for (const auto& p : plates) m.plateMeshes[p.joint].assign(p.meshes.begin(), p.meshes.end());
+    // A section can lose collision or change its bind frame without changing
+    // the slider. Keep the Jolt contact cache only while its surface matches.
+    std::erase_if(m.plateMeshes, [&](const auto& entry) {
+        if (std::ranges::find(plates, entry.first, &Plate::joint) != plates.end()) return false;
+        if (auto* e = m.findJoint(entry.first)) e->plateChanged = true;
+        return true;
+    });
+    for (const auto& p : plates) {
+        auto& meshes = m.plateMeshes[p.joint];
+        if (std::ranges::equal(meshes, p.meshes, [](const auto& a, const auto& b) {
+                return a.shape == b.shape && a.transform == b.transform;
+            })) continue;
+        if (auto* e = m.findJoint(p.joint)) e->plateChanged = true;
+        meshes.assign(p.meshes.begin(), p.meshes.end());
+    }
 }
 
 void Scene::setCharacter(const Character* c) {
@@ -1826,7 +1920,7 @@ void Scene::blast(vec3 at, float radius, float near, float edge) {
         JPH::RayCastSettings rs;
         rs.SetBackFaceMode(JPH::EBackFaceMode::CollideWithBackFaces);
         for (const auto& t : m.terrain) {
-            if (!t.built) continue;
+            if (t.body.IsInvalid()) continue;
             JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> hit;
             m.bi->GetTransformedShape(t.body).CastRay(ray, rs, hit);
             if (hit.HadHit()) return true;
@@ -2105,7 +2199,7 @@ void Scene::step(float dt) {
             }
             e.live->hookImpulse = vec3(0);
         }
-        if ((e.j.pairedSlider() || e.j.rail) && e.j.mass > 0) m.bi->SetGravityFactor(e.body, multibodyGravityFactor(dt));
+        if (e.j.multibodyGravity() && e.j.mass > 0) m.bi->SetGravityFactor(e.body, multibodyGravityFactor(dt));
         bool followerOfPush = false;
         for (const auto& l : m.links)
             if (l.l.follower == e.key)
@@ -2234,8 +2328,10 @@ std::string Scene::save() const {
     for (const auto& v : m.vehicles) ids.push_back({"v" + std::to_string(v.id), v.body});
     for (const auto& r : m.ragdolls)
         for (size_t b = 0; b < r.bodies.size(); ++b) ids.push_back({"r" + std::to_string(r.id) + "." + std::to_string(b), r.bodies[b]});
-    for (const auto& t : m.terrain)
+    for (const auto& t : m.terrain) {
         if (!t.body.IsInvalid()) ids.push_back({"t" + t.t.name, t.body});
+        if (!t.vehicleBody.IsInvalid()) ids.push_back({"b" + t.t.name, t.vehicleBody});
+    }
     for (size_t i = 0; i < m.proxies.size(); ++i)
         if (!m.proxies[i].body.IsInvalid()) ids.push_back({"p" + std::to_string(i), m.proxies[i].body});
     if (!m.lara.IsInvalid()) ids.push_back({"a", m.lara});
@@ -2275,7 +2371,7 @@ bool Scene::restore(std::string_view state) {
     }
     for (auto& v : m.vehicles) m.dropVehicle(v);
     for (auto& r : m.ragdolls) m.dropRagdoll(r);
-    for (auto& t : m.terrain) m.remove(t.body);
+    for (auto& t : m.terrain) m.remove(t.body), m.remove(t.vehicleBody);
     for (auto& p : m.proxies) m.remove(p.body);
     m.remove(m.lara);
     m.links.clear(), m.joints.clear(), m.loose.clear(), m.vehicles.clear(), m.proxies.clear(), m.ragdolls.clear();
@@ -2298,8 +2394,8 @@ bool Scene::restore(std::string_view state) {
         uint32_t raw = 0;
         r->Read(raw);
         const JPH::BodyID id(raw);
-        if (id.GetIndex() >= 4096) return m.pendingIds.clear(), m.reserved.clear(), false;
-        m.pendingIds[key] = id, m.reserved.insert(id.GetIndex());
+        if (id.GetIndex() >= 4096 || !m.reserved.insert(id.GetIndex()).second || !m.pendingIds.emplace(key, id).second)
+            return m.pendingIds.clear(), m.reserved.clear(), false;
     }
     r->Read(count);
     for (uint32_t i = 0; i < count && !r->IsFailed(); ++i) {

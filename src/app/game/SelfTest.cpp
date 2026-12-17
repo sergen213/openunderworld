@@ -293,8 +293,8 @@ const std::vector<std::string_view>& selftest::measurementNames() {
     static const std::vector<std::string_view> k = {
         "start.x", "start.y", "start.z", "end.x", "end.y", "end.z", "moved", "distance", "horizontal", "height_gain", "peak_height", "drop",
         "peak_speed", "peak_rise_speed", "peak_fall_speed", "air_time", "air_ticks", "ticks", "seconds", "teleports", "health_start",
-        "health_end", "health_min", "health_lost", "states", "clips", "calls", "events", "pickups", "pickup_frames", "hazards", "sounds", "toasts", "titles",
-        "hints", "rope_change"};
+        "health_end", "health_min", "health_lost", "health_delta", "states", "clips", "calls", "events", "pickups", "pickup_frames", "hazards",
+        "sounds", "toasts", "titles", "hints", "rope_change"};
     return k;
 }
 
@@ -319,6 +319,7 @@ Value Measurements::get(std::string_view n) const {
     if (n == "health_end") return double(healthEnd);
     if (n == "health_min") return double(healthMin);
     if (n == "health_lost") return double(healthStart - healthMin);
+    if (n == "health_delta") return double(healthEnd - healthStart);
     if (n == "rope_change") return ropeSeen ? Value(double(ropeMax - ropeMin)) : Value(); // unavailable: never roped
     if (n == "states") return states;
     if (n == "clips") return clips;
@@ -591,8 +592,11 @@ bool SelfTest::probeKnown(std::string_view name) {
     if (p[0] == "pose" && p.size() == 3 && p[1] == "arms") return p[2] == "hand" || p[2] == "wrist" || p[2] == "elbow";
     if (p[0] == "pose") return p.size() == 4 && p[1] == "bone" && integer(p[2]) && (axisName(p[3]) || p[3] == "held_distance");
     if (p.size() == 3 && p[0] == "weapon" && game::weaponByName(std::string(p[1]))) return p[2] == "clip" || p[2] == "reserve";
+    if (p.size() == 3 && p[0] == "inventory" && p[1] == "has") return !p[2].empty();
     if (p.size() < 3 || !integer(p[1])) return false;
     const std::string_view f = p[2];
+    if (p[0] == "water") return p.size() == 3 && f == "height";
+    if (p[0] == "markup") return p.size() == 3 && f == "enabled";
     if (p[0] == "object") {
         if (p.size() == 3) return f == "exists" || f == "name" || f == "graph" || f == "joint" || f == "interactive" ||
                                   f == "hidden" || f == "hidden_groups" || f == "dead" || f == "broken" || f == "in" ||
@@ -759,7 +763,7 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "effort") return num(on ? s.stroke.effort : 0);
         return {};
     }
-    if (p[0] == "water") {
+    if (p[0] == "water" && p.size() == 2) {
         if (p[1] == "in") return swimming(s.state) || s.water >= 0;
         if (p[1] == "under") return w.submerged();
         if (p[1] == "air") return num(w.air());
@@ -877,6 +881,7 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "grenades") return num(w.grenades);
         const auto& objects = w.script().playerObjects();
         if (f == "items") return std::vector<std::string>(objects.begin(), objects.end());
+        if (f == "has" && p.size() == 3) return std::find(objects.begin(), objects.end(), p[2]) != objects.end();
         if (f == "weapons") { // the pistols, the secondary, Thor's hammer (her own slot: a carried object)
             std::vector<std::string> out{std::string(game::weaponName(game::Weapon::Pistols))};
             if (w.combat().secondary != game::Weapon::Pistols) out.emplace_back(game::weaponName(w.combat().secondary));
@@ -923,6 +928,20 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
     const auto id = p.size() >= 3 ? integer(p[1]) : std::nullopt;
     if (!id) return {};
     const std::string_view f = p[2];
+    if (p[0] == "water" && f == "height") {
+        // SetLevel moves the live box's top, not the unit's original markup or Lara's wave sample.
+        for (const auto& volume : w.collision().markup)
+            if (volume.type == 10 && volume.id == *id && volume.points.size() >= 2) return num(volume.points[1].z);
+        return {};
+    }
+    if (p[0] == "markup") {
+        if (w.units().empty()) return {};
+        const auto& unit = w.currentUnit();
+        const auto& boxes = unit.data.col.markup;
+        const auto it = std::ranges::find_if(boxes, [&](const auto& m) { return m.id == *id; });
+        if (it == boxes.end()) return {};
+        return w.collision().markup[unit.markupBase + size_t(it - boxes.begin())].type != game::World::kMarkupDisabled;
+    }
     if (p[0] == "portable") return num(w.insertedIn(*id));
     if (p[0] == "target") {
         if (*id < 0 || size_t(*id) >= dummies_.size()) return {};

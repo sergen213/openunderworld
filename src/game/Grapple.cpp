@@ -109,7 +109,7 @@ bool overhangDrop(std::string_view c) { return c.starts_with("grapple_rappel_ove
 // Rope bends [O tru.exe]: segments are tested shortened at both ends by min(9.4815, 0.45 x length) (0x6B2CC0 GrappleRope_TestSegmentTrimmed), a
 // new bend sits 7.90125 off the surface it touched, none within 15.8 (sqrt 249.719, 0x6A50B0 GrappleRope_IsBendPointFree) of another; a clear
 // bend slides toward its neighbours' line by 15 x the clear ticks (15..200) and goes once nearer than that (0x6B3570 RopeBend_UpdateAndRepin).
-constexpr float kRopeTrim = 9.481501f, kBendLift = 7.90125f, kBendApart2 = 249.719f;
+constexpr float kRopeTrim = 9.481501f, kBendRadius = 4.74075f, kBendLift = 7.90125f, kBendApart2 = 249.719f;
 // OverhangDetected [O lara.drm player data]: on a wall, nothing within +0x984 overhangWallDepth (553.1) into it +0x980 grappleOverhangParams (-110.6) below
 // her feet; hanging free, a wall within +0xA44 overhangHangWallDist (63.2) at +0xA40 carrierVelocity (316.1) over her root, 60..120 degrees from up, whose
 // lip is more than 158.025 under the pivot.
@@ -149,8 +149,12 @@ std::optional<RopeContact> ropeHit(const collision::CollisionMesh& col, const st
     d /= len;
     const float trim = radius > 0 ? 0 : std::min(kRopeTrim, 0.45f * len);
     const vec3 from = a + d * trim;
-    const auto h = radius > 0 ? ropeEdgeContact(col, a, b, radius, uid) : col.raycast(from, d, len - 2 * trim);
-    if (h && h->dynamic >= 0 && col.dynamics[size_t(h->dynamic)].id == uid) return std::nullopt;
+    auto h = radius > 0 ? ropeEdgeContact(col, a, b, radius, uid) : col.raycast(from, d, len - 2 * trim);
+    // A hook can start inside its own housing. In that case the first ray
+    // hit says nothing about the rest of the line. Test the trimmed capsule
+    // with the target excluded so the rope can still wrap over a lip.
+    if (h && h->dynamic >= 0 && col.dynamics[size_t(h->dynamic)].id == uid)
+        h = ropeEdgeContact(col, from, b - d * trim, kBendRadius, uid);
     std::optional<RopeContact> best;
     if (h) best = RopeContact{*h, h->dynamic >= 0 ? col.dynamics[size_t(h->dynamic)].id : 0};
     if (solids)
@@ -179,12 +183,11 @@ std::optional<RopeContact> bendContact(const collision::CollisionMesh& col, cons
     a = glm::mix(bend, a, scale);
     b = glm::mix(bend, b, scale);
     const auto fan = [&](vec3 from, vec3 end) -> std::optional<RopeContact> {
-        constexpr float radius = 4.74075f;
         const float span = glm::distance(bend, end);
         if (!std::isfinite(span)) return std::nullopt;
-        const int steps = 1 + int(std::min(span / (2 * radius), 512.0f));
+        const int steps = 1 + int(std::min(span / (2 * kBendRadius), 512.0f));
         for (int i = 0; i <= steps; ++i)
-            if (auto h = ropeHit(col, solids, from, glm::mix(bend, end, float(i) / float(steps)), uid, radius)) return h;
+            if (auto h = ropeHit(col, solids, from, glm::mix(bend, end, float(i) / float(steps)), uid, kBendRadius)) return h;
         return std::nullopt;
     };
     auto first = fan(a, b);
@@ -399,6 +402,7 @@ void Player::wrapRope(vec3 oldHand, vec3 hand) {
             s.ropeBend[j] = s.ropeBend[j + 1], s.ropeBendClear[j] = s.ropeBendClear[j + 1], s.ropeBendOn[j] = s.ropeBendOn[j + 1], s.ropeBendLocal[j] = s.ropeBendLocal[j + 1];
         --s.ropeBends;
     }
+    if (oldHand == hand) return;
     while (s.ropeBends < std::min(anims_.grapple.bends, kRopeBends)) {
         const vec3 pivot = ropePivot(s);
         if (!ropeHit(col_, ropeSolids_, pivot, hand, s.grappleUid) || ropeHit(col_, ropeSolids_, pivot, oldHand, s.grappleUid)) break; // [I] blocked already: left
@@ -434,18 +438,19 @@ static void ropeConstrain(const PlayerState& s, vec3& p, vec3& vel) {
     }
 }
 
-// Feet set onto a wall (outward normal n) the taut rope may be too short for the spot: she is moved along the wall
-// toward the pivot until it reaches (first order, repeated: off a swing on the rope body she can be well past it).
+// The taut hand positions on the wall form a circle. Project onto its near edge.
+// Coming off a swing, the hand's vertical offset can put the entire stance plane
+// beyond reach. There is then no tangential solution: keep the contact and let
+// ropeConstrain take up the normal error on the next step, not launch her past the pivot.
 static void ropeOnWall(const PlayerState& s, vec3& p, vec3 n) {
     const float free = std::max(1.0f, s.ropeLength - ropeBentLength(s));
-    for (int k = 0; k < 4; ++k) {
-        const vec3 d = ropePivot(s) - (p + vec3(0, 0, kHandZ));
-        const float dist = glm::length(d);
-        const vec3 along = d - n * glm::dot(d, n);
-        const float a = glm::length(along);
-        if (dist <= free || a <= 1.0f) return;
-        p += along * ((dist - free) * dist / (a * a));
-    }
+    const vec3 d = ropePivot(s) - (p + vec3(0, 0, kHandZ));
+    const float normal = glm::dot(d, n);
+    const float radius2 = free * free - normal * normal;
+    if (radius2 < 0) return;
+    const vec3 along = d - n * normal;
+    const float distance2 = glm::dot(along, along);
+    if (distance2 > radius2) p += along * (1.0f - std::sqrt(radius2 / distance2));
 }
 
 // Thrown in the air at an anchor that is not a pull target, the throw does not stop her: tru.exe under Wine
@@ -554,6 +559,34 @@ void Player::jumpOffRope(vec2 move) {
     play(clip, false);
 }
 
+// 0x739465..499: the player ray's support may be terrain or an object.
+// 0x5D3AF0 tests terrain flag 0x200 or primitive flag 0x40 (mapped by solidShape).
+static bool excludesRappel(const collision::CollisionMesh& mesh, const collision::Hit& hit) {
+    const auto& faces = hit.dynamic < 0 ? mesh.faces : mesh.dynamics[size_t(hit.dynamic)].shape->faces;
+    return (faces[hit.face].clientFlags & 0x0200) != 0;
+}
+
+// S380 T466/T467, 0x739F60 -> 0x7396E0: first cast toward the point
+// directly below the pivot, then test four directions from that point.
+static std::optional<collision::Hit> freeRappelWall(const collision::CollisionMesh& mesh, vec3 root, vec3 pivot, vec3 dir) {
+    constexpr float depth = 316.05002f;
+    const vec3 below = pivot - vec3(0, 0, glm::distance(pivot, root));
+    if (const float d = glm::distance(root, below); d > 0) {
+        auto hit = mesh.playerRay(root, (below - root) / d, d, true);
+        if (hit && !excludesRappel(mesh, *hit)) {
+            if (std::abs(hit->normal.z) >= 0.5f) return {};
+            return hit;
+        }
+    }
+    for (int i = 0; i < 4; ++i, dir = vec3(-dir.y, dir.x, 0)) {
+        auto hit = mesh.playerRay(below, dir, 1.5f * depth, true);
+        if (hit && !excludesRappel(mesh, *hit) && std::abs(hit->normal.z) < 0.5f &&
+            std::abs(glm::dot(hit->point - below, hit->normal)) <= depth)
+            return hit;
+    }
+    return {};
+}
+
 // Feet onto wall `h` (outward normal): rappel state facing it, sideways velocity kept in the wall plane.
 void Player::rappelOnto(const collision::Hit& h, vec3 vel, std::string_view clip) {
     const vec3 n = glm::normalize(vec3(h.normal.x, h.normal.y, 0));
@@ -565,7 +598,6 @@ void Player::rappelOnto(const collision::Hit& h, vec3 vel, std::string_view clip
     s_.vel = vel - n * glm::dot(vel, n);
     vec3 p = h.point + n * t_.wallOffset;
     p.z = s_.pos.z;
-    s_.pos = p;
     ropeOnWall(s_, p, n); // the step onto the wall
     s_.pos = p;
     play(clip, false);
@@ -824,8 +856,8 @@ void Player::rappel(vec2 move, bool climb, bool jumpPressed, bool dropPressed, f
     }
     // Stay on the wall (following its steps and recesses); where it ends, step onto a floor at the feet (the far
     // ledge of a wall run) or swing free again.
-    const auto h = col_.raycast(p + n * 50.0f, -n, t_.wallOffset + 200.0f); // steps up to 150 deep [I]
-    if (!h || h->dynamic >= 0 || std::abs(h->normal.z) > kSteep) {
+    const auto h = col_.playerRay(p + n * 50.0f, -n, t_.wallOffset + 200.0f, true); // steps up to 150 deep [I]
+    if (!h || std::abs(h->normal.z) > kSteep || excludesRappel(col_, *h)) {
         if (const auto g = col_.groundProbe(p + vec3(0, 0, 50.0f), 60.0f); g && standable(p, *g)) {
             s_.pos = vec3(xy(p), g->point.z);
             standUp();
@@ -919,8 +951,7 @@ std::optional<collision::Hit> Player::grappleSupport(vec3 rootBone) const {
     if (reach < 1.1920929e-7f) reach = 316.05002f;
     reach += 47.4075f;
     auto hit = col_.playerRay(rootBone, -glm::normalize(normal), reach * 1.5f, true);
-    if (!hit || std::abs(hit->normal.z) >= 0.5f) return {};
-    if (hit->dynamic < 0 && hit->face < col_.faces.size() && (col_.faces[hit->face].clientFlags & 0x0200)) return {};
+    if (!hit || std::abs(hit->normal.z) >= 0.5f || excludesRappel(col_, *hit)) return {};
     hit->normal = glm::normalize(vec3(xy(hit->normal), 0));
     reach -= std::max(0.0f, glm::dot(ropePivot(s_) - rootBone, hit->normal));
     if (glm::distance(xy(hit->point), xy(rootBone)) >= reach) return {};
@@ -966,19 +997,61 @@ static float backStep(const anim::Clip& clip, double t) {
 void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPressed, float dt) {
     s_.previousRope = s_.ropeLength;
     if (!s_.grappleUid || s_.ropeLength <= 0) { startFall(s_.vel); return; } // loaded without an anchor
+    if (s_.state == State::GrapplePull && jumpPressed) {
+        // S722 T1407, StepOnDetected (0x73A920): measured from segment 1 to
+        // the last bend. The line must have room for a jump and be nearly
+        // vertical; both sides of the PC distance test include the root lift.
+        constexpr float clearance = 379.26f, margin = 15.8025f;
+        const vec3 line = ropePivot(s_) - mountedOrigin_;
+        if (line.z > anims_.grapple.minRope + clearance &&
+            glm::length(line) - line.z < clearance - anims_.grapple.groundProbeLength - margin) {
+            s_.stroke = {};
+            s_.vel = vec3(0);
+            s_.state = State::GrappleSwing;
+            play("grapple_rappel_free_jumpon", false);
+        }
+    }
+    if (s_.grappleKind == GrappleKind::Mounted && s_.clip == "grapple_rappel_free_jumpon") {
+        // S384 climbs by the clip's root motion, not a ballistic jump.
+        // T540 enables the free hang only when the clip has finished.
+        if (dropPressed) { releaseGrapple(false); return; }
+        const vec3 step = advanceRoot(dt);
+        s_.pos += step;
+        wrapRope(mountedOrigin_, mountedOrigin_ + step);
+        s_.ropeLength = std::clamp(ropeBentLength(s_) + glm::distance(s_.pos + vec3(0, 0, kHandZ), ropePivot(s_)),
+                                   anims_.grapple.minRope, maxRope());
+        if (clipDone()) play("grapple_rappel_free_swing_forward", true);
+        return;
+    }
     if (s_.state == State::GrapplePull) {
         if (jumpPressed) { releaseGrapple(true); return; }
         if (dropPressed) { releaseGrapple(false); return; }
         auto& stroke = s_.stroke;
         const auto& tuning = anims_.grapple;
-        const vec3 to = s_.grappleAnchor - mountedOrigin_;
-        s_.ropeLength = glm::length(to);
+        // 0x6C8863 wraps before 0x6A4B74 measures segment 1 to the last bend
+        // plus the chain back to the hook. A moving bend can clear mid-stroke.
+        const bool walking = !a.interact && glm::length(move) > 0.2f;
+        // S722 T1408/T1409 check loss of support independently of stick input.
+        bool unsupported = false;
+        if (!walking) {
+            // Test the footprint, not a step up. A tilted block pulled to her
+            // toes can put its side above the tread that still supports her.
+            const auto foot = col_.groundProbe(s_.pos + vec3(0, 0, 20), 20 + t_.stepDown);
+            // tickObjects carries a rider on any dynamic contact within 40
+            // below the feet, even while the ray crosses a moving bevel.
+            const bool riding = foot && foot->dynamic >= 0 && foot->point.z >= s_.pos.z - 40;
+            unsupported = !riding && (!foot || !standable(s_.pos, *foot));
+        }
+        if (!walking && s_.ropeBends) wrapRope(mountedOrigin_, mountedOrigin_);
+        const auto reach = [&](vec3 root) { return ropeBentLength(s_) + glm::distance(root, ropePivot(s_)); };
+        s_.ropeLength = reach(mountedOrigin_);
         if (!a.interact) stroke.ticks = stroke.slow = 0; // 0x73CA10 clears flag 0x400
         else if (stroke.ticks)
             stroke.slow = std::max(mountedSpeed_, stroke.carrierSpeed) <= tuning.restSpeed ? stroke.slow + 1 : 0;
-        if (a.interact && canPullGrapple()) {
+        if (a.interact && !unsupported && canPullGrapple()) {
             // Requests 823 -> 822, blend 22. 0x7483D0 slews pitch and effort on
             // subsequent ticks. Keep the phase when the playback rate changes.
+            const vec3 to = ropePivot(s_) - mountedOrigin_; // 0x748472 -> 0x699300
             const bool entering = !stroke.ticks;
             const bool begin = entering || (!s_.loop && !clipDone());
             if (entering || (!begin && !s_.loop))
@@ -1002,9 +1075,9 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
         stroke.ticks = 0;
         // A mounted grapple still allows locomotion (the Baldr gate's plate).
         // Backing out of a window keeps Lara facing into the room.
-        if (!a.interact && glm::length(move) > 0.2f) {
+        if (walking || unsupported) {
             constexpr float kRopedWalk = 350.0f; // units/s [I]: a walk
-            const vec2 dir = glm::normalize(move);
+            const vec2 dir = walking ? glm::normalize(move) : vec2(0);
             const auto* back = !a.walk && glm::dot(dir, xy(forward())) < -0.70710678f ? anims_.find("combat_runback") : nullptr;
             vec3 step = vec3(dir, 0) * (kRopedWalk * dt);
             if (back) {
@@ -1014,13 +1087,14 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
                 step = vec3(dir, 0) * (backStep(*back, s_.clipTime) - backStep(*back, t));
             }
             const float longest = maxRope();
-            if (glm::distance(mountedOrigin_ + step, s_.grappleAnchor) <= longest) {
-                if (!back) s_.yaw = std::atan2(dir.y, dir.x);
+            if (unsupported || reach(mountedOrigin_ + step) <= longest) {
+                if (walking && !back) s_.yaw = std::atan2(dir.y, dir.x);
                 const vec3 before = s_.pos;
                 groundMove(step, dt);
                 if (s_.state == State::GrappleRappel) return;
                 const vec3 root = mountedOrigin_ + (s_.pos - before);
-                s_.ropeLength = std::min(glm::distance(root, s_.grappleAnchor), longest);
+                wrapRope(mountedOrigin_, root);
+                s_.ropeLength = std::min(reach(root), longest);
                 if (s_.state != State::GrapplePull) {
                     // S722, leaving the floor without a jump target. A mounted
                     // point can support a hang while the post keeps moving.
@@ -1031,6 +1105,10 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
                             return;
                         }
                         if (s_.ropeLength > s_.previousRope && s_.ropeLength > tuning.minRope && !grappleGround(root)) { // T1409
+                            if (const auto wall = freeRappelWall(col_, root, ropePivot(s_), forward())) {
+                                rappelOnto(*wall, s_.vel, "grapple_rappel_wall_land");
+                                return;
+                            }
                             s_.state = State::GrappleSwing;
                             play("grapple_rappel_free_swing_forward", true);
                             return;
@@ -1040,11 +1118,15 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
                     s_.grappleKind = GrappleKind::Ceiling;
                     return;
                 }
-                if (!back) {
+                if (walking && !back) {
                     play("ng_walk", true);
                     advanceClip(dt);
                 }
                 return;
+            }
+            if (s_.ropeBends) {
+                wrapRope(mountedOrigin_, mountedOrigin_);
+                s_.ropeLength = reach(mountedOrigin_);
             }
         }
         s_.vel = vec3(0);
@@ -1114,6 +1196,13 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
     if (s_.clip == "combat_jumpf_takeoff") { takeoff(); return; }
     const auto feet = col_.groundProbe(s_.pos + vec3(0, 0, 20.0f), 30.0f);
     if (feet && s_.vel.z <= 0 && standable(s_.pos, *feet)) {
+        // S399 T471: after eight chart frames, ground contact lands even on the
+        // return arc. Don't let the roped walk pay out line before that landing.
+        if (s_.clip.starts_with("grapple_rappel_free_swing_") && s_.clipTime >= 8.0 / 30.0) {
+            s_.pos.z = feet->point.z;
+            standUp();
+            return;
+        }
         const float tugLeft = ropeTugging() ? s_.flight : 0.0f; // on the ground `flight` times her tug (ropeTugging)
         s_.flight = 0, s_.savingGrab = 0, s_.wallTime = 0;
         const float m = glm::length(move);

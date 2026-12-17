@@ -376,6 +376,34 @@ TEST(ClimbTraversalReal, HoldMovesMatchTheWineValveWheelDrives) {
     EXPECT_EQ(moveTarget(w, 3, {k, k}), 13);
 }
 
+// From valve 228 the right hand is level with the ladder's lower grip, over 560 above its bottom edge.
+// A probe moving away from that ladder must not take the segment minimum clamped to frame zero.
+TEST(ClimbTraversalReal, ValveHandReachesTheLadderOnlyOnItsSide) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l1_ship_sinking_hall", {{0, 0, 0}, 0});
+    const auto& s = w.player().state();
+    ASSERT_EQ(w.collision().markup.at(22).id, 228);
+    placeAtHold(w, 22);
+    Actions a;
+    a.move = {-1, 0};
+    for (int i = 0; i < 120; ++i) w.tick(a);
+    ASSERT_EQ(s.state, State::Climb);
+    ASSERT_EQ(w.collision().markup.at(size_t(s.climbHold)).id, 213);
+
+    placeAtHold(w, 22);
+    a.move = {1, 0};
+    w.tick(a);
+    ASSERT_EQ(s.clip, "DICE_R_reach_right");
+    for (int i = 0; i < 180 && s.clip != "ladder_idle"; ++i) w.tick({});
+    ASSERT_EQ(s.state, State::Ladder);
+    EXPECT_EQ(s.clip, "ladder_idle");
+    EXPECT_EQ(s.climbHold, -1);
+    EXPECT_EQ(w.collision().markup.at(size_t(s.ledge)).id, 234);
+    EXPECT_NEAR(s.pos.x, 1480, 2);
+    EXPECT_NEAR(s.pos.z, 940, 10);
+}
+
 // The analogue stick on the valve wheels (l1_ship_sinking_hall): tru.exe under Wine with the move stick written directly at every 15 degrees (0 up, + right; tools/wine-ref chart.c PAD,
 // chart/valves21 v21_h<hold>_a<deg>, the stick held from tick 80, start on the hold checked at tick 79): the first hold she moves to. Holds 24 and 3 have two neighbours the arc meets at
 // once (they share a point of their strip), told apart by the position terms of the candidate's score (0x726690 MarkupQuery_ScoreCandidate kind 2): a pure Right from 24 goes to the

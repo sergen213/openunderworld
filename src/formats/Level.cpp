@@ -1001,11 +1001,15 @@ std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& d, bool includeBaseH
     const View mv(d, mk->second.section);
     if (mk->second.offset + 0x30 * size_t(models) > d.sections[mk->second.section].data.size()) return {};
     std::vector<uint32_t> out;
-    const bool planar = includeBaseHinges && mv.at<uint32_t>(mk->second.offset + 0x20) == 3;
+    const auto baseKind = mv.at<uint32_t>(mk->second.offset + 0x20);
+    const bool planar = includeBaseHinges && baseKind == 3;
+    const bool fixed = includeBaseHinges && baseKind == 8;
     for (uint32_t k = 1; k < models; ++k) {
         const auto marker = mk->second.offset + 0x30 * k;
         const auto parent = mv.at<int32_t>(marker + 0x24);
-        if (mv.at<uint32_t>(marker + 0x20) == 0 && (parent == 0 || (planar && parent == -1))) out.push_back(k);
+        const auto kind = mv.at<uint32_t>(marker + 0x20);
+        if ((kind == 0 && (parent == 0 || (planar && parent == -1))) ||
+            (fixed && parent == -1 && (kind == 8 || kind == 0))) out.push_back(k);
     }
     return out;
 }

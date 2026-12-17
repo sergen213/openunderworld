@@ -529,9 +529,12 @@ ours does. Two mechanisms carry every trap of the game [O]: **damaging collision
 - **vt 21 in the trap scripts** [O bytecode]: every trap compares the victim with the player and plays its impact
   sound at her (`sound` 3); the Xibalba spear and blade rows also kill their trigger planes (5900 / 5901), wait 1 s
   and give the weapons back (`larabase` 55); the ship's barrel run adds `health` 1 (5000).
-- **Ours**: `World::syncHazards` collects the primitives of the loaded objects (the object's model and its uber
-  sections' models), `World::tickHazards` poses each with its segment (collider transform, uber section joint + clip,
-  or the anim graph's pose) and tests Lara's capsule (`hazardDistance`; [I] 6 units of skin). A touch that hurts
+- **Player contacts** [O]: `tru.exe` 0x48D700 and 0x48D590 require the object's `oflags & 8` before forwarding
+  the pair. A primitive with a damage value need not be a hazard to Lara. This matters for the Kraken pool.
+- **Ours**: `World::syncHazards` collects the eligible primitives of the loaded objects (the object's model and its
+  uber sections' models). `World::tickHazards` poses each with its segment (collider transform, uber section joint +
+  clip, or the anim graph's pose) and tests Lara's movement capsule, including its reduced height during a roll or
+  crouch (`hazardDistance`; [I] 6 units of skin). A touch that hurts
   (`World::damageLara`, class `kDamageContact`) is listed in `World::hazardHits()` and calls the attacker's vt 21
   (`Runtime::contactDamage`; [I] only the touches that hurt, tru.exe calls it from every contact callback). Hit
   reaction as an enemy blow of that amount (`hit_medium*` from 250). Where each primitive stood a tick ago is saved
@@ -549,10 +552,10 @@ ours does. Two mechanisms carry every trap of the game [O]: **damaging collision
 | `ar_ani_thor_hammer_two` (6) | l5_valaskjalf x1 | 12345 on all 18 boxes (hammers one / three / four: none) | solid | stimulus 0x10000 from its trigger | yes while it swings; untested by input |
 | `ms_ani_tentacle_hazard_a..d` (79) | l1_kraken_room x4 | 500; four spheres r 567 / 449 / 343 / 218 along the arm | solid | uber clips (swats), removed when the kraken is dead | yes while they swing; untested by input |
 | `ms_ani_tentacle_gearr` (79) | l1_kraken_room x1 | 100; 8 boxes (section models) | solid | uber clips | as above |
-| `squib_explosion_detector` (6) | l1_kraken_room x57 | 200; sphere r 927, flag 5 | overlap | squib spheres under the pool's surface | hurt on overlap [I: whether Lara's pair meets flag-5 spheres at all] |
+| `squib_explosion_detector` (6) | l1_kraken_room x57 | 200; sphere r 927, flag 5 | overlap | squib spheres under the pool's surface | no player pair (`oflags` 0xD0000010); swim through the sphere, no hit |
 | `squib_lara_throwback`, `squib_ma_lara_throwback` (6) | l1_kraken_room x1, l3_main_hall x1 | 200 (sphere r 316), 333 (box 161 x 7826 x 1107) | solid | the scripted blast that throws her | as data |
 | `ms_ani_ship_adren_trap` (6) | l1_ship_sinking_hall x1 | 9999; a plate and four capsules r 101 (the barrels) | overlap | the barrel run's clip; its script adds `health` 1 5000 (vt 21) / 9999 | yes; untested by input |
-| `ms_ani_ship_barrel_a` (79), `ms_ani_explosion_damage_blocker` (6) | l1_ship_sinking_hall x1, x1 | 150 (capsule r 93), 500 (box 4741 x 316 x 4741) | solid | clips | as data |
+| `ms_ani_ship_barrel_a` (79), `ms_ani_explosion_damage_blocker` (6) | l1_ship_sinking_hall x1, x1 | 150 (capsule r 93), 500 (box 4741 x 316 x 4741) | solid | clips | no player pair for the barrel (0x90000410); blocker eligible (0x90000008) |
 | closing doors and falling pieces: `ms_rb_tomb_door` 100, `ms_rb_tomb_gate` 2000, `ms_rb_grapple_snake_head` 12345, `sa_uo_shivas_right_arms` 2000, `sa_uo_naga_statue` 2000, `ma_rb_shadow_door_b` 12345, `ca_ani_temple_reveal` 2000, `ca_rb_wall_hpole_door` 200, `ar_uo_reward_door` 2000 | l1_baldrs_tomb (223, 45), l1_kraken_entrance (751), l2_puzzleroom (2060), l2_shrineroom (2794), l3_chapel (4835), l4_ballcourt (5464, 6505), l5_valaskjalf_entry (7227), l5_valaskjalf_entryb (7187) | a thin plate on the closing edge (reward door: 1207 x 2802 x 125 under the slab; shadow door: 94 x 16 x 2519 between the halves) | solid | their joints / clips | crush = touching the plate while it moves; untested by input |
 
 ### Script damage (`health` natives; survey of every intro script calling `health` 1 / 2)
