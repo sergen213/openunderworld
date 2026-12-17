@@ -147,6 +147,11 @@ TEST(Fx, BurstEmitterSpawnsOnce) {
     EXPECT_EQ(s.particleCount(), 12u);
     for (int t = 0; t < 10; ++t) s.tick({});
     EXPECT_EQ(s.particleCount(), 12u);
+    // A second burst can share the definition while the first is still visible.
+    ASSERT_TRUE(s.start(o, 0, glm::mat4(1), 2));
+    s.tick({});
+    EXPECT_EQ(s.particleCount(), 24u);
+    EXPECT_EQ(s.emitterCount(), 0u);
 }
 
 // 0x540B80 Fx_UpdateEmitters re-reads an emitter's segment from its instance every frame: started on a tracked owner, it spawns where the

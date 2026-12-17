@@ -13,6 +13,7 @@ Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No 
 - Southern Mexico: the council gate remembers that you solved the trials when you return with Thor’s belt. The motorcycle can carry you back through the pits to Jan Mayen.
 - Thailand: jumping from the beam catches the horizontal pole. Catching the map room ring without holding a direction now lets you rappel instead of hanging motionless in midair.
 - Jan Mayen: hanging from the fixed wall lever now lowers it and opens the timed treasure door. Park the bike nearby before you jump.
+- Helheim: repeated bursts from the waterfalls no longer slow the game down over time. Existing particles finish normally.
 - Treasure Hunt: pickups taken before a region’s first checkpoint survive a restart, including the early Thailand treasure.
 - This build also includes the Mediterranean valve-door fix from 0.79.1. Try the Mexico return trip from before the council plates. An older save that already lost the unlock may require parking the bike on the south plate and standing on the north plate again.
 - The chapter routes have separate checks. A single uninterrupted prologue-to-ending comparison with the PC original is still open.

@@ -1402,9 +1402,9 @@ void System::tick(const glm::vec3& camera) {
     }
     std::erase_if(bolts_, [](const Bolt& b) { return b.left == 0 || b.fadeOut == 0; });
     poses_.clear();
-    std::erase_if(emitters_, [&](const Emitter& e) {
-        return e.stopped && std::none_of(particles_.begin(), particles_.end(), [&](const Particle& p) { return p.def == e.def && p.fx == e.fx; });
-    });
+    // Each particle keeps its own FX alive. Waiting for all particles of
+    // the same definition retains every spent burst in a repeating effect.
+    std::erase_if(emitters_, [](const Emitter& e) { return e.stopped; });
 }
 
 // System::spritesBelowZ: 1 below the surface; above it, how much of a sprite at `pos` the eye sees through Snell's window
