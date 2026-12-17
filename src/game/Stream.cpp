@@ -559,7 +559,7 @@ void World::enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32
     pending_.clear();
     script_.resetWeather(); // tru.exe 0x539A60 Weather_Reset on every level load; the new units' scripts set theirs (a save restores its own)
     // Retire the outgoing reveal before seeding the spawn camera. Even a zero-time update
-    // can notify a spline's final key. A live save reinstates its own track in restoreRuntime.
+    // can notify a spline's final key. A save reinstates its own track after the spawn.
     splineCam_.reset();
     blendOut_ = blendDuration_ = 0;
     cameraCut_ = false;
@@ -830,6 +830,9 @@ void World::restoreInteraction(const nlohmann::json& j) {
 
 nlohmann::json World::serializeCheckpoint() const {
     nlohmann::json runtime = serializeRuntime();
+    // A reveal's final camera key releases script control. Keep its clocks, not Lara's old view.
+    if (splineCameraActive() && (!script_.playerControl() || !script_.monsterControl()))
+        runtime["revealSpline"] = std::move(runtime.at("camera").at("spline"));
     for (const char* lara : {"camera", "hair", "air", "submerged", "anim", "aimTime", "bones"}) runtime.erase(lara);
     nlohmann::json save = {{"ticks", ticks_}, {"collected", collected}, {"born", born},
             {"found", found},            {"grenades", grenades},         {"flashlight", flashlight},
@@ -865,6 +868,7 @@ void World::restoreCheckpointSave(const nlohmann::json& save) {
     const nlohmann::json& runtime = save.at("runtime");
     restoreWorldRuntime(runtime);
     rebuildRestoredObjects();
+    if (const auto sp = runtime.find("revealSpline"); sp != runtime.end()) restoreSplineCamera(*sp);
     // The scripts were saved knowing her unit: only another unit is news to them (World::tick), not a level load.
     playerUnit_ = runtime.at("playerUnit").get<std::string>();
     syncMaxHealth(); // the relics among `collected`

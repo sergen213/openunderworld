@@ -839,6 +839,68 @@ The native implementation uses `Player::jumpOffRope`, `rappelTakeoff`,
 The three paths exercise a fixed sill. They do not establish the response
 on a moving ledge or the initial approach from the pillars.
 
+### Side leaps after the take-off animation
+
+The player's position when the button was pressed is not the start of the
+flight. The chart first moves the root during `ledgeb_jump_right` (mirrored
+on the left). `0x752DD7` → `0x751FC0` → `0x72B5C0` refines the time at
+take-off. `0x7238A0` selects the earlier, rising root only for a reachable
+height **inside** the horizontal reach. `0x7236E0` enforces the minimum
+duration. For a target above the apex, the time is `sqrt(2 * height / gravity)`
+before taking the minimum. Recalculate the velocity for that time, not the
+speed that gave the original quadratic.
+
+For both side profiles (7/8) the supplied data gives 474.083 units of reach
+and eight 30 Hz frames minimum. On the approach to the Thai rim (604) the
+remaining gap after take-off is 656.52 across but only 5.30 higher. Taking
+the first intersection unconditionally crossed it in one simulation tick.
+Using the later intersection took 24, no tick longer than 32.05 units. The
+landing grip did not change. The corresponding check in `jump_right_to_the_rim`
+rejects discontinuities. In Valhalla the target at 1552 is above the apex;
+both the chapter route and the three-relic continuation cleared it and the
+next grinders (128 steps each, 773 and 780 checks). These are native
+measurements against the PC rule, not matched PC video timings.
+
+### Mounted ring and chin release
+
+On the short column a stationary Jump at an oblique angle releases the
+cable. Moving towards the chin and pressing Jump instead uses the grounded
+combat jump: T1336 → S751 → T1357 → S752. T1363 selects the attached
+in-air clip, S753. The overhead jump onto the rope (T1407) is different.
+T1438 in the child pull state takes priority during a pull stroke.
+
+For the free release, S406 sets property 710 to 734. `0x73C813–82B`
+writes the launch velocity. Action 423 uses property 479 = 596 and query
+54 (property 541); `0x75EAA9` tests `0x254`, `0x75EADB` calls `0x7296C0`.
+S289 distinguishes a close catch (flag 4, S535) from the longer S296 arc.
+Treating both as ballistic misses the original upper route at 1238. The
+long release from 5613 needs the search to reach 1245 without pumping;
+traversing to 1248 leads to the block. The PC chart and native tests do
+not establish full pose equivalence for both airborne paths.
+
+### Bhogavati reveal music
+
+Both arms play a cue, `mystical_reveal_02` followed by `_03`. The final
+music is a separate call by unit script 8742, vt24 word 95, member +116,
+after the statue command. `0x7AD005` → `0x79C5C0` → `0x4AE290` leads to
+the sound handler. The right and left arm shots specify 11 and 9.5 seconds;
+the final shot specifies 11 plus a one-second hold. `shiva_reveal(1)` has
+zero delay and 0.7 gain. These are authored times, not wall-clock captures.
+
+### Valve marker after the first turn
+
+At S1409 +39 the second right turn in Windows settles at Y/Z
+−2191.72/−2258.61, not the first turn's −2191.52/−2259.01. Marker 10
+rotates with the section. `0x703BE4` → `0x46DF20` → `0x46DA20` reads
+the current palette. Use the settled turn graph before pressing, once,
+not the bind marker or the destination stop. Across +39 through +144,
+the maximum native root error on the second right turn went from 0.457
+to 0.029 units. The second and third left turns fell from 0.442 and 0.437
+to 0.029 each. The first three turns and insertion samples were unchanged.
+Root-relative bones 6, 55 and 71 agreed within 0.056 over 424 matched key
+samples and within 0.075 over 80 first-left samples. This does not measure
+finger contact surfaces, right-foot placement or the IK weights.
+
 ### Wall contact and animation timing
 
 On the GOG executable `0x73CD70` calls `0x6B2EE0` to create a planar

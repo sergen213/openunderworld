@@ -17,6 +17,50 @@ fell 8,921 units and died. Checkpoint 7403 returned bike 7229 to marker
 7404. The rider mounted it and descended again. This checks the campaign
 bike, not the separate Treasure Hunt spawn.
 
+## Alternate routes and interruptions
+
+* `ch13_calendar_retry`: 213 steps and 1,093 checks, 98,714 ticks, `f195046fb65c85ed`.
+  From the Mexico chapter start, let the stairs close. Keep both inserts in place,
+  cross the two pits back, stop the first outer ring short, then finish turning
+  only that ring. Cross both pits again and reach checkpoint 6122 with 250 HP.
+* `ch15_lower_chin`: 493 steps and 2,359 checks, 222,129 ticks, `d03d7697fc151149`.
+  Starting at the trail, climb 5613 without pumping. Take 1245 and 1248, escape
+  the thralls, clear the broken span and climb via the moved pillar to relic 5496.
+  Hook 5612 from the hammer and return to the neck. Leaving triggers outlet 5593
+  instead of 5594. Finish on the motorcycle in Jan Mayen. Both runs used the
+  simulation runner, not a comparison of rendered camera frames.
+* In a separate 34-step simulation the two weapon switches equipped Mjolnir.
+  Its bolt broke 7868 on the bow. Taking that kit before the double stacks
+  and continuing via the chimney brought three kits to the Arctic (208 checks).
+
+
+* `ch17_timed_vaults` starts at the Jan Mayen tunnel. Climb all four tiers,
+  slide the gate apart and wait for the first door to shut. Insert the pole
+  for the relic instead. Loop north to 7227, take relic 7280 and the kit,
+  release the door from inside, then return and retry the original lever.
+  Ride through 7187, collect 7167 and kit 7171, escape and reach 7066.
+  A separate, extended recording continued through the monastery save:
+  451 steps, 2,652 checks, 287,814 ticks in `ou-game`, `c02e2129f7593583`.
+  It finished with 37 treasures and two relics. On that ride the relic
+  threshold had only about a third of a second to spare.
+* The ordinary north route also exercised the side trip down the blue pool
+  wall (6749). It recovered a weak grip on the return, used 6750 for the
+  other crossing and climbed against chain 1576 before the hammer chamber.
+  In Helheim it took the lower jar before the central loop, crossed beam
+  2018 to the island and returned with the second jar. These were separate
+  actions, not consecutive pickups.
+* In Thailand, two courtyard attackers came down the stairs before the third
+  joined. At the deep pit the approach ran from 387 through the broken beams
+  to three poles. The arm descent moved 2063 to 0.524 radians before gem
+  2388 entered 2060. The first wave at the broken statue and second behind
+  the door were observed in combat, not inferred solely from spawn counts.
+  The timing of the PC attacks was not measured.
+* At the burning manor the bends leading to 973 cost 300 health per burn.
+  A separate scuba run retained full air at the end of 32 submerged steps
+  over 25,523 ticks. In the Kraken room the first use of the jammed switch
+  issued the pillar-perching instruction. These checks cover runtime state
+  and prompt delivery, not the appearance of the HUD.
+
 ## Joined input routes
 
 ### The thrones and the return to the bike

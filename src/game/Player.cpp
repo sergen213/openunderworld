@@ -213,6 +213,17 @@ vec3 aimVelocity(vec3 v, vec3 pos, vec3 target, float time, float g) {
     return glm::dot(out, out) > kAimSpeedLimit * kAimSpeedLimit ? glm::normalize(out) * kAimSpeedLimit : out;
 }
 
+// PC 0x72B5C0 refines flight after the take-off clip. For a distant grip the
+// rising root can pass its height immediately, long before she can catch it.
+float refinedFlightTime(vec3 delta, float vz, float gravity, const MarkupProfile::Flight& flight) {
+    const float disc = vz * vz - 2 * gravity * delta.z;
+    const float root = std::sqrt(std::max(disc, 0.0f));
+    const float time = disc < 0 ? std::sqrt(2 * delta.z / gravity)
+                     : glm::length(xy(delta)) < flight.flatReach && vz > root ? (vz - root) / gravity
+                                                                              : (vz + root) / gravity;
+    return std::max(flight.minFrames / 30.0f, time);
+}
+
 bool swanClip(std::string_view c) { return c.starts_with("ng_inair_swan_stage"); }
 bool swimSprintClip(std::string_view c) { return c == "swim_surface_sprint_forward" || c == "swim_submerged_sprint"; }
 bool swimExhaustedClip(std::string_view c) { return c == "swim_surface_exhausted" || c == "swim_submerged_exhausted"; }
@@ -3357,8 +3368,8 @@ bool Player::standJumpToLedge() {
 // The flight onto the HangJump target, as tru.exe's jump-to-target solver 0x73EDC0 Player_ReaimJumpToTarget aims it: v = (target - pos -
 // g t^2 / 2) / t, the root arriving exactly on the target's hang pose after t. The take-off vertical speed is the jump
 // query's (q10 up 75.85, q7 / q8 sideways 34.77, q9 back 42.54 a frame) and t when that rise and fall reaches the
-// target's height (rising for a target above, else falling) [I: tru.exe times it by the query arc's first box hit];
-// a target above that arc rises hangJumpApex above the higher end instead [I].
+// target's height. Side leaps use the query's reach and minimum duration. The legacy launches below
+// still approximate the arc for an elevated target [I].
 void Player::launchHangJump(float vz) {
     const auto& target = col_.markup[size_t(s_.ledge)];
     if (target.type == 13) {
@@ -3380,6 +3391,13 @@ void Player::launchHangJump(float vz) {
                      : s_.clip.starts_with("ladder_jump_")      ? t_.ladderJumpVz
                      : s_.clip == "Wall_hug_Jump_Up_Twist"      ? t_.wallHugTwistVz
                      : s_.clip.starts_with("Wall_Hug_")         ? t_.wallHugJumpVz : 0.0f;
+    if (s_.clip.starts_with("ledgeb_jump_right") && (s_.jumpQuery == 7 || s_.jumpQuery == 8)) {
+        if (const auto* side = anims_.traversalQuery(s_.jumpQuery)) {
+            s_.flight = refinedFlightTime(delta, vq, g, side->flight);
+            s_.vel = jumpVelocity(delta, s_.flight, g);
+            return;
+        }
+    }
     float time = -1;
     vz = vq;
     if (const float disc = vq * vq - 2 * g * delta.z; vq > 0 && disc >= 0)
@@ -4284,13 +4302,7 @@ void Player::rappelTakeoff(float dt) {
         const vec3 origin = s_.jumpStart - s_.climbNormal * profile->offset.y + vec3(0, 0, profile->offset.x);
         const vec3 d = hit - s_.pos;
         const float time = s_.aimLeft;
-        const float vz = s_.vel.z;
-        const float disc = vz * vz - 2 * t_.gravity * d.z;
-        const float root = std::sqrt(std::max(disc, 0.0f));
-        const float refined = disc < 0 ? std::sqrt(2 * d.z / t_.gravity)
-                            : glm::length(xy(d)) < profile->flight.flatReach && vz > root ? (vz - root) / t_.gravity
-                                                                                         : (vz + root) / t_.gravity;
-        s_.aimLeft = std::max(profile->flight.minFrames / 30.0f, refined);
+        s_.aimLeft = refinedFlightTime(d, s_.vel.z, t_.gravity, profile->flight);
         rate = std::max(float(clip->durationSeconds()), time) / s_.aimLeft;
         reaimJump(0);
         const float facing = yawOf(xy(hit - origin)), turn = wrapAngle(s_.yaw - before);

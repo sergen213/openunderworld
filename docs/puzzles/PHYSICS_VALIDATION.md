@@ -173,6 +173,25 @@ Read the rigid section at `0x6B94F7` and joint fields at `0x69B973`;
   (rail segment), `0x74DCD0` (hand alignment). See `src/game/Player.cpp` and
   `src/game/Climb.cpp`.
 
+## Moving the belt pillar into the hollow
+
+The [PC anchor measurement](REVERSE_ENGINEERING.md#land-of-the-dead-rune-pillar-5610)
+uses the same reference point as the joint. From the chapter 12 start the
+native pillar reached +1,424.867 Y and −77.891 Z. It crossed the drop watch,
+stayed in the hollow, supported the return jump and allowed the exit to Jan
+Mayen. Jolt keeps orientation fixed. The PC solver builds three angular
+correction rows (`0x4EEE50` → `0x4E5C10`), but the saved body still tilts.
+The vertical difference and residual tilt remain unmatched.
+
+* **Interrupted push:** release at 3.05 seconds. The pillar stopped at
+  Y 716.141, Z −9.045, with prompt 5610 still available. Reface the pillar,
+  grip and push for 2.8 seconds. It settled at Y 1,424.828, Z −77.586 with no
+  damage. This is a simulation branch from an earned pool save.
+* **Through route:** stay centred and hold until it sinks instead of relying on
+  momentum after release. The previous recording sometimes stopped at Y 692.75.
+  The full ride passed 486 steps and 2,330 checks in 218,873 ticks, including
+  the second crossing on the pillar and exit through the key gate.
+
 ## Pool and shutter contacts
 
 - **Reward shelf.** On a jump out of the water near the west shelf, the

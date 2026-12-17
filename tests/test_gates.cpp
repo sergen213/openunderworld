@@ -2,6 +2,7 @@
 // door / trigger / cinematic gates between them. Survey (OU_PROGRESSION_SURVEY=1) prints the map from the data;
 // the gate tests teleport Lara next to each gate, perform the original interaction and assert its effect.
 #include "app/game/Autopilot.hpp"
+#include "app/game/Sound.hpp"
 #include "game/Game.hpp"
 #include "game/Progress.hpp"
 #include "physics/Physics.hpp"
@@ -2677,9 +2678,23 @@ TEST(ProgressionReal, BhogavatiCageAndBothBeams) {
     grip.move = {0, -1};
     ASSERT_NO_FATAL_FAILURE(push({-15915, 44000, 1154}, 0, 190));
     EXPECT_EQ(reveals, 0) << "the hand is still rising";
+    // The completed puzzle plays the unit's own cue in the reveal dispatch, not just the last arm's music.
+    audio::Mixer mixer;
+    app::GameSound sound(bf, mixer);
+    sound.record = true;
+    sound.attach(w);
+    const auto room = w.script().unitScriptUid("l2_puzzleroom");
+    ASSERT_LT(room, 0);
     std::vector<int32_t> checkpoints;
     for (int i = 0; i < 2010; ++i) {
+        const int before = reveals;
         w.tick({});
+        sound.tick(w);
+        if (reveals != before) {
+            EXPECT_TRUE(sound.scriptSoundBusy(room, 116));
+            EXPECT_EQ(std::ranges::count(sound.started, "voice:music\\2_thailand\\mystical_reveal_03"), 1);
+            EXPECT_EQ(std::ranges::count(sound.started, "voice:music\\2_thailand\\shiva_reveal(1)"), 1);
+        }
         for (const auto& e : w.script().events())
             if (e.kind == script::EventKind::Checkpoint) checkpoints.push_back(e.target);
     }
@@ -2693,8 +2708,11 @@ TEST(ProgressionReal, BhogavatiCageAndBothBeams) {
     EXPECT_EQ(checkpoints, (std::vector<int32_t>{2074, 2067}));
     EXPECT_EQ(w.checkpoint(), (game::CheckpointRef{"l2_puzzleroom", 2067}));
     const auto manual = save::parse(save::serialize(save::captureCheckpoint(w)));
+    sound.reset();
     save::apply(manual, w);
     runInput(w, 60);
+    sound.tick(w);
+    EXPECT_EQ(std::ranges::count(sound.started, "voice:music\\2_thailand\\shiva_reveal(1)"), 1);
     EXPECT_EQ(w.checkpoint(), (game::CheckpointRef{"l2_puzzleroom", 2067}));
     ASSERT_TRUE(w.uberState(2057));
     EXPECT_EQ(*w.uberState(2057), (std::vector<uint32_t>{2, 2, 2, 2, 3}));
@@ -4958,6 +4976,13 @@ TEST(ProgressionReal, EyeKeySwimAlignmentAndAnimationEvents) {
         runInput(*a, 110);
         EXPECT_EQ(a->script().find(232)->graph->transition, -1);
         EXPECT_EQ(a->script().find(232)->hiddenGroups, 0x6cu);
+        // Marker 10 now lives on the second stop, not at its bind position.
+        a->tick(use);
+        ASSERT_EQ(s.clip, "use:2671");
+        runInput(*a, 39);
+        EXPECT_NEAR(s.pos.x, 10621.58f, 0.05f);
+        EXPECT_NEAR(s.pos.y, -2191.72f, 0.05f);
+        EXPECT_NEAR(s.pos.z, -2258.61f, 0.05f);
     }
 }
 

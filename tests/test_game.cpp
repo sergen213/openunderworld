@@ -4933,6 +4933,36 @@ TEST(Game, MountedGrappleSupportsOnlyALoadedLineOffTheEdge) {
     }
 }
 
+TEST(Game, ForwardJumpKeepsObliqueMountedGrapple) {
+    CollisionMesh m;
+    addFloor(m, -600, -500, 0, 500, 0);
+    m.build();
+    const game::AnimLibrary anims;
+    game::Player player(m, anims);
+    game::PlayerState s;
+    s.state = State::GrapplePull;
+    s.pos = {-75, 0, 0};
+    s.yaw = 0;
+    s.grappleUid = 7;
+    s.grappleKind = game::GrappleKind::Mounted;
+    const vec3 hand(0, 0, 300), anchor(1600, 0, 2400);
+    s.ropeLength = glm::distance(s.pos + hand, anchor);
+    player.restore(s);
+    player.trackMounted(anchor, s.pos + hand, 0, true);
+    Actions jump;
+    jump.jump = true;
+    player.tick({1, 0}, jump, 1.f / 60);
+    ASSERT_EQ(player.state().clip, "combat_jumpf_takeoff");
+    for (int i = 0; i < 18; ++i) {
+        player.trackMounted(anchor, player.state().pos + hand, 0, true);
+        player.tick({0, 0}, {}, 1.f / 60);
+    }
+    EXPECT_EQ(player.state().clip, "combat_jumpf_inair_grapple_attached");
+    EXPECT_EQ(player.state().grappleContact(), 7);
+    EXPECT_GT(player.state().pos.x, 0);
+    EXPECT_GT(player.state().pos.z, 0);
+}
+
 TEST(Game, MountedGrappleCannotHoldStillOverEmptySpace) {
     CollisionMesh m;
     addFloor(m, -600, -500, 0, 500, 0);

@@ -1,5 +1,20 @@
 # Checkpoints, live saves and Treasure Hunt
 
+## Fourth-beam reveal
+
+Lighting the final beam records a checkpoint during the gate shot. Finishing the
+crown last gives 7321, finishing tier one last gives 7328. In the latter order,
+`ou-game` restored all four locks but a run after an 18-second wait left Lara
+at Y −21967.721. The checkpoint kept both control locks but lost the track whose
+last key releases them. Preserve that track through respawn, not the pre-fall
+player camera. A live save and a checkpoint have different camera requirements.
+
+`ch16_reveal_recovery` climbs from the tunnel, misses the pole and dies. After
+respawn require the four lit beams, the gate release and four treasures. Wait
+for the camera to return, then run to Y ≥ −21700 without another teleport.
+The original initializes control at `0x72268C → 0x5D5F40`; `0x5E2CA0` notifies
+`0x77A3D0` on spline completion. These calls do not prove the exact PC timing.
+
 **Status: partially implemented.** The measurements below cover save subsystems, scripted room fixtures and
 chapter-entry fixtures. They do not establish a complete campaign playthrough or timing parity with Windows.
 All file tests used temporary directories or isolated XDG paths. The original game data was read only.
@@ -544,6 +559,21 @@ their sockets. Neither moved the wheel, rewrote a reward or skipped a room.
   from the Mediterranean, swim through the solved bridge and break jar 8925.
   The 18-step simulation passed 130 checks in 15,806 ticks. Reload and change
   locations twice. Exactly one ID was new: 536879837. The relic was retained.
+
+The missed-relic branch also passed in `ou-game` with cinematics enabled,
+loading the unmodified post-ending PDA save: 40 steps, 300 checks, 29,100
+ticks, simulation `2a999b4f1a71cc10`. The normal campaign removes the wall
+on the second level tick. Testing only the first tick sees it in both modes.
+
+### First pool drain after a fall
+
+Missing the grip at 1290 killed Lara. Checkpoint 5505 restored a full pool.
+Closing 5612 again made the [upper shield route](https://tombraiders.net/stella/walks/TR8walk/details/midgard16.html)
+possible: pull 5620 from the upper walkway, jump to the rim, then save the
+grip at 1255 on contact. The rim cost 480 health. Pole 1291 closed 5613
+and left water 5608 at −2,466.464. The alternate path went from 5497 to
+5503 without 5501. The 18-step simulation from an earned save passed 86
+checks in 5,903 ticks. It collected no rewards.
 
 ## Jaguar Head Temple gate
 

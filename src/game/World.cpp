@@ -707,7 +707,7 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
                     if (const auto b = charts->proxyBlock(p))
                         lib.runningJumpProxy = ProxyTarget::block(b->radius, b->cylinder, glm::make_vec3(b->offset), glm::make_vec3(b->euler));
         // Slide and hang jumps, wall rebound, pole releases, drop, rappel jumps, hand transfers and beam jumps.
-        for (int id : {3, 7, 8, 9, 10, 12, 17, 28, 29, 30, 31, 32, 33, 34, 37, 44, 48, 53, 55, 80, 81, 82, 83, 84, 86, 87, 90, 91, 102, 104}) {
+        for (int id : {3, 7, 8, 9, 10, 12, 17, 28, 29, 30, 31, 32, 33, 34, 37, 44, 48, 53, 54, 55, 80, 81, 82, 83, 84, 86, 87, 90, 91, 102, 104}) {
             if (auto p = chart::decodeProfile(*charts, id)) {
                 if (lib.traversalQueries.size() <= size_t(id)) lib.traversalQueries.resize(size_t(id) + 1);
                 lib.traversalQueries[size_t(id)] = std::make_shared<const MarkupProfile>(std::move(*p));

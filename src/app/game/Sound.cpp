@@ -51,6 +51,13 @@ std::shared_ptr<const cdc::Drm> load(const cdc::BigfileSet& bf, const std::strin
     auto d = bf.read(path);
     return d ? std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*d))) : nullptr;
 }
+
+// Unit scripts have their own negative uid, not an intro. Never interpret an inline plex in a neighbouring unit's DRM.
+const game::UnitData* unitScriptData(const game::World& world, int32_t uid) {
+    for (const auto& unit : world.units())
+        if (world.script().unitScriptUid(unit.data.name) == uid) return &unit.data;
+    return nullptr;
+}
 } // namespace
 
 GameSound::GameSound(const cdc::BigfileSet& bigfile, audio::Mixer& mixer)
@@ -101,13 +108,18 @@ void GameSound::attach(game::World& world) {
             if (const auto it = scriptHandles_.find(key); it != scriptHandles_.end()) player_.stop(it->second), scriptHandles_.erase(it);
             return true;
         }
-        const auto* o = world.script().find(owner);
-        const auto unit = o ? units_.find(o->unit) : units_.end();
-        if (unit == units_.end()) return false;
-        auto& plex = scriptPlex_[{o->unit, at.section, at.offset}];
+        const auto* o = owner < 0 ? nullptr : world.script().find(owner);
+        const auto loaded = o ? units_.find(o->unit) : units_.end();
+        // Unit startup can precede the next sound tick's syncUnits.
+        const auto* unit = owner < 0 ? unitScriptData(world, owner) : nullptr;
+        if (!unit && loaded == units_.end()) return false;
+        const auto& name = unit ? unit->name : loaded->first;
+        const auto& drm = unit ? unit->drm : loaded->second.drm;
+        if (!drm) return false;
+        auto& plex = scriptPlex_[{name, at.section, at.offset}];
         if (!plex) {
             try {
-                plex = std::make_unique<audio::Plex>(audio::parsePlex(*unit->second.drm, at.section, at.offset));
+                plex = std::make_unique<audio::Plex>(audio::parsePlex(*drm, at.section, at.offset));
             } catch (const std::exception& e) {
                 std::fprintf(stderr, "ou-game: script sound of %d: %s\n", owner, e.what());
                 return false;
@@ -131,7 +143,7 @@ void GameSound::attach(game::World& world) {
         scriptHandles_[key] = player_.start(*plex, pos, 1, 0, 0, 0, audio::SoundPlayer::Source::Script);
         note("script:" + std::to_string(owner) + ":" + std::to_string(member));
         std::fprintf(stderr, "ou-game: tick %llu script sound %d (%s) +%u %s%s%u%s%s\n", (unsigned long long)world.ticks(), owner,
-                     o->name.c_str(), member, fn == 1 || fn == 3 ? "3D " : "", plex->type == audio::PlexType::Reference ? "DTP " : "node type ",
+                     (o ? o->name : name).c_str(), member, fn == 1 || fn == 3 ? "3D " : "", plex->type == audio::PlexType::Reference ? "DTP " : "node type ",
                      plex->type == audio::PlexType::Reference ? plex->id : uint32_t(plex->type), pos ? " at anchor" : "",
                      scriptHandles_[key] ? "" : " (silent)");
         return true;
@@ -396,6 +408,12 @@ void GameSound::syncUnits(const game::World& world) {
             std::fprintf(stderr, "ou-game: sfxmarkers of %s: %s\n", u.data.name.c_str(), e.what());
             units_.emplace(u.data.name, UnitSfx{u.data.drm, {}, audio::SfxMarkerTriggers({}), {}, {}, {}});
         }
+    }
+    // A reloaded unit gets a new script uid. Release its old voices even if the unit name is already back.
+    for (auto it = scriptHandles_.begin(); it != scriptHandles_.end() && it->first.first < 0;) {
+        if (unitScriptData(world, it->first.first)) { ++it; continue; }
+        player_.stop(it->second);
+        it = scriptHandles_.erase(it);
     }
     for (auto it = units_.begin(); it != units_.end();) { // streamed out: their sounds end
         if (present.contains(it->first)) { ++it; continue; }

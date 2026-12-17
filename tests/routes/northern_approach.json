@@ -1,0 +1,82 @@
+{
+  "jump_to_the_middle_iron_band_and_up_to_the_upper_band": [
+    "go -39928 -111196 90",
+    "go -41460 -111164 100",
+    "go -42435 -112075 85",
+    "face 180",
+    "wait .32",
+    "run 180 1.43 jump .2",
+    "wait .61",
+    "press jump",
+    "wait 6.067"
+  ],
+  "take_the_health_pack_on_the_right_and_approach_the_grinders": [
+    "go -38018 -112723 110",
+    "wait .3",
+    "press interact",
+    "wait 1.4",
+    "go -37630 -111194 65",
+    "go -35950 -111168 65",
+    "face 0",
+    "press heal",
+    "wait .066"
+  ],
+  "turn_toward_the_hammer_and_leap_to_it_as_it_swings_in": [
+    "wait .6",
+    "run 90 .2",
+    "wait .34",
+    "run 0 5.9 jump 4.3",
+    "wait 1.31"
+  ],
+  "collect_the_left_health_pack_on_the_third_gear_landing": [
+    "go -10970 -115535 85",
+    "face 148",
+    "press interact",
+    "wait 1.68"
+  ],
+  "leap_from_the_swing_to_the_pale_wall_corner_and_side_jump_into_the_dark_hall": [
+    "wait 1.74",
+    "run 152 1.55 jump .29",
+    "wait .09",
+    "press interact",
+    "wait 1.03",
+    "run -90 1.5",
+    "wait .47",
+    "run 180 1.53",
+    "wait .34",
+    "run 180 1.5 jump .06",
+    "wait 1.3"
+  ],
+  "go_between_the_counterweights_and_take_the_second_jar_treasure": [
+    "go -40600 -122459 110",
+    "go -43062 -122444 73",
+    "face 180",
+    "wait .39",
+    "press interact",
+    "wait 1.97",
+    "go -43397 -122442 92 walk",
+    "press interact",
+    "wait 1.50"
+  ],
+  "jump_to_the_fourth_hammer": [
+    "wait .6",
+    "run 0 5.0 jump 3.5",
+    "wait 1.17"
+  ],
+  "the_first_soldiers": [
+    "wait .15",
+    "fight 9000 40 all",
+    "go -3460 11850 100",
+    "go -1000 11750 120",
+    "fight 7000 35 all"
+  ],
+  "return_to_the_front_and_drink_a_potion_before_the_long_drop": [
+    "go 52461.484375 -172139.890625 95",
+    "go 52891.484375 -171519.890625 90",
+    "go 53821.484375 -172159.890625 110",
+    "go 54891.484375 -172899.890625 110",
+    "go 54571.484375 -173039.890625 60",
+    "face -49",
+    "press heal"
+  ]
+}

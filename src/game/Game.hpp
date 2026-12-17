@@ -2174,6 +2174,7 @@ private:
     bool startSplineCamera(const std::string& unit, uint32_t index, uint32_t value); // autosplinecamera 0
     bool cameraNative(script::CameraRequest op, const std::string& unit, uint32_t index, uint32_t value);
     bool tickSplineCamera(float dt); // false once no spline camera plays (Camera.cpp)
+    void restoreSplineCamera(const nlohmann::json& sp);
     LoadedUnit* findUnit(const std::string& name);
     // Load (or queue) portal neighbours of units_[center], unload the rest; `fresh`: units_ was replaced (level load).
     void streamAround(size_t center, bool fresh = false);

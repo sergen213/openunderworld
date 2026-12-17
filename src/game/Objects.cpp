@@ -5078,17 +5078,20 @@ void World::collectJointSounds(float dt) {
 // (0x703B50 Engagement_ComputeSwitchUsePose_guess's marker is the engaged instance's: the section instance, 0x4D6480 UberObject_RemoveSectionInstance's kind).
 std::optional<Player::UsePose> World::usePose(const script::Object& o, const physics::Engagement& e, int section) {
     const glm::mat4 base = glm::translate(glm::mat4(1), o.offset) * introModel(o);
-    if (section >= 0) {
-        const auto* ph = uberSectionPhysics(o, size_t(section));
-        auto frame = base * uberSectionBody(o.uid, section).value_or(glm::mat4(1));
-        if (ph && e.poseMarker >= 0 && (e.poseType == 1 || e.poseType == 3)) {
-            const auto hm = std::ranges::find(ph->hmarkers, e.poseMarker, &physics::HMarker::id);
-            const auto skin = uberSectionPose(o.uid, section);
-            if (hm != ph->hmarkers.end() && skin && size_t(hm->segment) < skin->size()) frame *= (*skin)[size_t(hm->segment)];
+    const auto* ph = section >= 0 ? uberSectionPhysics(o, size_t(section)) : objectPhysics(o.name);
+    auto frame = base;
+    if (section >= 0) frame *= uberSectionBody(o.uid, section).value_or(glm::mat4(1));
+    else if (o.loose || (player_.state().water >= 0 && inserted_.contains(o.uid))) frame *= o.body;
+    // 0x703BE4 -> 0x46DF20 uses the current marker segment. A repeat turn starts at the previous stop.
+    const bool turn = o.graph && o.graph->turnClip >= 0 && e.kind == 8;
+    if (ph && (section >= 0 || turn) && e.poseMarker >= 0 && (e.poseType == 1 || e.poseType == 3)) {
+        const auto hm = std::ranges::find(ph->hmarkers, e.poseMarker, &physics::HMarker::id);
+        if (hm != ph->hmarkers.end()) {
+            const auto skin = section >= 0 ? uberSectionPose(o.uid, section) : graphSkin(script_, o);
+            if (skin && size_t(hm->segment) < skin->size()) frame *= (*skin)[size_t(hm->segment)];
         }
-        return usePose(ph, frame, e);
     }
-    return usePose(objectPhysics(o.name), base * (o.loose || (player_.state().water >= 0 && inserted_.contains(o.uid)) ? o.body : glm::mat4(1)), e);
+    return usePose(ph, frame, e);
 }
 
 // `ph`: the instance's model (its HInfo markers), `frame`: its world frame

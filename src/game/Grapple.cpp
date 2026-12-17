@@ -521,6 +521,24 @@ void Player::jumpOffRope(vec2 move) {
                                                                                         : "grapple_rappel_free_jumpoff";
     vec3 vel;
     s_.aimMarkup = -1;
+    // S321 and S406 both schedule action 423 after 0x73C640 sets the launch velocity.
+    const auto search = [&](int query, float heading, bool stickOn) {
+        const auto* profile = anims_.traversalQuery(query);
+        if (!profile) return;
+        const auto found = markupSearch(*profile, false, heading, stickOn, {}, -1, vel / 30.0f);
+        // S406 -> S289: bit 2 is a close catch (S535), not an S296 re-aimed arc.
+        // Leave these to the direct airborne grab.
+        if (query == 54 && (found.flags & 4)) return;
+        const auto& j = found.target;
+        if (found.known && j.markup >= 0 && j.frames > 0 && col_.markup[size_t(j.markup)].type == 1 &&
+            !(found.flags & 8) && (found.cls == 0 || found.cls == 2 || found.cls == 12)) {
+            s_.jumpQuery = query;
+            s_.aimMarkup = j.markup, s_.aimSeg = j.seg, s_.aimT = j.t, s_.aimSide = j.side;
+            s_.aimFlags = found.flags, s_.aimClass = found.cls;
+            s_.aimPerch = found.cls == 2;
+            s_.aimLeft = j.frames / 30.0f;
+        }
+    };
     if (s_.state == State::GrappleRappel) {
         const vec3 n = s_.climbNormal, right(-n.y, n.x, 0);
         const float side = glm::dot(move, xy(right)), away = glm::dot(move, xy(n));
@@ -532,21 +550,15 @@ void Player::jumpOffRope(vec2 move) {
         if (!anims_.find(clip)) {
             clip = "grapple_rappel_free_jumpoff";
             s_.yaw = yawOf(xy(out));
-        } else if (const auto* profile = anims_.traversalQuery(s_.jumpQuery)) {
+        } else {
             // Properties 543 of S322 / S327 / S326 give q53 its heading (right / left / back).
-            // Search before the animation carries her along the wall, while she still faces it.
-            const auto found = markupSearch(*profile, false, yawOf(xy(out)), dir != 0, {}, -1, vel / 30.0f);
-            const auto& j = found.target;
-            if (found.known && j.markup >= 0 && j.frames > 0 && col_.markup[size_t(j.markup)].type == 1 &&
-                !(found.flags & 8) && (found.cls == 0 || found.cls == 2 || found.cls == 12)) {
-                s_.aimMarkup = j.markup, s_.aimSeg = j.seg, s_.aimT = j.t, s_.aimSide = j.side;
-                s_.aimFlags = found.flags, s_.aimClass = found.cls;
-                s_.aimPerch = found.cls == 2; // T312 / T865: land on the edge itself
-                s_.aimLeft = j.frames / 30.0f;
-            }
+            search(53, yawOf(xy(out)), dir != 0);
         }
     } else {
         vel = forward() * std::max(kFreeJumpFwd, kFreeJumpKeep * glm::length(xy(s_.vel))) + vec3(0, 0, std::max(kFreeJumpUp, kFreeJumpKeepUp * s_.vel.z));
+        // S406 property 541, schedule 596 (PreAnimEntry), heading source 10.
+        const bool stick = glm::length(move) >= kStickDead;
+        search(54, stick ? yawOf(move) : s_.yaw, stick);
     }
     s_.grappleUid = 0, s_.grappleUnequip = 0;
     s_.grappleKind = GrappleKind::Ceiling;
@@ -997,6 +1009,7 @@ static float backStep(const anim::Clip& clip, double t) {
 void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPressed, float dt) {
     s_.previousRope = s_.ropeLength;
     if (!s_.grappleUid || s_.ropeLength <= 0) { startFall(s_.vel); return; } // loaded without an anchor
+    bool mountedTakeoff = false;
     if (s_.state == State::GrapplePull && jumpPressed) {
         // S722 T1407, StepOnDetected (0x73A920): measured from segment 1 to
         // the last bend. The line must have room for a jump and be nearly
@@ -1009,6 +1022,10 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
             s_.vel = vec3(0);
             s_.state = State::GrappleSwing;
             play("grapple_rappel_free_jumpon", false);
+        } else if (!a.interact && !s_.stroke.ticks && line.z > 0 && glm::dot(move, xy(forward())) > 0.2f) {
+            // S723 T1438 (pull) precedes S722 T1336 -> S751 T1357 (forward jump).
+            // Check support below before switching to the common S752 takeoff.
+            mountedTakeoff = true;
         }
     }
     if (s_.grappleKind == GrappleKind::Mounted && s_.clip == "grapple_rappel_free_jumpon") {
@@ -1023,7 +1040,7 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
         if (clipDone()) play("grapple_rappel_free_swing_forward", true);
         return;
     }
-    if (s_.state == State::GrapplePull) {
+    if (s_.state == State::GrapplePull && !mountedTakeoff) {
         if (jumpPressed) { releaseGrapple(true); return; }
         if (dropPressed) { releaseGrapple(false); return; }
         auto& stroke = s_.stroke;
@@ -1195,7 +1212,13 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
     };
     if (s_.clip == "combat_jumpf_takeoff") { takeoff(); return; }
     const auto feet = col_.groundProbe(s_.pos + vec3(0, 0, 20.0f), 30.0f);
-    if (feet && s_.vel.z <= 0 && standable(s_.pos, *feet)) {
+    const bool grounded = feet && s_.vel.z <= 0 && standable(s_.pos, *feet);
+    if (mountedTakeoff) {
+        if (!grounded || !roomToStand()) { releaseGrapple(true); return; }
+        s_.stroke = {};
+        s_.state = State::GrappleSwing;
+    }
+    if (grounded) {
         // S399 T471: after eight chart frames, ground contact lands even on the
         // return arc. Don't let the roped walk pay out line before that landing.
         if (s_.clip.starts_with("grapple_rappel_free_swing_") && s_.clipTime >= 8.0 / 30.0) {

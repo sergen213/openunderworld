@@ -6,6 +6,16 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-17
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- Mediterranean: Lara now reaches for the handle in its current position on repeat turns, including after a reload. The solved eye door still opens fully.
+- Southern Mexico: jump with the chin ring attached, climb without swinging, then jump forward to the handhold. The alternate route to the relic in Thor’s eye is open.
+- Jan Mayen: a fall after lighting the fourth beam no longer leaves movement locked on respawn. Start before the last beam if an older save already lost control.
+- Thailand: a long jump from the beam takes a full arc instead of crossing the gap in a single tick. Aligning Shiva’s beams triggers the reveal music.
+- The puzzle tests now cover a missed Xibalba deadline, the alternate relic route, death after the fourth beam and both timed vaults. The uninterrupted campaign comparison is still in progress.
+
 ## [0.80.0] - 2026-12-17
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

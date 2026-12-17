@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(OpenUnderworld VERSION 0.80.0 LANGUAGES CXX)
+project(OpenUnderworld VERSION 0.81.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -639,7 +639,8 @@ if(OU_PYTHON3)
     tools/puzzle-campaign.py tests/routes/avalon_exit.json tests/routes/niflheim.json
     tests/selftests/ch04_gate_room.json tests/selftests/ch04_column_hall_perches.json
     tests/selftests/ch04_kraken_swing.json tests/routes/norse_connection.json tests/routes/bhogavati.json
-    tests/routes/mexico_approaches.json tests/routes/spiral_fall.json
+    tests/routes/mexico_approaches.json tests/routes/spiral_fall.json tests/routes/valhalla_vaults.json
+    tests/routes/xibalba_retry.json tests/routes/pool_chin.json tests/routes/valgrind_reveal.json
     tests/selftests/ch16_tunnel_door.json
     tests/selftests/ch18_container_climb.json tests/routes/andaman.json tests/selftests/ch12_trailstart_ride_in.json)
   # Joined recordings replace their opening legs under the same suite and CTest names.
@@ -648,7 +649,8 @@ if(OU_PYTHON3)
                                  "${CMAKE_SOURCE_DIR}/tests/selftests/ch16_tunnel_door.json"
                                  "${CMAKE_SOURCE_DIR}/tests/selftests/ch18_container_climb.json")
   foreach(route IN ITEMS campaign_yacht ch03_west_walkway ch07_thailand_route ch11_crypt_to_chapel
-                         ch16_tunnel_door ch16_spiral_recovery ch18_container_climb ch18_wall_kicks)
+                         ch13_calendar_retry ch15_lower_chin ch16_tunnel_door ch16_spiral_recovery
+                         ch16_reveal_recovery ch17_timed_vaults ch18_container_climb ch18_wall_kicks)
     set(ou_campaign "${CMAKE_CURRENT_BINARY_DIR}/${route}.json")
     execute_process(COMMAND "${OU_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/puzzle-campaign.py" "${route}"
                     OUTPUT_FILE "${ou_campaign}" COMMAND_ERROR_IS_FATAL ANY)
@@ -1282,8 +1284,8 @@ PY
   target_link_libraries(ou_progress_tests PRIVATE ou_ui ou_game ou_save ou_audio ZLIB::ZLIB GTest::gtest_main)
   target_compile_definitions(ou_progress_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}") # docs/CHECKPOINTS.md
   gtest_discover_tests(ou_progress_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 2400) # CheckpointRespawn/chN: a unit load per checkpoint
-  add_executable(ou_gates_tests tests/test_gates.cpp src/app/game/Autopilot.cpp)
-  target_link_libraries(ou_gates_tests PRIVATE ou_game ou_save ZLIB::ZLIB GTest::gtest_main)
+  add_executable(ou_gates_tests tests/test_gates.cpp src/app/game/Autopilot.cpp src/app/game/Sound.cpp)
+  target_link_libraries(ou_gates_tests PRIVATE ou_game ou_save ou_ui ou_audio ou_fx ZLIB::ZLIB GTest::gtest_main)
   gtest_discover_tests(ou_gates_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 1200)
   add_executable(ou_hud_tests tests/test_hud.cpp)
   target_link_libraries(ou_hud_tests PRIVATE ou_ui GTest::gtest_main)

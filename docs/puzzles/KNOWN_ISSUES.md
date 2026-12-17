@@ -18,9 +18,9 @@ earlier gap.
 | C07–10 | The long way across the second pit uses 445 → 443 → 444. Both mirrors activate the statue. The [shrine run](TEST_RESULTS.md#joined-input-routes) reaches the Manor via the rotating hub, pole gate and wheel. The C09 panel catch differs by 3–6 ticks. | Compare the short grapple route, the relic detour and the gauntlet glow on skipping 2626. |
 | C11 | The [crypt route](../../tests/selftests/ch11_crypt_to_chapel.json) now reaches Mexico with 13 treasures and the relic. This does not verify the optional fight order. | Compare the narrow pillar escape and thrall pursuit in C11-27. |
 | C12-07–08 | Leaving 6696 while hooked raises the gate. Pulling from the porch leaves it closed. | Compare the initial wall constraint, low jump and release blends against the PC. |
-| C12–15 | The [ride](../../tests/selftests/ch12_trailstart_ride_in.json) and the longer Manor route both finish all trials, recover the belt and relic, retrace the pits and reach Jan Mayen. [Old saves may need both plates again](CHECKPOINT_VALIDATION.md#xibalba-return-gate). | Compare timeout and re-entry with the PC. The west centre differs by 2.93° from one PC save. |
-| C16–17 | Unjamming the third shaft starts the weights and chain. The route reaches the yeti and both jars. The return from the blue pool took the lower beam, not the long jump. | Compare the rest of the escape. Test the other lock orders and both timed vaults. |
-| C18 | Both the [container climb](../../tests/selftests/ch18_container_climb.json) and the [chimney jumps](../../tests/routes/andaman.json) reach the engine hall and `l7_thin_ice`. | Compare the upper-deck return, backtracking and reinforcements. |
+| C12–15 | The [ride](../../tests/selftests/ch12_trailstart_ride_in.json) and the longer Manor route reach Jan Mayen. The first outer ring alone also restarts the timed run. Both relic approaches reach the exit. [Old saves may need both plates again](CHECKPOINT_VALIDATION.md#xibalba-return-gate). | Compare timeout and re-entry with the PC. The west centre differs by 2.93° from one PC save. |
+| C16–17 | Both timed vaults and the inside releases work. Completing tier one last also opens both gate leaves. The return from the blue pool took the lower beam, not the long jump. | Compare the third shaft escape and the exact PC camera on respawn. A checkpoint from before 0.81.0 may already be missing the reveal that restores control. |
+| C18 | Both the [container climb](../../tests/selftests/ch18_container_climb.json) and the [chimney jumps](../../tests/routes/andaman.json) reach the Arctic. The hammer breaks the bow crate and exposes its kit. | Compare the upper-deck return and backtracking. Reinforcements still arrived after the first wall plant. |
 | C19–21 | The [ice-to-credits run](TEST_RESULTS.md#joined-input-routes) collects 8936, returns through the portal, breaks the supports and reaches 8138. This is one route, not every reward or order. | Compare a death after the relic, alternate support order, final film and menu handoff. |
 
 ## Frame pacing on a virtual display
@@ -63,8 +63,8 @@ the PC, including a save with an undelivered post and a live unload/reload.
 
 - **Lighting.** The [Thai beams](TEST_RESULTS.md#shiva-beam-rendering) are continuous with RT off and
   full. Compare brightness to the PC at the same mirror positions.
-- **Interaction.** [Eye-door hand contact](TEST_RESULTS.md#eye-door-handle-contact) was measured
-  on Linux. Compare the turning grip, feet and camera cuts with the same Windows approach.
+- **Interaction.** [Repeat turns](TEST_RESULTS.md#eye-door-handle-contact) now use the posed handle.
+  Compare foot placement and camera cuts with a matched Windows recording.
 - **Replay.** A missed pickup in each of the six regions survived restart. A complete
   sweep of the remaining rewards and relics in one archive is still unverified.
 - **Presentation.** Fast replays can suppress intermediate draws, movie decoding and sound output.

@@ -18,6 +18,11 @@ A feature is only "Tested" with automated tests in `tests/`, and only "Verified"
 
 ## Compatibility matrix
 
+In 0.81.0 the [alternate routes](puzzles/TEST_RESULTS.md#alternate-routes-and-interruptions)
+include a missed Xibalba deadline, the lower chin climb and both Valhalla vaults.
+For a fall after the fourth beam, use a checkpoint earned in this build.
+
+
 For 0.80.0, the [puzzle checks](puzzles/TEST_RESULTS.md) cover the continuous
 Manor and Southern Mexico routes to Jan Mayen. [Checkpoint recovery](puzzles/CHECKPOINT_VALIDATION.md#xibalba-return-gate)
 includes the return gate and the workaround for saves that lost its unlock.

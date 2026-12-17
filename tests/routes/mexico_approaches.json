@@ -247,6 +247,18 @@
     }
   },
   "prologue": {
+    "push_the_rune_pillar_into_the_hollow": {
+      "plan": [
+        "go -22336.061 73912.453 85",
+        "go -23051.061 73887.453 60",
+        "face 90",
+        "wait 0.14",
+        "go -23011.061 74126.453 40 walk",
+        "wait 0.2",
+        "push 1 0 3.5",
+        "wait 1.8"
+      ]
+    },
     "log_ramp": {
       "plan": [
         "ride 10300 -53000 450 1 2600",

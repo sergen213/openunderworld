@@ -610,34 +610,38 @@ void World::restoreRuntime(const nlohmann::json& j) {
             if (remaining > 0 && remaining <= duration && std::isfinite(duration))
                 blendOut_ = remaining, blendDuration_ = duration;
         }
-        const auto& sp = cam.value("spline", nlohmann::json(nullptr));
-        const LoadedUnit* u = sp.is_object() ? findUnit(sp.at("unit").get<std::string>()) : nullptr;
-        const size_t index = u ? sp.at("index").get<size_t>() : 0;
-        if (u && index < u->data.cameraSplines.size() && !u->data.cameraSplines[index].camera.keys.empty()) {
-            auto s = std::make_shared<SplineCamera>();
-            s->unit = u->data.name, s->splines = u->data.cameraSplines, s->unitOffset = u->offset;
-            s->spline = &s->splines[index];
-            s->value = sp.at("value").get<uint32_t>();
-            const vec3 offset = s->unitOffset + v3(s->spline->offset), lara = cameraSubjectPosition();
-            const auto track = [&](SplineCamera::Track& t, const formats::CameraSplineTrack& data, float duration, const nlohmann::json& a) {
-                setup(t, data, offset, duration, lara);
-                t.state = a.at(0), t.resume = a.at(1), t.pause = a.at(2), t.time = a.at(3), t.u = a.at(4);
-                t.node = std::min(a.at(5).get<size_t>(), data.keys.size() - 1);
-                t.pos = v(a.at(6)) + s->unitOffset;
-                t.events = &data.keys[t.node].events, t.next = a.at(7);
-            };
-            track(s->camera, s->spline->camera, 0, sp.at("camera"));
-            s->hasTarget = s->spline->target && sp.at("target").is_array();
-            if (s->hasTarget)
-                track(s->target, *s->spline->target, s->spline->targetFitsCamera ? trackLength(s->spline->camera) : 0, sp.at("target"));
-            s->selected = sp.value("selected", true);
-            s->ended = sp.at("ended"), s->notified = sp.at("notified"), s->held = sp.at("held");
-            const auto& f = sp.at("fov");
-            s->fovMode = f.at(0), s->fov = f.at(1), s->fovTo = f.at(2), s->fovFrom = f.at(3), s->fovTime = f.at(4), s->fovDuration = f.at(5);
-            splineCam_ = std::move(s);
-        }
+        if (const auto sp = cam.find("spline"); sp != cam.end()) restoreSplineCamera(*sp);
     } catch (const nlohmann::json::exception&) { // older / odd saves: as restore() seeded them
     }
+}
+
+void World::restoreSplineCamera(const nlohmann::json& sp) {
+    const LoadedUnit* u = sp.is_object() ? findUnit(sp.at("unit").get<std::string>()) : nullptr;
+    if (!u) return;
+    const size_t index = sp.at("index").get<size_t>();
+    if (index >= u->data.cameraSplines.size() || u->data.cameraSplines[index].camera.keys.empty()) return;
+    auto s = std::make_shared<SplineCamera>();
+    s->unit = u->data.name, s->splines = u->data.cameraSplines, s->unitOffset = u->offset;
+    s->spline = &s->splines[index];
+    s->value = sp.at("value").get<uint32_t>();
+    const vec3 offset = s->unitOffset + v3(s->spline->offset), lara = cameraSubjectPosition();
+    const auto track = [&](SplineCamera::Track& t, const formats::CameraSplineTrack& data, float duration, const nlohmann::json& a) {
+        setup(t, data, offset, duration, lara);
+        t.state = a.at(0), t.resume = a.at(1), t.pause = a.at(2), t.time = a.at(3), t.u = a.at(4);
+        t.node = std::min(a.at(5).get<size_t>(), data.keys.size() - 1);
+        const auto& p = a.at(6);
+        t.pos = vec3(p.at(0).get<float>(), p.at(1).get<float>(), p.at(2).get<float>()) + s->unitOffset;
+        t.events = &data.keys[t.node].events, t.next = a.at(7);
+    };
+    track(s->camera, s->spline->camera, 0, sp.at("camera"));
+    s->hasTarget = s->spline->target && sp.at("target").is_array();
+    if (s->hasTarget)
+        track(s->target, *s->spline->target, s->spline->targetFitsCamera ? trackLength(s->spline->camera) : 0, sp.at("target"));
+    s->selected = sp.value("selected", true);
+    s->ended = sp.at("ended"), s->notified = sp.at("notified"), s->held = sp.at("held");
+    const auto& f = sp.at("fov");
+    s->fovMode = f.at(0), s->fov = f.at(1), s->fovTo = f.at(2), s->fovFrom = f.at(3), s->fovTime = f.at(4), s->fovDuration = f.at(5);
+    splineCam_ = std::move(s);
 }
 
 } // namespace ou::game

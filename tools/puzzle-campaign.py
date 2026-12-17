@@ -54,6 +54,9 @@ def norse_connection(scenarios):
     landing = next(s for s in path["backtrack"] if s["step"] == "jump_the_last_break")
     landing["plan"][-1] = "wait 13.67"
     landing["duration"] = 24
+    # Surface at the stern as the moving yacht comes around, before the cut.
+    stern = next(s for s in path["backtrack"] if s["step"] == "approach_the_stern")
+    stern["plan"].insert(0, "wait .083")
     # Room origins in the streamed Mediterranean coordinate frame.
     return [
         *streamed_steps(gate, 36927.832, -62019.769),
@@ -167,8 +170,6 @@ def coastal_thailand(scenarios, *, from_ship=False):
     potion["expect"].append({"probe": "weapon.health_packs_used", "eq": 1})
     route["steps"].extend(streamed_steps(lift, 1541.951171875, 39303.27734375))
     by_name = {step["step"]: step for step in descent}
-    if not from_ship:
-        by_name["turn_on_the_last_beam"]["plan"][2] = "run -90 .55"
     by_name["mount_shivas_right_hand"]["plan"][3] = "run 2 .81 jump .16"
     weight = by_name["push_the_weight_beside_the_pan"]
     release = 4.65 if from_ship else 4.1
@@ -176,24 +177,23 @@ def coastal_thailand(scenarios, *, from_ship=False):
     weight["duration"] = 6.25
     route["steps"].extend(descent)
     route["steps"].extend(thailand_exit(scenarios))
-    if not from_ship:
-        # Wait for both ambient sounds on the ledge. Only the joint sound
-        # belongs to the panel; the other two follow the room's random timers.
-        room_steps = {s["step"]: s for s in route["steps"]}
-        ledge = room_steps["onto_the_ring_ledge"]
-        ambient = {"probe": "step.sounds", "has": ["script:2714:160", "script:2714:152"]}
-        ledge.update(duration=120, until=[{"probe": "player.state", "eq": "idle"}, ambient])
-        ledge["expect"].append(ambient)
-        panel = room_steps["walk_the_panel_round"]
-        sounds = next(c for c in panel["expect"] if c.get("probe") == "step.sounds")
-        sounds["has"].remove("script:2714:152")
-        # The power-down movie outlasts the timer on plane 2638. The calls
-        # and removal happen during playback, not after control returns.
-        crossing = room_steps["through_the_exit_to_the_broken_bridge"]
-        fade = room_steps["the_gauntlet_fades"]["expect"]
-        removal = next(c for c in fade if "calls" in c)
-        fade.remove(removal)
-        crossing["expect"].extend([removal, {"probe": "inventory.has.g_gauntletleft", "eq": False}])
+    # Wait for both ambient sounds on the ledge. Only the joint sound
+    # belongs to the panel; the other two follow the room's random timers.
+    room_steps = {s["step"]: s for s in route["steps"]}
+    ledge = room_steps["onto_the_ring_ledge"]
+    ambient = {"probe": "step.sounds", "has": ["script:2714:160", "script:2714:152"]}
+    ledge.update(duration=120, until=[{"probe": "player.state", "eq": "idle"}, ambient])
+    ledge["expect"].append(ambient)
+    panel = room_steps["walk_the_panel_round"]
+    sounds = next(c for c in panel["expect"] if c.get("probe") == "step.sounds")
+    sounds["has"].remove("script:2714:152")
+    # The power-down movie outlasts the timer on plane 2638. The calls
+    # and removal happen during playback, not after control returns.
+    crossing = room_steps["through_the_exit_to_the_broken_bridge"]
+    fade = room_steps["the_gauntlet_fades"]["expect"]
+    removal = next(c for c in fade if "calls" in c)
+    fade.remove(removal)
+    crossing["expect"].extend([removal, {"probe": "inventory.has.g_gauntletleft", "eq": False}])
     route["chapter"] = "07 The Remnants to 10 A Puppet No Longer"
     route["note"] = ("From the yacht through the temple and the Shiva/Kali cinematic. Release both restraints, "
                      "ride the lift down crouched, rappel from the naga and cross the beams into the ruins. "
@@ -233,8 +233,9 @@ def thailand_from_ship(scenarios):
     by_name["shoot_the_pursuer"]["expect"].extend([
         {"probe": "enemy.2049.alive", "eq": False}, {"probe": "enemy.2050.exists", "eq": False}
     ])
-    by_name["open_the_first_pair_of_grates"]["plan"] = ["wait 6.2", "run -50 .4", "fight 3600 21", "wait .6"]
-    by_name["hook_the_empty_lotus"]["plan"][0] = "go -25000 34350 55 walk"
+    # Get clear of the shrine once the gate shot has released control. Staying
+    # against the lotus leaves a bat above the muzzle, inside biting range.
+    by_name["open_the_first_pair_of_grates"]["plan"] = ["wait 7", "go -25375 34332 55", "fight 3600 21", "wait .6"]
     # Here Lara crosses the upper lip instead of swinging free on the mounted support.
     east = by_name["rappel_down_the_east_gate"]
     east["duration"] = 1.08
@@ -443,6 +444,55 @@ def andaman_to_monastery(scenarios):
     return route
 
 
+def mexico_alternative(scenarios, recording):
+    route = json.loads((scenarios / "ch12_trailstart_ride_in.json").read_text())
+    steps = route["steps"]
+    names = [s["step"] for s in steps]
+    routes = scenarios.parent / "routes"
+    route["name"] = recording
+    if recording == "ch13_calendar_retry":
+        steps[names.index("turn_toward_the_ball_court"):] = json.loads((routes / "xibalba_retry.json").read_text())
+        route["chapter"] = "12 The Unnamed Days to 13 Xibalba"
+        route["note"] = "Miss the gate. Ride back across both pits, adjust just the first outer ring and retry."
+    else:
+        # Leaving with the lower outlet active triggers its effect, not the upper outlet's.
+        leave = steps[names.index("leave_the_pool_by_the_entrance_stairs")]
+        calls = next(c["calls"] for c in leave["expect"] if "calls" in c)
+        calls[calls.index("5594:54")] = "5593:54"
+        steps[names.index("push_the_rune_pillar_into_the_hollow"):names.index("jump_down_to_the_rocks")] = json.loads(
+            (routes / "pool_chin.json").read_text())
+        route["note"] = ("Climb the lower chin rope without pumping. Cross the broken beams, reach the relic "
+                         "via the moved pillar, catch the upper chin from the hammer and ride out of Xibalba.")
+    return route
+
+
+def reveal_recovery(scenarios):
+    route = json.loads((scenarios / "ch16_tunnel_door.json").read_text())
+    steps = route["steps"]
+    names = [s["step"] for s in steps]
+    recovery = json.loads((scenarios.parent / "routes/valgrind_reveal.json").read_text())
+    steps[names.index("watch_the_fourth_beam_unlock_the_gate") + 1:] = recovery[2:]
+    steps[names.index("save_at_top_of_spiral"):names.index("ride_past_the_first_thrall")] = recovery[:2]
+    route.update(name="ch16_reveal_recovery", chapter="16 Gate of the Dead",
+                 note="Fall from the crown after the fourth beam. Walk away after respawn without a manual reload.")
+    return route
+
+
+def timed_vaults(scenarios):
+    route = json.loads((scenarios / "ch16_tunnel_door.json").read_text())
+    steps = route["steps"]
+    gate = next(i for i, step in enumerate(steps) if step["step"] == "slide_the_valgrind_gate_apart")
+    steps[gate + 1:] = json.loads((scenarios.parent / "routes/valhalla_vaults.json").read_text())
+    if (route.get("start_chapter") != 5 or steps[-1]["step"] != "enter_the_hammer_hall_and_break_the_reward_jar"
+            or {"level", "load", "spawn", "chart_state", "chart_spawn", "fixtures"}.intersection(route)
+            or any("fixtures" in step for step in steps)):
+        raise ValueError("both timed vaults must be reachable from the tunnel without fixtures")
+    route.update(name="ch17_timed_vaults", chapter="16 Gate of the Dead to 17 Valhalla",
+                 note="Let the first timed door close. Ride the north loop for the relic, then retry the "
+                      "treasure door. Operate both inside releases and reach the hammer hall.")
+    return route
+
+
 def spiral_recovery(scenarios):
     route = json.loads((scenarios / "ch16_tunnel_door.json").read_text())
     steps = route["steps"]
@@ -491,11 +541,72 @@ def gate_to_monastery(scenarios):
     return route
 
 
+def northern_continuation(scenarios):
+    """Same puzzles as the chapter start, with the inventory and moving platforms reached from Mexico."""
+    steps = gate_to_monastery(scenarios)["steps"]
+    by_name = {s["step"]: s for s in steps}
+    controls = json.loads((scenarios.parent / "routes/northern_approach.json").read_text())
+    for name, plan in controls.items():
+        by_name[name]["plan"] = plan
+
+    # Seven prior live saves, three relics and 1,574 shots in the first fifteen chapters.
+    # Jan Mayen uses two extra shots on this approach. Temporary actor/script IDs also advance.
+    carry = {"world.treasures": 55, "world.relics": 3, "save.saves": 7, "save.loads": 7,
+             "weapon.shots_fired": 1576, "weapon.health_packs_used": 19}
+    spawns = {"enemy.1073741824.alive": "enemy.1073741902.alive",
+              "enemy.1073741825.alive": "enemy.1073741903.alive"}
+    for step in steps:
+        for check in step["expect"]:
+            probe = check.get("probe")
+            if probe in carry:
+                check["eq" if "eq" in check else "min"] += carry[probe]
+            elif probe in spawns:
+                check["probe"] = spawns[probe]
+            elif probe == "player.health" and check.get("eq") == 1000:
+                check["eq"] = 1500
+            calls = check.get("seq", []) if probe in ("step.calls", "step.events") else check.get("calls", [])
+            for old, new in (("-110:24", "-720:24"), ("activate:-101>9071", "activate:-711>9071")):
+                if old in calls:
+                    calls[calls.index(old)] = new
+    landing = by_name["jump_down_to_the_second_symbol_and_light_it"]
+    damage = next(c for c in landing["expect"] if c.get("probe") == "step.health_lost")
+    damage.update(min=418, max=419, note="The same hard landing costs 27.8722% of 1500 HP with three earned relics.")
+    for name, treasures in (("on_the_bike", 55), ("up_into_the_chamber", 73), ("under_the_ice", 73)):
+        checks = by_name[name]["expect"]
+        checks.extend([{"probe": "world.treasures", "eq": treasures}, {"probe": "world.relics", "eq": 3}])
+        if name != "under_the_ice":
+            checks.extend([{"probe": "world.health_packs", "eq": 0},
+                           {"probe": "weapon.shots_fired", "eq": 1574 if name == "on_the_bike" else 1797},
+                           {"probe": "weapon.health_packs_used", "eq": 19 if name == "on_the_bike" else 28},
+                           {"probe": "player.health", "eq": 1500}])
+        checks.append({"probe": "weapon.current", "eq": "pistols"})
+    return steps
+
+
 def campaign(scenarios, recording="campaign_yacht"):
+    if recording in ("ch13_calendar_retry", "ch15_lower_chin"):
+        return mexico_alternative(scenarios, recording)
+    if recording == "ch16_reveal_recovery":
+        return reveal_recovery(scenarios)
+    if recording == "ch17_timed_vaults":
+        return timed_vaults(scenarios)
     if recording == "ch16_spiral_recovery":
         return spiral_recovery(scenarios)
     if recording == "ch16_tunnel_door":
         return gate_to_monastery(scenarios)
+    if recording == "campaign_ending":
+        route = campaign(scenarios, "campaign_xibalba")
+        if route["steps"][-1].get("until") != {"probe": "world.chapter", "eq": 5}:
+            raise ValueError("missing transition from Mexico to Jan Mayen")
+        route["name"] = recording
+        route["chapter"] = "01 No Illusions to 21 Out of Time"
+        route["note"] += " Continue through Jan Mayen, the second ship and the Arctic to the monastery ending save."
+        earlier = {s["step"] for s in route["steps"]}
+        for step in northern_continuation(scenarios):
+            if step["step"] in earlier:
+                step["step"] = "north_" + step["step"]
+            route["steps"].append(step)
+        return route
     if recording == "campaign_xibalba":
         route = campaign(scenarios, "campaign_thailand")
         if route["steps"][-1].get("until") != {"probe": "world.chapter", "eq": 3}:
