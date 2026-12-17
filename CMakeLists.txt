@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(OpenUnderworld VERSION 0.81.0 LANGUAGES CXX)
+project(OpenUnderworld VERSION 0.82.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -636,7 +636,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${OU_SELF_TESTS})
 find_program(OU_PYTHON3 python3)
 if(OU_PYTHON3)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    tools/puzzle-campaign.py tests/routes/avalon_exit.json tests/routes/niflheim.json
+    tools/puzzle-campaign.py tests/routes/avalon_exit.json tests/routes/shelf_swim.json tests/routes/niflheim.json
+    tests/routes/chapel_opposite.json
     tests/selftests/ch04_gate_room.json tests/selftests/ch04_column_hall_perches.json
     tests/selftests/ch04_kraken_swing.json tests/routes/norse_connection.json tests/routes/bhogavati.json
     tests/routes/mexico_approaches.json tests/routes/spiral_fall.json tests/routes/valhalla_vaults.json
@@ -648,7 +649,9 @@ if(OU_PYTHON3)
                                  "${CMAKE_SOURCE_DIR}/tests/selftests/ch11_crypt_to_chapel.json"
                                  "${CMAKE_SOURCE_DIR}/tests/selftests/ch16_tunnel_door.json"
                                  "${CMAKE_SOURCE_DIR}/tests/selftests/ch18_container_climb.json")
-  foreach(route IN ITEMS campaign_yacht ch03_west_walkway ch07_thailand_route ch11_crypt_to_chapel
+  foreach(route IN ITEMS campaign_yacht ch02_avalon_shelf_swim_recovery
+                         ch03_west_walkway ch03_southern_return ch07_thailand_route
+                         ch11_crypt_to_chapel ch11_chapel_opposite_first
                          ch13_calendar_retry ch15_lower_chin ch16_tunnel_door ch16_spiral_recovery
                          ch16_reveal_recovery ch17_timed_vaults ch18_container_climb ch18_wall_kicks)
     set(ou_campaign "${CMAKE_CURRENT_BINARY_DIR}/${route}.json")

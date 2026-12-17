@@ -17,6 +17,24 @@ On the ledge opposite ring 2667 the neutral catch previously stayed in
 ledge save. The chart and disassembly establish the tests, not a measured
 frame-by-frame match with Windows.
 
+## Thailand · dropping down the map-room panel
+
+The two releases on [the panel](../../tests/selftests/ch09_maproom_panel_catches.json)
+are not identical free falls. T553 leaves the braced grip. In S1037, q44
+samples pattern 1461 at joint 107 (`0x751D10`). Terminal velocity sets the
+blend (`0x744710`); `0x751FC0` repeats the solve four times (+C22). The
+minimum flight is eight 30 Hz frames. It gives the short release a brief
+upward velocity. `0x764D80` checks the remaining time (+77C) against half a tick.
+
+From the release tick, the PC reached S533 after 24 ticks on each 632.10-unit
+drop and 21 ticks on each 237.04-unit drop. The five catches were 24, 21,
+24, 21, 24, each followed by 31 ticks to idle. The previous free-fall path
+took 30 and 18. The straight-drop calculation in `Player.cpp` assumes a
+starting downward blend; its predicted offsets match the PC samples within
+0.003 units. The controller still sweeps for collisions. A lost or moving
+target or a blocked descent must not produce a remote catch. The resting
+pose is still about 20 units farther inward, so timing is not pose parity.
+
 ## How to check an observation
 
 1. Match the executable hash. Use [Zword](https://github.com/sai2fast/zword) to locate the direct caller,
@@ -623,15 +641,37 @@ delivers at tick start, after unit loads.
 
 ### Message delivery on the Arctic dive
 
-Two native replays of the end of scene 9071 delivered messages to the same
-two listeners in opposite orders. Their map keys included program addresses.
-The PC subscriber function at `0x5D0700` appends list entries at `0x5D0796`
-and `0x5D07BC`. Dispatch at `0x5D0670` reads the head at `0x5D06A5`.
-`Runtime::deliverMessage` visits auxiliary scripts in creation order using
-their decreasing, saved UIDs. The native check in `ch19_thin_ice_dive` expects
-`9071:61 → -28:24 → -11:24 → -23:24 → -11:27`. The negative identifiers
-are native script instances. PC list operations support the ordering rule.
-Relative subscription order across different classes of listener still needs a trace.
+The PC subscriber at `0x5D0700` appends list entries (`0x5D0796`, `0x5D07BC`).
+Dispatch at `0x5D0670` reads the head at `0x5D06A5`. Sorting native auxiliary
+listeners by creation order fixed a reversal, but hid a second fault: Thin Ice
+had its own copy of Arctic Sea's controller. Both listened to the same channel.
+
+`unitref.IsLoaded` (`0x4AAEC0`) and `unitref.Get` (`0x4AD310`) both call
+`0x5C1B50` with the full stream ID copied from `Level +0x4C` at `0x5D231A`.
+Get reads the loaded script at `+0xC8`. A cinematic registration alone is not a
+loaded unit. The port now calls the actual owner. On the dive, Thin Ice calls
+Arctic Sea slots 27 and 28 before scene 9071 ends. The Arctic controller
+receives slot 24 inline during the send, rather than after the hall helper.
+`0x4A2E70` → `0x5D0670` calls the listener at `0x5D06E0` before returning
+to the sender. Engine posts and undelivered messages from older saves still
+run on the next tick. Test names use the room and type, not allocation order.
+
+**Not yet equivalent:** PC `0x4D3F36` calls slot 54 before `0x4D3F4A` sets the
+once-event bit. A nested save at 9112 can record socket 9123 with the bit clear;
+`0x4D85F4` restores it. Native end-of-tick saves still record a set bit. This
+can account for the PC `1110` mask at 8950, but the save alone does not establish
+a reload. Do not clear the bit for a live game. Relative order across listener
+classes and resuming an in-progress callback still need a trace.
+
+### Mechanism clocks at the Helheim bridge
+
+PC `0x44391E–38` advances animation before automatic transitions. `0x4D7611`
+checks the animation wait; `0x4D7647` checks automatic transitions before
+`0x4D764C` advances the previous state's age. The age freezes during the wait.
+Helheim save 8 has strip 9134 at frame 1 with an active wait and state age
+89.907 s. State age cannot serve as the advancing clip cursor. A transition
+started by the automatic check receives its first animation tick on the next
+update. Matching saved endpoints alone does not imply simultaneous starts.
 
 ### Effects at the water surface
 

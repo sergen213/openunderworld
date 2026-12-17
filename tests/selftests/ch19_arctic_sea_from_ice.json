@@ -140,7 +140,7 @@
       "expect": [
         {"probe": "step.events", "has": ["use:9098>9098"]},
         {"probe": "step.calls", "seq": ["9113:62", "9113:63", "9113:64"]},
-        {"calls": ["-11:24", "9111:57"]},
+        {"calls": ["l7_arctic_sea/19610:24", "9111:57"]},
         {"probe": "object.9102.uber.0", "eq": 1},
         {"probe": "object.9116.uber.0", "eq": 0, "over": "all"},
         {"probe": "step.health_min", "min": 1},
@@ -154,7 +154,7 @@
       "expect": [
         {"probe": "step.events", "has": ["use:9096>9096"]},
         {"probe": "step.calls", "seq": ["9106:62", "9106:63", "9106:64"]},
-        {"calls": ["-11:24", "9110:57"]},
+        {"calls": ["l7_arctic_sea/19610:24", "9110:57"]},
         {"probe": "object.9101.uber.0", "eq": 1},
         {"probe": "object.9116.uber.0", "eq": 0, "over": "all"},
         {"probe": "step.health_min", "min": 1},
@@ -168,7 +168,7 @@
       "expect": [
         {"probe": "step.events", "has": ["use:9095>9095"]},
         {"probe": "step.calls", "seq": ["9105:62", "9105:63", "9105:64"]},
-        {"calls": ["-11:24", "9109:57"]},
+        {"calls": ["l7_arctic_sea/19610:24", "9109:57"]},
         {"probe": "object.9099.uber.0", "eq": 1},
         {"probe": "object.9116.uber.0", "eq": 0, "over": "all"},
         {"probe": "step.health_min", "min": 1},
@@ -386,7 +386,7 @@
         {"probe": "portable.stowed", "eq": 2},
         {"probe": "portable.9270.in", "eq": 9120},
         {"probe": "object.9273.stowed", "eq": true},
-        {"calls": ["9120:56", "9137:55", "-11:24", "9112:57"]},
+        {"calls": ["9120:56", "9137:55", "l7_arctic_sea/19610:24", "9112:57"]},
         {"probe": "object.9120.uber.0", "eq": 1},
         {"probe": "object.9137.uber.0", "eq": 1},
         {"probe": "object.9136.uber.0", "eq": 0},
@@ -418,7 +418,7 @@
         {"probe": "portable.stowed", "eq": 1},
         {"probe": "portable.9270.in", "eq": 9120},
         {"probe": "portable.9272.in", "eq": 9121},
-        {"calls": ["9121:56", "9136:55", "-11:24", "9112:57"]},
+        {"calls": ["9121:56", "9136:55", "l7_arctic_sea/19610:24", "9112:57"]},
         {"probe": "object.9121.uber.0", "eq": 1},
         {"probe": "object.9137.uber.0", "eq": 1},
         {"probe": "object.9136.uber.0", "eq": 1},
@@ -743,7 +743,7 @@
       "plan": ["press interact", "wait 9"],
       "expect": [
         {"clips": ["hosted:4157"]},
-        {"calls": ["9123:56", "9134:55", "-11:24", "9112:57"]},
+        {"calls": ["9123:56", "9134:55", "l7_arctic_sea/19610:24", "9112:57"]},
         {"probe": "portable.9273.in", "eq": 9123},
          {"probe": "object.9103.graph", "over": "all", "eq": 2, "note": "Four raised swords and only three lit niches must leave the wheel locked."},
          {"probe": "object.9116.uber.0", "over": "all", "eq": 0},
@@ -765,8 +765,8 @@
         {"probe": "object.9135.uber.0", "eq": 1},
         {"probe": "object.9134.uber.0", "eq": 1},
         {"probe": "object.9116.uber.0", "eq": 0},
-        {"calls": ["9122:56", "9135:55", "-11:24"]},
-         {"probe": "step.calls", "seq": ["9122:56", "9135:55", "-11:24", "9103:62"], "note": "It is the final socket, not proximity to the wheel, that frees it."},
+        {"calls": ["9122:56", "9135:55", "l7_arctic_sea/19610:24"]},
+         {"probe": "step.calls", "seq": ["9122:56", "9135:55", "l7_arctic_sea/19610:24", "9103:62"], "note": "It is the final socket, not proximity to the wheel, that frees it."},
         {"probe": "step.health_min", "min": 1},
         {"probe": "step.teleports", "eq": 0}
       ]

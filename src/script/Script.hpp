@@ -511,6 +511,8 @@ public:
     std::vector<Popup> takePopups() { return std::exchange(popups_, {}); }
     // Script instance uid of `unit`'s NsUnit script (unitref.Get), 0 = none.
     int32_t unitScriptUid(const std::string& unit) const;
+    // Stable names for self-test calls and events, independent of the order units were loaded.
+    std::string scriptLabel(int32_t uid) const;
     const std::set<std::string>& overlayUnits() const { return overlayUnits_; }
     uint64_t overlayVersion() const { return overlayVersion_; }
     // Keeps objects of units still present, adds new units, drops missing ones. Throws cdc::FormatError.
@@ -548,7 +550,7 @@ public:
     void endCinematic(int32_t uid);
     // A release handler can sleep before requesting the next chapter (Croft Manor).
     std::optional<std::string> takeLevelRequest() { return std::exchange(levelRequest_, std::nullopt); }
-    // Engine post. Like script Send, delivers OnMessage at the next tick, after a load's units
+    // Engine post. Unlike synchronous script Send, delivers OnMessage at the next tick, after a load's units
     // and scripts exist. An engine post has no sending script member.
     void sendMessage(uint32_t channel, uint32_t id, std::string payload = {});
     // A PDA open is delivered while the world is paused. Its subscribers publish the named sonar
@@ -726,7 +728,7 @@ public:
     struct ColourRamp { glm::vec4 current{1}, target{1}; float seconds = 0; };
     const std::array<ColourRamp, kColourRampSlots>& colourRamps() const { return colourRamps_; }
     // Stream unit ids (a portal's unit id; unitref values, the stream tracker's key) of loaded units, from the World:
-    // instance 27 GetUnit and unitref 1 IsLoaded. 0 = unknown.
+    // instance 27 GetUnit. 0 = unknown.
     using StreamUnitId = std::function<uint32_t(const std::string& unit)>;
     void setStreamUnitId(StreamUnitId f) { streamUnitId_ = std::move(f); }
     // instanceref 10 SetFloatProperty: the float block of the dynamic property store (0x4B1700 PropertyStore_FindOrCreateFloatSlot, *0xA13F18 g_ScriptDynamicPropertyStore) by
@@ -805,10 +807,11 @@ private:
     void fire(EventKind k, Object& o, bool announce = true);
     void resetIntro(Object& o);
     Object* findMut(int32_t uid);
-    void recordFailure(const Object& o);
     void recordFailure(int32_t uid, const std::string& name, const vm::Machine& m);
     void endOtherThreads(int32_t uid, const vm::Machine* keep);
-    void adopt(const std::shared_ptr<vm::Machine>& m);
+    template<class F> bool execute(int32_t uid, const std::shared_ptr<vm::Machine>& machine, F work);
+    void startThread(vm::Instance& self, const Function& f, std::span<const vm::Value> args = {});
+    void adopt();
     std::shared_ptr<vm::Instance> instance(int32_t uid) const; // object, Lara or unit/global script by uid
     std::shared_ptr<vm::Machine> makeMachine(int32_t source);
     std::shared_ptr<vm::Instance> auxiliaryInstance(const std::shared_ptr<vm::Program>& program, uint32_t typeId);
@@ -888,6 +891,8 @@ private:
     std::vector<StickyChange> stickyChanges_; // delivered after the running machine step (adopt)
     std::set<std::pair<int32_t, uint32_t>> stickyNotifying_;
     bool flushingStickies_ = false;
+    uint8_t dispatchDepth_ = 0;
+    uint32_t dispatchSteps_ = 0; // shared by all listeners reached during one synchronous execution
     std::vector<std::pair<int32_t, uint32_t>> soundCues_; // (owner, member); its handler can replace the running state
     struct Message {
         uint32_t channel, id;
@@ -932,6 +937,7 @@ private:
     std::set<std::string> overlayUnits_; // stream unit +5, hides the terrain, not its collision
     uint64_t overlayVersion_ = 0;
     void startUnitScript(const std::string& unit);
+    void discardUnitProxies(const vm::Program& program, uint32_t ownType);
     nlohmann::json stash_ = nlohmann::json::object(); // state of objects not currently loaded
     std::vector<Event> events_;
     void recordEvent(Event event);

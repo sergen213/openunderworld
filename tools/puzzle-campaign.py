@@ -7,7 +7,9 @@ import sys
 
 # Both recordings play from the fire. The pillar-first path continues across the hall.
 NIFLHEIM = {
-    "campaign_yacht": ("hall", "climb", "jammed_switch", "pillar"),
+    "campaign_yacht": ("hall", "climb", "jammed_switch", "heal", "drop", "pillar"),
+    "ch03_southern_return": ("hall", "climb", "jammed_switch", "drop", "pillar", "south_return", "return_climb",
+                             "working_switch", "crossing", "east_gear", "statue", "reverse_chains", "pool", "stairs"),
     "ch03_west_walkway": ("hall", "approach", "pillar", "return", "climb", "working_switch",
                           "crossing", "east_gear", "statue", "chains", "pool", "stairs"),
 }
@@ -172,8 +174,13 @@ def coastal_thailand(scenarios, *, from_ship=False):
     by_name = {step["step"]: step for step in descent}
     by_name["mount_shivas_right_hand"]["plan"][3] = "run 2 .81 jump .16"
     weight = by_name["push_the_weight_beside_the_pan"]
-    release = 4.65 if from_ship else 4.1
-    weight["input"] = ["0 interact 1", "0 forward 1", f"{release} forward 0", f"{release} interact 0"]
+    # The uninterrupted approach faces 1.63 degrees farther east. Steer
+    # right of the stick's straight-ahead dead zone to clear the corner.
+    if from_ship:
+        weight["input"] = ["0 interact 1", "0 forward 0.84231", "0 right 0.539",
+                           "4.1 forward 0", "4.1 right 0", "4.1 interact 0"]
+    else:
+        weight["input"] = ["0 interact 1", "0 forward 1", "4.1 forward 0", "4.1 interact 0"]
     weight["duration"] = 6.25
     route["steps"].extend(descent)
     route["steps"].extend(thailand_exit(scenarios))
@@ -236,13 +243,6 @@ def thailand_from_ship(scenarios):
     # Get clear of the shrine once the gate shot has released control. Staying
     # against the lotus leaves a bat above the muzzle, inside biting range.
     by_name["open_the_first_pair_of_grates"]["plan"] = ["wait 7", "go -25375 34332 55", "fight 3600 21", "wait .6"]
-    # Here Lara crosses the upper lip instead of swinging free on the mounted support.
-    east = by_name["rappel_down_the_east_gate"]
-    east["duration"] = 1.08
-    next(c for c in east["expect"] if "clips" in c)["clips"] = [
-        "grapple_rappel_down", "grapple_rappel_overhang_descend_begin"
-    ]
-    next(c for c in east["expect"] if c.get("probe") == "step.drop")["min"] = 1250
     return steps
 
 
@@ -262,9 +262,6 @@ def manor_to_mexico(scenarios, *, from_thailand=False):
         raise ValueError("missing Croft Manor to Mexico recording boundary")
     # Hand off before the opening movie mounts Lara and before checkpoint 5485.
     exit_room["until"] = {"probe": "world.chapter", "eq": 4}
-    # The script that starts 5484 has a different runtime ID after playing the manor.
-    events = next(c["has"] for c in ride["expect"] if c.get("probe") == "step.events")
-    events[events.index("activate:-10>5484")] = "activate:-92>5484"
     # The rolling head, patrols, timed jets and ambushes differ by entry route.
     # Record just those controls, sharing every puzzle and collision assertion.
     by_name = {s["step"]: s for s in mexico["steps"]}
@@ -326,8 +323,6 @@ def manor_from_thailand(scenarios):
         {"probe": "object.4674.uberslide.1.x", "near": -2895, "tol": 5},
         {"probe": "object.4674.uberslide.1.y", "near": 2700, "tol": 5},
     ])
-    events = next(c["has"] for c in by_name["chapter_ride"]["expect"] if c.get("probe") == "step.events")
-    events[events.index("activate:-92>5484")] = "activate:-474>5484"
     by_name["reach_the_temple_stairs"]["expect"].append({"probe": "world.relics", "eq": 2})
     by_name["ride_on_from_the_serpent_pit"]["expect"].append({"probe": "world.treasures", "eq": 47})
     return steps
@@ -416,7 +411,7 @@ def andaman_to_monastery(scenarios):
     # The chapter load resets health and supplies but not the running combat counters.
     ship_shots = 49
     ice["expect"].extend([
-        {"probe": "step.events", "seq": ["activate:-43>9071", "cinematicend:9071>9071"]},
+        {"probe": "step.events", "seq": ["activate:l7_thin_ice/19597>9071", "cinematicend:9071>9071"]},
         {"probe": "world.chapter", "eq": 7},
         {"probe": "inventory.health_packs", "eq": 0},
         {"probe": "player.health", "eq": 1000},
@@ -430,10 +425,6 @@ def andaman_to_monastery(scenarios):
                 check["eq"] += 1
             elif probe == "weapon.shots_fired":
                 check["min"] += ship_shots
-            # Ship scripts were allocated first. The Arctic socket and sword counter is now -52.
-            calls = check.get("seq", []) if probe == "step.calls" else check.get("calls", [])
-            if "-11:24" in calls:
-                calls[calls.index("-11:24")] = "-52:24"
     arctic["steps"][-1]["expect"].extend([
         {"probe": "world.treasures", "eq": 18},
         {"probe": "world.relics", "eq": 1},
@@ -530,11 +521,6 @@ def gate_to_monastery(scenarios):
             probe = check.get("probe")
             if probe in carry:
                 check["eq" if "eq" in check else "min"] += carry[probe]
-            # Earlier chapters allocated 58 temporary scripts before the Arctic handoff.
-            calls = check.get("seq", []) if probe in ("step.calls", "step.events") else check.get("calls", [])
-            for old, new in (("-52:24", "-110:24"), ("activate:-43>9071", "activate:-101>9071")):
-                if old in calls:
-                    calls[calls.index(old)] = new
     steps.extend(ship["steps"])
     route["chapter"] = "16 Gate of the Dead to 21 Out of Time"
     route["note"] += " " + ship["note"]
@@ -564,10 +550,6 @@ def northern_continuation(scenarios):
                 check["probe"] = spawns[probe]
             elif probe == "player.health" and check.get("eq") == 1000:
                 check["eq"] = 1500
-            calls = check.get("seq", []) if probe in ("step.calls", "step.events") else check.get("calls", [])
-            for old, new in (("-110:24", "-720:24"), ("activate:-101>9071", "activate:-711>9071")):
-                if old in calls:
-                    calls[calls.index(old)] = new
     landing = by_name["jump_down_to_the_second_symbol_and_light_it"]
     damage = next(c for c in landing["expect"] if c.get("probe") == "step.health_lost")
     damage.update(min=418, max=419, note="The same hard landing costs 27.8722% of 1500 HP with three earned relics.")
@@ -584,6 +566,17 @@ def northern_continuation(scenarios):
 
 
 def campaign(scenarios, recording="campaign_yacht"):
+    if recording == "ch02_avalon_shelf_swim_recovery":
+        route = json.loads((scenarios / "ch02_avalon_eyes_and_treasures.json").read_text())
+        route.update(name=recording, chapter="02 The Path to Avalon, back into the pool",
+                     note="After the potion shelf, enter the pool again. Climb the rock by the ramp and reach treasure ten.")
+        path = scenarios.parent / "routes"
+        exit_steps = json.loads((path / "avalon_exit.json").read_text())
+        names = [step["step"] for step in exit_steps]
+        route["steps"].extend(exit_steps[:names.index("cross_to_the_corner")])
+        route["steps"].extend(json.loads((path / "shelf_swim.json").read_text()))
+        route["steps"].extend(exit_steps[names.index("lowest_corner_ledge"):names.index("treasure_ten") + 1])
+        return route
     if recording in ("ch13_calendar_retry", "ch15_lower_chin"):
         return mexico_alternative(scenarios, recording)
     if recording == "ch16_reveal_recovery":
@@ -625,6 +618,19 @@ def campaign(scenarios, recording="campaign_yacht"):
         return route
     if recording == "ch07_thailand_route":
         return coastal_thailand(scenarios)
+    if recording == "ch11_chapel_opposite_first":
+        route = json.loads((scenarios / "ch11_crypt_to_chapel.json").read_text())
+        steps = route["steps"]
+        names = [step["step"] for step in steps]
+        branch = json.loads((scenarios.parent / "routes/chapel_opposite.json").read_text())
+        if not branch or any("fixtures" in step for step in branch):
+            raise ValueError("expected input for the opposite chapel switch")
+        route["steps"] = (steps[:names.index("turn_front_right_switch_twice")] + branch +
+                          steps[names.index("round_the_column_and_pull_up"):names.index("first_spider")])
+        route["name"] = recording
+        route["note"] = ("Light the right angel first. Save during the third pull and reload it. "
+                         "Use the front switch and swing through the closing doors to the stairs.")
+        return route
     if recording == "ch11_crypt_to_chapel":
         return manor_to_mexico(scenarios)
     if recording == "ch18_wall_kicks":
@@ -643,15 +649,34 @@ def campaign(scenarios, recording="campaign_yacht"):
                     raise ValueError(f"missing continuation after {boundary}")
                 if section == "niflheim":
                     for part in NIFLHEIM[recording]:
+                        if part == "return_climb":
+                            leg["steps"].extend({**s, "step": "return_" + s["step"]} for s in steps["climb"])
+                            continue
                         if not steps.get(part):
                             raise ValueError(f"missing Niflheim segment: {part}")
                         leg["steps"].extend(steps[part])
+                        if part == "pillar" and recording == "ch03_southern_return":
+                            # Let the drop recover without spending a pack before the return.
+                            reaction = leg["steps"][-1]
+                            reaction["duration"] += 5
+                            reaction["expect"].extend([{"probe": "world.health_packs", "eq": 3},
+                                                       {"probe": "step.health_lost", "eq": 0},
+                                                       {"probe": "player.health", "eq": 250}])
+                        if part == "east_gear" and recording == "ch03_southern_return":
+                            # The longer return puts the first gear cue before the switch.
+                            lock, switch = steps[part][-2:]
+                            lock["expect"].append({"probe": "step.sounds", "has": ["script:33:48"]})
+                            sounds = next(c for c in switch["expect"] if c.get("probe") == "step.sounds")
+                            sounds["seq"] = ["script:33:80", "script:33:48"]
                 else:
                     leg["steps"].extend(steps)
         placed = {"level", "load", "spawn", "chart_state", "chart_spawn", "fixtures"} & leg.keys()
         if (leg.get("start_chapter") != chapter or placed or not leg["steps"]
                 or any("fixtures" in step for step in leg["steps"])):
             raise ValueError(f"{name} must be a chapter input recording without fixtures")
+        if chapter == 1 and recording == "ch03_southern_return":
+            route["note"] = ("Try 57 before pulling the pillar. Take the southern return without using a pack, "
+                             "then break 62 before 61 and reach the tomb.")
         if chapter == 1 and recording == "ch03_west_walkway":
             if leg["steps"][-1]["step"] != "statue_chamber":
                 raise ValueError("missing transition to the tomb")

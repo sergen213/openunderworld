@@ -10,7 +10,7 @@
      "expect": [{"probe": "world.unit", "eq": "l2_cliffclimb"},
                 {"probe": "world.chapter", "eq": 2},
                 {"probe": "world.checkpoint", "eq": 2569},
-                {"probe": "step.events", "seq": ["activate:-10>2562", "cinematicend:2562>2562", "checkpoint:2569>2569"]},
+                {"probe": "step.events", "seq": ["activate:l2_cliffclimb/9502>2562", "cinematicend:2562>2562", "checkpoint:2569>2569"]},
                 {"probe": "player.state", "eq": "idle"},
                 {"probe": "water.in", "eq": false}]},
     {"step": "over_the_side", "plan": ["go -23835 -3900 150"], "duration": 10,

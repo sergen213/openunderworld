@@ -1,5 +1,18 @@
 # Puzzle test results
 
+## Mediterranean, chapel and Arctic controls · 0.82.0 development
+
+The side swim at the potion shelf passed 61 steps and 292 checks. The reverse
+chapel order passed 74 steps and 442 checks, including saving during the
+third pull of 4822, reloading it and returning to 4819. These were game runs
+before the final message timing change, not a full campaign or Windows match.
+
+In a separate control, script delivery moved checkpoint 9112 from tick 43149
+to 43148. Socket 9123 was at time zero. On hammer 6948 the old position gave
+84.04 units of clearance against an 85.01 contact threshold. Testing after
+rider movement gave 152.20. Waiting 9.55 seconds before crossing survived;
+letting go in the return path still delivered 12,345 damage.
+
 ## Release 0.80.0 and return paths
 
 The [published AppImage](https://github.com/sergen213/openunderworld/releases/tag/v0.80.0)

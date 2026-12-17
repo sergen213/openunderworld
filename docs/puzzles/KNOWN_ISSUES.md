@@ -9,13 +9,13 @@ earlier gap.
 
 | Section | Reproduction or evidence gap | Next check |
 |---|---|---|
-| C01–03 | The [pull-first route](TEST_RESULTS.md#kraken-hall) reaches both chains. Testing 57 first and dropping to the floor costs 599 health. The original encounter with the southern return needs rechecking now that explosion detectors no longer hurt Lara. | Take the southern return after dropping, without a respawn. Compare the PC detector contacts. |
+| C01–03 | Trying 57 before pulling the pillar costs 599 health on the drop. The southern return clears detector 541 without another hit. Cutting the corner can still cost 100 from the tentacle. | Match the approach and tentacle timing against Windows. |
 | C02-12 | Fire releases 971. Aiming alone retains it. The drop and fresh restore checks cover the fall and retrieval. Horizontal travel after contact depends on the starting pose. | Compare the same moving release on the slope and beside the pedestal with 970. |
 | C02-09–13 | The 45.5-unit X error in 0.77.0 came from using the swim sphere during insertion. Four matched starts now agree to 0.05 on exit X. Pickup entrances still differ between the route recordings. | Match the starting swim velocity, grip and camera through pickup and the two insertion approaches. |
-| C02-24–27 | The [corner jump](REVERSE_ENGINEERING.md#jump-from-the-pool-corner) clears the step from four PC starts. Its landing and timing still differ. On the return from shelf 187, approaching the side around (36860, −20040) can leave the player below the incline. The centre route around (37000, −20200) reaches the corner. | Compare the side approach and swim climb-out from the same settled position. Test the alternative three-pole climb separately. |
+| C02-24–27 | The [corner jump](REVERSE_ENGINEERING.md#jump-from-the-pool-corner) clears the step from four PC starts. On the way back from 187, a clear climb animation without ground at the end no longer takes Lara out of the water. | Compare the landing and timing of the corner jump and the exact point where Windows allows a climb. |
 | C02-29–32 | A single hold does not drop head 751. Four taps work locally. The yacht route pulls as soon as the hook attaches; the same two strokes after the PC settling interval match the PC release and plate ticks in the isolated room. | Compare the hook path and audio with the [PC recordings](REVERSE_ENGINEERING.md#gog-pc-pull-recordings). The PC traces do not cover an immediate pull. |
 | C03–06 | The ship escape now reaches Thailand through both shafts. Treasure 15 took four wall rebounds instead of the two described. | Compare the intended chimney approach, high route and moving crates with Windows. |
-| C07–10 | The long way across the second pit uses 445 → 443 → 444. Both mirrors activate the statue. The [shrine run](TEST_RESULTS.md#joined-input-routes) reaches the Manor via the rotating hub, pole gate and wheel. The C09 panel catch differs by 3–6 ticks. | Compare the short grapple route, the relic detour and the gauntlet glow on skipping 2626. |
+| C07–10 | The long way across the second pit uses 445 → 443 → 444. Both mirrors activate the statue. The [shrine run](TEST_RESULTS.md#joined-input-routes) reaches the Manor via the rotating hub, pole gate and wheel. The C09 [drop timing](REVERSE_ENGINEERING.md#thailand--dropping-down-the-map-room-panel) matches at five grips; the settled pose still differs by about 20 units. | Compare the short grapple route, the relic detour and the gauntlet glow on skipping 2626. |
 | C11 | The [crypt route](../../tests/selftests/ch11_crypt_to_chapel.json) now reaches Mexico with 13 treasures and the relic. This does not verify the optional fight order. | Compare the narrow pillar escape and thrall pursuit in C11-27. |
 | C12-07–08 | Leaving 6696 while hooked raises the gate. Pulling from the porch leaves it closed. | Compare the initial wall constraint, low jump and release blends against the PC. |
 | C12–15 | The [ride](../../tests/selftests/ch12_trailstart_ride_in.json) and the longer Manor route reach Jan Mayen. The first outer ring alone also restarts the timed run. Both relic approaches reach the exit. [Old saves may need both plates again](CHECKPOINT_VALIDATION.md#xibalba-return-gate). | Compare timeout and re-entry with the PC. The west centre differs by 2.93° from one PC save. |
@@ -52,12 +52,18 @@ pillar alternative against the PC before closing C11-26 and C11-27.
 
 ## Arctic Sea message order
 
-Earlier launches could reverse `-11:24` and `-23:24` after `9071:61` while still
-reaching checkpoint 9094. The native runtime now visits auxiliary listeners by
-creation order and `ch19_thin_ice_dive` checks that sequence. [Member identity
-and order](REVERSE_ENGINEERING.md#which-channel-members-receive-a-post) are separate
-issues. Compare a mixed list of object, auxiliary and player subscriptions against
-the PC, including a save with an undelivered post and a live unload/reload.
+The doubled Arctic listener is removed. `ch19_thin_ice_dive` checks the owner
+before and after scene 9071. [Callback timing](REVERSE_ENGINEERING.md#message-delivery-on-the-arctic-dive)
+now places 9112 on the insertion tick. The save still captures the once bit
+after the callback. Compare mixed subscriptions and restoring inside the callback.
+
+## Other reproduction cases
+
+- Reloading the open Mediterranean door can repeat its mechanism sound. The
+  one-frame open pose must be distinguished from the full opening sequence.
+- The continuous recording reached the Thai scale. Pushing straight from
+  −86.53° caught the east corner. The adjusted stick direction cleared the
+  corner in isolation; the entire campaign has not been certified.
 
 ## Cross-cutting gaps
 

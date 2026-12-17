@@ -1430,6 +1430,21 @@ TEST(Game, SwimEnterCrossClimbOut) {
     EXPECT_NEAR(w->wetness().region[6], wet - 0.06f, 1e-3f);
 }
 
+TEST(Game, SwimClimbRejectsUnsupportedLanding) {
+    auto pool = poolMesh();
+    // A thin lip passes the hand probe. The rest of the climb would end over
+    // empty space, beyond the reach of the ground probe at the final pose.
+    addBox(pool, {1000, -3000, -3000}, {1055, 3000, 0});
+    auto w = makeWorld(std::move(pool), {-400, 0, 0});
+    const auto& s = w->player().state();
+    for (int i = 0; i < 720; ++i) {
+        w->tick(forward());
+        ASSERT_NE(s.state, State::SwimClimbOut) << i;
+    }
+    EXPECT_GT(s.pos.x, 700);
+    EXPECT_LT(s.pos.x, 1000);
+    EXPECT_NEAR(s.pos.z, -150 - w->player().tuning().swimSurfaceDepth, 1e-3);
+}
 TEST(Game, DiveSwimDownAndSurface) {
     auto w = makeWorld(poolMesh(), {-200, 0, 0});
     const auto& s = w->player().state();

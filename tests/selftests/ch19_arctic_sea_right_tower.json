@@ -308,7 +308,7 @@
       "plan": ["press interact", "wait 9"],
       "expect": [
         {"clips": ["hosted:4157"]},
-        {"calls": ["9123:56", "9134:55", "-2:24", "9112:57"]},
+        {"calls": ["9123:56", "9134:55", "l7_arctic_sea/19610:24", "9112:57"]},
         {"probe": "portable.9271.in", "eq": 9123},
         {"probe": "portable.stowed", "eq": 0},
         {"probe": "object.9134.uber.0", "eq": 1},

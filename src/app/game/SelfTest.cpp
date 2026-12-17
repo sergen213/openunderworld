@@ -1114,14 +1114,14 @@ void SelfTest::applyFixture(game::World& w, const json& f, const std::string& st
 }
 
 void SelfTest::attach(game::World& w) {
-    w.script().onCall = [this, prev = w.script().onCall](int32_t from, int32_t to, int16_t vt) {
+    w.script().onCall = [this, &w, prev = w.script().onCall](int32_t from, int32_t to, int16_t vt) {
         if (prev) prev(from, to, vt);
-        m_.note(m_.calls, std::to_string(to) + ":" + std::to_string(vt));
+        m_.note(m_.calls, w.script().scriptLabel(to) + ":" + std::to_string(vt));
     };
-    w.script().onEvent = [this, prev = w.script().onEvent](const script::Event& e) {
+    w.script().onEvent = [this, &w, prev = w.script().onEvent](const script::Event& e) {
         if (prev) prev(e);
         if (started_ && !done())
-            m_.note(m_.events, std::string(script::eventName(e.kind)) + ":" + std::to_string(e.source) + ">" + std::to_string(e.target));
+            m_.note(m_.events, std::string(script::eventName(e.kind)) + ":" + w.script().scriptLabel(e.source) + ">" + w.script().scriptLabel(e.target));
     };
     for (const auto& f : fixtures_) applyFixture(w, f, {});
     if (!trace) return;

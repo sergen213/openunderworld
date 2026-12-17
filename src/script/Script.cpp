@@ -628,8 +628,15 @@ void Runtime::setUnits(const std::vector<UnitRef>& units) {
     for (auto it = unitScripts_.begin(); it != unitScripts_.end();) { // streamed out: the unit script ends with its unit
         if (std::any_of(units.begin(), units.end(), [&](const UnitRef& u) { return u.name == it->first; })) { ++it; continue; }
         if (const auto a = auxiliary_.find(it->second); a != auxiliary_.end()) {
-            std::erase_if(threads_, [&](const auto& t) { return t.first == a->second->uid; });
             const auto& owner = *a->second;
+            // A caller in another unit can be suspended inside this unit's script.
+            // Its frame borrows the receiver and function until the thread ends.
+            const auto usesOwner = [&](const auto& m) { return m && m->uses(owner); };
+            std::erase_if(threads_, [&](const auto& t) { return t.first == owner.uid || usesOwner(t.second); });
+            for (auto& o : objects_) {
+                if (usesOwner(o.machine)) o.machine.reset();
+                std::erase_if(o.fibers, usesOwner);
+            }
             nlohmann::json values;
             forUnitStickies(owner, [&](uint16_t symbol, uint32_t offset) {
                 if (const auto field = owner.fields.find(offset); field != owner.fields.end() && field->second)
@@ -778,6 +785,17 @@ bool Runtime::materialize(int32_t uid, const Away& a) {
     return true;
 }
 
+// Older saves can contain a second NsUnit in the caller's program. Its fields and
+// threads do not belong to the real owner; keep the latter's own save row and UID.
+void Runtime::discardUnitProxies(const vm::Program& program, uint32_t ownType) {
+    std::erase_if(savedAux_, [&](const auto& entry) {
+        const auto& [unit, type] = entry.first;
+        if (unit != program.unit || type == ownType || !program.isA(type, 4)) return false;
+        const int32_t uid = entry.second.at(0);
+        std::erase_if(savedThreads_, [&](const auto& t) { return t.first == uid; });
+        return true;
+    });
+}
 void Runtime::addUnit(const UnitRef& u) {
     if (!bigfile_ || !u.drm) return;
     units_.insert(u.name); // before parsing: a unit that fails is not retried on every call
@@ -797,6 +815,7 @@ void Runtime::addUnit(const UnitRef& u) {
     // Publish the owner before those calls, but don't start the unit thread until after the intros.
     const bool hasUnitScript = program->type(unit.scriptId) != nullptr;
     if (hasUnitScript) unitScripts_[u.name] = {program.get(), unit.scriptId};
+    discardUnitProxies(*program, unit.scriptId);
     const bool unitResumed = savedAux_.contains({u.name, unit.scriptId});
     // Restore before even the intro constructors can consult unitref.Get. The unit still starts afresh.
     if (hasUnitScript && !unitResumed && stash_.contains("unit:" + u.name))
@@ -1147,16 +1166,44 @@ void Runtime::introduceBorn(bool start) {
         if (const auto d = dormant_.find(uid); d != dormant_.end() && !find(uid)) introduce(d->second.unit, d->second.program, d->second.intro, start);
 }
 
+// CALLU can synchronously enter another VM. Bound the whole tree, not each listener
+// independently. A suspended thread gets fresh fuel when the scheduler resumes it.
+template<class F>
+bool Runtime::execute(int32_t uid, const std::shared_ptr<vm::Machine>& machine, F work) {
+    if (!dispatchDepth_) dispatchSteps_ = 0;
+    if (dispatchDepth_ >= 32 || dispatchSteps_ >= vm::Machine::stepLimit) {
+        dispatchSteps_ = vm::Machine::stepLimit;
+        ++failures_[{uid, "budget"}];
+        machine->cancel();
+        return false;
+    }
+    struct Scope {
+        uint8_t& depth;
+        ~Scope() { --depth; }
+    } scope{dispatchDepth_};
+    ++dispatchDepth_;
+    const bool ok = work();
+    if (!ok) {
+        const auto* o = find(uid);
+        recordFailure(uid, o ? o->name : "unit script", *machine);
+    }
+    adopt();
+    return ok;
+}
+
+void Runtime::startThread(vm::Instance& self, const Function& f, std::span<const vm::Value> args) {
+    const auto thread = makeMachine(self.uid);
+    // Register before entering: a nested listener's STATE must see a running unit thread too.
+    threads_.emplace_back(self.uid, thread);
+    execute(self.uid, thread, [&] { return thread->start(self, f, args); });
+    if (!thread->active() && !threads_.empty() && threads_.back().second == thread) threads_.pop_back();
+}
+
 void Runtime::startUnitScript(const std::string& unit) {
     const auto it = unitScripts_.find(unit);
     const auto a = it == unitScripts_.end() ? auxiliary_.end() : auxiliary_.find(it->second);
     if (a == auxiliary_.end()) return;
-    if (const Function* f = it->second.first->startup(it->second.second)) {
-        const auto thread = makeMachine(a->second->uid);
-        if (!thread->start(*a->second, *f)) recordFailure(a->second->uid, unit + " unit script", *thread);
-        if (thread->active()) threads_.push_back({a->second->uid, thread});
-        adopt(thread);
-    }
+    if (const Function* f = it->second.first->startup(it->second.second)) startThread(*a->second, *f);
 }
 
 bool Runtime::resume(Object& o) {
@@ -1319,9 +1366,6 @@ void Runtime::screenWipe(bool out, int32_t frames) {
     if (frames < 2) fade_ = fadeTarget_;
 }
 
-void Runtime::recordFailure(const Object& o) {
-    if (o.machine) recordFailure(o.uid, o.name, *o.machine);
-}
 void Runtime::recordFailure(int32_t uid, const std::string& name, const vm::Machine& m) {
     if (failures_[{uid, m.failure()}]++ == 0)
         std::fprintf(stderr, "script: uid %d (%s) handler stopped: %s\n", uid, name.c_str(), m.failure().c_str());
@@ -1329,24 +1373,16 @@ void Runtime::recordFailure(int32_t uid, const std::string& name, const vm::Mach
 
 // STATE (0x57C830 ScriptObject_ChangeState) ends every thread of the object but the one now running its new state.
 void Runtime::endOtherThreads(int32_t uid, const vm::Machine* keep) {
-    std::erase_if(threads_, [&](const auto& t) { return t.first == uid && t.second.get() != keep; });
+    // Do not erase underneath the scheduler or clear a frame in a running native.
+    // The normal tick sweep reclaims cancelled threads.
+    for (const auto& [owner, m] : threads_) if (owner == uid && m.get() != keep) m->cancel();
     Object* o = findMut(uid);
     if (!o) return;
-    std::erase_if(o->fibers, [&](const auto& m) { return m.get() != keep; });
-    if (o->machine.get() != keep) o->machine.reset();
+    for (const auto& m : o->fibers) if (m.get() != keep) m->cancel();
+    if (o->machine && o->machine.get() != keep) o->machine->cancel();
 }
 
-// After a thread ran: apply its STATE effects; states entered from another object's call become threads.
-void Runtime::adopt(const std::shared_ptr<vm::Machine>& m) {
-    if (const auto changed = m->takeStateChange()) endOtherThreads(*changed, m.get());
-    for (const auto& [uid, f] : m->takeStarts()) {
-        const auto self = instance(uid);
-        if (!self) continue;
-        const auto thread = makeMachine(uid);
-        if (!thread->start(*self, *f)) recordFailure(uid, find(uid) ? find(uid)->name : "unit script", *thread);
-        if (thread->active()) threads_.push_back({uid, thread});
-        adopt(thread);
-    }
+void Runtime::adopt() {
     if (!soundCues_.empty()) {
         for (const auto& [uid, offset] : std::exchange(soundCues_, {})) {
             vm::Value cue;
@@ -1378,10 +1414,7 @@ bool Runtime::grapplePulled(int32_t uid) {
         if (o->name.find("_rb_grapple") != std::string::npos) o->loose = true;
         const auto machine = makeMachine(uid);
         o->machine = machine;
-        const bool completed = machine->call(*o->script, vt);
-        if (!completed) recordFailure(uid, o->name, *machine);
-        adopt(machine);
-        return completed;
+        return execute(uid, machine, [&] { return machine->call(*o->script, vt); });
     }
     return false;
 }
@@ -1537,14 +1570,12 @@ void Runtime::run(int32_t uid, int16_t vt, std::span<const vm::Value> args) {
     if (!self || !self->program) return;
     const Function* f = self->program->method(self->typeId, vt);
     if (!f || f->native || f->wordCount <= 1) return; // not overridden: the base slot does nothing
-    const auto machine = makeMachine(uid);
     Object* o = findMut(uid);
-    if (o && o->machine && o->machine->active()) o->fibers.push_back(std::move(o->machine));
-    if (o) o->machine = machine;
-    const bool ok = machine->call(*self, vt, args);
-    if (!ok) recordFailure(uid, o ? o->name : "unit script", *machine);
-    else if (!o && machine->active()) threads_.emplace_back(uid, machine); // unit/global script: its own thread
-    adopt(machine);
+    if (!o) return startThread(*self, *f, args);
+    const auto machine = makeMachine(uid);
+    if (o->machine && o->machine->active()) o->fibers.push_back(std::move(o->machine));
+    o->machine = machine;
+    execute(uid, machine, [&] { return machine->start(*self, *f, args); });
 }
 
 void Runtime::setPlayerUnit(uint32_t unit, std::optional<uint32_t> previous) {
@@ -1671,9 +1702,7 @@ void Runtime::fire(EventKind k, Object& o, bool announce) {
             if (o.machine && o.machine->active()) o.fibers.push_back(std::move(o.machine));
             const auto machine = makeMachine(source);
             o.machine = machine;
-            completed = machine->call(*o.script, vt);
-            if (!completed) recordFailure(o.uid, o.name, *machine);
-            adopt(machine);
+            completed = execute(source, machine, [&] { return machine->call(*o.script, vt); });
             if (k == EventKind::Main) o.mainPending = false;
         }
     }
@@ -2180,14 +2209,33 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 }
                 return true;
             }
-            // unitref 1 IsLoaded (0x79D6B0 -> 0x4AAEC0 UnitRef_IsLoaded -> 0x5C1B50 StreamTracker_FindLoadedUnit): the unit is in g_streamTracker in state 2 (loaded).
-            // Ours: a unit setUnits loaded (not a cinematic-only resident) whose stream unit id is the value's low 16 bits.
-            if (!std::strcmp(name, "unitref") && nc.function == 1 && nc.args.empty()) {
-                const uint32_t id = nativeValue(nc.receiver) & 0xFFFF;
-                const bool loaded = id && streamUnitId_ && std::any_of(unitRefs_.begin(), unitRefs_.end(), [&](const auto& u) {
-                    return !u.second.resident && (streamUnitId_(u.first) & 0xFFFF) == id;
+            // Both 0x4AAEC0 (IsLoaded) and 0x4AD310 (Get) use 0x5C1B50. Match the
+            // full stream ID copied from Level +0x4C at 0x5D231A, not an incoming
+            // portal. setUnits excludes cinematic-only registrations from unitRefs_.
+            if (!std::strcmp(name, "unitref") && (nc.function == 1 || nc.function == 3) && nc.args.empty()) {
+                const uint32_t id = nativeValue(nc.receiver);
+                const auto loaded = std::ranges::find_if(unitRefs_, [&](const auto& entry) {
+                    const auto& drm = entry.second.drm;
+                    if (!drm || drm->sections.empty() || drm->sections.front().data.size() < 0x50) return false;
+                    uint32_t stream;
+                    std::memcpy(&stream, drm->sections.front().data.data() + 0x4C, sizeof stream);
+                    return stream == id;
                 });
-                nc.result = vm::Value::scalar(loaded);
+                if (nc.function == 1) {
+                    nc.result = vm::Value::scalar(loaded != unitRefs_.end());
+                    return true;
+                }
+                nc.result = vm::Value::scalar(0);
+                if (loaded == unitRefs_.end()) return true;
+                // Get returns that stream's own script (+0xC8). Its intro constructors
+                // may need the instance before the unit's main thread starts.
+                const auto target = unitScripts_.find(loaded->first);
+                if (target == unitScripts_.end()) return true;
+                const auto& key = target->second;
+                if (self && self->program.get() == key.first)
+                    nc.result = vm::Value::object(auxiliaryInstance(self->program, key.second)->uid);
+                else if (const int32_t uid = unitScriptUid(loaded->first))
+                    nc.result = vm::Value::object(uid);
                 return true;
             }
             // instanceref 0 (0x79A940 -> 0x4A52E0 InstanceRef_Equals, as unitref 0): receiver and argument name the same instance; either may
@@ -2425,23 +2473,12 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 const Member* m = program->member(self->typeId, off);
                 if (!m || !m->init || nc.args.size() != (nc.function == 0 ? 1u : 0u)) return false;
                 // 0x4A5640 / 0x4A56B0: markup belongs to the receiver, not an arbitrary live intro
-                // in the caller's DRM. A unitref.Get proxy has the caller's program but the target's type.
+                // in the caller's DRM.
                 const std::string* unit = &program->unit;
                 if (self->uid >= 0) {
                     const Object* owner = find(self->uid);
                     if (!owner) return false;
                     unit = &owner->unit;
-                } else if (program->isA(self->typeId, 4)) { // NsUnit
-                    auto target = unitScripts_.find(program->unit);
-                    if (target == unitScripts_.end() || target->second.second != self->typeId)
-                        target = std::ranges::find_if(unitScripts_, [&](const auto& entry) {
-                            return entry.second.second == self->typeId;
-                        });
-                    if (target == unitScripts_.end()) { // no loaded box: SetEnabled does nothing, IsEnabled is false
-                        nc.result = vm::Value::scalar(0);
-                        return true;
-                    }
-                    unit = &target->first;
                 }
                 uint32_t result = 0;
                 if (!markup_(*unit, *m->init, nc.function, nc.args, result)) return false;
@@ -2465,7 +2502,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return false;
             }
             if (!std::strcmp(name, "messagechannel") && (nc.function == 0 || nc.function == 1)) return true; // debug stubs
-            // Send (tru.exe 0x4A2E70 MessageChannel_Send): the app's native subscribers (message_), then the script listeners (sendMessage).
+            // Send (0x4A2E70 -> 0x5D0670): the subscriber loop calls each listener at
+            // 0x5D06E0 before returning to the sending CALLU. Only engine posts queue.
             if (!std::strcmp(name, "messagechannel") && nc.function == 2 && nc.args.size() == 2) {
                 // NtMessageChannel +8 is the first init word (0x4A36A4, accessor 0x5247C0).
                 // 0x5D0681..93 rejects receive-only and unknown modes before visiting any listener.
@@ -2475,7 +2513,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 const auto channel = field();
                 const std::string* text = nc.args[1].text;
                 if (message_ && !message_(channel, nc.args[0].bits, text ? std::string_view(*text) : std::string_view{})) return false;
-                messages_.push_back({channel, nc.args[0].bits, text ? *text : std::string(), self->uid, off});
+                deliverMessage({channel, nc.args[0].bits, text ? *text : std::string(), self->uid, off});
                 return true;
             }
             if (!std::strcmp(name, "modifiable") && nc.function == 3 && nc.args.size() == 2) {
@@ -2622,8 +2660,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = target ? vm::Value::object(target->uid) : vm::Value::scalar(0);
                 return true;
             }
-            if ((!std::strcmp(name, "unitref") && nc.function == 3) ||
-                (!std::strcmp(name, "globalsref") && nc.function == 0)) { // Get
+            if (!std::strcmp(name, "globalsref") && nc.function == 0) { // Get
                 const Member* m = program->member(self->typeId, off);
                 if (!m || !m->argTypeId) return false;
                 nc.result = vm::Value::object(auxiliary(program, m->argTypeId)->uid);
@@ -3230,13 +3267,12 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                                         "uilocalstrproperty", "globaleffect"})
                 if (!std::strcmp(name, passive)) { nc.result = vm::Value::scalar(0); return true; }
             // 0x79D410 -> 0x776C50 sets stream unit +5. 0x5C5B80 rejects terrain in overlay
-            // units. A unitref.Get proxy belongs to its caller's program but names the target type.
+            // units. Only the receiver's loaded unit is affected.
             if (!std::strcmp(name, "unit") && nc.function == 14 && nc.args.size() == 1) {
-                for (const auto& [unit, key] : unitScripts_) {
-                    if (key.second != self->typeId || !unitRefs_.contains(unit)) continue;
+                const auto& unit = program->unit;
+                if (unitRefs_.contains(unit)) {
                     const bool changed = nc.args[0].bits ? overlayUnits_.insert(unit).second : overlayUnits_.erase(unit) != 0;
                     if (changed) ++overlayVersion_;
-                    break;
                 }
                 return true;
             }
@@ -3315,7 +3351,13 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             recordEvent({EventKind::Activate, source, object->uid, tick_});
             return true;
         };
-        return std::make_shared<vm::Machine>(resolve, native, cinematic);
+        auto machine = std::make_shared<vm::Machine>(resolve, native, cinematic);
+        machine->attach(tick_, dispatchSteps_, [this](int32_t uid, const vm::Machine* keep, const Function* start) {
+            endOtherThreads(uid, keep);
+            if (start)
+                if (auto self = instance(uid)) startThread(*self, *start);
+        });
+        return machine;
     }
 }
 
@@ -3627,8 +3669,7 @@ void Runtime::tickSpline(Object& o) {
         if (o.machine && o.machine->active()) o.fibers.push_back(std::move(o.machine));
         const auto machine = makeMachine(o.uid);
         o.machine = machine;
-        if (!machine->call(*o.script, in(t) ? 40 : 41, args)) recordFailure(o.uid, o.name, *machine);
-        adopt(machine);
+        execute(o.uid, machine, [&] { return machine->call(*o.script, in(t) ? 40 : 41, args); });
     }
 }
 
@@ -3692,6 +3733,14 @@ bool Runtime::splineNative(Object& o, uint32_t function, std::span<const vm::Val
         return true;
     default: return false; // 22/23 create NtSplineSequence objects [U]
     }
+}
+
+std::string Runtime::scriptLabel(int32_t uid) const {
+    if (uid < -1) {
+        for (const auto& [key, instance] : auxiliary_)
+            if (instance->uid == uid) return key.first->unit + "/" + std::to_string(key.second);
+    }
+    return std::to_string(uid);
 }
 
 int32_t Runtime::unitScriptUid(const std::string& unit) const {
@@ -3759,7 +3808,7 @@ void Runtime::tick(const TickInput& in) {
         for (const uint32_t a : c.args) args.push_back(vm::Value::scalar(a));
         run(c.uid, c.vt, args);
     }
-    // Queued messages: the recipients are taken per message (a handler's own Sends wait for the next tick).
+    // Engine posts and pending Sends from older saves. A listener's own Send runs inline.
     for (auto& msg : std::exchange(messages_, {})) deliverMessage(std::move(msg));
     // Clocks (NtClockThread update 0x4A3960): a running clock reaching its alarm fires once (Start and SetAlarm re-arm
     // it) and calls its owner's corebase prototype-25 slot with the clock (0x7961A0 CoreBase_CallClockAlarm; NsCoreBase bind 0x7B3920 NsCoreBase_ScriptType::BindNatives).
@@ -3780,11 +3829,10 @@ void Runtime::tick(const TickInput& in) {
         if (c.seconds > dt) c.current += (c.target - c.current) * (dt / c.seconds), c.seconds -= dt;
         else c.current = c.target, c.seconds = 0;
     }
-    for (size_t i = 0; i < threads_.size(); ++i) { // copy: adopt may add or end threads
+    for (size_t i = 0; i < threads_.size(); ++i) { // copy: a listener can grow the vector
         const auto [uid, thread] = threads_[i];
-        if (!instance(uid)) continue; // owner unloaded: dropped below
-        if (!thread->tick(float(dt_))) recordFailure(uid, find(uid) ? find(uid)->name : "unit script", *thread);
-        adopt(thread);
+        if (!thread->ready(tick_) || !instance(uid)) continue;
+        execute(uid, thread, [&] { return thread->tick(float(dt_)); });
     }
     std::erase_if(threads_, [&](const auto& t) { return !t.second->active() || !instance(t.first); });
     for (auto& o : objects_) {
@@ -3792,14 +3840,12 @@ void Runtime::tick(const TickInput& in) {
         if (o.graph) tickGraph(o.uid);
         for (size_t i = 0; i < o.fibers.size(); ++i) { // copy: a STATE may end the object's threads
             const auto fiber = o.fibers[i];
-            if (!fiber->tick(float(dt_))) recordFailure(o.uid, o.name, *fiber);
-            adopt(fiber);
+            if (fiber->ready(tick_)) execute(o.uid, fiber, [&] { return fiber->tick(float(dt_)); });
         }
         std::erase_if(o.fibers, [](const auto& m) { return !m->active(); });
-        if (o.machine && o.machine->active()) {
+        if (o.machine && o.machine->ready(tick_)) {
             const auto machine = o.machine;
-            if (!machine->tick(float(dt_))) recordFailure(o.uid, o.name, *machine);
-            adopt(machine);
+            execute(o.uid, machine, [&] { return machine->tick(float(dt_)); });
         }
         if (o.mainPending && (!o.machine || !o.machine->active())) fire(EventKind::Main, o);
     }
@@ -4377,6 +4423,7 @@ void Runtime::restoreRuntime(const nlohmann::json& r) {
     savedLive_ = r.at("live").get<std::set<int32_t>>();
     for (const auto& [key, m] : r.at("machines").items()) savedMachines_[std::stoi(key)] = m;
     for (const auto& t : r.at("threads")) savedThreads_.emplace_back(t.at(0).get<int32_t>(), t.at(1));
+    for (const auto& [name, key] : unitScripts_) discardUnitProxies(*key.first, key.second);
     if (playerScript_ && r.at("player").get<int32_t>() < 0) playerScript_->uid = r.at("player");
     for (auto& [key, in] : auxiliary_) { // alive already (a load into a running World)
         const auto a = savedAux_.find({key.first->unit, key.second});

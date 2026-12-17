@@ -582,8 +582,8 @@ Recorded for every step and written to the report whether or not anything expect
 | `step.rope_change` | the grapple rope's length range over the step's roped ticks (max - min of `grapple.rope`); unavailable when she was never roped. States "the rope did not change" independently of where a swing left it |
 | `step.states` | the states she was in, in order (a state re-entered is listed again) |
 | `step.clips` | the clips she played, in order |
-| `step.calls` | script virtual calls made during the step as `"<callee uid>:<vt>"`, first-call order (`-1` = constructor; negative callees are unit / global scripts) |
-| `step.events` | script events as `"<kind>:<source>><target>"` (`enter`, `in`, `out`, `activate`, ...), first-seen order |
+| `step.calls` | script calls in first-seen order: `"<callee>:<vt>"`. Virtual slot `-1` means constructor. Use the intro UID for objects, `-1` for the player, or `unit/type` for auxiliary scripts (e.g. `l7_arctic_sea/19610:24`). |
+| `step.events` | `"<kind>:<source>><target>"` (`enter`, `in`, `out`, `activate`, ...), first-seen order. Source and target use the same names as `step.calls`. |
 | `step.pickups` | pickups collected as `"<kind>:<id>"` (`treasure`, `relic`, `healthpack`) |
 | `step.pickup_frames` | `"<id>@<frame>"` at the tick the inventory actually changes, rounded to the nearest 30 Hz animation frame. Check `step.clips` alongside this value. |
 | `step.hazards` | contact-hazard hits that hurt her as `"<object name>:<damage>"`, one entry per hit in order (`ca_ei_flame_trap:800`; docs/GAMEPLAY.md "Hazards") |

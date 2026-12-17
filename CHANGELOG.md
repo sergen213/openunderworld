@@ -6,6 +6,18 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-17
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- Mediterranean: approaching the potion shelf from the side no longer starts a climb that leaves Lara below the ramp. Swim along the edge to a supported landing.
+- Thailand: dropping between straight handholds on the carved panel now uses the short and long catch timings measured in the Windows game.
+- Arctic Sea: entering from Thin Ice no longer creates a second copy of the gate controller. Old saves discard the extra copy when loaded.
+- Valhalla: a returning hammer no longer hits Lara’s previous position while she rides it. Letting go in its path is still dangerous.
+- Arctic Sea: the final socket now signals its listeners on the insertion tick. Engine posts in old saves still resume.
+- Moving mechanisms keep their animation position when a section changes state or pauses.
+- Added replays for returning past the fallen pillar, shooting the Kraken chains in reverse order, and reloading during the opposite chapel switch’s third pull.
+
 ## [0.81.0] - 2026-12-17
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

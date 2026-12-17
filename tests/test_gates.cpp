@@ -1350,37 +1350,18 @@ TEST(ProgressionReal, TombDoorOpensByItsSectionClip) {
     EXPECT_GT(most, 100.0f) << "the door's collision moved with its bones";
 }
 
-// Lara stands on uber object `uid`'s collision entry that moved most since `before` (its dynamics, in order): a ground
-// probe from above its centre hits it, she is put there and after 90 ticks still stands on it (`stand`; under water
-// she swims instead, so only the probe is checked).
-void standsOnMovedPart(game::World& w, int32_t uid, const std::vector<glm::mat4>& before, bool stand = true) {
-    std::vector<size_t> mine;
-    for (size_t i = 0; i < w.collision().dynamics.size(); ++i)
-        if (w.collision().dynamics[i].id == uid) mine.push_back(i);
-    ASSERT_EQ(mine.size(), before.size());
-    size_t best = 0;
-    float most = -1;
-    for (size_t k = 0; k < mine.size(); ++k)
-        if (const float d = glm::length(vec3(w.collision().dynamics[mine[k]].transform[3]) - vec3(before[k][3])); d > most) most = d, best = k;
-    const auto& d = w.collision().dynamics[mine[best]];
+// Probe down through the centre of a posed collision part's world bounds.
+std::optional<collision::Hit> probePart(game::World& w, size_t index) {
+    const auto& d = w.collision().dynamics[index];
     vec3 lo(1e30f), hi(-1e30f);
     for (const vec3& v : d.shape->vertices) lo = glm::min(lo, vec3(d.transform * glm::vec4(v, 1))), hi = glm::max(hi, vec3(d.transform * glm::vec4(v, 1)));
     const vec3 c = (lo + hi) * 0.5f;
-    const auto hit = w.collision().groundProbe(vec3(c.x, c.y, hi.z + 100), hi.z - lo.z + 200);
-    ASSERT_TRUE(hit);
-    ASSERT_EQ(hit->dynamic, int32_t(mine[best])) << "the moved part is solid from above";
-    if (!stand) return;
-    place(w, hit->point + vec3(0, 0, 5), 0);
-    for (int i = 0; i < 90; ++i) w.tick({});
-    EXPECT_NEAR(w.player().state().pos.z, hit->point.z, 40.0f) << "Lara stands on it";
-    const auto ground = w.collision().groundProbe(w.player().state().pos + vec3(0, 0, 20), 60);
-    ASSERT_TRUE(ground);
-    EXPECT_EQ(ground->dynamic, int32_t(mine[best]));
+    return w.collision().groundProbe(vec3(c.x, c.y, hi.z + 100), hi.z - lo.z + 200);
 }
 
 // Every uber section collides with its own model's solid segments (0x4D0E50 UberObject_BirthSectionInstance -> 0x5BA810 INSTANCE_InitFromObject with the section's model,
-// 0x496CB0 Instance_BuildModelCollision), posed by its joint and clip: l4_staircase_upper hallway ramps 6045 lower section 0 (model 1) on prismatic
-// joint 0 (command 1); Lara stands on the lowered ramp.
+// 0x496CB0 Instance_BuildModelCollision). Lowering 6045's column (section 0) tilts both leaves (section 1, model 2).
+// Their boxes have flags 0x1310: 0x5DD356 tests 0xA00 via 0x5D3AF0, so Lara slides down them onto the hall floor.
 TEST(ProgressionReal, LoweredRampSectionCarriesLara) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -1388,14 +1369,45 @@ TEST(ProgressionReal, LoweredRampSectionCarriesLara) {
     w.script().setBigfile(&bf);
     w.onCinematic = [](const std::string&, bool) {};
     for (int i = 0; i < 30; ++i) w.tick({});
-    std::vector<glm::mat4> before;
-    for (const auto& d : w.collision().dynamics)
-        if (d.id == 6045) before.push_back(d.transform);
-    ASSERT_GE(before.size(), 2u) << "the frame and the ramp section collide";
+    const auto& parts = w.collision().dynamics;
+    std::vector<std::pair<size_t, glm::mat4>> before;
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (parts[i].id == 6045) before.emplace_back(i, parts[i].transform);
+    ASSERT_GE(before.size(), 3u) << "the frame and both ramp leaves collide";
     ASSERT_TRUE(w.sendUberCommand(6045, 1));
     for (int i = 0; i < 120; ++i) w.tick({});
     ASSERT_LT(w.uberJoint(6045, 0)->x, -900.0f);
-    standsOnMovedPart(w, 6045, before);
+    int leaves = 0;
+    for (const auto& [index, initial] : before) {
+        ASSERT_LT(index, parts.size());
+        ASSERT_EQ(parts[index].id, 6045);
+        if (parts[index].transform == initial) continue; // the leaves rotate about fixed pivots
+        ++leaves;
+        const auto hit = probePart(w, index);
+        ASSERT_TRUE(hit);
+        ASSERT_EQ(hit->dynamic, int32_t(index));
+        place(w, hit->point + vec3(0, 0, 5), 0);
+        bool reachedFloor = false;
+        float supportedDrop = 0;
+        for (int tick = 1; tick <= 90; ++tick) {
+            w.tick({});
+            const auto& s = w.player().state();
+            const auto ground = w.collision().playerRay(s.pos + vec3(0, 0, 20), {0, 0, -1}, 60);
+            ASSERT_TRUE(ground) << tick;
+            ASSERT_NEAR(s.pos.z, ground->point.z, 1.0f) << tick;
+            if (ground->dynamic == -1) reachedFloor = true;
+            ASSERT_EQ(ground->dynamic, reachedFloor ? -1 : int32_t(index)) << tick;
+            if (!reachedFloor) {
+                ASSERT_EQ(s.state, game::State::Slide) << tick;
+                supportedDrop = hit->point.z - s.pos.z;
+            }
+        }
+        EXPECT_GT(supportedDrop, 100.0f) << "she descended while supported by the moving leaf";
+        EXPECT_TRUE(reachedFloor);
+        const auto state = w.player().state().state;
+        EXPECT_TRUE(state == game::State::Land || state == game::State::Idle);
+    }
+    EXPECT_EQ(leaves, 2);
 }
 
 // l7_arctic_sea seafloor drawbridge 9116 (one section, model 0): its command plays "opening" (transition 0) and the
@@ -1418,7 +1430,17 @@ TEST(ProgressionReal, LoweredDrawbridgeIsSolid) {
     ASSERT_NE(*w.uberState(9116), start);
     for (int i = 0; i < 900 && (*w.uberState(9116))[0] == 0xFFFFFFFFu; ++i) w.tick({});
     for (int i = 0; i < 30; ++i) w.tick({});
-    standsOnMovedPart(w, 9116, before, false);
+    std::vector<size_t> mine;
+    for (size_t i = 0; i < w.collision().dynamics.size(); ++i)
+        if (w.collision().dynamics[i].id == 9116) mine.push_back(i);
+    ASSERT_EQ(mine.size(), before.size());
+    size_t best = 0;
+    float most = -1;
+    for (size_t k = 0; k < mine.size(); ++k)
+        if (const float d = glm::length(vec3(w.collision().dynamics[mine[k]].transform[3]) - vec3(before[k][3])); d > most) most = d, best = k;
+    const auto hit = probePart(w, mine[best]);
+    ASSERT_TRUE(hit);
+    ASSERT_EQ(hit->dynamic, int32_t(mine[best])) << "the moved part is solid from above";
 }
 
 // Research: an object's animation list, OU_ANIM_NAMES=<object>.
@@ -2404,29 +2426,46 @@ TEST(ProgressionReal, SerpentChinLoadsValveOnlyWhenSuspended) {
     game::Actions drop;
     drop.drop = true;
     w.tick(drop);
-    // Start the throw directly below the ring. The co-located revisit head has not been born.
+    // Throw from the stone lip. Directly below the ring there is only goo:
+    // the rope would already be carrying her and Jump would release it.
     const auto chin = w.grappleTargetNow(5612);
     ASSERT_TRUE(chin && w.uberJoint(5612, 0));
     EXPECT_FALSE(w.grappleTargetNow(5633));
-    place(w, chin->sight - vec3(0, 90, 1450), glm::half_pi<float>());
+    const vec3 lip(-4300, -300, 2865);
+    const vec3 toChin = chin->sight - lip;
+    place(w, lip, std::atan2(toChin.y, toChin.x));
+    runInput(w, 4);
     game::Actions hook;
     hook.grapple = true;
     w.tick(hook);
     runInput(w, 26);
     ASSERT_EQ(w.player().state().grappleContact(), 5612);
+    ASSERT_EQ(w.player().state().state, game::State::GrapplePull);
     const float draining = depth();
+    runInput(w, 10);
+    EXPECT_LT(depth(), draining);
+    // The pole's reveal suppresses directional input until the pool has drained.
+    for (int i = 0; i < 900 && !w.script().playerControl(); ++i) w.tick({});
+    ASSERT_TRUE(w.script().playerControl());
+    ASSERT_EQ(w.player().state().state, game::State::GrapplePull);
+    const float drained = depth();
     game::Actions jump;
+    jump.move.y = 1;
     jump.jump = true;
     w.tick(jump);
     runInput(w, 10);
+    ASSERT_EQ(w.player().state().clip, "combat_jumpf_takeoff");
     EXPECT_NEAR(glm::degrees(w.uberJoint(5612, 0)->x), -20, 0.1f);
     EXPECT_LT(depth(), draining);
+    EXPECT_FLOAT_EQ(depth(), drained);
     runInput(w, 80);
     ASSERT_EQ(w.player().state().state, game::State::GrappleSwing);
+    ASSERT_EQ(w.player().state().grappleContact(), 5612);
     EXPECT_NEAR(glm::degrees(w.uberJoint(5612, 0)->x), 0, 0.2f);
     const float filling = depth();
     runInput(w, 60);
     EXPECT_GT(depth(), filling + 20);
+    EXPECT_FALSE(w.health().dead());
     // The same intro must resolve when a script really does birth it.
     w.script().birth(5633);
     w.tick({});

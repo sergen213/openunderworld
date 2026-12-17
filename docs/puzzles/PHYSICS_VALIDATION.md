@@ -146,8 +146,28 @@ Read the rigid section at `0x6B94F7` and joint fields at `0x69B973`;
   at the temple dismount, has mask 3 and remains a barrier to the motorcycle.
   The on-foot test is a separate question.
 
+## Ground contact before and after a mechanism moves
+
+- **Staircase 6045.** Lowering the column rotates two leaves about fixed pivots.
+  A translation-only test picks the column rather than the slopes. PC box flags
+  `0x1310` take the slide branch (`0x5DD356` → `0x5D3AF0`, mask `0xA00`).
+  Both 30° slopes carry Lara downhill. The gate test tracks the supporting
+  collision part and foot height to the ground, not her height over the pivot
+  after she has slid off. A misplaced collision box or a fall through either
+  leaf still fails the check.
+- **Jaw 5612.** Directly below the chin the water is lethal and there is no
+  floor. Jump while already suspended releases the hook. Starting instead on
+  the stone lip distinguishes a grounded pull from the load after takeoff.
+  Check the drain while grounded, wait for control, jump forward, then check
+  the return of the joint, rising liquid and sustained swing.
+
 ## Streamed anchors and wall contact
 
+- **First pull.** `0x72D720` tests the attached state, including a clear
+  `0x400` flag and rope length above 395.07. T1438 has no fixed settling
+  delay. In the room control a single hold peaks at 14.90, then returns to
+  rest without releasing. Restoring a save during the first of two quick
+  strokes preserves the release and plate ticks below.
 - **Serpent 751.** A zero-origin room test cannot catch applying a world pivot to a
   room-local attachment. In `World::liveGrapple` (`src/game/Combat.cpp`) move the
   world-space sight point. In the streamed recording at the first pull and 34 ticks

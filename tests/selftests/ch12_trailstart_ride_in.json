@@ -24,7 +24,7 @@
     {
      "probe": "step.events",
      "has": [
-      "activate:-10>5484",
+      "activate:l4_trailstart/13929>5484",
       "cinematicend:5484>5484"
      ]
     },

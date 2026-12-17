@@ -71,6 +71,7 @@ struct NativeContext {
 
 class Machine {
 public:
+    static constexpr uint32_t stepLimit = 100000;
     using Resolve = std::function<std::shared_ptr<Instance>(int32_t uid)>;
     using Native = std::function<bool(NativeContext&)>; // false = unsupported binding
     using Event = std::function<bool(Instance&, int16_t vt)>; // true = virtual handler consumed inline
@@ -79,12 +80,23 @@ public:
     bool call(Instance& object, int16_t vt, std::span<const Value> args = {}); // false: unsupported opcode/call/binding or budget exceeded
     bool start(Instance& object, const Function& f, std::span<const Value> args = {}); // a new thread running f (entered state)
     bool tick(float seconds);                // resume after SLEEP/WAIT; false on execution failure
-    bool active() const { return !frames_.empty(); }
+    bool active() const { return !cancelled_ && !frames_.empty(); }
+    // A listener may replace the sender's state during a native call. The sender still owns
+    // references into its current frame; it unwinds at the instruction boundary, not here.
+    void cancel() { cancelled_ = true; }
+    bool ready(uint64_t tick) const { return active() && created_ != tick; }
+    using ChangeState = std::function<void(int32_t, const Machine*, const Function*)>;
+    void attach(uint64_t tick, uint32_t& steps, ChangeState change) {
+        created_ = tick;
+        sharedSteps_ = &steps;
+        changeState_ = std::move(change);
+    }
+    bool uses(const Instance& instance) const {
+        for (const auto& frame : frames_)
+            if (frame.object == &instance) return true;
+        return false;
+    }
     const std::string& failure() const { return failure_; } // why the last call/tick failed ("op 0x78", "native x fn 3", ...)
-    // A STATE ran on that object (uid): its other threads end (tru.exe 0x57C830 ScriptObject_ChangeState).
-    std::optional<int32_t> takeStateChange() { return std::exchange(stateChanged_, std::nullopt); }
-    // States entered by objects called from another object's frames: the runtime starts each as its own thread.
-    std::vector<std::pair<int32_t, const Function*>> takeStarts() { return std::exchange(starts_, {}); }
     // Saves (Runtime::serialize): the suspended frames (object uid, function as owner type + index, pc, locals, stack),
     // the WAIT time and the step budget. load() resolves the objects through Resolve; false (and inactive) when a frame's
     // object or function no longer exists. Constant texts come back as copies the machine owns.
@@ -124,8 +136,10 @@ private:
     size_t steps_ = 0;
     float wait_ = 0;
     std::string failure_;
-    std::optional<int32_t> stateChanged_;
-    std::vector<std::pair<int32_t, const Function*>> starts_;
+    bool cancelled_ = false;
+    uint64_t created_ = 0;
+    uint32_t* sharedSteps_ = nullptr;
+    ChangeState changeState_;
     std::deque<std::string> texts_; // Constant texts of loaded frames (load())
 };
 

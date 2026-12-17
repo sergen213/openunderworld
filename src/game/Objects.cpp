@@ -1913,7 +1913,8 @@ void World::uberBegin(int32_t uid, size_t section, uint32_t transition) {
     auto& rt = uberRuntime_[uid];
     auto& s = rt.sections[section];
     const int32_t left = s.state;
-    s.state = -1, s.transition = int32_t(transition), s.time = 0, s.length = 0;
+    // 0x4D4A00 leaves the state clock (+0x88) intact. Only state entry resets it.
+    s.state = -1, s.transition = int32_t(transition), s.length = 0;
     if ((t.flags & 1) && t.anim >= 0) {
         const float length = uberPlay(uid, section, t.animKind, uint32_t(t.anim), false);
         if (t.flags & 2) s.length = length;
@@ -1936,6 +1937,7 @@ void World::tickUber(float dt) {
         for (size_t i = rt.sections.size(); i-- > 0;) {
             auto& s = rt.sections[i];
             const auto& sec = data->second->sections[i];
+            bool clipEnded = false;
             if (s.clip >= 0 && rt.anims) { // its anim component: a looping clip wraps, one played once holds its last frame
                 const anim::Clip& clip = rt.anims->clips[size_t(s.clip)];
                 const float d = float(clip.durationSeconds());
@@ -1949,9 +1951,13 @@ void World::tickUber(float dt) {
                     while (s.clipTime >= period) s.clipTime -= period, s.carry = s.carry * *step;
                 } else
                 s.clipTime = s.loop && d > 0 ? std::fmod(s.clipTime, d) : std::min(s.clipTime, d);
+                clipEnded = !s.loop && s.clipTime >= d;
             }
             if (s.transition >= 0) {
-                if ((s.time += dt) >= s.length) uberEnter(uid, i, sec.transitions[size_t(s.transition)].to);
+                // 0x4D7611 waits for animation completion, not state age. Only old saves
+                // without a clip have to finish a timed transition on their saved elapsed time.
+                if (s.length == 0 || clipEnded || (s.clip < 0 && (s.time += dt) >= s.length))
+                    uberEnter(uid, i, sec.transitions[size_t(s.transition)].to);
                 continue;
             }
             if (s.state < 0 || size_t(s.state) >= sec.stateOut.size()) continue;
@@ -1964,7 +1970,8 @@ void World::tickUber(float dt) {
                                 (t.trigger == 18 && sec.takesDamage && s.health <= std::bit_cast<float>(t.param) + 0.001f); // 0x6D49D0 UberObjectSection_TR8::CheckTransitionTrigger
                 if (go) { uberBegin(uid, i, ti); break; }
             }
-            if (s.transition < 0) s.time += dt;
+            // 0x4D764C charges this tick to the old state even when the auto check fired.
+            s.time += dt;
         }
         // 0x4D66A0 samples the previous solve. A crossing starts a transition
         // here, and its state entry runs on the following section update.
@@ -3147,7 +3154,6 @@ void World::tickObjects(float dt) {
     collectJointSounds(dt);
     poseColliders();
     tickObjectMarkup(dt);
-    tickHazards();
     carrierMove_ = vec3(0);
     if (const auto rideNow = rideBefore ? objectMarkupFrame(ride) : std::nullopt; rideNow && *rideNow != *rideBefore) {
         const vec3 was = player_.state().pos;
@@ -3157,6 +3163,9 @@ void World::tickObjects(float dt) {
         const vec3 moved = vec3(col_.dynamics[under].transform * glm::inverse(before) * glm::vec4(feet, 1)) - feet;
         if (glm::dot(moved, moved) > 1e-6f) player_.carry(moved), carrierMove_ = moved;
     }
+    // Test both sides of a contact in the same frame. On the return swing
+    // a hammer's kill plate can reach the rider's previous position.
+    tickHazards();
     // The camera consumes carrierMove_ before the next pull update.
     if (player_.state().state == State::GrapplePull && dt > 0)
         player_.setGrappleCarrierSpeed(glm::length(carrierMove_) / (30.0f * dt));

@@ -33,8 +33,8 @@
     },
     {
      "probe": "step.calls",
-     "seq": ["9071:61", "-28:24", "-11:24", "-23:24", "-11:27"],
-     "note": "After 9071 ends, the earlier of the two channel subscribers receives the message first."
+     "seq": ["l7_arctic_sea/19610:25", "l7_arctic_sea/19610:24", "l7_thin_ice/19597:24", "l7_arctic_sea/19610:27", "l7_arctic_sea/19610:28", "9071:61", "l7_helheim_hall01/74:24"],
+     "note": "The Arctic controller handles the channel message inline. Thin Ice calls the loaded controller again before 9071 ends, then the hall helper runs."
     },
     {
      "probe": "player.air",

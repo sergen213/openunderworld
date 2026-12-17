@@ -178,7 +178,7 @@ bool Machine::call(Instance& object, int16_t vt, std::span<const Value> args) {
     return f ? start(object, *f, args) : true; // no handler: inherited empty
 }
 bool Machine::start(Instance& object, const Function& f, std::span<const Value> args) {
-    frames_.clear(); steps_ = 0; wait_ = 0; failure_.clear();
+    frames_.clear(); steps_ = 0; wait_ = 0; failure_.clear(); cancelled_ = false;
     if (!push(object, f, args)) return false;
     const bool ok = run() != Step::Failed;
     if (wait_ <= 0) wait_ = 0;
@@ -202,6 +202,10 @@ bool Machine::tick(float seconds) {
 Machine::Step Machine::run() {
     while (!frames_.empty()) {
         const Step result = step();
+        if (cancelled_) {
+            frames_.clear();
+            return Step::Complete;
+        }
         if (result == Step::Failed) {
             if (failure_.empty()) failure_ = "budget/stack";
             frames_.clear();
@@ -407,6 +411,7 @@ int Machine::invoke(Instance& current, const Function& f, Value receiver, Frame&
             failure_ = std::string("native ") + nc.name + " fn " + std::to_string(nc.function);
             return 0;
         }
+        if (cancelled_) return 1;
         frame.nativeWait = nc.wait;
         if (nc.wait) return 3; // blocking native (e.g. WaitUntilBirthed): stack untouched, retried next tick
         frame.stack.resize(frame.stack.size() - f.argCount - hasResult);
@@ -628,7 +633,7 @@ Machine::Step Machine::step() {
     };
     size_t& pc = fr.pc;
     while (pc < f.code.size()) {
-        if (++steps_ > 100000) { failure_ = "budget"; return fail(); }
+        if (++steps_ > stepLimit || (sharedSteps_ && ++*sharedSteps_ > stepLimit)) { failure_ = "budget"; return fail(); }
         const Instr& in = f.code[pc];
         const uint32_t arg = uint32_t(in.arg);
         auto pushScalar = [&](uint32_t v) { fr.stack.push_back(Value::scalar(v)); };
@@ -954,7 +959,6 @@ Machine::Step Machine::step() {
             if (fr.stack.empty()) return fail();
             const uint32_t n = load(pop());
             Instance& self = object;
-            stateChanged_ = self.uid;
             size_t k = 0;
             while (frames_[k].object != &self) ++k;
             frames_.erase(frames_.begin() + ptrdiff_t(k), frames_.end());
@@ -966,8 +970,10 @@ Machine::Step Machine::step() {
                 if (sf && !push(self, *sf)) return Step::Failed;
             } else {
                 ++frames_.back().pc; // the ended call returns to its caller
-                if (sf) starts_.push_back({self.uid, sf});
             }
+            // Cancel older threads before executing any more bytecode. A later Send
+            // must not replace the state, only to have that newer state cancelled on return.
+            if (changeState_) changeState_(self.uid, this, k ? sf : nullptr);
             return Step::Continue;
         }
         case 0x7E: { // ISTYPE
@@ -999,7 +1005,7 @@ nlohmann::json Machine::save() const {
 }
 
 bool Machine::load(const nlohmann::json& j) {
-    frames_.clear(), texts_.clear(), failure_.clear(), stateChanged_.reset(), starts_.clear();
+    frames_.clear(), texts_.clear(), failure_.clear(), cancelled_ = false;
     try {
         const auto value = [&](const nlohmann::json& a) {
             Value v;

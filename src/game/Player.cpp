@@ -224,6 +224,38 @@ float refinedFlightTime(vec3 delta, float vz, float gravity, const MarkupProfile
     return std::max(flight.minFrames / 30.0f, time);
 }
 
+bool aimedDrop(const PlayerState& s) {
+    return s.jumpQuery == 44 && s.aimMarkup >= 0 &&
+           (s.state == State::Fall || (s.state == State::Hang && s.ledge == s.aimMarkup && s.clip == "ledgeb_attach_M"));
+}
+
+// S1037: straight braced drop. Pattern 1461, joint 107 has constant translations
+// in M/D and FM/FD; the side weight is zero. 0x751D10 subtracts the sampled
+// offset (+A50), 0x751FC0 repeats the solve +C22 times. Units: 30 Hz frames.
+struct DropFlight { vec3 velocity; float seconds; };
+DropFlight bracedDrop(const MarkupProfile& p, float descent, vec3 forward, float gravity) {
+    constexpr float depth = 161.19f, height = 493.84f; // S445, ChartShadow
+    constexpr float downSpeed = 63.211128f, flatSpeed = 632.111267f; // q44 +DC/+E4
+    constexpr vec2 middle(167.50650f, 493.03799f), down(142.22250f, 284.44501f);
+    constexpr vec2 farMiddle(276.93021f, 444.52515f), farDown(268.64252f, 158.02501f);
+    const float g = gravity / (30.0f * 30.0f);
+    float vz = p.velocity.z, speed = 0, frames = 0;
+    // Straight release starts in D [I]. Subsequent box weights use velocity
+    // at impact, not height: 0x74D810 -> 0x744710. At 237 down the first
+    // solve hits the eight-frame minimum and launches upward, unlike 632 down.
+    float downWeight = 1;
+    for (int pass = 0; pass < 4; ++pass) {
+        const float far = std::min(1.0f, std::abs(speed) / flatSpeed);
+        const vec2 offset = glm::mix(glm::mix(middle, farMiddle, far), glm::mix(down, farDown, far), downWeight);
+        const float dz = height - descent - offset.y;
+        frames = refinedFlightTime(vec3(0, 0, dz), vz * 30, gravity, p.flight) * 30;
+        speed = (depth - offset.x) / frames;
+        vz = dz / frames + 0.5f * g * frames;
+        downWeight = std::clamp((g * frames - vz) / downSpeed, 0.0f, 1.0f);
+    }
+    return {(forward * speed + vec3(0, 0, vz)) * 30.0f, frames / 30};
+}
+
 bool swanClip(std::string_view c) { return c.starts_with("ng_inair_swan_stage"); }
 bool swimSprintClip(std::string_view c) { return c == "swim_surface_sprint_forward" || c == "swim_submerged_sprint"; }
 bool swimExhaustedClip(std::string_view c) { return c == "swim_surface_exhausted" || c == "swim_submerged_exhausted"; }
@@ -4537,7 +4569,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
     // from the states' action lists].
     if (s_.state != State::Jump) {
         s_.jumpStart = s_.pos, s_.jumpTime = 0, s_.jumpAimed = false;
-        if (s_.state != State::GrappleRappel) s_.aimMarkup = -1; // the runoff ledge is also the step-on target
+        if (s_.state != State::GrappleRappel && !aimedDrop(s_)) s_.aimMarkup = -1; // the runoff ledge is also the step-on target
     }
     if (s_.state != State::Run) s_.runOffHold = 0;
     else s_.jumpQuery = 56; // the run's state runs q56 every frame (tru.exe under Wine: +0xA84 = 56 while she runs)
@@ -5007,6 +5039,29 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                  s_.clip == "NG_InAir_Feet_Forward_stage2");
         else if (s_.state == State::Fall && clipDone()) play("NG_InAir_Feet_Forward_stage3", true); // after a let-go clip
         if (s_.state == State::Jump && s_.clip.starts_with("NG_InAir") && tryPoleLeap()) break;
+        if (aimedDrop(s_)) {
+            // 0x764D80: attach when the time left is within half a tick.
+            // Keep the swept fall if blocked or the target has moved away.
+            if (s_.aimLeft <= dt * 0.5f) {
+                if (size_t(s_.aimMarkup) < col_.markup.size() && size_t(s_.aimSeg) + 1 < col_.markup[size_t(s_.aimMarkup)].points.size() &&
+                    col_.markup[size_t(s_.aimMarkup)].type == 1 && glm::distance(s_.pos, s_.climbFrom) <= t_.grabWindow &&
+                    glm::distance(pointOn(col_.markup[size_t(s_.aimMarkup)], s_.aimSeg, s_.aimT), s_.climbTo) < kSkin) {
+                    s_.ledge = s_.aimMarkup;
+                    s_.ledgeSeg = s_.aimSeg;
+                    s_.ledgeT = s_.aimT;
+                    s_.ledgeSide = s_.aimSide;
+                    s_.aimLeft = 0;
+                    s_.regrabCooldown = 0;
+                    s_.vel = vec3(0);
+                    s_.state = State::Hang;
+                    s_.climbFrom = s_.pos;
+                    s_.climbYawFrom = s_.yaw;
+                    play("ledgeb_attach_M", false);
+                    break;
+                }
+                s_.aimMarkup = -1;
+            } else s_.aimLeft -= dt;
+        }
         // A pole fling onto a platform's ledge (poleFling): down on the ledge's point when its flight time runs out
         // (tru.exe: the tick before the floor, 3.3 short of it, then on the line [O]).
         if (s_.state == State::Jump && s_.jumpAimed && s_.flight > 0) {
@@ -5172,8 +5227,9 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             // horizontal pole and a lower handhold can be targets. At l2_hubhall
             // 755 -> 751, the hands cross the lower ledge before the usual
             // re-grab delay expires. PC uses S1037 then S533 after 22 ticks.
-            // [I] Let the falling hands test actual contact from the time they
-            // enter the next grip's vertical window, clear of the released grip.
+            // Outside straight braced drops, let the falling hands test actual
+            // contact upon entering the next grip's vertical window [I].
+            s_.aimMarkup = -1; // a new release can interrupt S533
             float lockout = 0.4f;
             vec3 release(0);
             const vec3 offWall = s_.pos - forward() * 20.0f;
@@ -5186,6 +5242,32 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                     const vec3 to = pointOn(col_.markup[size_t(hit.markup)], hit.seg, hit.t);
                     const float dz = from.z - to.z;
                     if (dz > 2 * t_.grabWindow) {
+                        // The legacy root is offset laterally from the grip. Project the
+                        // released grip, not the root, onto the selected segment.
+                        const auto& next = col_.markup[size_t(hit.markup)];
+                        const auto along = segDir(next, hit.seg);
+                        const float gripT = hit.t + glm::dot(xy(from - to), along);
+                        const vec3 grip = pointOn(next, hit.seg, gripT);
+                        if (!found.uncertain && gripT >= 0 && gripT <= segLen(next, hit.seg) &&
+                            glm::length(xy(grip - from)) < kSkin && markupVelocity(hit.markup, hit.seg, grip) == vec3(0) &&
+                            glm::dot(xy(forward()), vec2(along.y, -along.x) * hit.side) >= 0.5f &&
+                            from.z - grip.z < t_.badAttachFall && !hangFree() && !hangFreeAt(hit.markup, hit.seg, gripT, hit.side)) {
+                            const auto flight = bracedDrop(*p, from.z - grip.z, forward(), t_.gravity);
+                            s_.pos = offWall;
+                            startFall(flight.velocity);
+                            s_.jumpQuery = 44;
+                            s_.aimMarkup = hit.markup;
+                            s_.aimSeg = hit.seg;
+                            s_.aimT = gripT;
+                            s_.aimSide = hit.side;
+                            s_.aimLeft = flight.seconds - dt;
+                            s_.regrabCooldown = flight.seconds;
+                            s_.climbTo = grip;
+                            s_.climbFrom = s_.pos + s_.vel * flight.seconds -
+                                vec3(0, 0, 0.5f * t_.gravity * flight.seconds * flight.seconds);
+                            airMove(dt, move); // S1037 already integrates on the release tick
+                            break;
+                        }
                         lockout = std::min(lockout, std::sqrt(2 * (dz - t_.grabWindow) / t_.gravity));
                         // A projecting rim can deflect a vertical fall before the hands get there. AirborneUpdate
                         // aims at the attach pose using the time left (tru.exe 0x7525ff..0x75261a). [I] Seed that
@@ -5333,7 +5415,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         if (s_.state == State::Hang && (s_.clip.starts_with("ledgeb_attach") || s_.clip.starts_with("ledgeu_attach") || s_.clip.starts_with("ledgeb_bad_attach") ||
                                         s_.clip.ends_with("_antic_to_idle")) && !clipDone()) {
             advanceClip(dt);
-            if (s_.jumpQuery == 37 && s_.clip == "ledgeb_attach_M") {
+            if ((s_.jumpQuery == 37 || aimedDrop(s_)) && s_.clip == "ledgeb_attach_M") {
                 // S533 on 805 reaches the hang heading over 8 ticks and eases
                 // its root onto the grip over 18. [I] Approximate the blend in
                 // seconds, sampling the current grip in case it moved.
@@ -6099,10 +6181,17 @@ bool Player::tryClimbOut(float reach) {
     const vec3 edge = wall->point;
     const auto top = col_.groundProbe(vec3(xy(edge) + xy(forward()) * 50.0f, surf + 400.0f), 400.0f);
     if (!top || top->normal.z < t_.minFloorNormalZ || top->point.z - surf < 50.0f) return false;
+    // The lip can be a thin sliver below a ramp. The collision-free clip must
+    // finish on a floor reachable by the same ground probe used when it ends.
+    const double start = clipBlend(s_.clip, "swim_climbout").startSeconds;
+    const vec3 hands = anims_.handsAt(*c, start).value_or(vec3(0, -205.4f, 164.1f));
+    const vec3 motion = rootTranslation(*c, c->durationSeconds(), false) - rootTranslation(*c, start, false);
+    const vec3 from(xy(edge) + xy(forward()) * hands.y, top->point.z - motion.z);
+    const vec3 end = from + toWorld(motion);
+    const auto floor = col_.groundProbe(end + vec3(0, 0, t_.stepUp), t_.stepUp + t_.stepDown);
+    if (!floor || !standable(end, *floor)) return false;
     play("swim_climbout", false);
-    const vec3 hands = anims_.handsAt(*c, s_.clipTime).value_or(vec3(0, -205.4f, 164.1f));
-    const float rise = rootTranslation(*c, c->durationSeconds(), false).z - rootTranslation(*c, s_.clipTime, false).z;
-    s_.pos = vec3(xy(edge) - xy(forward()) * -hands.y, top->point.z - rise);
+    s_.pos = from;
     s_.climbWarp = false;
     s_.state = State::SwimClimbOut;
     s_.vel = vec3(0);

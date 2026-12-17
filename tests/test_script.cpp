@@ -730,6 +730,62 @@ TEST(ScriptRealData, SetUnitsAddsEachUnitOnce) {
     EXPECT_EQ(r.objects().size(), objects);
 }
 
+// l7_thin_ice vt 24 calls Get on a unitref to stream 85, casts to 19610, then calls vt 27.
+// No portal callback: the target's own level header supplies its stream ID.
+TEST(ScriptRealData, UnitRefGetsLoadedArcticOwner) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    auto load = [&](const char* name) {
+        auto bytes = bf.read(std::string("pc-w\\") + name + ".drm");
+        return UnitRef{name, bytes ? std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*bytes))) : nullptr, {}};
+    };
+    const UnitRef ice = load("l7_thin_ice"), sea = load("l7_arctic_sea");
+    ASSERT_TRUE(ice.drm && sea.drm);
+    Runtime r;
+    r.setBigfile(&bf);
+    r.setUnits({ice, sea});
+    auto check = [&](int32_t expected) {
+        std::vector<int32_t> calls;
+        const int32_t source = r.unitScriptUid(ice.name);
+        r.onCall = [&](int32_t from, int32_t to, int16_t vt) {
+            if (from == source && vt == 27) calls.push_back(to);
+        };
+        r.call(source, 24);
+        r.tick({});
+        r.onCall = {};
+        EXPECT_EQ(calls, expected ? std::vector<int32_t>{expected} : std::vector<int32_t>{});
+        const auto state = r.serialize();
+        for (const auto& a : state.at("runtime").at("aux")) {
+            if (a.at(1) == 19610) EXPECT_EQ(a.at(0), sea.name);
+        }
+    };
+    const int32_t first = r.unitScriptUid(sea.name);
+    ASSERT_NE(first, 0);
+    check(first);
+    auto saved = r.serialize();
+    auto& aux = saved["runtime"]["aux"];
+    const auto owner = std::find_if(aux.begin(), aux.end(), [](const auto& a) { return a.at(1) == 19610; });
+    ASSERT_NE(owner, aux.end());
+    auto proxy = *owner; // Old saves could contain a second receiver in the caller's program.
+    proxy[0] = ice.name;
+    proxy[2] = -9999;
+    aux.push_back(std::move(proxy));
+    r.setUnits({ice});
+    check(0);
+    UnitRef resident = sea;
+    resident.resident = true;
+    r.setUnits({ice, resident});
+    check(0); // cinematic-only registration is not a loaded target
+    r.setUnits({ice, sea});
+    const int32_t second = r.unitScriptUid(sea.name);
+    ASSERT_NE(second, 0);
+    EXPECT_NE(second, first);
+    check(second);
+    r.restore(saved);
+    check(first);
+}
+
 TEST(ScriptRealData, TraproomsExitSurvivesUnitEvictionAndRewind) {
     const char* g = std::getenv("OU_GAME_DIR");
     if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1160,7 +1216,7 @@ TEST(ScriptRuntime, InstanceGetterDrivesModifiable) {
 
 // A script may own more than one reference to a named channel. The PC compares
 // the sending reference, not the script that contains it (tru.exe 0x5D06C2).
-TEST(ScriptRuntime, MessageModesAndSiblingListenersSurviveQueuedRestore) {
+TEST(ScriptRuntime, MessageSendRunsSiblingListenersInlineAndRestoresPendingPosts) {
     auto ins = [](uint8_t op, int32_t arg = 0) { Instr i; i.op = op; i.arg = arg; return i; };
     ScriptType channel;
     channel.id = 99; channel.nativeName = "messagechannel";
@@ -1169,11 +1225,14 @@ TEST(ScriptRuntime, MessageModesAndSiblingListenersSurviveQueuedRestore) {
     send.self = {1, 0x54}; send.native = true; send.argCount = 2;
     auto call = ins(0x65); call.ptrs = {send.self};
     Function post;
-    post.self = {2, 0x64}; post.localCount = 1;
-    post.code = {ins(0x04, 7), ins(0x04), ins(0x0F, 4), call, ins(0x7B)};
+    post.vtIndex = 54; post.self = {2, 0x64}; post.localCount = 1;
+    post.code = {ins(0x04, 7), ins(0x04), ins(0x0F, 4), call,
+                 ins(0x0F, 68), ins(0x0B, 64), ins(0x2F), ins(0x7B)};
+    post.wordCount = uint32_t(post.code.size());
     Function receive;
     receive.vtIndex = 0; receive.self = {2, 0x84}; receive.argCount = 3; receive.localCount = 12;
-    receive.code = {ins(0x0F, 64), ins(0x0B, 64), ins(0x04, 1), ins(0x3E), ins(0x2F), ins(0x7B)};
+    receive.code = {ins(0x0F, 64), ins(0x0B, 64), ins(0x04, 1), ins(0x3E), ins(0x2F), ins(0x7C),
+                    ins(0x0F, 72), ins(0x0B, 72), ins(0x04, 1), ins(0x3E), ins(0x2F), ins(0x7B)};
     receive.wordCount = uint32_t(receive.code.size());
     auto ref = [&](uint16_t offset, uint32_t mode) {
         Member m;
@@ -1210,23 +1269,42 @@ TEST(ScriptRuntime, MessageModesAndSiblingListenersSurviveQueuedRestore) {
         };
         add(1, owner.id);
         add(2, peer.id);
-        const auto queued = r.serialize();
-        r.restore(queued);
-        EXPECT_EQ(r.memberBits(1, 64), 0u);
+        const auto initial = r.serialize();
+        r.call(1, 54);
         r.tick({});
-        r.tick({}); // no duplicate delivery after restoring a pending post
-        EXPECT_TRUE(r.failures().empty());
+        const unsigned siblings = mode == 1 ? 0 : mode == 3 ? 2 : 1;
+        const unsigned peers = mode == 1 ? 0 : 2;
         EXPECT_EQ(native, mode == 1 ? 0u : 1u);
-        EXPECT_EQ(r.memberBits(1, 64), mode == 1 ? 0u : mode == 3 ? 2u : 1u);
-        EXPECT_EQ(r.memberBits(2, 64), mode == 1 ? 0u : 2u);
-        if (mode == 2) {
-            // Older queued posts only identify the sender by owner. Keep their old loopback rule.
-            auto legacy = queued;
-            legacy.at("runtime").at("messages").at(0).erase(4);
-            r.restore(legacy);
+        EXPECT_EQ(r.memberBits(1, 68), siblings); // sender read just after CALLU, before returning
+        EXPECT_EQ(r.memberBits(1, 64), siblings);
+        EXPECT_EQ(r.memberBits(2, 64), peers);
+        EXPECT_EQ(r.memberBits(1, 72), 0u);
+        EXPECT_EQ(r.memberBits(2, 72), 0u);
+        r.restore(r.serialize());
+        r.tick({});
+        EXPECT_EQ(r.memberBits(1, 72), siblings);
+        EXPECT_EQ(r.memberBits(2, 72), peers);
+        EXPECT_EQ(r.memberBits(2, 64), peers); // no duplicate delivery
+        EXPECT_TRUE(r.failures().empty());
+        if (mode != 2) continue;
+
+        r.restore(initial);
+        r.sendMessage(channelId("gear"), 7);
+        const auto queued = r.serialize();
+        ASSERT_EQ(queued.at("runtime").at("messages").size(), 1u);
+        for (int version : {0, 1, 2}) {
+            // Engine post; old owner-only post; old post identifying the precise sending member.
+            auto saved = queued;
+            auto& msg = saved.at("runtime").at("messages").at(0);
+            if (version) msg.at(3) = 1;
+            if (version == 2) msg.push_back(4);
+            r.restore(saved);
+            EXPECT_EQ(r.memberBits(1, 64), 0u);
             r.tick({});
-            EXPECT_EQ(r.memberBits(1, 64), 1u);
+            r.tick({});
+            EXPECT_EQ(r.memberBits(1, 64), version == 0 ? 2u : 1u);
             EXPECT_EQ(r.memberBits(2, 64), 2u);
+            EXPECT_EQ(native, 1u);
         }
     }
 }

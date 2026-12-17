@@ -263,13 +263,17 @@
               {"calls": ["32:55"]},
               {"probe": "object.32.uber.12", "eq": 0},
               {"probe": "world.health_packs", "eq": 3},
-              {"probe": "step.teleports", "eq": 0}]},
+              {"probe": "step.teleports", "eq": 0}]}
+ ],
+ "heal": [
   {"step": "heal_before_pillar_drop",
    "input": ["0.1 heal 1", "0.2 heal 0"], "duration": 1,
    "expect": [{"probe": "world.health_packs", "eq": 2},
               {"probe": "player.health", "min": 900, "note": "The drop from the jammed switch costs about 600 health."},
               {"probe": "player.grounded", "eq": true},
-              {"probe": "step.teleports", "eq": 0}]},
+              {"probe": "step.teleports", "eq": 0}]}
+ ],
+ "drop": [
   {"step": "descend_to_pillar",
    "plan": ["go 23888 -58645 60", "go 24138 -58645 60", "go 24188 -58225 60", "go 26838 -57085 60", "face -157"],
    "duration": 25,
@@ -469,6 +473,23 @@
               {"probe": "object.32.uber.0", "eq": 3},
               {"probe": "object.36.uber.0", "eq": 3}]}
  ],
+ "south_return": [
+  {"step": "south_of_the_fallen_pillar", "plan": ["go 26838 -57085 60", "go 26230 -57535 90", "go 25900 -58700 90", "go 22600 -58700 90", "go 22238 -56525 150"], "duration": 19, "expect": [{"probe": "step.health_lost", "eq": 0}, {"probe": "step.teleports", "eq": 0}, {"probe": "player.dead", "over": "all", "eq": false}, {"probe": "player.grounded", "eq": true}, {"probe": "world.checkpoint", "eq": 58}, {"probe": "world.health_packs", "eq": 3}, {"probe": "world.treasures", "eq": 14}, {"probe": "player.health", "eq": 250}, {"probe": "object.32.uber.12", "eq": 1}, {"probe": "object.32.uber.0", "eq": 2}, {"probe": "object.27.uber.2", "eq": 1}, {"probe": "object.27.uber.3", "eq": 1}]}
+ ],
+ "reverse_chains": [
+  {"step": "walk_to_the_link_62", "plan": ["go 35961 -60940 60"], "duration": 30, "expect": [{"probe": "player.unit_pos.x", "near": -877, "tol": 80}, {"probe": "player.unit_pos.z", "near": 2212, "tol": 5}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "aim", "input": ["0.5 manual 1", "0.6 manual 0"], "duration": 1.5, "expect": [{"probe": "combat.manual_aim", "eq": true}, {"probe": "camera.mode", "eq": 23}, {"probe": "combat.has_target", "eq": false, "note": "the links are no lock targets"}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "turn_onto_the_link_62", "input": ["0 lookx -1"], "duration": 7, "until": {"probe": "camera.yaw", "near": -159.5, "tol": 0.8}, "expect": [{"probe": "combat.manual_aim", "eq": true}, {"probe": "camera.yaw", "near": -159.5, "tol": 1.5}, {"probe": "object.27.uber.3", "eq": 0}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "raise_the_aim", "input": ["0 lookx 0", "0 looky 1"], "duration": 2, "until": {"probe": "camera.pitch", "near": 1.8, "tol": 0.8}, "expect": [{"probe": "combat.manual_aim", "eq": true}, {"probe": "camera.yaw", "near": -159.5, "tol": 1.5}, {"probe": "camera.pitch", "near": 1.8, "tol": 1.5}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "shoot_the_link_62", "input": ["0 lookx 0", "0 looky 0", "0 fire 1"], "duration": 6, "until": {"probe": "object.27.uber.3", "eq": 2}, "expect": [{"probe": "object.62.dead", "eq": true}, {"probe": "combat.has_target", "eq": false}, {"probe": "step.calls", "seq": ["62:54", "27:59"]}, {"probe": "object.27.uber.2", "eq": 0}, {"probe": "weapon.current", "eq": "pistols"}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "platform_shifts", "duration": 40, "until": [{"probe": "object.27.uber.0", "eq": 5}, {"probe": "camera.spline", "eq": false}], "expect": [{"probe": "player.dead", "eq": false}, {"probe": "object.27.uber.2", "eq": 0, "note": "one chain still holds"}, {"probe": "step.sounds", "has": ["script:27:128"]}, {"probe": "object.61.dead", "eq": false}, {"probe": "object.62.dead", "eq": true}, {"probe": "object.27.uber.3", "eq": 2}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "walk_to_the_link_61", "plan": ["go 37476 -60939 60"], "duration": 20, "expect": [{"probe": "player.unit_pos.x", "near": 638, "tol": 80}, {"probe": "player.unit_pos.z", "near": 2212, "tol": 5}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "aim_again", "input": ["0.5 manual 1", "0.6 manual 0"], "duration": 1.5, "expect": [{"probe": "combat.manual_aim", "eq": true}, {"probe": "camera.mode", "eq": 23}, {"probe": "object.27.uber.2", "eq": 0}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "turn_onto_the_link_61", "input": ["0 lookx -1"], "duration": 7, "until": {"probe": "camera.yaw", "near": -11.0, "tol": 0.8}, "expect": [{"probe": "combat.manual_aim", "eq": true}, {"probe": "camera.yaw", "near": -11.0, "tol": 1.0}, {"probe": "object.27.uber.2", "eq": 0}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "raise_first_aim", "input": ["0 lookx 0", "0 looky -0.4"], "duration": 2, "until": {"probe": "camera.pitch", "near": 1.8, "tol": 0.8}, "expect": [{"probe": "combat.manual_aim", "eq": true}, {"probe": "camera.yaw", "near": -11, "tol": 1.5}, {"probe": "camera.pitch", "near": 1.8, "tol": 1.5}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}]},
+  {"step": "shoot_the_link_61", "input": ["0 lookx 0", "0 looky 0", "0 fire 1"], "duration": 6, "until": {"probe": "object.27.uber.2", "eq": 2}, "expect": [{"probe": "object.61.dead", "eq": true}, {"probe": "weapon.current", "eq": "pistols"}, {"probe": "object.27.uber.3", "eq": 2}, {"probe": "step.calls", "seq": ["61:54", "27:58", "40:57", "33:83", "33:84", "40:61"]}, {"probe": "step.teleports", "eq": 0}, {"probe": "step.health_lost", "eq": 0}, {"probe": "step.events", "seq": ["playermessage:40>262", "checkpoint:46>46", "cinematicend:40>40"]}]},
+  {"step": "platform_drops", "duration": 60, "until": {"probe": "object.27.uber.0", "eq": 3}, "expect": [{"probe": "object.27.uber.2", "eq": 2}, {"probe": "object.27.uber.3", "eq": 2}, {"probe": "player.dead", "eq": false}, {"probe": "world.checkpoint", "eq": 46}, {"probe": "world.treasures", "eq": 14}, {"probe": "world.health_packs", "eq": 3}, {"probe": "step.health_lost", "eq": 0}, {"probe": "object.27.dead", "eq": true}, {"probe": "object.27.uber.0", "eq": 3}, {"probe": "object.61.dead", "eq": true}, {"probe": "object.62.dead", "eq": true}, {"probe": "player.health", "eq": 250}]}
+ ],
  "chains": [
   {"step": "walk_to_the_first_link", "plan": ["go 37476 -60939 60"], "duration": 20,
    "expect": [{"probe": "player.unit_pos.x", "near": 638, "tol": 80},
@@ -651,7 +672,7 @@
             "wait 4.5", "wait 5"], "duration": 37,
    "expect": [{"clips": ["swim_jump_land", "swim_to_wade", "use:2605"]},
               {"probe": "step.events", "has": ["use:498>498"]},
-              {"probe": "step.calls", "seq": ["394:62", "497:55", "394:63", "394:64"]},
+              {"probe": "step.calls", "seq": ["394:62", "394:63", "497:55", "394:64"]},
               {"probe": "object.497.uber.0", "eq": 1},
               {"probe": "camera.spline", "eq": false},
               {"probe": "step.health_lost", "eq": 0},
