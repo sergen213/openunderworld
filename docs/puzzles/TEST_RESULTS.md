@@ -1,5 +1,22 @@
 # Puzzle test results
 
+## Release 0.80.0 and return paths
+
+The [published AppImage](https://github.com/sergen213/openunderworld/releases/tag/v0.80.0)
+passed both approaches to the eye gate, including checkpoint 779. These
+are simulation checks with the named backend, not new visual captures.
+
+| Route | Backend | Steps | Checks | Ticks | Simulation |
+|---|---|---:|---:|---:|---|
+| Both handles and the nine treasures | Vulkan | 45 | 226 | 28,969 | `40017f7093486562` |
+| Drop and recover a handle | OpenGL | 33 | 204 | 14,672 | `f585a7c050eb9238` |
+
+The later `ch16_spiral_recovery` run passed 20 steps and 120 checks in
+8,350 ticks (`2eb851d7782b7ca5`). The player parked below the first thrall,
+fell 8,921 units and died. Checkpoint 7403 returned bike 7229 to marker
+7404. The rider mounted it and descended again. This checks the campaign
+bike, not the separate Treasure Hunt spawn.
+
 ## Joined input routes
 
 ### The thrones and the return to the bike

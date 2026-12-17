@@ -522,6 +522,29 @@ The archive lives in `treasure-hunt/checkpoint.ousave` under the native save dir
 of the ordinary autosave. A saved ending and an in-progress hunt retain world state, including previously
 collected reward IDs. An older branch missing previously archived rewards cannot replace that archive.
 
+### Where Arctic Treasure Hunt ends
+
+The passage into the final area closes **after** the last collectible. In the
+story, the same walk reaches 8884. On a revisit the wall is intentional. The
+[PC reward guide](https://tombraiders.net/stella/walks/TR8walk/rewards.html)
+excludes the finale. The level data places all nine rewards 197–205 on the
+near side, including the jar with reward 202. The rooms beyond contain health
+packs, not treasures or relics. `ChaptersReal.EndgameSaveAndRevisit` checks
+collision across the width of the exit in both modes using an isolated room.
+
+Two saved-game checks used the real bridge with all four stones still in
+their sockets. Neither moved the wheel, rewrote a reward or skipped a room.
+
+* **Missed relic:** from the PDA save at 9094 with 17 treasures and no relic,
+  swim through 9170 and 8939 to 8940, collect jar reward 201, light all four
+  runes, take relic 205 and swing back. A separate process read the archive
+  at 8940 with 18 treasures and one relic. Both IDs survived travel to 1000
+  and back to 9094.
+* **Missed jar:** leave 202 intact on the way to the ending at 8138. Return
+  from the Mediterranean, swim through the solved bridge and break jar 8925.
+  The 18-step simulation passed 130 checks in 15,806 ticks. Reload and change
+  locations twice. Exactly one ID was new: 536879837. The relic was retained.
+
 ## Jaguar Head Temple gate
 
 `StreamReal.WindowLeverDropAcrossLoad` and `StreamReal.WindowLeverJumpAcrossLoad`

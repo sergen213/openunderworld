@@ -676,6 +676,34 @@ The [early routes](EARLY_CAMPAIGN.md), [checkpoint tests](CHECKPOINT_VALIDATION.
 [later routes](LATE_CAMPAIGN.md) record the level-specific controllers, contact windows, function references
 and remaining comparison gaps. No executable, asset dump, save or extracted clip is part of the release.
 
+### Helheim after the credits
+
+Monastery script 18497 writes `ReachedLevel` 8. The entry function of 19499
+in `l7_helheim01` compares 7 with global sticky 16 and toggles the terrain
+reference at +16, model 7. The PC signed comparison is at `0x57DA40`, the
+terrain toggle at `0x5C2440` and the collision filter at `0x48D2DA`.
+Model 7 maps to collision group 8. Its twelve faces occupy local Y −29,498
+to −29,028. Reward 202 is at −27,279. Rays at X −500, 0, 215 and 500
+passed through in the campaign save and hit group 8 after the ending.
+This is a data and collision comparison, not a matched Windows input trace.
+
+### Land of the Dead: rune pillar 5610
+
+The type-4 record holds a centre of mass, not the joint coordinate. In the
+368-byte record, read position at +54, quaternion at +70, section state at
++99 and the fired mask at +32 (decimal; PC `0x4D32CE`, `0x4D34D4`,
+`0x4D3F36` and `0x4D6FB7`). In the two Land of the Dead saves either side
+of the push, the state stays at 2 while the mask changes from 0 to 1.
+The transient drop states are not present in those saves.
+
+Model 14321 has a 500 kg body. The anchor is at the model origin. Subtract
+the rotated local mass centre `(0.087, −1.534, 638.929)` from each saved
+position before comparing travel (`0x4E1219`, `0x4DB4D0`). The body moves
+1,390.573 units along Y and tilts 3.0224 degrees about nearly X. At the
+anchor that gives **+1,424.258 Y, −84.230 Z**. The state-6 solved preset
+1,434.89 is not the observed travel. The normal Z watch trips below −31.6
+(`0x4D11E0`). Two snapshots cannot establish travel speed.
+
 ## Mexico window lever
 
 The [window route](https://tombraiders.net/stella/walks/TR8walk/details/unnamed2.html)

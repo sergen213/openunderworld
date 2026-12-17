@@ -1160,6 +1160,30 @@ TEST(ChaptersReal, EndgameSaveAndRevisit) {
     EXPECT_EQ(w.script().serialize().at("globalStickies").get<Fields>().at(16), 8u);
     w.script().restore(nlohmann::json::object());
     EXPECT_FALSE(w.script().serialize().contains("globalStickies"));
+
+    // Helheim's exit must be open in the story. After the credits, script 19499
+    // closes it beyond the last urn, not between the player and reward 202.
+    const auto checkExit = [&w](bool blocked) {
+        w.enterUnit("l7_helheim01", std::nullopt, 8940);
+        for (int i = 0; i < 2; ++i) w.tick({}); // frame 2 applies the terrain toggle
+        const auto& room = w.currentUnit();
+        ASSERT_EQ(room.data.name, "l7_helheim01");
+        const auto lastUrn = std::ranges::find(room.data.pickups, 202, &game::Pickup::reward);
+        ASSERT_NE(lastUrn, room.data.pickups.end());
+        for (float x : {-500.f, 0.f, 500.f}) {
+            const glm::vec3 start = room.offset + glm::vec3(x, -28600, 2700);
+            const auto hit = w.collision().playerRayOneSided(start, {0, -1, 0}, 2600);
+            ASSERT_EQ(hit.has_value(), blocked) << x;
+            if (hit) {
+                EXPECT_LT(hit->point.y, room.offset.y + lastUrn->pos.y);
+            }
+        }
+    };
+    save::apply(before, w);
+    checkExit(false);
+    save::startTreasureHunt(committed, w);
+    w.startChapter(7);
+    checkExit(true);
 }
 
 // generalbank.drm menu art: the font table and the hor+ 640x480 mapping reproduce tru.exe's measured layout

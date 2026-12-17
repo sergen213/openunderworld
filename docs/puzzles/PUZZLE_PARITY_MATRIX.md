@@ -67,9 +67,14 @@ Historical verification of a single PC state, speed or rule does not qualify.
 | [Andaman](../../tests/routes/andaman.json) | Containers or chimney kicks, deck, engine hall, Natla’s cell and arrival in `l7_thin_ice`. | Not all reinforcement conditions or the cinematic mix. |
 | [Arctic](../../tests/selftests/ch19_arctic_sea_from_ice.json) | Towers, approach underwater, symbol timer, relic 8936, return swing, checkpoint 8261, all three supports, 8138 and credits. | One order. The death variation at the runes, every optional pickup and menu playback are not certified. |
 
+The joined opening and separate room runs both saw 300 damage per fire
+contact (C01-01), full scuba air throughout the dive (C02-02) and the
+perching hint on the first jammed switch use (C03-18). The hint check
+observes the delivered message, not its screen position.
+
 ## Treasure Hunt
 
-**Partially implemented.** All six destinations retained a missed pickup across a restart and return visit. The two vehicle handoffs have fixture coverage. This is not a complete second playthrough.
+**Functionally verified for the six entries and missed pickups.** All six destinations retained a new pickup across a restart and return visit. Two [Arctic branches](CHECKPOINT_VALIDATION.md#where-arctic-treasure-hunt-ends) recovered the missed relic and the last jar separately. The vehicle handoffs have fixture coverage. This is not a complete second playthrough.
 See [checkpoint and replay evidence](CHECKPOINT_VALIDATION.md#treasure-hunt) for item persistence
 and the distinction between an entry test and a fresh run through the ending.
 
