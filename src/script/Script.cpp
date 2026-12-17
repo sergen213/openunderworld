@@ -971,11 +971,14 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
     // 7192 is not in its "on" state 0; 7192 starts in state 1.
     if ((o.kind == Kind::Scripted || o.kind == Kind::Switch) && (o.script || receptacleGraph(o.name))) {
         bool uses = false;
+        uint16_t turnField = 0;
         const auto modifiable = o.script ? modifiableMember(*o.script) : std::nullopt;
         for (const ScriptType* t = o.script ? program->type(o.script->typeId) : nullptr; t && !uses; t = program->type(t->superId))
             for (const Member& m : t->members) {
                 const char* native = program->nativeName(m.typeId);
                 uses |= !std::strcmp(native, "modifiable") || !std::strcmp(native, "animated");
+                // Both wheel scripts' vt 20 increment stickyint symbol 6732 ("Eye Position Changed") on completing a turn.
+                if (m.init == 6732 && !std::strcmp(native, "stickyint")) turnField = m.offset;
             }
         // [O] 0x6B4B10 AnimGraph_SetupComponent gives every instance with graph data an anim component; ours those whose scripts reach it and
         // every receptacle: a graph taking the insert stimulus (0x6C2530 AnimGraphObject_MessageHandler posts it; World::insertHeld), switches too
@@ -1016,6 +1019,13 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
         } else if (set) {
             auto& g = o.graph.emplace(Object::Graph{});
             g.set = set;
+            if (turnField && set->graph)
+                for (const auto& t : set->graph->transitions)
+                    if ((t.mask & formats::kStimulusTimer) && t.anim >= 0 && size_t(t.anim) < set->clips.size()) {
+                        g.turnField = turnField;
+                        g.turnClip = t.anim;
+                        break;
+                    }
             if (set->laraClip) o.laraClip = set->laraClip;
             g.state = g.initial = initial;
             if (set->graph && set->graph->states[size_t(g.state)].anim >= 0) {
@@ -1067,7 +1077,9 @@ void Runtime::startUnitScript(const std::string& unit) {
 }
 
 bool Runtime::resume(Object& o) {
-    if (!savedLive_.erase(o.uid)) return false;
+    // 0x5BCC30 checks the dead bit (0x555A10) before introducing an intro.
+    // Keep the saved object for visibility, but never restart a killed script on stream-in.
+    if (!savedLive_.erase(o.uid)) return o.dead;
     o.machine.reset(), o.fibers.clear(), o.mainPending = false;
     const auto it = savedMachines_.find(o.uid);
     if (it == savedMachines_.end()) return true;
@@ -1076,10 +1088,15 @@ bool Runtime::resume(Object& o) {
         return out->load(m) && out->active() ? out : nullptr;
     };
     try {
-        if (!it->second.at(0).is_null()) o.machine = machine(it->second.at(0));
-        for (const auto& f : it->second.at(1))
-            if (auto m = machine(f)) o.fibers.push_back(std::move(m));
-        o.mainPending = it->second.at(2);
+        // Older saves can catch a killed intro partway through an erroneous restart.
+        // Drop that startup, not the saved visibility or the constructor's setup below.
+        const bool pending = it->second.at(2);
+        if (!(o.dead && pending)) {
+            if (!it->second.at(0).is_null()) o.machine = machine(it->second.at(0));
+            for (const auto& f : it->second.at(1))
+                if (auto m = machine(f)) o.fibers.push_back(std::move(m));
+            o.mainPending = pending;
+        }
         const auto& setup = it->second.at(3);
         if (const auto j = setup.find("joint"); j != setup.end()) {
             auto& joint = o.joint ? *o.joint : o.joint.emplace(Object::Joint{}); // its position: the object state (applyState)
@@ -3755,6 +3772,13 @@ std::optional<std::vector<glm::mat4>> Runtime::pose(const Object& o) const {
     };
     if (o.graph) {
         const auto& g = *o.graph;
+        if (g.turnClip >= 0) {
+            // 0x6A5C50 -> 0x69A900 restarts the next clip at frame zero. Its root is relative to the
+            // completed turns. A held last frame already contributes one; the opening clip unwinds from there.
+            const int turns = int(memberBits(o.uid, g.turnField)) - (g.clip == g.turnClip && g.transition < 0);
+            const auto& r = g.set->clips[size_t(g.turnClip)].alignRot;
+            if (turns) rigid *= glm::mat4(anim::rotationFromVector(vec3(r[0], r[1], r[2]) * float(turns)));
+        }
         if (g.clip < 0 || size_t(g.clip) >= g.set->clips.size() || !g.set->clips[size_t(g.clip)].keyCount) return under(std::nullopt);
         const auto& sk = *g.set->skeleton;
         return under(anim::skinPalette(sk, anim::worldMatrices(sk, anim::sample(g.set->clips[size_t(g.clip)], sk, g.t, g.loop))));

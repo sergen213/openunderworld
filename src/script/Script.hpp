@@ -292,6 +292,8 @@ struct Object {
         int transition = -1;        // running transition (index), -1 none
         float frames = 0;           // 30 Hz frames in the state: the timer stimulus value (0x6B4390 AnimGraph_PostUpdateStimuli)
         int clip = -1;              // playing animation-list index, -1 = bind pose
+        uint16_t turnField = 0;     // completed turns in the script's persistent position property
+        int8_t turnClip = -1;       // timer transition whose root rotation advances that property
         double t = 0;               // seconds into it
         bool loop = false;
         // Remember the accepted request through the end of this tick. An instant

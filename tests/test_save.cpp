@@ -3780,6 +3780,41 @@ void krakenReveal(game::World& w) {
 }
 } // namespace
 
+// The final key is held for one tick before the dispatcher hears that the camera is done.
+// Reloading on that boundary must not notify the outgoing world as well as the restored one.
+TEST(StreamReal, ReloadAtRevealEndNotifiesOnce) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l1_kraken_room", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    krakenReveal(w);
+    for (int i = 0; i < 5; ++i) w.tick({});
+    ASSERT_TRUE(w.splineCameraActive());
+    const auto start = save::capture(w);
+    std::vector<int> calls;
+    w.script().onCall = [&](int32_t from, int32_t to, int16_t vt) {
+        if (from == 53 && to == 53) calls.push_back(vt);
+    };
+    int ticks = 0;
+    while (calls.empty() && ticks < 360) w.tick({}), ++ticks;
+    ASSERT_FALSE(calls.empty());
+    const auto expected = calls;
+
+    save::apply(start, w);
+    calls.clear();
+    for (int i = 1; i < ticks; ++i) w.tick({});
+    ASSERT_TRUE(calls.empty());
+    const auto pose = w.camera();
+    const auto last = save::capture(w);
+    save::apply(last, w);
+    EXPECT_TRUE(calls.empty());
+    EXPECT_EQ(w.camera().position, pose.position);
+    EXPECT_EQ(w.camera().target, pose.target);
+    EXPECT_EQ(w.previousCamera().position, pose.position);
+    w.tick({});
+    EXPECT_EQ(calls, expected);
+}
+
 // Legacy saves kept the current spline's packed value, but its high word was a
 // run-local unit ordinal. Simulate a save made after a reveal in another unit.
 TEST(StreamReal, RevealFromSecondCameraUnit) {

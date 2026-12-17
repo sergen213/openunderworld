@@ -542,6 +542,11 @@ void World::enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32
     for (const auto& p : pending_) streamer_->cancel(p.name);
     pending_.clear();
     script_.resetWeather(); // tru.exe 0x539A60 Weather_Reset on every level load; the new units' scripts set theirs (a save restores its own)
+    // Retire the outgoing reveal before seeding the spawn camera. Even a zero-time update
+    // can notify a spline's final key. A live save reinstates its own track in restoreRuntime.
+    splineCam_.reset();
+    blendOut_ = blendDuration_ = 0;
+    cameraCut_ = false;
     units_.clear();
     units_.push_back(std::move(base));
     current_ = 0;

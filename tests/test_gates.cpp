@@ -4727,17 +4727,58 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
     ASSERT_TRUE(use(232));
     EXPECT_FALSE(solved());
     EXPECT_EQ(graphStateId(w, 231), 0);
-    ASSERT_TRUE(use(232));
-    for (int i = 0; i < 900; ++i) w.tick({});
+    // The second turn starts on the first turn's last pose, even across a save.
+    const auto first = w.script().pose(*w.script().find(232));
+    ASSERT_TRUE(first && !first->empty());
+    ASSERT_TRUE(interactFrom(w, engageSpots(bf, w, *w.script().find(232), 8), [&] { return turning(232); }));
+    for (int i = 0; i < 180 && w.script().find(232)->graph->t < 3.0; ++i) w.tick({});
+    ASSERT_TRUE(turning(232));
+    const auto& g = *w.script().find(232)->graph;
+    const auto local = anim::sample(g.set->clips.at(g.clip), *g.set->skeleton, g.t, false);
+    const auto expected = glm::mat3(first->front()) * anim::rotationFromVector(local.front().rot);
+    const auto moving = w.script().pose(*w.script().find(232));
+    ASSERT_TRUE(moving && !moving->empty());
+    EXPECT_LT(glm::distance(vec3(moving->front()[2]), expected[2]), 0.001f);
+    save::apply(save::parse(save::serialize(save::capture(w))), w);
+    EXPECT_EQ(w.script().pose(*w.script().find(232)), moving);
+    for (int i = 0; i < 1200; ++i) w.tick({});
     EXPECT_TRUE(solved()) << "centre vt 61 -> vt 62 \"Eye Puzzle Solved\"";
     EXPECT_EQ(graphStateId(w, 231), 2) << "opened (modifiable 4 (2): the opening transition, opened_idle)";
-    EXPECT_EQ(w.script().find(231)->hiddenGroups, 0x2au); // all three eyes open
-    EXPECT_EQ(w.script().find(232)->hiddenGroups, 0x5cu);
-    EXPECT_EQ(w.script().find(233)->hiddenGroups, 0x74u);
+    const auto checkEyes = [&] {
+        EXPECT_EQ(w.script().find(231)->hiddenGroups, 0x2au); // all three eyes open
+        EXPECT_EQ(w.script().find(232)->hiddenGroups, 0x5cu);
+        EXPECT_EQ(w.script().find(233)->hiddenGroups, 0x74u);
+    };
+    checkEyes();
+    // PC Avalon checkpoint 780: the center unwinds to 0°, both sides finish at 180°.
+    // The hidden sector must face inward; the two visible eye pivots must clear the passage.
+    const auto checkOpen = [&] {
+        for (int uid : {231, 232, 233}) {
+            const auto& o = *w.script().find(uid);
+            const auto pose = w.script().pose(o);
+            ASSERT_TRUE(pose && pose->size() >= 4);
+            const auto frame = engagementFrame({}, o, -1);
+            EXPECT_LT(glm::distance(vec3((frame * pose->front())[2]), vec3(0, 0, uid == 231 ? 1 : -1)), 0.02f) << uid;
+            if (uid == 231) continue;
+            const auto pivots = anim::bindPositions(*o.graph->set->skeleton);
+            const auto colliders = snapshot(w, uid).dynamics;
+            ASSERT_EQ(colliders.size(), 3u);
+            for (int seg = 1; seg <= 3; ++seg) {
+                const vec3 pivot(frame * (*pose)[seg] * glm::vec4(pivots[seg], 1));
+                EXPECT_LT(glm::distance(pivot, vec3(colliders[seg - 1][3])), 0.1f);
+                const uint32_t pair = 3u << (2 * seg - 1);
+                EXPECT_EQ(glm::distance(pivot, door) < 200.f, (o.hiddenGroups & pair) == pair) << uid << ':' << seg;
+            }
+        }
+    };
+    checkOpen();
+    save::apply(save::parse(save::serialize(save::capture(w))), w);
+    checkOpen();
     EXPECT_NE(std::ranges::find(calls, std::pair<int32_t, int16_t>{235, 62}), calls.end()) << "the reveal camera";
     for (const int32_t ping : {236, 237, 238}) EXPECT_NE(std::ranges::find(calls, std::pair<int32_t, int16_t>{ping, 55}), calls.end()) << ping;
     EXPECT_FALSE(use(232)) << "solved: the pieces' records are off (reveal 235's end, vt 60 / 64)";
     // Through the open door into the flooded corridor: l1_norse_hallway_a.
+    const auto seafloor = w.currentUnit().data.drm;
     EXPECT_GT(swimThrough(), 0.0f);
     game::Actions fwd;
     fwd.move.y = 1;
@@ -4745,6 +4786,15 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
     EXPECT_EQ(w.currentUnit().data.name, "l1_norse_hallway_a");
     for (const int32_t uid : {231, 232, 233, 235, 970, 971})
         for (const auto& [key, n] : w.script().failures()) EXPECT_NE(key.first, uid) << key.second;
+
+    // Re-enter after the unit streamed out. Dead dispatcher 230 must not run its
+    // one-second setup again: that would put the starting glyphs on the open door.
+    auto& scripts = w.script();
+    scripts.setUnits({});
+    scripts.setUnits({{"l1_seafloor", seafloor, {}}});
+    for (int i = 0; i < 90; ++i) scripts.tick({});
+    EXPECT_EQ(graphStateId(w, 231), 3); // solved constructor: opened_idle
+    checkEyes();
 }
 
 // Research: placed solid objects Lara's collision does not meet (no ObjectBase oflags bit 0x08: collision::kLaraMask,
