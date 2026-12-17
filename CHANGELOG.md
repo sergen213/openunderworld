@@ -6,6 +6,14 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.79.1] - 2026-12-17
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- At the underwater cave entrance in the Mediterranean, the right circle now keeps both turns. The three openings line up and leave a clear passage.
+- Returning to the cave no longer resets the solved circles. Loading at the end of a camera reveal no longer triggers its completion twice.
+- To check the fix, load a save before the last valve turn, finish the puzzle and swim through. If a previous version already reset the circles on a revisit, use a save from before that revisit.
+
 ## [0.79.0] - 2026-12-14
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

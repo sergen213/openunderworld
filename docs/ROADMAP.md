@@ -20,6 +20,7 @@ A feature is only "Tested" with automated tests in `tests/`, and only "Verified"
 
 | Area | Status | Evidence | Tests | Known deviations |
 |---|---|---|---|---|
+| Mediterranean cave entrance: valve turns, opening and return visits | Tested | PC `0x6A5C50` → `0x69A900` → `0x5B1EA0` [O]; both routes reach checkpoint 779 | `ProgressionReal.EyeDoorSolvedByItsHandles`, `StreamReal.ReloadAtRevealEndNotifiesOnce` | A save already overwritten with reset turn counts cannot recover the original turns. |
 | Bigfile index + split parts | Tested | Index parsed for 7339 records; 0x7FF00000 part alignment confirmed by CDRM magics; exe spec-mask rule `(rec & m) == m` (default English) and patch.000-first `BigfileSet` | `test_cdc` (synthetic spec/patch), `RealData.PatchOverridesBigfile` | Language only selectable by mask; no Dutch/locale mapping |
 | Path hash (CRC32) | Tested | Known names resolve in bigfile index | `test_cdc` | — |
 | CDRM decompression | Tested | `pc-w\lara.drm` → 53.6 MB | `test_cdc` (synthetic, truncated, corrupt) | — |
