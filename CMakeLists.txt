@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(OpenUnderworld VERSION 0.83.1 LANGUAGES CXX)
+project(OpenUnderworld VERSION 0.83.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -923,6 +923,28 @@ if(OU_BUILD_TESTS)
       --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
     echo "$log" | grep -E 'cinematic 230_val_intro scene: anchored to marker intro 7531 \(stream unit 21\) in the player.s unit l5_startsnow']=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_marker_unit PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Jan Mayen starts 230_val_intro on the first tick after Load Game, before the next play draw. Compare
+  # the snowfield and rider with the same slot loaded before renderer startup, not the title scene.
+  add_test(NAME game_cine_menu_load_scene COMMAND sh -ec [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    export XDG_DATA_HOME="$out/data" XDG_CONFIG_HOME="$out/config" XDG_STATE_HOME="$out/state"
+    mkdir -p "$XDG_DATA_HOME/openunderworld/saves"
+    # Legacy chapter shortcut from StreamReal.LegacyChapterStartHandsOffToTheTunnelOnce.
+    printf 'OUSAVE 2 d4235d52 158\n%s' '{"chapter":5,"unit":"l5_startsnow","ticks":6,"script":{},"checkpoint":null,"player":{"state":"idle","pos":[712.66687,12055.27246,-640.73303],"yaw":-1.613584}}' \
+      > "$XDG_DATA_HOME/openunderworld/saves/chapter-5.ousave"
+    # A, W, Return: Load Game. Return twice: first slot. A, Return: confirm Yes.
+    for key in 4 26 40 40 40 4 40; do printf '0 key %s 1\n0 key %s 0\n' "$key" "$key"; done > "$out/menu.events"
+    run() {
+      shot=$1; shift
+      "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --no-audio --no-movies --no-overlay --no-vsync \
+        --sync-loads --width 320 --height 180 --render-hz 5 --frames 2 --cine-frames 648,924 --screenshot "$out/$shot.ppm" "$@"
+    }
+    run direct --load chapter-5 --replay-input /dev/null
+    run menu --replay-input "$out/menu.events"
+    for f in 648 924; do "$1" "$out/direct-$f.ppm" "$out/menu-$f.ppm"; done]=] $<TARGET_FILE:ou-game> $<TARGET_FILE:ou-imgdiff>)
+  set_tests_properties(game_cine_menu_load_scene PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   # Cutscene camera unit (docs/formats/CINEMATICS.md "Missing environment"): 275_hel_explosion frame 680 looks up from under the
   # ice, over l7_arctic_sea. The portal clips start at the camera's unit as tru.exe's scene does (0x5D4480 -> handler +0xE0); started
   # from the stream's unit (l7_thin_ice, up to 0.71) they clipped the sea away and 97% of the frame was one colour. Fails when one

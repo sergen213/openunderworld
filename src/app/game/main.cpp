@@ -4000,6 +4000,50 @@ int main(int argc, char** argv) {
         if (!world->units().empty()) in.wind = glm::vec3(world->bends().wind(world->currentUnit().data.name, in.head), 0.0f);
         return hairCtl.frame(in, fo.time);
     };
+    // A chapter intro can run inside the first tick after a load, before the next gameplay draw.
+    auto syncScene = [&](bool forCinematic) {
+        try { // a level load or save changed the outfit: new Lara meshes, rig and waves
+            if (const auto drm = streamed.dress(*bigfile, *world, warnings)) {
+                streamed.version = ~0ull;
+                if (audioOn) mixer.addWaves(*drm);
+            }
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "ou-game: outfit %s: %s\n", world->outfit.c_str(), e.what());
+            streamed.laraOutfit = world->outfit; // keep the current meshes, do not retry every frame
+        }
+        streamed.syncParts(*renderer); // decoded units go to the GPU ahead of their join
+        if (streamed.updateSky(*bigfile, *world, warnings)) streamed.version = ~0ull; // a new dome: rebuild
+        streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1; // HairBraid hook: style
+        if (world->unitsVersion() != streamed.version || world->enemies().version() != streamed.enemyVersion ||
+            world->lightsVersion() != streamed.lightsVersion || world->visibilityVersion() != streamed.visibilityVersion ||
+            world->terrainVersion() != streamed.terrainVersion ||
+            world->bornVersion() != streamed.bornVersion ||
+            world->laraHiddenGroups() != streamed.hiddenGroups || effects.fixtureKey() != streamed.fixtureKey ||
+            streamed.hairLegacy != streamed.builtHairLegacy || streamed.hairBraid != streamed.builtHairBraid) {
+            // streamed in/out, loaded, respawned or enemies spawned: new render scene
+            try {
+                const uint64_t t0 = SDL_GetTicksNS();
+                effects.sync(*bigfile, *world, warnings);
+                streamed.fixtureLights = effects.fixtures();
+                streamed.fixtureKey = effects.fixtureKey();
+                scene = streamed.build(*bigfile, *world, lara, enemyMeshes, warnings, std::move(scene), effects.textures());
+                const uint64_t t1 = SDL_GetTicksNS();
+                if (!forCinematic) // playCinematic uploads its own copy with the stream actors
+                    for (auto& w : renderer->upload(scene)) warnings.push_back(std::move(w));
+                objects.index(scene);
+                plants.index(scene);
+                std::fprintf(stderr, "ou-game: tick %llu stream scene %.2f ms, upload %.2f ms\n", (unsigned long long)world->ticks(),
+                             double(t1 - t0) * 1e-6, double(SDL_GetTicksNS() - t1) * 1e-6);
+            } catch (const std::exception& e) {
+                if (forCinematic) throw;
+                std::fprintf(stderr, "ou-game: streaming the render scene failed: %s\n", e.what());
+                streamed.version = world->unitsVersion();
+            }
+            if (opt.showCollision) debugLines = collisionLines(world->collision());
+            for (auto& w : world->warnings) std::fprintf(stderr, "ou-game: warning: %s\n", w.c_str());
+            world->warnings.clear();
+        }
+    };
     // ---- cinematics (src/cine, app/game/Cinematic.*): --cine, and the cinematic_objects scripts activate (level ends) ----
     auto cineView = [&] {
         ou::app::CineView v{*bigfile, *world, *renderer, window.get(), audioOn ? &mixer : nullptr, scene, lara.meshIndices, streamed.gunIndices, streamed.gunSlots};
@@ -4164,6 +4208,7 @@ int main(int argc, char** argv) {
         musicRequests(world->ticks());
         if (opt.noCinematics) std::fprintf(stderr, "ou-game: cinematic %s not shown (--no-cinematics)\n", name.c_str());
         else try {
+            syncScene(true);
             const auto r = ou::app::playCinematic(name, cineView());
             if (r.quit) running = false; // World places Lara and the bikes at the stream's tails afterwards
             if (opt.replayInput.empty()) devices.sync(); // the cutscene's loop took the key / button releases
@@ -4631,45 +4676,7 @@ int main(int argc, char** argv) {
             menus.graphics.hairSupported = renderer->hairStatus().supported;
             appliedGraphics = menus.graphics;
         }
-        try { // a level load or save changed the outfit: new Lara meshes, rig and waves
-            if (const auto drm = streamed.dress(*bigfile, *world, warnings)) {
-                streamed.version = ~0ull;
-                if (audioOn) mixer.addWaves(*drm);
-            }
-        } catch (const std::exception& e) {
-            std::fprintf(stderr, "ou-game: outfit %s: %s\n", world->outfit.c_str(), e.what());
-            streamed.laraOutfit = world->outfit; // keep the current meshes, do not retry every frame
-        }
-        streamed.syncParts(*renderer); // decoded units go to the GPU ahead of their join
-        if (streamed.updateSky(*bigfile, *world, warnings)) streamed.version = ~0ull; // a new dome: rebuild
-        streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1; // HairBraid hook: style
-        if (world->unitsVersion() != streamed.version || world->enemies().version() != streamed.enemyVersion ||
-            world->lightsVersion() != streamed.lightsVersion || world->visibilityVersion() != streamed.visibilityVersion ||
-            world->terrainVersion() != streamed.terrainVersion ||
-            world->bornVersion() != streamed.bornVersion ||
-            world->laraHiddenGroups() != streamed.hiddenGroups || effects.fixtureKey() != streamed.fixtureKey ||
-            streamed.hairLegacy != streamed.builtHairLegacy || streamed.hairBraid != streamed.builtHairBraid) {
-            // streamed in/out, loaded, respawned or enemies spawned: new render scene
-            try {
-                const uint64_t t0 = SDL_GetTicksNS();
-                effects.sync(*bigfile, *world, warnings);
-                streamed.fixtureLights = effects.fixtures();
-                streamed.fixtureKey = effects.fixtureKey();
-                scene = streamed.build(*bigfile, *world, lara, enemyMeshes, warnings, std::move(scene), effects.textures());
-                const uint64_t t1 = SDL_GetTicksNS();
-                for (auto& w : renderer->upload(scene)) warnings.push_back(std::move(w));
-                objects.index(scene);
-                plants.index(scene);
-                std::fprintf(stderr, "ou-game: tick %llu stream scene %.2f ms, upload %.2f ms\n", (unsigned long long)world->ticks(),
-                             double(t1 - t0) * 1e-6, double(SDL_GetTicksNS() - t1) * 1e-6);
-            } catch (const std::exception& e) {
-                std::fprintf(stderr, "ou-game: streaming the render scene failed: %s\n", e.what());
-                streamed.version = world->unitsVersion();
-            }
-            if (opt.showCollision) debugLines = collisionLines(world->collision());
-            for (auto& w : world->warnings) std::fprintf(stderr, "ou-game: warning: %s\n", w.c_str());
-            world->warnings.clear();
-        }
+        syncScene(false);
         // Pad rumble (game/Feedback.hpp): the last tick's motors, 0 in menus or with VIBRATION off (0x4817B0 Rumble_Tick times
         // 0x8904C4 g_VibrationEnabled), 0 -> 65535 on SDL's low (left) / high (right) frequency motors as XInput's (0x484940 PCXInputDevice::SetMotors). A running
         // rumble is renewed every 0.1 s for 0.25 s, so a stalled game stops shaking the pad.

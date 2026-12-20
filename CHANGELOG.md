@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.83.2] - 2026-12-20
+
+- Fixed chapter openings showing the previous level and outfit when loaded from the menu. Jan Mayen now opens on the snowfield with Lara in her winter gear.
+
 ## [0.83.1] - 2026-12-20
 
 - Jan Mayen: older chapter shortcuts now play the opening ride and start Lara on the tunnel bike. Existing mid-level saves keep their progress.
