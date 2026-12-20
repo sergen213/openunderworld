@@ -6,6 +6,12 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.82.2] - 2026-12-20
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- Fixed jitter during slow camera pans in in-game cutscenes, particularly on the Mediterranean and Thailand yachts. Camera cuts and playback speed are unchanged.
+
 ## [0.82.1] - 2026-12-19
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

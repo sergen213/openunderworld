@@ -2,6 +2,7 @@
 // (unit intros + Lara), the .mul's audio and the subtitle ticker. Docs: docs/formats/CINEMATICS.md.
 #pragma once
 
+#include <cmath>
 #include <functional>
 #include <optional>
 #include <string>
@@ -11,6 +12,7 @@
 
 #include "audio/Mixer.hpp"
 #include "cdc/Cdc.hpp"
+#include "cine/Cine.hpp"
 #include "game/Game.hpp"
 #include "fx/Fx.hpp"
 #include "hair/Controller.hpp"
@@ -22,6 +24,18 @@ namespace ou::ui { struct Art; }
 namespace ou::locale { class Strings; }
 
 namespace ou::app {
+
+inline render::Camera cinematicCamera(const cine::CameraPose& pose, float aspect) {
+    render::Camera cam;
+    cam.position = pose.position;
+    // Adding a unit direction to a distant eye rounds a slow pan to the world's float grid.
+    const auto& d = pose.forward;
+    cam.yaw = std::atan2(d.y, d.x);
+    cam.pitch = std::atan2(d.z, glm::length(glm::vec2(d)));
+    cam.up = pose.up;
+    cam.verticalFovDeg = glm::degrees(pose.verticalFov(aspect));
+    return cam;
+}
 
 struct CineView {
     const cdc::BigfileSet& bigfile;

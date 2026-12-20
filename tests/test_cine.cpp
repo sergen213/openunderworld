@@ -24,6 +24,7 @@
 #include "cine/Mirror.hpp"
 #include "formats/Formats.hpp"
 #include "app/game/CineInspect.hpp"
+#include "app/game/Cinematic.hpp"
 
 using namespace ou;
 using cdc::FormatError;
@@ -61,7 +62,7 @@ float synthValue(uint32_t c, int f) {
     return 0;
 }
 
-std::vector<uint8_t> syntheticCine() {
+std::vector<uint8_t> syntheticCine(float (*channel)(uint32_t, int) = synthValue) {
     std::vector<uint8_t> b;
     b.insert(b.end(), {'E', 'N', 'I', 'C'});
     put32(b, 9);
@@ -92,11 +93,10 @@ std::vector<uint8_t> syntheticCine() {
         for (uint32_t c = 0; c < kChannels; ++c) { // channel c: one animated run over all frames when odd, else per frame
             if (c % 2) {
                 if (f == 0) put32(b, uint32_t(kFrames) | 0x10000000u);
-                putF(b, synthValue(c, f));
             } else {
                 put32(b, 1); // a fresh constant run every frame
-                putF(b, synthValue(c, f));
             }
+            putF(b, channel(c, f));
         }
         const std::string sub = f == 1 ? "0\rLara: Hello\r1\rBonjour\r" : "";
         put32(b, uint32_t(sub.size()));
@@ -240,6 +240,21 @@ TEST(Cine, PlayerInterpolatesCutsAndPoses) {
     EXPECT_TRUE(p.finished());
     EXPECT_EQ(p.frame(), kFrames - 1);
     expectNear(glm::vec3(p.bones(in, sk)[0][3]), {300, 0, 1000});
+}
+
+TEST(Cine, RenderCameraFollowsSubframePanAndCutFarFromOrigin) {
+    cine::Player p(syntheticCine([](uint32_t c, int f) {
+        if (c == kCam + 5) return f < 2 ? 0.12f + 0.003f * f : -0.6f;
+        return synthValue(c, f);
+    }));
+    p.origin = glm::translate(glm::mat4(1), glm::vec3(40000, -35000, 10000));
+    for (int i = 0; i <= 8; ++i) { // 120 Hz: pan for four samples, hold frame 1, cut at frame 2
+        SCOPED_TRACE(i);
+        ASSERT_TRUE(p.seek(i / 4.0));
+        const auto cam = app::cinematicCamera(p.camera(), 16.0f / 9.0f);
+        const float angle = i == 8 ? -0.6f : 0.12f + 0.003f * std::min(i / 4.0f, 1.0f);
+        expectNear(cam.forward(), {-std::sin(angle), std::cos(angle), 0}, 1e-6f);
+    }
 }
 
 // Seeking backwards (the inspector's seek, ou-game F9): restart() decodes again from frame 0, as a fresh player.

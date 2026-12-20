@@ -907,11 +907,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         int w = 0, hgt = 0;
         SDL_GetWindowSizeInPixels(v.window, &w, &hgt);
         const auto pose = player.camera();
-        render::Camera cam;
-        cam.position = pose.position;
-        cam.lookAt(pose.position + pose.forward);
-        cam.up = pose.up;
-        cam.verticalFovDeg = glm::degrees(pose.verticalFov(hgt > 0 ? float(w) / float(hgt) : 1.0f));
+        auto cam = cinematicCamera(pose, hgt > 0 ? float(w) / float(hgt) : 1.0f);
         cam.nearZ = kCinematicNearPlane;
         // The unit look at Lara's streamed position (0x5C7CA0 at the player instance, whose position 0x455104 takes from Lara's bone 0).
         // Without a Lara track the player instance stays where play left it.
