@@ -504,6 +504,44 @@ TEST(VehicleReal, FirstRideOverThePitByAutopilot) {
     EXPECT_LT(glm::length(game::vec2(w.player().state().pos) - game::vec2(69586, -55062)), 700); // checkpoint 6620
 }
 
+// ch16_tunnel_door takes the same ride, dismounts, slides the leaves apart and rides through.
+// Stay mounted instead: the chassis must meet the shut door before the shaft trigger.
+TEST(VehicleReal, ClosedTunnelDoorStopsTheBike) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w(loader(bf), "l3_main_bedroom", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.startChapter(5);
+    for (int i = 0; i < 180 && !w.ridden(); ++i) w.tick({});
+    ASSERT_TRUE(w.ridden());
+    std::ifstream route(OU_SOURCE_DIR "/tests/selftests/ch16_tunnel_door.json");
+    const auto scenario = nlohmann::json::parse(route);
+    std::string plan;
+    for (const auto& step : scenario.at("steps"))
+        if (step.at("step") == "ride_the_tunnel")
+            for (const auto& line : step.at("plan")) plan += line.get<std::string>() + "\n";
+    ASSERT_FALSE(plan.empty());
+    plan += "ride -34800 -14700 400 0.5 900 0.5\nride -33300 -14420 300 0.5 900 0.5\n";
+    auto pilot = app::Autopilot::parse(plan);
+    for (uint64_t i = 0; i < 100 * 60 && !pilot.done(); ++i) w.tick(pilot.step(i, w));
+    ASSERT_TRUE(pilot.done() && !pilot.failed()) << pilot.failure();
+    ASSERT_TRUE(w.ridden());
+    float farthest = w.player().state().pos.x;
+    ASSERT_GT(farthest, -33650);
+    ASSERT_LT(farthest, -33300);
+    game::Actions throttle;
+    throttle.move.y = 1;
+    for (int i = 0; i < 60; ++i) {
+        w.tick(throttle);
+        ASSERT_TRUE(w.ridden());
+        farthest = std::max(farthest, w.player().state().pos.x);
+    }
+    ASSERT_TRUE(w.uberJoint(7400, 1));
+    EXPECT_NEAR(w.uberJoint(7400, 1)->x, 0, 1);
+    EXPECT_GT(farthest, -33300); // reached the door
+    EXPECT_LT(farthest, -32883); // near face of the closed leaves
+}
+
 // l5_valgrind's 235_val_shaft (cinematic object 7403, started by plane 7472 behind the tunnel's Thor door) [O bytecode]:
 // its start handler (vt 58) asks larabase 54 whether she rode in on bike 7229 and remembers it; its end handler (vt 60)
 // then takes marker object 7404's transform (instance 4) and places the bike there (instance 26 on the bike), beside

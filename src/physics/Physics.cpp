@@ -683,7 +683,7 @@ struct Scene::Impl {
             const bool bikeA = a.GetObjectLayer() == kLayerVehicle;
             if (bikeA || b.GetObjectLayer() == kLayerVehicle) {
                 const auto layer = (bikeA ? b : a).GetObjectLayer();
-                if (layer == kLayerVehicleTerrain || layer == kLayerSolid || layer == kLayerPlate || layer == kLayerHeavy) {
+                if (layer == kLayerVehicleTerrain || layer == kLayerSolid || layer == kLayerPlate || layer == kLayerHeavy || layer == kLayerRail) {
                     const auto& bike = bikeA ? a : b;
                     const auto id = bikeA ? r.mSubShapeID1 : r.mSubShapeID2;
                     // Accept only this leaf: a chassis contact must not enable its siblings for the body pair.
@@ -792,6 +792,7 @@ struct Scene::Impl {
         pairs.EnableCollision(kLayerHeavy, kLayerHeavy), pairs.EnableCollision(kLayerHeavy, kLayerVehicle);
         pairs.EnableCollision(kLayerSolid, kLayerLoose), pairs.EnableCollision(kLayerLoose, kLayerLoose);
         pairs.EnableCollision(kLayerRail, kLayerLoose); // the guide itself intersects its surrounding masonry
+        pairs.EnableCollision(kLayerRail, kLayerVehicle);
         pairs.EnableCollision(kLayerSolid, kLayerVehicle), pairs.EnableCollision(kLayerLoose, kLayerVehicle);
         pairs.EnableCollision(kLayerNonVehicleTerrain, kLayerLoose), pairs.EnableCollision(kLayerNonVehicleTerrain, kLayerHeavy);
         pairs.EnableCollision(kLayerVehicleTerrain, kLayerVehicle);

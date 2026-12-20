@@ -9,6 +9,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 ## [0.83.1] - 2026-12-20
 
 - Jan Mayen: older chapter shortcuts now play the opening ride and start Lara on the tunnel bike. Existing mid-level saves keep their progress.
+- Both halves of the sliding door stop the motorcycle when shut. Open the door on foot before riding through.
 
 ## [0.83.0] - 2026-12-20
 

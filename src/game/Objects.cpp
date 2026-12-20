@@ -4392,9 +4392,15 @@ void World::stepPhysics(float dt) {
         syncGrappleLoads(*object, rt, *data->second);
         for (auto& [index, j] : rt.joints) {
             joints.push_back({key(uid, index), &j});
-            // The ring can collide with its sliding carrier before the rail is released.
-            if (j.counterweighted && !object->loose && index == uberModelJoint(uid)) {
-                loose.push_back({uid, objectPhysics(object->name), introModel(*object), key(uid, index)});
+            // Replacing the object's kinematic proxies removes both leaves of a linked sliding door.
+            // Give each slider its own section's collision, not just the one using model 0.
+            if (j.counterweighted && !object->loose) {
+                const auto main = uberModelJoint(uid);
+                if (main < 0) continue;
+                const auto section = data->second->joints[index].bodyB;
+                const auto* body = index == main ? objectPhysics(object->name) : uberSectionPhysics(*object, section);
+                if (!body || std::ranges::none_of(body->prims, &physics::Prim::solid)) continue;
+                loose.push_back({index == main ? uid : sectionId(uid, section), body, introModel(*object), key(uid, index)});
                 looseIds.insert(uid);
             }
         }
