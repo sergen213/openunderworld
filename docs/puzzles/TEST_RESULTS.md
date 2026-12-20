@@ -1,5 +1,16 @@
 # Puzzle test results
 
+## Mediterranean eye door in older saves · 0.82.1
+
+A yacht quicksave and the subsequent checkpoint 234 had saved the eye positions
+but not the visibility of the matching symbols or handles. Before repair, all
+three wheels drew every group. Diving from the same quicksave now shows three
+eyes, four dashes and two empty side sockets (`34/ce/b6`, top/right/left).
+The checkpoint shows just the right handle (`34/4e/b6`), with 971 installed
+in 232 and 970 still loose. OpenGL and Vulkan with full RT agreed on that
+checkpoint. `ProgressionReal.EyeDoorSolvedByItsHandles` also checks a save
+before the symbols appear, both insertions, the solved opening and re-entry.
+
 ## Mediterranean, chapel and Arctic controls · 0.82.0 development
 
 The side swim at the potion shelf passed 61 steps and 292 checks. The reverse

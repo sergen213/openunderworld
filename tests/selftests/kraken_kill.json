@@ -301,7 +301,8 @@
      "probe": "combat.has_target",
      "eq": false
     },
-    {"probe": "step.calls", "seq": ["62:54", "27:59"]}
+    {"probe": "step.calls", "seq": ["62:54", "27:59", "40:57", "33:83", "33:84", "40:61"]},
+    {"probe": "step.events", "seq": ["activate:l1_kraken_room/3477>40", "checkpoint:46>46", "cinematicend:40>40"]}
    ]
   },
   {
@@ -324,8 +325,7 @@
      "probe": "player.dead",
      "eq": false
     },
-    {"probe": "step.events", "seq": ["activate:l1_kraken_room/3477>40", "checkpoint:46>46", "cinematicend:40>40"]},
-    {"probe": "step.calls", "seq": ["33:84", "33:83"]}
+    {"probe": "world.checkpoint", "eq": 46}
    ]
   }
  ]

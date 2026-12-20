@@ -6,6 +6,12 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.82.1] - 2026-12-19
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- Mediterranean: older yacht saves and checkpoints now show the correct eyes and dashes on the underwater door. Each side handle appears only when inserted. No need to restart the chapter.
+
 ## [0.82.0] - 2026-12-17
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

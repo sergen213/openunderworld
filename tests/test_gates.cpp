@@ -5133,8 +5133,20 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
     std::vector<std::pair<int32_t, int16_t>> calls;
     w.script().onCall = [&](int32_t from, int32_t to, int16_t vt) { if (from == 231) calls.emplace_back(to, vt); };
     for (const int32_t uid : {231, 232, 233, 970, 971, 235}) ASSERT_TRUE(w.script().find(uid)) << uid;
+    // Older yacht saves kept the eye scripts, but not their per-instance draw masks.
+    const auto loadLegacyEyes = [&] {
+        auto slot = save::capture(w);
+        for (const char* key : {"231", "232", "233"}) slot.script.at(key).erase("hiddenGroups");
+        save::apply(save::parse(save::serialize(slot)), w);
+    };
     // Intro 230 waits a second before selecting among the coincident glyphs.
-    runInput(w, 62);
+    runInput(w, 20); // tick 50, including the 30 ticks in receptacleWorld
+    loadLegacyEyes();
+    EXPECT_EQ(w.script().find(231)->hiddenGroups, 0x7eu);
+    EXPECT_EQ(w.script().find(232)->hiddenGroups, 0xfeu);
+    EXPECT_EQ(w.script().find(233)->hiddenGroups, 0xfeu);
+    runInput(w, 42);
+    loadLegacyEyes();
     EXPECT_EQ(w.script().find(231)->hiddenGroups, 0x34u);
     EXPECT_EQ(w.script().find(232)->hiddenGroups, 0xceu);
     EXPECT_EQ(w.script().find(233)->hiddenGroups, 0xb6u);
@@ -5170,11 +5182,19 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
     for (int i = 0; i < 60; ++i) w.tick({});
     EXPECT_EQ(graphStateId(w, 232), 2);
     EXPECT_EQ(w.script().find(232)->script->fields[244], 1u) << "vt 20(2): the piece has its key";
+    loadLegacyEyes();
+    EXPECT_EQ(w.script().find(232)->hiddenGroups, 0x4eu);
+    EXPECT_EQ(w.script().find(233)->hiddenGroups, 0xb6u);
+    EXPECT_TRUE(w.script().find(970)->hidden);
+    EXPECT_FALSE(w.script().find(971)->hidden);
     // Second handle, from the mound, into the left piece.
     ASSERT_TRUE(interactFrom(w, engageSpots(bf, w, *w.script().find(971), 4), [&] { return w.heldPortable() == 971; }));
     ASSERT_TRUE(interactFrom(w, engageSpots(bf, w, *w.script().find(233), 5), [&] { return w.insertedIn(971) == 233; }));
     for (int i = 0; i < 60; ++i) w.tick({});
     EXPECT_EQ(graphStateId(w, 233), 2);
+    loadLegacyEyes();
+    EXPECT_EQ(w.script().find(232)->hiddenGroups, 0x4eu);
+    EXPECT_EQ(w.script().find(233)->hiddenGroups, 0x36u);
     // Top once, left once, right once: not yet; the right piece a second time: solved.
     ASSERT_TRUE(use(231));
     ASSERT_TRUE(use(233));
@@ -5225,6 +5245,9 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
             }
         }
     };
+    checkOpen();
+    loadLegacyEyes();
+    checkEyes();
     checkOpen();
     save::apply(save::parse(save::serialize(save::capture(w))), w);
     checkOpen();

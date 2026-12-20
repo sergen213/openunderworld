@@ -464,6 +464,16 @@ bool portableMeshRetired(const Object::Graph& g) {
     return graph->states[size_t(state)].flags & 1;
 }
 
+static void forUnitStickies(const vm::Instance& owner, auto visit) {
+    const auto& program = *owner.program;
+    for (auto* t = program.type(owner.typeId); t; t = program.type(t->superId))
+        for (const auto& m : t->members) {
+            if (!m.init || !uint16_t(*m.init)) continue;
+            const std::string_view type = program.nativeName(m.typeId);
+            if (type == "stickybool" || type == "stickyint" || type == "stickyfloat") visit(uint16_t(*m.init), m.offset);
+        }
+}
+
 void applyState(Object& o, const nlohmann::json* s) {
     o.state = 0, o.t = 0, o.inside = o.firstIn = false, o.offset = vec3(0);
     o.hidden = o.hiddenAtIntro, o.dead = o.interactionDisabled = false, o.engagement = -1, o.loose = false;
@@ -524,6 +534,17 @@ void applyState(Object& o, const nlohmann::json* s) {
                     if (!word && authoredQueryIndex(*o.script, offset) && !fields->contains(std::to_string(offset - 4))) continue;
                     o.script->fields[offset] = word;
                 }
+        // Pre-mask saves already ran the eye wheels' constructors. Rebuild their
+        // instance 61 calls from the saved glyphs (vt 54) and side handle, not
+        // the initial puzzle layout: the player may already have turned a wheel.
+        if (o.graph && o.graph->turnField && !s->contains("hiddenGroups")) {
+            forUnitStickies(*o.script, [&](uint16_t symbol, uint32_t offset) {
+                const auto it = o.script->fields.find(offset);
+                if (it == o.script->fields.end() || it->second) return;
+                if (symbol >= 6733 && symbol <= 6738) o.hiddenGroups |= 1u << (symbol - 6732);
+                if (symbol == 6749) o.hiddenGroups |= 0x80u;
+            });
+        }
         const auto strings = s->find("scriptStrings");
         if (strings != s->end() && strings->is_object())
             for (const auto& [key, value] : strings->items())
@@ -583,16 +604,6 @@ void Runtime::setBigfile(const cdc::BigfileSet* bigfile) {
 
 // Unit properties live in the global store under the unit and symbol (0x4B0D60/0x4B0DD0,
 // 0x4B1990, 0x4B1A60), not under the short-lived script uid or its member offsets.
-static void forUnitStickies(const vm::Instance& owner, auto visit) {
-    const auto& program = *owner.program;
-    for (auto* t = program.type(owner.typeId); t; t = program.type(t->superId))
-        for (const auto& m : t->members) {
-            if (!m.init || !uint16_t(*m.init)) continue;
-            const std::string_view type = program.nativeName(m.typeId);
-            if (type == "stickybool" || type == "stickyint" || type == "stickyfloat") visit(uint16_t(*m.init), m.offset);
-        }
-}
-
 static void restoreUnitStickies(vm::Instance& owner, nlohmann::json& stash) {
     const auto saved = stash.find("unit:" + owner.program->unit);
     forUnitStickies(owner, [&](uint16_t symbol, uint32_t offset) {
