@@ -169,6 +169,12 @@ TEST(Fx, EmitterFollowsItsTrackedOwner) {
     s.build(cam, 16.0f / 9, v, b);
     ASSERT_FALSE(v.empty());
     for (const auto& x : v) EXPECT_GT(x.pos[0], 4000.0f);
+    // Retarget the emitter, not the flame particles already in world space.
+    s.track(1, glm::translate(glm::mat4(1), glm::vec3(9000, 0, 0)), {});
+    for (int t = 0; t < 6; ++t) s.tick({});
+    s.build(cam, 16.0f / 9, v, b);
+    EXPECT_TRUE(std::ranges::any_of(v, [](const auto& x) { return x.pos[0] < 6000; }));
+    EXPECT_TRUE(std::ranges::any_of(v, [](const auto& x) { return x.pos[0] > 8000; }));
 }
 
 // def +0x05 & 1 (water rings): the sprite lies on the world XY plane (tru.exe 0x549500 FX_BuildFlatSpriteQuad), not facing the camera.
@@ -209,6 +215,30 @@ TEST(Fx, AnimEventsFilterByMaterialAndPlayLater) {
     s.tick({}); // tick 6 = frame 3
     EXPECT_EQ(s.emitterCount(), 2u);
     EXPECT_EQ(s.runEvents(o, ev, glm::mat4(1), 8, 1, 0, 1), 2); // material 1: unfiltered + its own
+}
+
+TEST(Fx, TrackedGlowFollowsSegmentUnlessFixed) {
+    auto o = std::make_shared<fx::ObjectFx>();
+    fx::GlowDef glow;
+    glow.width = glow.height = 10;
+    glow.colours = {0x80808080};
+    o->glows.push_back(glow);
+    glow.flags |= 0x20;
+    o->glows.push_back(glow);
+    fx::System s;
+    ASSERT_TRUE(s.runCommand(o, {6, 0, 1, 0}, glm::mat4(1), 9));
+    ASSERT_TRUE(s.runCommand(o, {6, 1, 1, 0}, glm::mat4(1), 9));
+    const glm::mat4 bones[]{glm::mat4(1), glm::translate(glm::mat4(1), glm::vec3(500, 0, 0))};
+    s.track(9, glm::translate(glm::mat4(1), glm::vec3(1000, 0, 0)), bones);
+    render::Camera cam;
+    cam.position = {-500, 0, 0};
+    s.tick(cam.position);
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 1.0f, v, b);
+    ASSERT_FALSE(v.empty());
+    EXPECT_TRUE(std::ranges::any_of(v, [](const auto& x) { return std::abs(x.pos[0]) < 1; }));
+    EXPECT_TRUE(std::ranges::any_of(v, [](const auto& x) { return std::abs(x.pos[0] - 1500) < 1; }));
 }
 
 // Class 2 glows: growth (end / start - 1) / life per frame, fade-out over the last frames, kGlowTexture without a
@@ -276,6 +306,23 @@ std::optional<fx::ObjectFx> load(const cdc::BigfileSet& bf, const std::string& n
 }
 } // namespace
 
+TEST(FxReal, FlameTrapStopsOnlyItsOwnJet) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    fx::Library lib(bf);
+    const auto trap = lib.get("ca_ei_flame_trap");
+    ASSERT_TRUE(trap && trap->clip("activate") && trap->clip("deactivate"));
+    fx::System s;
+    EXPECT_EQ(s.startBirth(trap, glm::mat4(1), 5871), 0);
+    for (int id : {5871, 5872})
+        ASSERT_EQ(s.runEvents(trap, *trap->clip("activate"), glm::mat4(1), id, 0, 0, 1), 5); // def 4 disabled
+    for (int t = 0; t < 30; ++t) s.tick({});
+    s.runEvents(trap, *trap->clip("deactivate"), glm::mat4(1), 5871, 0, 0, 1);
+    for (int t = 0; t < 60; ++t) s.tick({});
+    EXPECT_FALSE(s.hasOwner(5871));
+    EXPECT_TRUE(s.hasOwner(5872));
+}
+
 TEST(FxReal, TorchDefinitionsAndBirthEffects) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -295,6 +342,24 @@ TEST(FxReal, TorchDefinitionsAndBirthEffects) {
     EXPECT_EQ(s.startBirth(std::make_shared<fx::ObjectFx>(*t), glm::mat4(1), 1), 5);
     for (int k = 0; k < 120; ++k) s.tick({500, 0, 0});
     EXPECT_GT(s.particleCount(), 20u);
+}
+
+TEST(FxReal, ManorFireSurvivesNeighbourUnload) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    fx::Library lib(bf);
+    const auto sets = [&](const std::string& name) -> const auto& {
+        return lib.pointSets(cdc::parseDrm(std::move(*bf.read("pc-w\\" + name + ".drm"))), name);
+    };
+    const auto& bedroom = sets("l3_main_bedroom");
+    const auto& hall = sets("l3_bedroom_hall");
+    const auto fire = std::ranges::find(hall, 50099, &fx::PointSet::id);
+    ASSERT_NE(fire, hall.end());
+    fx::System s;
+    ASSERT_GT(s.startPointSet(*fire, glm::mat4(1), fire->owner), 0);
+    for (const auto& ps : bedroom) s.stopOwner(ps.owner);
+    for (int i = 0; i < 90; ++i) s.tick({-8600, -9000, 2300});
+    EXPECT_GT(s.particleCount(), 0u);
 }
 
 // Splash-edge emitters run between two HInfo markers (segment fields -7 / -8, shape 7) with velocity in marker 5's frame.
@@ -1857,13 +1922,19 @@ TEST(FxReal, MaterialFlamesReachTheRendererUnscaled) {
 // order, each back to front. The group is emitter +0x54 (0x543F70 FX_StartParticleEmitter, def +0x89 >> 2 & 3): mode 0 a new one per
 // emitter, mode 2 the shared group 0. Before, every sprite sorted by depth alone.
 TEST(Fx, ParticlesDrawGroupByGroupThenBackToFront) {
-    auto order = [](uint8_t mode) {
+    auto order = [](uint8_t mode, bool haze = false) {
         auto o = std::make_shared<fx::ObjectFx>();
         for (const uint32_t tex : {1001u, 1002u}) {
             auto d = flameDef();
             put<uint32_t>(d, 0x110, tex);
             d[0x89] = uint8_t(mode << 2);
             o->particles.push_back(fx::parseParticleDef(d));
+            if (haze && tex == 1002) {
+                auto& m = o->particles.back().materials.emplace_back();
+                m.texture = tex;
+                m.distort = true;
+                m.distortScale = 0.3f;
+            }
         }
         fx::System s;
         // Texture 1001 starts first, 600 units nearer the camera than 1002.
@@ -1882,6 +1953,8 @@ TEST(Fx, ParticlesDrawGroupByGroupThenBackToFront) {
     };
     EXPECT_EQ(order(0), (std::vector<uint32_t>{1001, 1002})); // own groups: the first emitter's, though nearer, draws first
     EXPECT_EQ(order(2), (std::vector<uint32_t>{1002, 1001})); // one shared group: back to front
+    // Haze uses the pre-particle background. Drawing it last would erase the nearer fire.
+    EXPECT_EQ(order(0, true), (std::vector<uint32_t>{1002, 1001}));
 }
 
 // ShaderLib 286 (material 4188, the 6x6 explosion atlas of fx_cine055_bullet_hits / fx_cine_explosion /

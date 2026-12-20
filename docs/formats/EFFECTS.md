@@ -198,6 +198,9 @@ shaders draw the sprite; we reduce the composite pixel shaders (disassembled) to
   float the shader multiplies with (`mad r.yz, n, c10x.s, screen uv`): lib 174 c100.x, 159/163 c101.z, 487/1624 c100.w,
   others c100.z (e.g. wp_handgun 2770 = 0.3). The shaders' small tint toward the vertex colour (c100.x/y overlay) is
   not reproduced. Back-buffer materials without a normal map (lib 16–18) only blend texture × colour: plain sprites.
+  Both native renderers read a single scene copy taken before particles. Draw refracting sprites first,
+  then fire and other sprites, retaining group and depth order within each pass. Otherwise the Manor's
+  heat haze replaces the stair fire with the bare background (`160_man_shot`, frame 281).
 - **Soft sprites** (global class 10 `DepthBufferTexture`: fire 651–653, steam 657–659 / 628–630): texture × colour,
   alpha × sat((scene view depth − sprite view depth − (1 − a)·c100.y) · s) with s = −(the negative MaterialParams
   entry), e.g. fx_fire 6603 (2, 0, −0.01): fades over 100 units. Blend from the material (5 additive).
@@ -231,9 +234,15 @@ Unit data (Level `+0x74` unitData) `+0x120` fxPointSets_120 u32 count, `+0x124` 
 object event list}`; the GenericFXObject (here fx_fire's 6702, its materials and textures) is bundled in the unit DRM.
 Records `cmd 3 (def, 1, 2)` run line emitters from point 0 (segment 1) to point 1 (segment 2); cmd 0xB starts a class-5
 screen filter ("Screen filters"). This is the burning-manor fire and heat haze of the prologue corridor (ours: `ou-game` starts
-every loaded unit's sets at birth, owner `0x40000000 | id` [I]; in tru.exe all 435 point-set emitter instances of l3_main_bedroom +
+each loaded set with a separate owner; in tru.exe all 435 point-set emitter instances of l3_main_bedroom +
 l3_bedroom_hall are live at every prologue spot measured, `wmem emitters`; the exe's starter is not traced). fx_fire's own flame
 defs are not in its birth list; it is the "Lara on fire" object (clips `fsfx_burn` / `fsfx_burst` = class-5 tints).
+
+The point-set ID alone cannot identify a live instance. Unloading the bedroom used to stop 238 of the
+258 main-hall sets with overlapping IDs. For object effects, `0x54112D` resolves markers against the
+current pose. The ship's barrels (1076) and the raised statue (5466) move the source of new flames, not
+the particles already in the air. `0x544893` copies the emitter ID; `0x52F58E` limits its remaining life
+when a matching stop arrives. This allows one fire jet to shut off while the next remains active.
 
 Compared 2026-10-29 with the original (`screens/fxref/fire_rubble_close.png`, Wine; our view `--level
 'pc-w\l3_main_bedroom.drm' --spawn -4263,1109,87,-90 --camera -4258,2364,661,-4263,0,300`: the original's prologue

@@ -256,6 +256,7 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     ParticleDef p;
     p.size0 = rd<float>(d, 0x00);
     p.flags4 = rd<uint8_t>(d, 0x04), p.flags5 = rd<uint8_t>(d, 0x05), p.mode = rd<int8_t>(d, 0x06);
+    p.id = rd<int8_t>(d, 0x72), p.stopTicks = rd<uint8_t>(d, 0x08);
     // Flat on the world XY plane (water rings): def +0x05 flags5 & 1 -> emitter +0x24 flags_24 & 1 -> particle +0x2C flags & 4 unless
     // def +0x14C flags14C & 2 (0x540B80 Fx_UpdateEmitters spawn) or mode 2; drawn by 0x54AEC0 FX_DrawParticleSprites -> 0x549500 FX_BuildFlatSpriteQuad as a horizontal quad.
     p.flat = (p.flags5 & 1) && !(rd<uint8_t>(d, 0x14C) & 2) && p.mode != 2;
@@ -892,8 +893,8 @@ bool System::runCommand(const std::shared_ptr<const ObjectFx>& fx, const Command
                 return false;
             }
         return false;
-    case 0x15: case 0x1A: stopId(owner, int16_t(c.a1), false); return false; // 0x53D070 FX_FadeOutPrimsById: prims with id a1 fade out
-    case 0x18: case 0x1B: stopId(owner, int16_t(c.a1), true); return false;  // 0x52F4D0 Fx_RemovePrimsById: removed
+    case 0x15: case 0x1A: stopId(owner, int16_t(c.a1), Stop::Fade); return false; // 0x53D070 FX_FadeOutPrimsById
+    case 0x18: case 0x1B: stopId(owner, int16_t(c.a1), Stop::Remove); return false; // 0x52F4D0 Fx_RemovePrimsById
     default: return false; // the other commands: docs/formats/EFFECTS.md "Commands"
     }
 }
@@ -929,14 +930,10 @@ int System::startBirth(const std::shared_ptr<const ObjectFx>& fx, const glm::mat
     return n;
 }
 
-bool System::startGlow(const std::shared_ptr<const ObjectFx>& fx, int def, const glm::mat4& world, int32_t owner,
-                       int16_t segment, std::span<const glm::mat4> bones) {
-    const GlowDef& d = fx->glows[size_t(def)];
-    if (d.kind != 1) return false;
-    auto at = [&](int16_t s) { return world * fx->frame(s, bones); };
-    Glow g;
-    g.fx = fx, g.def = &d, g.owner = owner;
-    const glm::mat4 m = at(segment ? segment : d.segment);
+void System::placeGlow(Glow& g, const glm::mat4& world, std::span<const glm::mat4> bones) {
+    const GlowDef& d = *g.def;
+    auto at = [&](int16_t s) { return world * g.fx->frame(s, bones); };
+    const glm::mat4 m = at(g.segment);
     g.pos = glm::vec3(m * glm::vec4(d.offset, 1));
     if (d.facingMode && d.facingMode != 4) { // 0x52F660 FX_GlowFacingFactor: axis of axisSegment, or axisSegment -> axisSegment2
         const glm::mat4 a = at(d.axisSegment);
@@ -945,6 +942,15 @@ bool System::startGlow(const std::shared_ptr<const ObjectFx>& fx, int def, const
         else g.axis = glm::vec3(at(d.axisSegment2)[3]) - g.axisFrom;
         if (glm::dot(g.axis, g.axis) > 0) g.axis = glm::normalize(g.axis);
     }
+}
+
+bool System::startGlow(const std::shared_ptr<const ObjectFx>& fx, int def, const glm::mat4& world, int32_t owner,
+                       int16_t segment, std::span<const glm::mat4> bones) {
+    const GlowDef& d = fx->glows[size_t(def)];
+    if (d.kind != 1) return false;
+    Glow g;
+    g.fx = fx, g.def = &d, g.owner = owner, g.segment = segment ? segment : d.segment;
+    placeGlow(g, world, bones);
     g.period = d.period;
     if (d.lifeVar) g.period = int16_t(std::max(1, int(d.period) + int(rand15() % (2u * d.lifeVar + 1u)) - d.lifeVar));
     if (d.flags & 0x10) g.phase = uint16_t(rand15() & 0xFFF);
@@ -974,13 +980,21 @@ bool System::startLight(const std::shared_ptr<const ObjectFx>& fx, int def, cons
     return true;
 }
 
-void System::stopId(int32_t owner, int id, bool now) {
+void System::stopId(int32_t owner, int id, Stop mode) {
+    const bool now = mode == Stop::Remove;
     // 0x52F4D0 Fx_RemovePrimsById marks every prim of the owner dead, emitters and particle chains (type 0x87) included: 030_med_yacht's frame-350
     // `0x18 0xFFFF` on 1808 ends fx_cine_ship_funnel's plume.
-    // shortcut: emitters / particles carry no prim id here, so only a remove-all (id < 0) takes them; per-id removal would need the def's id.
-    if (now && id < 0) {
-        std::erase_if(emitters_, [&](const Emitter& e) { return e.owner == owner; });
-        std::erase_if(particles_, [&](const Particle& p) { return p.owner == owner; });
+    const auto matches = [&](const auto& p) { return p.owner == owner && (id < 0 || (p.def->id & 0xFFF) == id); };
+    if (now) {
+        std::erase_if(emitters_, matches);
+        std::erase_if(particles_, matches);
+    } else {
+        // 0x53D0B9 -> 0x52F58E: stop spawning, or shorten to the authored tail.
+        // Already emitted particles live out their own lifetimes.
+        for (auto& e : emitters_) if (matches(e)) {
+            if (mode == Stop::Unload || !e.def->stopTicks) e.stopped = true;
+            else if (e.ticksLeft < 0 || e.ticksLeft > e.def->stopTicks) e.ticksLeft = e.def->stopTicks;
+        }
     }
     for (auto& g : glows_)
         if (g.owner == owner && (id < 0 || g.def->id == id) && g.fadeOut < 0) g.fadeOut = now ? 0 : 2 * g.def->fadeOut;
@@ -1125,9 +1139,7 @@ void System::moveOwner(int32_t owner, const glm::vec3& delta) {
 
 void System::stopOwner(int32_t owner) {
     if (ownerStopped) ownerStopped(owner);
-    for (auto& e : emitters_)
-        if (e.owner == owner) e.stopped = true;
-    stopId(owner, -1, false);
+    stopId(owner, -1, Stop::Unload);
     fades_.erase(owner); // the instance is gone
 }
 
@@ -1345,6 +1357,9 @@ void System::tick(const glm::vec3& camera) {
     }
     particleEvents_.clear();
     for (auto& g : glows_) { // 0x535FA0: age, spin, growth, life; 0x536280 FX_DrawGlow: texture-list step every texRate frames
+        if (!(g.def->flags & 0x20))
+            if (const auto pose = poses_.find(g.owner); pose != poses_.end())
+                placeGlow(g, pose->second.world, pose->second.bones);
         ++g.age, g.rot += g.spin, g.scaleW += g.growW, g.scaleH += g.growH;
         if (g.left > 0) --g.left;
         if (g.fadeOut > 0) --g.fadeOut;
@@ -1428,6 +1443,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
                     const ParticleMaterial* mat = nullptr; const glm::vec3* lights = nullptr; // ParticleDef::lights
                     bool quad = false; glm::vec3 q[4]{}; uint32_t corner[4]{}; // quad: world corners + colours (ribbons, bolts)
                     bool flat = false;   // lying on the world XY plane (ParticleDef::flat)
+                    bool refracts = false;
                     uint16_t group = 0; }; // particle draw-sort group (Particle::sortGroup); glows, ribbons and bolts 0 [I]
     std::vector<Sprite> sprites;
     sprites.reserve(particles_.size());
@@ -1511,6 +1527,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         };
         if (!d.materials.empty()) { // material path: the material's blend, texture and screen reads; atlas UVs as below
             sp.mat = &d.materials[d.materials.size() > 1 ? frameOf(d.materials.size()) : 0], sp.lights = d.lights;
+            sp.refracts = sp.mat->distort && sp.mat->distortScale > 0;
             if (!sp.mat->vertexColour) sp.rgba = 0x80808080u; // 0x80 = 1.0 under the sprite shader's MODULATE2X: texture as is
             else if (!sp.mat->lit) sp.rgba = materialSpriteColour(sp.rgba);
             sp.tex = sp.mat->texture;
@@ -1625,6 +1642,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         sp.depth = glm::dot(mid - camera.position, fwd);
         if (sp.depth < 16.0f) continue;
         sp.mat = d.material ? &*d.material : nullptr;
+        sp.refracts = sp.mat && sp.mat->distort && sp.mat->distortScale > 0;
         sp.tex = sp.mat ? sp.mat->texture : d.texture ? d.texture : kRibbonTexture;
         const bool alpha = sp.mat ? (sp.mat->distort || !sp.mat->additive) : d.alphaBlend;
         sp.blend = uint8_t(alpha ? Blend::Alpha : Blend::Additive);
@@ -1699,8 +1717,13 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
     }
     // 0x52B000 queues one key per particle, (particle +0x0C group << 16) | (0xFFFF - (view z + bias) / 2), sorted ascending by
     // 0x54BEB0 and drawn in that order by 0x54BAB0 / 0x54AEC0: group by group (lowest first), each back to front.
-    std::stable_sort(sprites.begin(), sprites.end(),
-                     [](const Sprite& a, const Sprite& b) { return a.group != b.group ? a.group < b.group : a.depth > b.depth; });
+    // Both backends snapshot scene colour once, before FX. Composite refraction against that
+    // background first: a later heat-haze quad would paste the original background over flames
+    // already drawn (Manor staircase). Keep the authored order within each pass.
+    std::stable_sort(sprites.begin(), sprites.end(), [](const Sprite& a, const Sprite& b) {
+        if (a.refracts != b.refracts) return a.refracts;
+        return a.group != b.group ? a.group < b.group : a.depth > b.depth;
+    });
     vertices.reserve(sprites.size() * 6);
     for (const auto& s : sprites) {
         const float cs = std::cos(s.rot), sn = std::sin(s.rot);
@@ -2002,6 +2025,9 @@ const std::vector<PointSet>& Library::pointSets(const cdc::Drm& unit, const std:
     if (const auto it = pointSets_.find(unitName); it != pointSets_.end()) return it->second;
     auto& sets = pointSets_[unitName];
     sets = parsePointSets(unit, warnings);
+    // 0x53F200 creates an instance per set. Streaming out the bedroom must not
+    // extinguish the adjoining hall's fire with the same authored id (e.g. 50099).
+    for (auto& s : sets) s.owner = nextPointOwner_++;
     std::set<const ObjectFx*> seen;
     for (const auto& s : sets)
         if (seen.insert(s.fx.get()).second) {

@@ -6,6 +6,14 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.82.3] - 2026-12-20
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- Manor fires now stay lit when you leave the next room. Heat haze no longer paints over flames on the stairs in gameplay or cutscenes.
+- The ship’s burning barrels and Mexico’s raised braziers carry their flames with them. Scripted flame jets stop independently.
+- Revisiting the solved Mediterranean eye door no longer replays its opening sounds.
+
 ## [0.82.2] - 2026-12-20
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

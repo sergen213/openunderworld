@@ -1581,9 +1581,14 @@ struct EffectsView {
             if (!fx->fades.empty()) intros[in.uniqueId] = {fx, m};
             if (std::any_of(fx->events.begin(), fx->events.end(), [](const auto& e) { return e.event == 0x2E; }))
                 rainIntros[u.data.name].emplace_back(fx, m, in.uniqueId);
-            if (library->flags(n->second) & ou::fx::kObjectNoBirthEffects) return;
-            if (!system.slotSound && !fx->soundSlots.empty()) unheard.push_back({fx, m, in.uniqueId});
-            if (system.startBirth(fx, m, in.uniqueId) || !fx->soundSlots.empty()) unitOwners[u.data.name].push_back(in.uniqueId);
+            // Clip-only emitters (the ship's burning barrels) must also stop on stream-out.
+            bool owns = false;
+            if (!(library->flags(n->second) & ou::fx::kObjectNoBirthEffects)) {
+                if (!system.slotSound && !fx->soundSlots.empty()) unheard.push_back({fx, m, in.uniqueId});
+                owns = system.startBirth(fx, m, in.uniqueId) || !fx->soundSlots.empty();
+            }
+            if (owns || (!fx->clips.empty() && (!fx->particles.empty() || !fx->glows.empty())))
+                unitOwners[u.data.name].push_back(in.uniqueId);
         };
         for (const auto& u : w.units()) {
             if (unitOwners.contains(u.data.name) || !u.data.drm) continue;
@@ -1597,11 +1602,8 @@ struct EffectsView {
             for (const auto& b : u.data.births) // the treasures in its reward urns: there once an urn broke
                 if (!w.introduced(b.intro.uniqueId)) dormantIntros[b.intro.uniqueId] = {u.data.name, b.intro};
                 else start(u, b.intro);
-            // Unit FX point sets (fires, heat haze without an object): owners 0x40000000 | set id [I: ids beside intros'].
-            for (const auto& ps : library->pointSets(*u.data.drm, u.data.name, &warnings)) {
-                const int32_t owner = 0x40000000 | ps.id;
-                if (system.startPointSet(ps, glm::translate(glm::mat4(1), u.offset), owner)) owners.push_back(owner);
-            }
+            for (const auto& ps : library->pointSets(*u.data.drm, u.data.name, &warnings))
+                if (system.startPointSet(ps, glm::translate(glm::mat4(1), u.offset), ps.owner)) owners.push_back(ps.owner);
         }
         // Dormant intros a script has born since (a scene rebuild follows each birth: visibilityVersion).
         for (auto it = dormantIntros.begin(); it != dormantIntros.end();) {
@@ -1691,7 +1693,8 @@ struct EffectsView {
     unsigned long long logTick = 0; // OU_ANIM_EVENTS log: the tick events() runs for
     void clipEvents(const std::shared_ptr<const ou::fx::ObjectFx>& fx, const std::string& clip, const std::string& prevClip,
                     double prevT, double t, double duration, uint8_t mat, const glm::mat4& world,
-                    const std::function<std::vector<glm::mat4>()>& bones, int32_t owner = -1, std::optional<double> start = {}) {
+                    const std::function<std::vector<glm::mat4>()>& bones, int32_t owner = -1, std::optional<double> start = {},
+                    std::optional<double> advanceFrom = {}) {
         const auto* ev = fx ? fx->clip(clip) : nullptr;
         std::vector<glm::mat4> b;
         if (clip != prevClip) {
@@ -1701,7 +1704,7 @@ struct EffectsView {
             variant(fx, clip, 1, mat, world, b, bones, owner);
         }
         if (!ev) return;
-        const auto spans = ou::fx::clipEventSpans(prevT, t, duration, clip == prevClip, start);
+        const auto spans = ou::fx::clipEventSpans(advanceFrom.value_or(prevT), t, duration, advanceFrom || clip == prevClip, start);
         static const bool logEvents = std::getenv("OU_ANIM_EVENTS") != nullptr;
         if (logEvents && owner == kLaraOwner)
             for (const auto& [a, z] : spans)
@@ -1836,12 +1839,19 @@ struct EffectsView {
             const auto last = objectClipAt.find(key);
             seen[key] = {oc.object, oc.clip, oc.t, oc.model};
             if (!fx) continue;
-            std::vector<glm::mat4> pose;
-            if (follows(fx)) pose = w.objectBones(oc.uid, oc.section), system.track(oc.uid, oc.model, pose);
             const bool had = last != objectClipAt.end();
+            // 0x54112D: re-read a moving emitter's marker. A held graph pose needs no
+            // resampling. Uber sections share an intro id, not a single bone palette.
+            const bool movingFx = oc.section < 0 && system.visuals && (!fx->particles.empty() || !fx->glows.empty()) &&
+                                  (!had || last->second.t != oc.t || last->second.clip != oc.clip || last->second.model != oc.model);
+            std::vector<glm::mat4> pose;
+            if (follows(fx) || (movingFx && system.hasOwner(oc.uid))) {
+                pose = w.objectBones(oc.uid, oc.section);
+                system.track(oc.uid, oc.model, pose);
+            }
             clipEvents(fx, oc.clip, had ? last->second.clip : std::string(), had ? last->second.t : 0.0, oc.t,
                        oc.loop ? std::max(oc.duration, 1e-3) : 1e9, 0, oc.model,
-                       [&] { return pose.empty() ? w.objectBones(oc.uid, oc.section) : pose; }, oc.uid);
+                       [&] { return pose.empty() ? w.objectBones(oc.uid, oc.section) : std::move(pose); }, oc.uid, {}, oc.advanceFrom);
         }
         for (const auto& [key, l] : objectClipAt) // clips that ended: their variant-2 records (0x43C9C0 AnimInstance_StartClip on the next clip)
             if (!seen.contains(key)) {

@@ -476,6 +476,7 @@ public:
     // object clips advance by the scaled tick [I: tru.exe's clock update 0x4A3960 takes the caller's dt; the
     // adrenaline trackers' 0.15 s fail clocks last ~10 s at their 0.0148 scale only on scaled time].
     void setTimeScale(float scale) { dt_ = scale / 60.0; }
+    double tickSeconds() const { return dt_; }
     // The spline camera finished (0x5E2CA0 AutoSplineCamera_NotifyDone -> 0x77A3D0 NsDispatcherList_NotifyCameraSplineDone): every dispatcher (NsDispatcherBase, bind 0x7B3E60 NsDispatcherBase_ScriptType::Bind) runs
     // its prototype-7 slot with the cameraspline value.
     void cameraSplineDone(uint32_t value);

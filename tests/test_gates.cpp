@@ -2001,6 +2001,38 @@ TEST(ProgressionReal, AndamanCrateReleasesCollisionAfterTheScriptedDelay) {
     EXPECT_EQ(w.enemies().serialize().at("disabledCover"), nlohmann::json(expected));
 }
 
+// 0x54112D looks up the marker on the current pose. These fires travel over 7000 units
+// from bind, one on a rider of the rolling corridor, one on the rising temple statue.
+TEST(ProgressionReal, FireMarkersRideAnimatedObjects) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    fx::Library library(bf);
+    struct Scene { const char* unit; int uid, ticks, marker; const char* clip; vec3 target; };
+    for (const Scene& scene : {Scene{"l1_ship_sinking_hall", 1076, 120, -3, "fallingbarrels", {-6335, -4644, 216}},
+                               Scene{"l4_ballcourt", 5466, 701, -1, "initialraise", {-5702, 15780, 6443}}}) {
+        SCOPED_TRACE(scene.unit);
+        game::World w(game::UnitLoader([&](const std::string& n) { return game::loadUnitData(bf, n); }), scene.unit, anims);
+        w.script().setBigfile(&bf);
+        w.tick({});
+        w.script().call(scene.uid, 54);
+        for (int i = 0; i < scene.ticks; ++i) w.tickWhileCinematicPlays();
+        const auto check = [&] {
+            const auto clips = w.objectClips();
+            const auto it = std::ranges::find(clips, scene.uid, &game::World::ObjectClip::uid);
+            ASSERT_NE(it, clips.end());
+            ASSERT_EQ(it->clip, scene.clip);
+            const auto f = library.get(it->object);
+            ASSERT_TRUE(f);
+            const auto frame = it->model * f->frame(scene.marker, w.objectBones(scene.uid));
+            EXPECT_LT(glm::distance(vec3(frame[3]), scene.target), 2.0f);
+        };
+        check();
+        save::apply(save::parse(save::serialize(save::capture(w))), w);
+        check();
+    }
+}
+
 // l4_ballcourt Xibalba exit switch 5469 reopens the temple (docs/formats/ANIMGRAPH.md): its vt 55 calls the temple
 // reveal 5464's vt 54 "ReopenFromXibalba": modifiable 7 enters state 3 (BothSidesOpen), the 0x20000 stimulus starts
 // transition 4 (TimerA) -> state 5, whose 300-frame timer plays TimerB -> 6 -> TimerB_Done -> 7. The switch is locked
@@ -5215,7 +5247,31 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
     EXPECT_LT(glm::distance(vec3(moving->front()[2]), expected[2]), 0.001f);
     save::apply(save::parse(save::serialize(save::capture(w))), w);
     EXPECT_EQ(w.script().pose(*w.script().find(232)), moving);
-    for (int i = 0; i < 1200; ++i) w.tick({});
+    // The side wheels retain their last turn. The centre's one-frame open pose has
+    // the full opening's event list; only the actual opening reaches those frames.
+    fx::Library library(bf);
+    fx::System effects;
+    std::vector<int> sounds;
+    int slots = 0;
+    effects.sound = [&](const auto&, const fx::Event& e, vec3, uint8_t) { sounds.push_back(e.frame); };
+    effects.slotSound = [&](const auto&, uint8_t, uint8_t, int32_t, vec3, uint8_t) { ++slots; };
+    const auto listen = [&] {
+        for (const auto& c : w.objectClips()) {
+            if (c.uid < 231 || c.uid > 233) continue;
+            const auto fx = library.get(c.object);
+            ASSERT_TRUE(fx);
+            ASSERT_TRUE(c.advanceFrom);
+            if (const auto* events = fx->clip(c.clip))
+                for (const auto& [a, z] : ou::fx::clipEventSpans(*c.advanceFrom, c.t, 1e9, true, {}))
+                    effects.runEvents(fx, *events, c.model, c.uid, 0, a, z);
+        }
+    };
+    for (int i = 0; i < 1200; ++i) {
+        w.tick({});
+        listen();
+    }
+    EXPECT_EQ(sounds, (std::vector<int>{100, 110, 35, 53, 60, 63, 67, 70, 75, 85, 145, 146, 147, 321, 338}));
+    EXPECT_EQ(slots, 11); // three stops after the saved turn's frame 90, four starts and four stops on the opening
     EXPECT_TRUE(solved()) << "centre vt 61 -> vt 62 \"Eye Puzzle Solved\"";
     EXPECT_EQ(graphStateId(w, 231), 2) << "opened (modifiable 4 (2): the opening transition, opened_idle)";
     const auto checkEyes = [&] {
@@ -5269,9 +5325,20 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
     auto& scripts = w.script();
     scripts.setUnits({});
     scripts.setUnits({{"l1_seafloor", seafloor, {}}});
-    for (int i = 0; i < 90; ++i) scripts.tick({});
+    sounds.clear();
+    slots = 0;
+    for (int i = 0; i < 90; ++i) {
+        scripts.tick({});
+        listen();
+    }
     EXPECT_EQ(graphStateId(w, 231), 3); // solved constructor: opened_idle
     checkEyes();
+    for (int i = 90; i < 700; ++i) { // past the last opening sound at frame 338
+        scripts.tick({});
+        listen();
+    }
+    EXPECT_EQ(sounds, std::vector<int>{});
+    EXPECT_EQ(slots, 0);
 }
 
 // Research: placed solid objects Lara's collision does not meet (no ObjectBase oflags bit 0x08: collision::kLaraMask,

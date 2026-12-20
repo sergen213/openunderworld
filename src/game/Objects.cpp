@@ -2087,9 +2087,21 @@ std::vector<World::ObjectClip> World::objectClips() const {
                 out.push_back({o.uid, o.name, rt->second.anims->names[size_t(s.clip)], s.clipTime, d, s.loop,
                                introModel(o) * uberSectionBody(o.uid, int32_t(i)).value_or(glm::mat4(1)), int(i)});
             }
-        } else if (const auto& g = o.graph; g && g->clip >= 0 && size_t(g->clip) < g->set->names.size()) // anim-graph state /
-            out.push_back({o.uid, o.name, g->set->names[size_t(g->clip)], g->t,           // transition clips (fixtures' on / off)
-                           g->set->clips[size_t(g->clip)].durationSeconds(), g->loop, introModel(o)});
+        } else if (const auto& g = o.graph; g && g->clip >= 0 && size_t(g->clip) < g->set->names.size()) {
+            const double d = g->set->clips[size_t(g->clip)].durationSeconds();
+            // The graph clock keeps running on a held pose. The PC layer stops (0x43D2CE, 0x43CC4F);
+            // restoring it must not play the elapsed part of the clip or records past its end.
+            // A rider's body is its host marker in intro space (poseAnchored). Apply it once,
+            // outside its own animation, just as Runtime::pose does for the rendered mesh.
+            glm::mat4 model = introModel(o);
+            if (o.body != glm::mat4(1)) model *= o.body;
+            model[3] += glm::vec4(o.offset, 0);
+            auto& clip = out.emplace_back(o.uid, o.name, g->set->names[size_t(g->clip)], g->t, d, g->loop, model);
+            if (!g->loop) {
+                clip.advanceFrom = std::clamp(g->t - script_.tickSeconds(), 0.0, d);
+                clip.t = std::min(g->t, d);
+            }
+        }
     }
     return out;
 }
@@ -2097,7 +2109,15 @@ std::vector<World::ObjectClip> World::objectClips() const {
 std::vector<glm::mat4> World::objectBones(int32_t uid, int section) const {
     if (section >= 0) return uberSectionMatrices(uid, section).second;
     const auto* o = script_.find(uid);
-    if (!o || !o->skeleton) return {};
+    if (!o) return {};
+    if (const auto& g = o->graph; g && g->clip >= 0 && size_t(g->clip) < g->set->clips.size()) {
+        const auto& clip = g->set->clips[size_t(g->clip)];
+        // A non-rider's rigid simulation replaces its clip (Runtime::pose).
+        if (!clip.keyCount || ((o->body != glm::mat4(1) || o->offset != vec3(0)) && !script_.anchor(uid))) return {};
+        const auto& sk = *g->set->skeleton;
+        return anim::worldMatrices(sk, anim::sample(clip, sk, g->t, g->loop));
+    }
+    if (!o->skeleton) return {};
     const anim::Clip* clip = o->state == 0 ? o->rest.get() : o->clips ? &(*o->clips)[o->state == 1 ? 0 : 1] : nullptr;
     if (!clip) return {};
     return anim::worldMatrices(*o->skeleton, anim::sample(*clip, *o->skeleton, o->state == 0 ? 0.0 : o->t, o->state == 2));

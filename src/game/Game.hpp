@@ -1600,10 +1600,10 @@ public:
         bool loop = false;
         glm::mat4 model{1};       // intro frame
         int section = -1;         // the uber section playing it, -1 not an uber section
+        std::optional<double> advanceFrom = {}; // non-looping graph clip's own cursor before this tick, even on restore
     };
     std::vector<ObjectClip> objectClips() const;
-    // Posed segment frames (object frame) of a switch / door at its clip time, or of uber section `section`'s
-    // skeleton at its clip; empty = bind pose.
+    // Posed segment frames (object frame) of an animation graph, switch / door or uber section; empty = bind pose.
     std::vector<glm::mat4> objectBones(int32_t uid, int section = -1) const;
     // Uber objects whose model-0 section was removed (action 28: broken urns, exploded barrels); drawn no more.
     std::set<int32_t> removedObjects() const;

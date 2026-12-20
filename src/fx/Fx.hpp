@@ -59,6 +59,8 @@ struct ParticleDef {
     float size0 = 0;
     uint8_t flags4 = 0, flags5 = 0;
     int8_t mode = 0;                       // +0x06: 0 free particles, 1 attached, 2 one persistent particle
+    int8_t id = 0;                         // +0x72: prim id for stop commands (0x544893)
+    uint8_t stopTicks = 0;                 // +0x08: remaining emitter lifetime on fade (0x544B8D, 0x52F58E)
     bool flat = false;                     // drawn lying on the world XY plane, not facing the camera (parseParticleDef)
     bool facesVelocity = false;            // drawn as a world quad square to its velocity, not facing the camera (parseParticleDef)
     int16_t segment = 0, segment2 = kNoSegment;
@@ -393,6 +395,7 @@ struct PointSet {
     std::vector<Event> events;          // +0x58 list
     std::vector<glm::mat4> segments;    // 0 = the points' mean (0x53F430 FX_StartPointSets), then the +0x64 points (0x50 bytes, matrix first)
     float distance = 0;                 // +0x5C [U: cull distance]
+    int32_t owner = 0;                  // Library's instance handle: +0x44 ids repeat across and even within units
 };
 std::vector<PointSet> parsePointSets(const cdc::Drm& unit, std::vector<std::string>* warnings = nullptr);
 // An event list placed without points (DTP: u32 GenericFXObject DTP id, then event records; the unit's under-water
@@ -453,8 +456,8 @@ public:
     // `target`: the shot's end, the position of segment -100 (lightning tracers: wp_* `fire` class 3 records) [I].
     void play(std::shared_ptr<const ObjectFx> fx, const std::vector<Event>& events, const glm::mat4& world, int32_t owner,
               uint8_t material, std::optional<glm::vec3> target = std::nullopt);
-    // Current pose of an animated owner (Lara, enemies, script objects) for this tick: ribbons (class 1) and lightning
-    // (class 3) follow their owner's segments. Poses are dropped after tick(); a ribbon whose owner is not tracked
+    // Current pose of an animated owner (Lara, enemies, script objects) for this tick: emitters, attached particles,
+    // glows, ribbons and lightning follow its segments. Poses are dropped after tick(); a ribbon whose owner is not tracked
     // stops adding quads (its quads fade on).
     void track(int32_t owner, const glm::mat4& world, std::span<const glm::mat4> bones);
     std::function<void(const ObjectFx&, const Event&, glm::vec3 position, uint8_t material)> sound;
@@ -557,7 +560,7 @@ private:
         int32_t owner = 0, age = 0, left = -1; // ticks; left -1 forever
         int32_t fadeOut = -1;                // ticks left of a stop fade (-1 not stopping)
         float scaleW = 1, scaleH = 1, growW = 0, growH = 0, rot = 0, spin = 0;
-        int16_t period = 30;
+        int16_t period = 30, segment = 0;
         uint16_t phase = 0, frame = 0;
     };
     struct FxLight {
@@ -567,11 +570,13 @@ private:
         int32_t owner = 0, age = 0, life = -1; // ticks, -1 forever
         int32_t fadeOut = -1;
     };
+    static void placeGlow(Glow& g, const glm::mat4& world, std::span<const glm::mat4> bones);
     bool startGlow(const std::shared_ptr<const ObjectFx>& fx, int def, const glm::mat4& world, int32_t owner,
                    int16_t segment, std::span<const glm::mat4> bones);
     bool startLight(const std::shared_ptr<const ObjectFx>& fx, int def, const glm::mat4& world, int32_t owner,
                     int16_t segment, std::span<const glm::mat4> bones);
-    void stopId(int32_t owner, int id, bool now); // commands 0x15 / 0x1A (fade) and 0x18 / 0x1B (now); id < 0 all
+    enum class Stop { Fade, Remove, Unload };
+    void stopId(int32_t owner, int id, Stop mode); // id < 0 all
     struct Filter {
         std::shared_ptr<const ObjectFx> fx;
         const FilterDef* def = nullptr;
@@ -723,6 +728,7 @@ private:
     const cdc::BigfileSet& bigfile_;
     std::map<std::string, Entry> objects_;
     std::map<std::string, std::vector<PointSet>> pointSets_;
+    int32_t nextPointOwner_ = 0x40000000; // separate from intro ids and particle instances (0x60000000)
     std::map<std::pair<std::string, uint32_t>, std::optional<PointSet>> lists_;
     std::vector<scene::TextureData> textures_;
     std::set<uint32_t> textureIds_;
