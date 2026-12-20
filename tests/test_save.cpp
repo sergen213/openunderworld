@@ -2937,6 +2937,35 @@ TEST(StreamReal, ChapterStartIntros) {
     EXPECT_EQ(w.wetness().region[6], 0.0f); // dry on deck (her sea ticks are behind the black fade)
 }
 
+TEST(StreamReal, LegacyChapterStartHandsOffToTheTunnelOnce) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l3_main_bedroom", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    std::vector<std::string> played;
+    w.onCinematic = [&](const std::string& n, bool) { played.push_back(n); };
+    // The old chapter shortcut saved the idle player intro, not the pending chapter-start message.
+    auto slot = save::parse(withHeader(2, R"({"chapter":5,"unit":"l5_startsnow","ticks":6,"script":{},"checkpoint":null,
+        "player":{"state":"idle","pos":[712.66687,12055.27246,-640.73303],"yaw":-1.613584}})"));
+    save::apply(slot, w);
+    for (int i = 0; i < 15; ++i) w.tick({});
+    EXPECT_EQ(played, std::vector<std::string>{"230_val_intro"});
+    save::apply(save::parse(save::serialize(save::capture(w))), w); // the pending mount must resume, not replay
+    for (int i = 0; i < 60; ++i) w.tick({});
+    ASSERT_TRUE(w.ridden());
+    EXPECT_EQ(w.ridden()->uid, 7229);
+    EXPECT_EQ(w.currentUnit().data.name, "l5_valgrind_tunnel");
+    EXPECT_EQ(played.size(), 1u);
+
+    slot.player.pos.x -= 500; // a live legacy save elsewhere in the same unit
+    save::apply(slot, w);
+    for (int i = 0; i < 60; ++i) w.tick({});
+    EXPECT_EQ(w.currentUnit().data.name, "l5_startsnow");
+    EXPECT_FALSE(w.ridden());
+    EXPECT_EQ(played.size(), 1u);
+}
+
 // l1_seatop's cinematic_object 997 hides ms_uo_yacht 998 for 030_med_yacht (start handler, tru.exe: SetHidden(1) on its instanceref) and shows it again at
 // the end: the cutscene's own co_yacht, 5340 units away, is the one on screen, not two yachts. `--cine` starts it the same way (World::beginCinematic).
 TEST(StreamReal, LevelYachtIsHiddenWhileTheOpeningCutscenePlays) {

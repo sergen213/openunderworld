@@ -575,6 +575,15 @@ static void restoreWorld(const SaveGame& save, game::World& world) {
     // The maximum follows the relics among `collected` (World::maxHealth); a save without health loads at full.
     world.syncMaxHealth();
     world.setHealth(save.health ? *save.health : world.health().max());
+
+    // Old chapter shortcuts could save the player intro without the chapter message. Let the unit script
+    // run its own handoff. Never restart an in-progress script, a checkpoint, or a live save away from the intro.
+    if (save.runtime.is_null() && save.script.empty() && !save.checkpoint && save.checkpointSave.is_null() &&
+        !save.treasureHunt && save.player.state == game::State::Idle && game::chapterIndex(save.unit) == save.chapter) {
+        const auto& spawn = world.currentUnit().data.spawn;
+        if (spawn && spawn->fromIntro && glm::distance(save.player.pos, spawn->pos) < 0.01f)
+            world.announceChapter();
+    }
 }
 
 std::string serialize(const SaveGame& save) {

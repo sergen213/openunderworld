@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.83.1] - 2026-12-20
+
+- Jan Mayen: older chapter shortcuts now play the opening ride and start Lara on the tunnel bike. Existing mid-level saves keep their progress.
+
 ## [0.83.0] - 2026-12-20
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
