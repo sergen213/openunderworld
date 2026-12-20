@@ -698,7 +698,8 @@ TEST(ClimbFrameRate, PoleFlingToTheNextPole) {
     };
     const Routes r(make, script, 6 * 60);
     EXPECT_EQ(r.ref().end().state, State::PoleHang);
-    EXPECT_GT(r.ref().starts("hpole_perp_fling") + r.ref().starts("hpole_para_fling"), 0) << "the fling";
+    EXPECT_EQ(r.ref().starts("HPole_JumpToHPole1"), 1);
+    EXPECT_EQ(r.ref().starts("ng_inair_hpoleflip_stage1"), 1);
     expectSame(r, 30);
 }
 

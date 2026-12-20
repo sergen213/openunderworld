@@ -273,17 +273,17 @@
      "eq": 0
     },
      {
-      "clips": ["hpole_perp_fling"]
+      "clips": ["HPole_swing", "HPole_JumpToHPole1", "ng_inair_hpoleflip_stage1"]
      },
      {
       "probe": "object.6502.joint",
-      "near": -354,
+      "near": -346,
       "tol": 3,
-      "note": "the unloaded pole rises about 46 units during the flight"
+      "note": "at 70 units/s the unloaded pole rises about 54 units over the 46-tick flip flight"
      },
      {
       "probe": "object.6505.body.z",
-      "near": 708,
+      "near": 692,
       "tol": 6,
       "note": "already closing at landing, still clear for the roll"
      }
@@ -301,8 +301,8 @@
     {"probe": "step.teleports", "eq": 0},
     {"probe": "step.health_lost", "eq": 0},
     {"probe": "player.pos.y", "max": 13300},
-    {"probe": "object.6502.joint", "near": -231, "tol": 4},
-    {"probe": "object.6505.body.z", "over": "min", "near": 462, "tol": 8, "note": "still open as she clears the gate"}
+    {"probe": "object.6502.joint", "near": -224, "tol": 4},
+    {"probe": "object.6505.body.z", "over": "min", "near": 448, "tol": 8, "note": "still open as she clears the gate"}
    ]
   },
   {

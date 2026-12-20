@@ -606,6 +606,7 @@ bool SelfTest::probeKnown(std::string_view name) {
             return joint && *joint >= 0 && *joint <= 0xFFFF && axis && *axis >= 1 && *axis <= 3;
         }
         if (p.size() == 5) return f == "uberslide" && integer(p[3]) && axisName(p[4]);
+        if (p.size() == 4 && f == "lara" && p[3] == "yaw") return true;
         return p.size() == 4 && ((f == "pos" || f == "body" || f == "lara" || f == "feature" || f == "velocity")
                                     ? axisName(p[3]) : (f == "uber" || f == "uberjoint" || f == "hidden_groups") && integer(p[3]));
     }
@@ -993,6 +994,7 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "lara") { // Lara's root in the object's own frame (intro, displacement, loose motion): a floating deck's height
             glm::mat4 m = glm::translate(glm::mat4(1), o->pos + o->offset);
             m = glm::rotate(glm::rotate(glm::rotate(m, o->rot.x, {1, 0, 0}), o->rot.y, {0, 1, 0}), o->rot.z, {0, 0, 1}) * o->body;
+            if (p[3] == "yaw") return degrees(s.yaw - std::atan2(m[0].y, m[0].x));
             return component(glm::vec3(glm::inverse(m) * glm::vec4(w.player().state().pos, 1)), p[3]);
         }
         if (f == "graph") return o->graph && o->graph->set->graph ? num(o->graph->set->graph->states[size_t(o->graph->state)].index) : Value();

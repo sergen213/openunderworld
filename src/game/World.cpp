@@ -141,6 +141,9 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"grapple_rappel_left_turn_right", 5, 3}, {"grapple_rappel_right_turn_left", 5, 3},
         {"grapple_rappel_stop_left", 3, 3}, {"grapple_rappel_stop_right", 3, 3},
         {"grapple_rappel_jumpoff_right", 3, 1}, {"grapple_rappel_jumpoff_left", 3, 1}, {"grapple_rappel_jumpoff_back", 3, 1},
+        {"grapple_rappel_free_jumpoff_swing_backward", 5, 3}, {"grapple_rappel_free_jumpoff_swing_forward", 5, 3},
+        {"grapple_rappel_free_jumpoff_swing_inair", 8, 8}, {"grapple_rappel_free_jumpoff_inair", 5, 1},
+        {"grapple_rappel_free_jumpoff", 5, 3}, // requests 812..816
         {"ng_idle", 4, 4}, {"ng_walk", 4, 1}, {"ng_run_start", 4, 6}, {"ng_run", 4, 4}, {"ng_running_stop", 4, 4},
         {"ng_standing_jump", 6, 6}, {"ng_running_jump_forwards", 2, 1}, {"NG_InAir_Feet_Forward_stage1_standing", 2, 2},
         {"NG_InAir_Feet_Forward_stage1", 5, 1}, {"NG_InAir_Feet_Forward_stage2", 3, 3}, {"NG_InAir_Feet_Forward_stage3", 5, 1},
@@ -165,6 +168,8 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"ledgeb_jump_right", 3, 1}, {"ledgeb_attach_U", 4, 4}, {"ledgeb_attach_S", 4, 4}, {"ledgeb_attach_F", 4, 4},
         {"HPole_idleHangPerp", 0, 0}, {"Hpole_perp_attach_M", 2, 4}, {"HPole_StartSwing", 4, 4}, {"HPole_swing", 1, 1},
         {"hpole_perp_fling", 1, 1}, {"crouch_Idle", 6, 6}, {"crouch_idleToCrouch", 4, 6}, {"Crouch_Front", 6, 3},
+        {"HPole_JumpToHPole1", 2, 2}, {"hpole_perp_swing_off", 3, 3},
+        {"ng_inair_hpoleflip_stage1", 0, 1},
         {"ng_roll_front", 3, 1}, {"slope_slidefront", 6, 1},
         {"slope_transitionto", 8, 10}, {"slope_landfront", 3, 3}, {"slope_slide_stumble_off", 2, 1}, // requests 1491 / 1488 / 1492
         {"slope_slide_off_to_ledgeb", 3, 3}, // request 1480
@@ -223,9 +228,10 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"ledgeb_concave_jump_up_antic", 1, 1}, {"ledgeb_concave_jump_back_antic", 10, 1}, {"ledgeb_convex_jump_up_antic", 1, 1},
         {"ledgeb_convex_jump_back_antic", 10, 1},
         // free hang (ledgeu_*, no wall under the hang; requests 990 idle, 984 / 985 right (985 for a start from a hang already playing), 987 hustle (986 / 987), 994 end,
-        // 1014 attach, 961 / 1001 / 1018 climb up / flair / crouch, 959 / 1005 the lean loops without a target) [O-data: blend / start frames of those requests]
+        // 1014 attach, 961 / 1001 / 1018 climb up / flair / crouch, 960 -> 958 up lean / return, 959 / 1005 the untargeted loops)
         {"ledgeu_idle", 5, 4}, {"ledgeu_right", 5, 1}, {"ledgeu_right_hustle", 1, 1}, {"ledgeu_rightend", 7, 6}, {"ledgeu_attach_U", 5, 5},
         {"ledgeu_climbupground", 2, 2}, {"ledgeu_climbupflair", 5, 5}, {"ledgeu_climbupcrouch", 5, 5},
+        {"ledgeu_climbup_antic", 2, 2}, {"ledgeu_climbup_to_idle", 2, 2},
         {"ledgeu_climbup_antic_untargeted", 1, 1}, {"ledgeu_drop_antic_untargeted", 5, 5},
         // pillars: requests 621 (attach_M), 617, 616, 632, 626, 624, 633, 634, 635, 630, 631, 629, 639, 640, 636, 638
         {"pillar_attach_M", 3, 3}, {"pillar_attach_ground", 3, 1}, {"pillar_attach_perch", 3, 3}, {"pillar_idle", 4, 4},
@@ -295,7 +301,11 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      {"grapple_rappel_stop_left", true}, {"grapple_rappel_stop_right", true},
                                      {"grapple_rappel_jumpoff_right", true}, {"grapple_rappel_jumpoff_left", true},
                                      {"grapple_rappel_jumpoff_back", true},
+                                     {"grapple_rappel_free_jumpoff_swing_backward", true}, {"grapple_rappel_free_jumpoff_swing_forward", true},
+                                     {"grapple_rappel_free_jumpoff_swing_inair", true}, {"grapple_rappel_free_jumpoff_inair", true},
+                                     {"grapple_rappel_free_jumpoff", true},
                                      {"HPole_ParaForward_fast", true}, // request 1339, held lead before the first stroke
+                                     {"hpole_perp_fling", true}, {"HPole_JumpToHPole1", true}, {"hpole_perp_swing_off", true},
                                      {"hpole_perch_to_top_run", false}, {"hpole_perch_to_top_run_right", false},
                                      {"hpole_perch_Jump_forward", true}, {"hpole_perch_Jump_back", true},
                                      {"perch_jump_forward", false}, // 663, first channel time 50 at 60 Hz on 806
@@ -307,8 +317,13 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      // here (a held lead of a looping clip is not modelled) [I: the cut]
                                      {"ledgeb_idle", false}, {"ledgeb_idlertol", false}, {"ledgeb_right", false}, {"ledgeb_right_2", false},
                                      {"ledgeb_right_3", false}, {"ledgeb_right_hustle", false}, {"ledgeb_right_end", false},
+                                     {"ledgeb_jumpuptostand", true}, {"ledgeu_climbupground", true}, {"ledgeb_climbup_fast", true},
+                                     {"ledgeb_climbupflair", true}, {"ledgeu_climbupflair", true},
+                                     {"ledgeb_jumpuptocrouch", true}, {"ledgeu_climbupcrouch", true},
                                      {"ledgeb_reach_right", true}, {"ledgeb_reach_settle_right", true},
                                      {"ledgeu_reach_right", true}, {"ledgeu_reach_settle_right", true},
+                                     {"ledgeu_climbup_antic", true}, {"ledgeu_climbup_to_idle", true},
+                                     {"ledgeu_climbup_antic_untargeted", false}, {"ledgeu_rightend", true},
                                      {"ledgeb_reach_up", true}, {"ledgeu_reach_up", true},
                                      {"ledgeb_reach_settle_up", true},
                                      {"ledgeb_reach_settle_down", true}, {"ledgeu_reach_settle_down", true},
@@ -402,7 +417,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "bbeam_jumpup_rftfwd", "bbeam_jumpfwd_rftfwd", "bbeam_jump_vertical_stage2", // the beam jumps (requests 178 / 179 / 195)
     "bbeam_aboutfall_center", "bbeam_aboutfall_left", "bbeam_aboutfall_right", "bbeam_fall_left", "bbeam_fall_right",
     "bbeam_fall_left_no_ledge", "bbeam_fall_right_no_ledge", "bbeam_drop_right_no_ledge", "bbeam_drop_right", // about to fall, falling off (Player::beamAboutFall)
-    "ledgeb_jump_up", "ledgeb_jump_back", "ledgeb_jump_right", "ledgeb_attach_U", "ledgeb_attach_S", "ledgeb_attach_F",
+    "ledgeb_jump_up", "ledgeb_jump_back", "ledgeb_jump_right", "ledgeb_attach_U", "ledgeb_attach_D", "ledgeb_attach_S", "ledgeb_attach_F",
     // leaning into a hang jump (Player.cpp State::Hang)
     "ledgeb_idle_to_jump_up_antic", "ledgeb_jump_up_antic", "ledgeb_jump_up_antic_to_idle", "ledgeb_idle_to_jump_right_antic",
     "ledgeb_jump_right_antic", "ledgeb_jump_right_antic_to_idle", "ledgeb_jump_right_from_antic",
@@ -412,6 +427,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "ledgeb_concave_idle", "ledgeb_convex_idle", "ledgeb_concave_jump_up_antic", "ledgeb_concave_jump_back_antic",
     "ledgeb_convex_jump_up_antic", "ledgeb_convex_jump_back_antic",
     "HPole_idleHangPerp", "Hpole_perp_attach_M", "HPole_StartSwing", "HPole_swing", "Hpole_swingstopA", "hpole_perp_fling",
+    "HPole_JumpToHPole1", "hpole_perp_swing_off", "ng_inair_hpoleflip_stage1",
     // poles (Player::pole): parallel hang, hand over hand, turns, swing stops / reverse, drops
     "hpole_IdleHangPara", "Hpole_para_attach_S", "Hpole_PerptoPara", "Hpole_ParatoPerp", "Hpole_Perpturn180",
     "Hpole_Paraturn180", "HPole_ParaForward_trans", "HPole_ParaForward", "HPole_ParaForward_fast", "HPole_ParaForward_to_idle_L_hand",
@@ -434,6 +450,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "ledgeb_reach_right", "ledgeb_reach_settle_right", "ledgeu_reach_right", "ledgeu_reach_settle_right",
     "ledgeb_reach_up", "ledgeu_reach_up", "ledgeb_reach_settle_up", "ledgeb_reach_settle_down", "ledgeu_reach_settle_down",
     "ledgeu_idle", "ledgeu_right", "ledgeu_right_hustle", "ledgeu_rightend", "ledgeu_attach_U", "ledgeu_climbupground", "ledgeu_climbupflair", "ledgeu_climbupcrouch", // the free hang (Player::hangClip)
+    "ledgeu_climbup_antic", "ledgeu_climbup_to_idle",
     "ledgeu_climbup_antic_untargeted", "ledgeu_drop_antic_untargeted", "ledgeB_idleB", "ledgeb_jumpuptostand",
     "obj_block_grab", "obj_block_idle", "obj_block_release", "obj_block_front", "obj_block_back", "obj_block_left", "obj_block_right", // push blocks (Player::grip)
     "thor_engage", "thor_idle", "thor_disengage", "thor_forward", "thor_backward", "thor_left", "thor_right", // push / pull records
@@ -533,6 +550,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "grapple_idle", "grapple_rappel_free_active_middle", "grapple_rappel_free_swing_forward_end", "grapple_rappel_free_swing_backward_end",
     "grapple_rappel_free_descend_start", "grapple_rappel_free_descend_stop", "grapple_rappel_free_ascend_stop",
     "grapple_rappel_free_jumpoff_swing_forward", "grapple_rappel_free_jumpoff_swing_backward",
+    "grapple_rappel_free_jumpoff_swing_inair", "grapple_rappel_free_jumpoff_inair",
     // ladders / pillars / perches (Traverse.cpp)
     "ladder_attach_M", "ladder_attach_ground_bottom", "ladder_attach_ground_top", "ladder_idle", "ladder_climb_up",
     "ladder_climb_down", "ladder_detach_ground_top", "ladder_detach_ground_bottom", "ladder_detach_drop", "ladder_jump_back",
@@ -804,7 +822,7 @@ void World::syncEnemyScripts(bool loading) {
 void World::postGrappleContact() {
     const int32_t uid = player_.state().grappleContact();
     // 0x6C8434 passes the impact point to 0x6A35E0, not the aiming feature.
-    if (const auto* rail = uberJoint(uid, uberModelJoint(uid)); rail && (rail->linkedMotor || rail->onRail())) {
+    if (const auto* rail = uberJoint(uid, uberModelJoint(uid)); rail && (rail->pairedSlider() || rail->onRail())) {
         const auto target = grappleTargetNow(uid);
         const auto& s = player_.state();
         vec3 from = player_.mountedOrigin();

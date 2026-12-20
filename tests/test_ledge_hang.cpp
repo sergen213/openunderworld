@@ -122,6 +122,33 @@ TEST(LedgeHangReal, FreeHangPlaysTheLedgeuSet) {
     ASSERT_TRUE(hung);
     for (int i = 0; i < 5; ++i) w.tick({});
     EXPECT_EQ(s.clip, "ledgeu_idle");
+    // ch_hang_right_hold (Wine): S434 -> S446/958 -> S447, without moving the grip.
+    const vec3 grip = s.pos;
+    const auto up = [&] { return stick(w, -std::sin(s.yaw), std::cos(s.yaw)); };
+    w.tick(up());
+    ASSERT_EQ(s.clip, "ledgeu_climbup_antic");
+    int held = 1;
+    while (s.clip == "ledgeu_climbup_antic" && held < 150) w.tick(up()), ++held;
+    EXPECT_EQ(held - 1, 135);
+    ASSERT_EQ(s.clip, "ledgeu_climbup_to_idle");
+    for (int i = 1; i < 26; ++i) w.tick(up());
+    EXPECT_EQ(s.clip, "ledgeu_climbup_to_idle");
+    w.tick(up());
+    EXPECT_EQ(s.clip, "ledgeu_idle");
+    EXPECT_LT(glm::distance(s.pos, grip), 0.1f);
+    w.tick(up());
+    ASSERT_EQ(s.clip, "ledgeu_climbup_antic");
+    w.tick({});
+    EXPECT_EQ(s.clip, "ledgeu_climbup_to_idle");
+    for (int i = 0; i < 30; ++i) w.tick({});
+    for (int i = 0; i < 20; ++i) w.tick(stick(w, 1, 0));
+    ASSERT_EQ(s.clip, "ledgeu_right");
+    const vec3 stop = s.pos;
+    w.tick({});
+    EXPECT_EQ(s.clip, "ledgeu_rightend");
+    for (int i = 0; i < 56; ++i) w.tick({});
+    EXPECT_EQ(s.clip, "ledgeu_idle");
+    EXPECT_LT(glm::distance(s.pos, stop), 0.1f);
     for (int i = 0; i < 20; ++i) w.tick(stick(w, 1, 0));
     EXPECT_EQ(s.clip, "ledgeu_right");
     EXPECT_EQ(s.state, State::Shimmy);
@@ -160,6 +187,7 @@ TEST(LedgeHangReal, PullUpIsJumpUpToStand) {
     ASSERT_EQ(s.clip, "ledgeb_idle");
     for (int i = 0; i < 40; ++i) w.tick({});
     const vec3 p0 = s.pos;
+    const auto hang = s;
     int release = -1, stand = -1;
     for (int i = 0; i < 120; ++i) {
         Actions a;
@@ -173,6 +201,37 @@ TEST(LedgeHangReal, PullUpIsJumpUpToStand) {
     ASSERT_GT(stand, 0);
     EXPECT_NEAR(stand - release, 49, 4);
     EXPECT_NEAR(glm::length(game::vec2(s.pos - p0)), 231.0f, 10.0f);
+
+    // hang_jump_up: T244 gives control back at the critical end (tick 34), not T274 (49).
+    w.restore(hang, hang.yaw, -0.25f);
+    const auto up = [&] { return stick(w, -std::sin(s.yaw), std::cos(s.yaw)); };
+    for (int i = 0; i < 50; ++i) w.tick(up());
+    auto upJump = up();
+    upJump.jump = true;
+    w.tick(upJump);
+    ASSERT_EQ(s.clip, "ledgeb_jumpuptostand");
+    int ticks = 0;
+    while (s.state == State::ClimbUp && ticks < 60) {
+        w.tick(up());
+        ++ticks;
+        if (ticks == 16) {
+            EXPECT_NEAR(s.pos.z - p0.z, 373.34f, 5);
+        }
+    }
+    EXPECT_EQ(s.state, State::Idle);
+    EXPECT_EQ(ticks, 34);
+    EXPECT_NEAR(s.pos.z - p0.z, 494, 4);
+    EXPECT_NEAR(glm::length(game::vec2(s.pos - p0)), 179, 10);
+
+    // mid_flair: 1003 blends from key zero; its fifth key is already 133 units up.
+    w.restore(hang, hang.yaw, -0.25f);
+    for (int i = 0; i < 45 && s.state == State::Hang; ++i) w.tick(jump);
+    ASSERT_EQ(s.clip, "ledgeb_climbupflair");
+    EXPECT_NEAR(s.pos.z, p0.z, 5);
+    ticks = 0;
+    while (s.state == State::ClimbUp && ticks < 160) w.tick(jump), ++ticks;
+    EXPECT_EQ(ticks, 147);
+    EXPECT_NEAR(s.pos.z - p0.z, 494, 4);
 }
 
 // A plain shimmy into a convex corner (Wine t1155_corner_left / _right: ledge 1155, 966 -> phase 1 (request 1030) -> phase 2 (1031) -> `ledgeb_right_3` (964)): phase 2 follows phase 1

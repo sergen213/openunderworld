@@ -282,8 +282,8 @@ void World::syncVehicles() {
 // in, and the l4 units she rides through name `motorcycle` among their DRM's object dependencies without placing one
 // (l4_trailtube, l4_ballcourt, l4_templepath, l4_temple, l4_staircase_upper / _xibalba / _mictlan, l4_traprooms): a
 // game loaded there gives the bike its object. Their scripts address it by its uid (l4_traprooms' arrival cinematic
-// 5703 stands it on marker 5704 with instance 26 and puts her back on it with larabase 53; l4_ballcourt's 190_mex
-// end 6389 remounts; volume 5481 tracks it; l4_ragnarok_room 5671 / 5681 and l5_valgrind 7403 / 7464 ask larabase 54).
+// 5703 stands it on marker 5704 with instance 26; l4_ballcourt's 6389 dismounts her with larabase 53;
+// volume 5481 tracks it; l4_ragnarok_room 5671 / 5681 and l5_valgrind 7403 / 7464 ask larabase 54).
 // Ours: the Bike re-homes to her unit while she rides (tickVehicles) and its script instance lives where the bike is
 // (syncBikeObjects -> script::Runtime::travel), so those scripts find it after its birth unit streamed out.
 // A level load that is not a save's (--level, a self-test's level, a respawn before the first checkpoint save) into
@@ -344,7 +344,7 @@ void World::placeBike(int32_t uid, int32_t target, int32_t marker) {
     // parks it on the ground found under the point [I: up to 1000 down].
     if (const auto h = col_.groundProbe(at + vec3(0, 0, 160), 1160); h && h->normal.z >= 0.5f) at.z = h->point.z;
     b.pos = at - bikeOffset(b), b.yaw = yaw, b.pitch = b.roll = 0;
-    b.phase = BikePhase::Parked, b.speed = 0, b.steer = 0, b.vel = vec3(0), b.air = false, b.simWorld.reset();
+    b.phase = BikePhase::Parked, b.speed = 0, b.steer = 0, b.vel = b.kick = vec3(0), b.air = false, b.simWorld.reset();
     settleBike(b);
     b.prevPos = b.pos + bikeOffset(b), b.prevYaw = b.yaw, b.prevPitch = b.pitch, b.prevRoll = b.roll;
 }
@@ -583,7 +583,10 @@ bool World::tickVehicles(const Actions& a, float dt) {
     const BikeTuning& t = anims_.bike;
     auto it = bikes_.find(riding_);
     if (riding_ && (it == bikes_.end() || player_.state().state != State::Vehicle)) { // died, respawned, loaded, a cutscene's end
-        if (it != bikes_.end()) it->second.phase = BikePhase::Parked, it->second.speed = 0, it->second.air = false;
+        if (it != bikes_.end()) {
+            Bike& b = it->second;
+            b.phase = BikePhase::Parked, b.speed = 0, b.vel = b.kick = vec3(0), b.air = false;
+        }
         const int32_t was = std::exchange(riding_, 0);
         if (const auto p = std::exchange(bikePlace_, std::nullopt); p && (*p)[0] == was && ticks_ - bikePlaceTick_ < 120 * 60)
             placeBike((*p)[0], (*p)[1], (*p)[2]); // instance 26 on the bike while she sat on it

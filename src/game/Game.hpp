@@ -511,7 +511,7 @@ struct PlayerState {
     bool polePara = false; // PoleHang: hanging along the pole (facing polyline direction * ledgeSide), else across it
     bool runJump = false; // JumpPrep: take-off from a run
     float regrabCooldown = 0;
-    float takeOffWait = 0; // seconds a ladder jump's take-off clip holds its first pose before it plays (Player::ladderLeap) [I]
+    float takeOffWait = 0; // seconds of ladder anticipation; PoleHang: queued release phase in the swing loop
     float savingGrab = 0; // Hang: seconds left of a saving grab (one hand); 0 = a firm hang
     int water = -1;  // swimming: index of the water markup (type 10) in collision().markup
     float pitch = 0; // under water: swim direction pitch, rad (+ = up); the model is pitched by it
@@ -1249,6 +1249,7 @@ private:
     void rappelOnto(const collision::Hit& wall, vec3 vel, std::string_view clip);
     void standUp(); // let go of the rope, standing
     void jumpOffRope(vec2 move); // Jump on the rope: the leap off it (hanging free: along her facing; on a wall: by the stick)
+    void ropeTakeoff(float dt);
     void rappelTakeoff(float dt);
     bool rappelLanding(float dt);
     void wrapRope(vec3 oldHand, vec3 hand); // bends the rope round geometry / straightens it (Grapple.cpp)

@@ -4580,8 +4580,6 @@ private:
         rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
         rs.lineWidth = 1.0f;
         rs.depthBiasEnable = !fullscreen;
-        rs.depthBiasConstantFactor = -64.0f;
-        rs.depthBiasSlopeFactor = -1.0f;
         VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
         ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
         VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
@@ -4600,8 +4598,8 @@ private:
         VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
         cb.attachmentCount = 2;
         cb.pAttachments = blend;
-        const VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE};
-        VkPipelineDynamicStateCreateInfo dy{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, nullptr, 0, 3, dyn};
+        const VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_DEPTH_BIAS};
+        VkPipelineDynamicStateCreateInfo dy{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, nullptr, 0, fullscreen ? 3u : 4u, dyn};
         const VkFormat formats[2] = {VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R8_UNORM};
         VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
         rendering.colorAttachmentCount = 2;
@@ -4761,8 +4759,13 @@ private:
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrCameraLayout_, 0, 1, &fsrDepthSet_, 0, nullptr);
         vkCmdDraw(cmd, 3, 1, 0, 0);
 
-        const VkViewport flipped{0, float(extent_.height), float(extent_.width), -float(extent_.height), 0, 1};
-        vkCmdSetViewport(cmd, 0, 1, &flipped);
+        // The scene clears depth after the backdrop. Its motion and reactivity belong only on that clear depth,
+        // not on scenery behind the sky cards' model positions (FSR discarded history on Mexico's temple walls).
+        auto maskDepth = [&](bool exterior) {
+            const VkViewport flipped{0, float(extent_.height), float(extent_.width), -float(extent_.height), exterior ? 1.0f : 0.0f, 1};
+            vkCmdSetViewport(cmd, 0, 1, &flipped);
+            vkCmdSetDepthBias(cmd, exterior ? 0.0f : -64.0f, 0.0f, exterior ? 0.0f : -1.0f);
+        };
         const glm::mat4& previousVP = fsrHistory_ ? prevViewProj_ : currentVP;
         auto draw = [&](uint32_t mi, const scene::SubMesh& s, glm::vec4 params) {
             if (clippedAway(mi)) return;
@@ -4778,10 +4781,13 @@ private:
             const VkDescriptorSet set = textureSet(s.textureId);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrMaskLayout_, 0, 1, &set, 0, nullptr);
             vkCmdSetCullMode(cmd, cullBackFaces && !s.doubleSided ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
+            if (s.exterior) maskDepth(true);
             vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
+            if (s.exterior) maskDepth(false);
         };
         // Meshes moved since the last frame (CPU-skinned characters, animated objects): their own motion.
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrMotionPipeline_);
+        maskDepth(false);
         for (uint32_t mi = 0; mi < meshes_.size(); ++mi) {
             const GpuMesh& m = meshes_[mi];
             if (m.movedFrame != frameCounter_ + 1 || !m.prevVertices.buffer || (enhancedWater && m.water)) continue;
@@ -4793,6 +4799,7 @@ private:
         // (animated shading with no motion of its own), fx sprites and splash droplets by their contribution (90 %).
         const bool reactive = fsr_.reactiveUsed();
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrReactivePipeline_);
+        maskDepth(false);
         for (uint32_t mi = 0; reactive && mi < meshes_.size(); ++mi) {
             const GpuMesh& m = meshes_[mi];
             for (uint32_t si = 0; si < m.submeshes.size(); ++si) {
@@ -4810,6 +4817,7 @@ private:
             const VkDeviceSize zero = 0;
             vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrFxPipeline_);
+            maskDepth(false);
             vkCmdBindVertexBuffers(cmd, 0, 1, &fxBuffers_[frameIndex_].buffer, &zero);
             vkCmdPushConstants(cmd, fsrFxLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(glm::mat4),
                                &jitteredVP);

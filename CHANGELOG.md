@@ -6,6 +6,20 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-20
+
+Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.
+
+- Mediterranean: the grapple now catches the surface of the serpent ring instead of a point behind it.
+- Thailand: Lara follows the original catch motion when dropping between the map-room grips, including the dip before she settles.
+- Southern Mexico: fixed a death during the Xibalba entrance cutscene that could leave the motorcycle behind at an earlier checkpoint.
+- Climbing: restored the upward lean and sideways stop while hanging free. Pull-ups now let Lara move as soon as her feet settle, and handstands no longer skip the start of the lift.
+- Jumping off a rope now plays the release before the leap. On a pole, Jump follows the current swing into a fling or flip instead of always cutting to the same pose.
+- Loading a save during a repeating puzzle hint keeps its timing, including the flashing grapple in Bhogavati.
+- Reduced memory use across long sessions by releasing level files once their sound graphs are read.
+- Fixed dark flashes on the Mexico temple walls with FSR, with or without ray tracing.
+- Verified a full campaign route from the prologue to the monastery, including 12 saves and reloads.
+
 ## [0.82.3] - 2026-12-20
 
 Experimental. Requires your own copy of Tomb Raider: Underworld (GOG build). No game data is included.

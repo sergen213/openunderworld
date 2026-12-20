@@ -515,10 +515,10 @@ void Player::releaseGrapple(bool jump) {
 // facing, on a wall to the side the stick is held (she turns to it and leaps along the wall) or back off it. The rope
 // is let go [I: the chart's jump-off states are outside its rope states; a kept rope would catch her again, T291].
 void Player::jumpOffRope(vec2 move) {
-    // Hanging free: anim graph node 201 (chart S406) picks the leap by the swing clip playing [O].
-    std::string_view clip = s_.clip.starts_with("grapple_rappel_free_swing_forward")    ? "grapple_rappel_free_jumpoff_swing_forward"
-                            : s_.clip.starts_with("grapple_rappel_free_swing_backward") ? "grapple_rappel_free_jumpoff_swing_backward"
-                                                                                        : "grapple_rappel_free_jumpoff";
+    // S406 node 201: only 801/803 select 813/812. The reversal clips (800/802) use 816.
+    std::string_view clip = s_.clip == "grapple_rappel_free_swing_forward"    ? "grapple_rappel_free_jumpoff_swing_forward"
+                            : s_.clip == "grapple_rappel_free_swing_backward" ? "grapple_rappel_free_jumpoff_swing_backward"
+                                                                              : "grapple_rappel_free_jumpoff";
     vec3 vel;
     s_.aimMarkup = -1;
     // S321 and S406 both schedule action 423 after 0x73C640 sets the launch velocity.
@@ -557,6 +557,11 @@ void Player::jumpOffRope(vec2 move) {
     } else {
         vel = forward() * std::max(kFreeJumpFwd, kFreeJumpKeep * glm::length(xy(s_.vel))) + vec3(0, 0, std::max(kFreeJumpUp, kFreeJumpKeepUp * s_.vel.z));
         // S406 property 541, schedule 596 (PreAnimEntry), heading source 10.
+        s_.jumpQuery = 54;
+        // Carry is separate from the sampled launch. Keep both ends as points so
+        // a carrier transform rotates the difference without adding its translation.
+        s_.climbTo = ropePivot(s_);
+        s_.climbFrom = s_.climbTo + s_.vel;
         const bool stick = glm::length(move) >= kStickDead;
         search(54, stick ? yawOf(move) : s_.yaw, stick);
     }
@@ -569,6 +574,31 @@ void Player::jumpOffRope(vec2 move) {
     s_.vel = vel;
     s_.fallStartZ = s_.pos.z;
     play(clip, false);
+    if (s_.jumpQuery == 54) ropeTakeoff(float(kTickSeconds)); // S406 samples on the press, including releaseGrapple(true)
+}
+
+// S406 -> T256 (AnimationEnded) -> S289. The release clips have no root translation.
+// GOG l3_chapel 1548..1561 and l3_main_hall 172..185: carried until frame 2,
+// then held through the last pose. Only S294 starts the ballistic clock.
+void Player::ropeTakeoff(float dt) {
+    advanceClip(dt);
+    if (s_.clipTime <= 2.0 / 30 + 1e-6) {
+        physics::RopeSwing body{s_.climbTo, glm::distance(s_.pos, s_.climbTo), s_.pos, s_.climbFrom - s_.climbTo,
+                                kBodyMass, kRopeGravity, kBodyDamp * 30.0f};
+        physics::stepRopeSwing(body, dt);
+        const vec3 step = body.pos - s_.pos;
+        if (const auto hit = col_.sweepSphere(s_.pos + vec3(0, 0, kBodyZ), kBodyRadius, step)) {
+            body.pos = s_.pos + step * hit->t;
+            body.vel -= hit->normal * std::min(0.0f, glm::dot(body.vel, hit->normal));
+        }
+        s_.pos = body.pos;
+        s_.climbFrom = s_.climbTo + body.vel;
+    }
+    if (!clipDone()) return;
+    if (s_.jumpAimed) reaimJump(0);
+    setFlight(s_.vel);
+    s_.fallStartZ = s_.pos.z;
+    play(s_.clip == "grapple_rappel_free_jumpoff" ? "grapple_rappel_free_jumpoff_inair" : "grapple_rappel_free_jumpoff_swing_inair", false);
 }
 
 // 0x739465..499: the player ray's support may be terrain or an object.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(OpenUnderworld VERSION 0.82.3 LANGUAGES CXX)
+project(OpenUnderworld VERSION 0.83.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -642,7 +642,7 @@ if(OU_PYTHON3)
     tests/selftests/ch04_kraken_swing.json tests/routes/norse_connection.json tests/routes/bhogavati.json
     tests/routes/mexico_approaches.json tests/routes/spiral_fall.json tests/routes/valhalla_vaults.json
     tests/routes/xibalba_retry.json tests/routes/pool_chin.json tests/routes/valgrind_reveal.json
-    tests/selftests/ch16_tunnel_door.json
+    tests/selftests/ch16_tunnel_door.json tests/routes/helheim_retry.json
     tests/selftests/ch18_container_climb.json tests/routes/andaman.json tests/selftests/ch12_trailstart_ride_in.json)
   # Joined recordings replace their opening legs under the same suite and CTest names.
   list(REMOVE_ITEM OU_SELF_TESTS "${CMAKE_SOURCE_DIR}/tests/selftests/ch07_thailand_route.json"
@@ -653,7 +653,8 @@ if(OU_PYTHON3)
                          ch03_west_walkway ch03_southern_return ch07_thailand_route
                          ch11_crypt_to_chapel ch11_chapel_opposite_first
                          ch13_calendar_retry ch15_lower_chin ch16_tunnel_door ch16_spiral_recovery
-                         ch16_reveal_recovery ch17_timed_vaults ch18_container_climb ch18_wall_kicks)
+                         ch16_reveal_recovery ch17_timed_vaults ch18_container_climb ch18_wall_kicks
+                         ch19_relic_death_to_portal)
     set(ou_campaign "${CMAKE_CURRENT_BINARY_DIR}/${route}.json")
     execute_process(COMMAND "${OU_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/puzzle-campaign.py" "${route}"
                     OUTPUT_FILE "${ou_campaign}" COMMAND_ERROR_IS_FATAL ANY)

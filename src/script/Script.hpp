@@ -906,7 +906,7 @@ private:
     std::vector<Message> messages_;
     std::set<std::string> payloads_; // delivered payload texts (handler arguments point at them)
     std::vector<int32_t> mounts_;
-    int32_t lastBike_ = 0; // larabase 52's bike (Lara +0xF00 mount) for larabase 53; saved
+    int32_t lastBike_ = 0; // pending mount / script-only vehicle state; the world owns the live rider
     std::vector<PlayerAnimPost> playerAnimPosts_; // playerAnimPosts (cleared each tick)
     vec3 playerPos_{0};   // this tick's TickInput (anchor natives on Lara); not saved: every tick sets it
     uint64_t heldActions_ = 0;

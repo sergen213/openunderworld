@@ -1949,7 +1949,7 @@
         "0.1 jump 0"
       ],
       "expect": [
-        {"clips": ["grapple_rappel_free_jumpoff_swing_forward", "ledgeb_attach_M", "ledgeb_idle"]},
+        {"clips": ["grapple_rappel_free_jumpoff_swing_forward", "grapple_rappel_free_jumpoff_swing_inair", "ledgeb_attach_M", "ledgeb_idle"]},
         {"probe": "player.ledge", "eq": 2021},
         {"probe": "grapple.attached", "eq": false},
         {"probe": "player.hanging", "eq": true},
@@ -2020,7 +2020,7 @@
         "0.1 jump 0"
       ],
       "expect": [
-        {"clips": ["grapple_rappel_free_jumpoff_swing_forward", "ng_generic_land_forwards"]},
+        {"clips": ["grapple_rappel_free_jumpoff_swing_forward", "grapple_rappel_free_jumpoff_swing_inair", "ng_generic_land_forwards"]},
         {"probe": "player.grounded", "eq": true},
         {"probe": "world.relics", "eq": 1},
         {"probe": "player.pos.z", "min": -25300},

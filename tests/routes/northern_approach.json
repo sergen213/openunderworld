@@ -1,14 +1,21 @@
-{
-  "jump_to_the_middle_iron_band_and_up_to_the_upper_band": [
-    "go -39928 -111196 90",
-    "go -41460 -111164 100",
-    "go -42435 -112075 85",
-    "face 180",
-    "wait .32",
-    "run 180 1.43 jump .2",
-    "wait .61",
-    "press jump",
-    "wait 6.067"
+ {
+  "wait_on_the_stationary_hold": ["wait 2.98"],
+  "stand_on_the_turning_hold_below_the_steam_poles": [
+    "face 98", "wait .4", "press interact", "wait 2.7", "go -25560 -19830 40 walk",
+    "face -47", "wait .766", "press jump", "wait .81", "press jump", "wait 1.5",
+    "press jump", "wait 1.8", "press jump", "wait 2"
+  ],
+  "drop_from_the_crown_to_the_steam_poles": [
+    "go -23852 -22790 35 walk", "run -76 .45", "wait 4.85", "press drop", "wait 1.97",
+    "press drop", "wait 1.8", "press drop", "wait 2"
+  ],
+  "ride_the_counter_rotating_poles_down": [
+    "run -18 .35", "run -12 .44", "wait 1.77", "press drop", "wait 1.5",
+    "run -136 1.73", "wait .28", "press drop", "wait .45", "press interact",
+    "wait 1.84", "press drop", "wait 2", "press drop", "wait 1.9", "run 149 .42", "wait 1.49"
+  ],
+  "leap_back_to_the_turning_shaft_and_climb_onto_it": [
+    "wait 2.11", "run 0 1 jump .09", "wait 1.18", "press jump", "wait 3"
   ],
   "take_the_health_pack_on_the_right_and_approach_the_grinders": [
     "go -38018 -112723 110",
@@ -36,7 +43,7 @@
   ],
   "leap_from_the_swing_to_the_pale_wall_corner_and_side_jump_into_the_dark_hall": [
     "wait 1.74",
-    "run 152 1.55 jump .29",
+    "run 154 1.55 jump .29",
     "wait .09",
     "press interact",
     "wait 1.03",
@@ -47,20 +54,45 @@
     "run 180 1.5 jump .06",
     "wait 1.3"
   ],
+  "shoot_the_yeti_thrall_and_stomp_it_before_it_recovers": [
+    "run -88 1", "fight 4900 40 all", "wait .70"
+  ],
   "go_between_the_counterweights_and_take_the_second_jar_treasure": [
     "go -40600 -122459 110",
     "go -43062 -122444 73",
     "face 180",
-    "wait .39",
+    "wait .27",
     "press interact",
-    "wait 1.97",
+    "wait 1.28",
     "go -43397 -122442 92 walk",
     "press interact",
     "wait 1.50"
   ],
+  "rebound_off_the_north_wall_to_the_top_weight_band": [
+    "go -42524 -122524 121",
+    "go -42415 -121174 128",
+    "go -43348 -121143 66",
+    "face 90",
+    "wait 6.32",
+    "run 90 .49 jump .05",
+    "run -90 .85 jump .12",
+    "wait .92"
+  ],
+  "jump_the_rollers_and_release_the_center_bar_on_the_first_forward_swing": [
+    "wait .22",
+    "run 0 1.64 jump .54",
+    "wait .64",
+    "run 0 1.73 jump .49",
+    "run 0 .65 jump .06",
+    "wait .76",
+    "go -32170 -122470 70"
+  ],
+  "vault_to_the_low_bar_and_swing_up_to_the_high_doorway_bar": [
+    "wait .42", "run 0 1 jump .21", "wait .22", "run 0 1.46 jump .08", "wait .63"
+  ],
   "jump_to_the_fourth_hammer": [
-    "wait .6",
-    "run 0 5.0 jump 3.5",
+    "wait 3.52",
+    "run 0 3.65 jump 2.3",
     "wait 1.17"
   ],
   "the_first_soldiers": [
@@ -71,12 +103,21 @@
     "fight 7000 35 all"
   ],
   "return_to_the_front_and_drink_a_potion_before_the_long_drop": [
-    "go 52461.484375 -172139.890625 95",
+    "go 52550 -172140 95",
     "go 52891.484375 -171519.890625 90",
     "go 53821.484375 -172159.890625 110",
     "go 54891.484375 -172899.890625 110",
     "go 54571.484375 -173039.890625 60",
     "face -49",
     "press heal"
+  ],
+  "transfer_to_the_middle_stone": [
+    "face 25", "wait .36", "run 25 .61 jump .09", "wait 1.6", "press jump", "wait 2"
+  ],
+  "jump_inward_to_the_highest_stone": [
+    "run 87 1.15 jump .63", "wait 1.5", "press jump", "wait 1.65"
+  ],
+  "jump_from_the_turning_ring_to_the_fixed_panel": [
+    "wait .025", "press jump", "wait 1.55", "press jump", "wait 1.55", "press jump", "wait 1.55"
   ]
 }

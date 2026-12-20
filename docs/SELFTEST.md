@@ -504,6 +504,7 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `object.<uid>.body.x/.y/.z` | the translation of its own rigid motion from rest (doors on their joints, sliders) |
 | `object.<uid>.feature.x/.y/.z` | where its grapple target point is now (`World::grappleTargetNow`: a pull target's feature moves with the section showing its model), null when it is no grapple target |
 | `object.<uid>.lara.x/.y/.z` | Lara's root in that object's own frame (intro frame, displacement, loose motion): her height on a floating deck |
+| `object.<uid>.lara.yaw` | Lara's heading in degrees relative to the object's current horizontal heading (+X), wrapped to ±180° |
 | `object.<uid>.graph` | its anim-graph state id |
 | `object.<uid>.hidden_groups` | Bit n−1 hides draw group n on that instance. For the eye puzzle it selects which symbols appear. |
 | `object.<uid>.hidden_groups.<section>` | Mask on a mechanism's section instance. Bit n−1 hides group n of that part alone. Absent until the section is initialized. |

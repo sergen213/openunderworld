@@ -178,8 +178,11 @@ Read the rigid section at `0x6B94F7` and joint fields at `0x69B973`;
   112 moves release and plate depression from +49/+123 to the PC's +48/+122.
   At +46 the rail reaches 31.55 with the short wait and 31.76 with the long
   wait, on opposite sides of the 31.6056 limit. The offset begins in the
-  rail travel, not in dispatch. Rope lengths at the first press still differ
-  (2037 streamed, 2047 settled locally, 1947 PC). See the [PC measurements](REVERSE_ENGINEERING.md#gog-pc-pull-recordings).
+  rail travel, not in dispatch. The old counterweight path attached at the
+  sight point instead of the ring surface. Applying the hook sphere sweep
+  (`0x6C8434` → `0x6A35E0`) reduced settled rope length from 2047.45 to
+  1949.35 versus 1947.05 on PC. Both release and plate timings above held.
+  See the [PC measurements](REVERSE_ENGINEERING.md#gog-pc-pull-recordings).
 - **Arctic post 8160.** At the lip, the pivot can be farther from the plane of
   Lara's hands (1635) than the available rope (1557). No point satisfies both
   constraints. The old tangent iteration could move her 1443 units in one tick.

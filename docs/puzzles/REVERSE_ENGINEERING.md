@@ -32,8 +32,24 @@ drop and 21 ticks on each 237.04-unit drop. The five catches were 24, 21,
 took 30 and 18. The straight-drop calculation in `Player.cpp` assumes a
 starting downward blend; its predicted offsets match the PC samples within
 0.003 units. The controller still sweeps for collisions. A lost or moving
-target or a blocked descent must not produce a remote catch. The resting
-pose is still about 20 units farther inward, so timing is not pose parity.
+target or a blocked descent must not produce a remote catch.
+
+On grips 674–678, compare the first S445 tick separately from the settled
+pose at sample 119 (release at 18). The PC's settled root is 161.19 units
+out from the target, not the idle hands' 141.78. `0x74EEBA` and `0x74EEDA`
+read the base hang height and depth at +252 and +250 before root motion.
+Using the same settled offset for the catch and the next release reduced
+the native inward error from 19.77 to 0.36 units on all five grips. The
+settled vertical error is under 0.48 units.
+
+S533 starts blending pattern 952 on the **catch** tick, not one tick later.
+The last flight sample uses the previous velocity; the catch uses impact
+velocity (`0x7508E3` → `0x744710`). Blending the middle and downward roots
+on a 16-frame clock with a four-frame crossfade brings the first short
+catch within 0.42 units vertically. Across 155 S533 samples, the maximum
+vertical difference fell from 121.03 to 0.63. Measure the deepest point
+separately from the final height: the PC drops 665.28 and 258.42 units
+before settling 632.10 and 237.04 below the starting grip.
 
 ## How to check an observation
 

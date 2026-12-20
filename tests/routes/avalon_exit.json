@@ -74,7 +74,7 @@
   {"step": "fling_across_the_gap", "plan": ["run -90 2.24 jump 1.48", "wait 1.45"], "duration": 120,
    "expect": [{"probe": "player.ledge", "eq": 199},
               {"probe": "player.hanging", "eq": true},
-              {"clips": ["HPole_StartSwing", "hpole_perp_fling"]},
+              {"clips": ["HPole_StartSwing", "HPole_swing", "HPole_JumpToHPole1", "ng_inair_hpoleflip_stage1"]},
               {"probe": "step.teleports", "eq": 0},
               {"probe": "player.dead", "eq": false}]},
   {"step": "around_the_exit_corner", "plan": ["run 180 1.9", "wait .35", "run -90 1.38", "wait .35"], "duration": 60,

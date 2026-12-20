@@ -162,10 +162,11 @@
     "ride 75000 -46500 500 1 2500",
     "ride 73000 -45500 500 1 2500"
    ],
-   "until": {
-    "probe": "bike.mounted",
-    "eq": false
-   },
+   "note": "The reveal dismounts Lara before placing her and the bike. Wait for both actions.",
+   "until": [
+    {"probe": "bike.mounted", "eq": false},
+    {"calls": ["-1:54"]}
+   ],
    "expect": [
     {
      "probe": "step.events",
@@ -229,7 +230,8 @@
     },
     {
      "probe": "bike.mounts",
-     "eq": 2
+     "eq": 1,
+     "note": "Only the chapter entry seated Lara. Parking the bike during the reveal is not another mount."
     }
    ]
   },
@@ -252,7 +254,7 @@
     },
     {
      "probe": "bike.mounts",
-     "eq": 3
+     "eq": 2
     },
     {
      "clips": [
@@ -2050,8 +2052,8 @@
    "plan": [
     "ride 10300 -53000 450 1 2600",
     "ride 12300 -54400 460",
-    "ride 13650 -56600 420",
-    "ride 15400 -61200 1300",
+    "ride 13755 -56600 420",
+    "ride 15200 -61200 1300",
     "ride 15600 -63500 1000 1 3200 0.4"
    ],
    "duration": 12,
@@ -3183,14 +3185,16 @@
    "plan": [
     "run -90 1.5",
     "run -90 .55 jump .03",
-    "wait 1.8"
+    "wait 2.2"
    ],
    "duration": 20,
    "expect": [
     {
      "clips": [
       "HPole_StartSwing",
-      "hpole_perp_fling",
+      "HPole_swing",
+      "HPole_JumpToHPole1",
+      "ng_inair_hpoleflip_stage1",
       "Hpole_perp_attach_M"
      ]
     },
@@ -3329,7 +3333,7 @@
    "duration": 10,
    "plan": [
     "run 0 .7 jump .01",
-    "wait 2"
+    "wait .54"
    ],
    "expect": [
     {
@@ -4057,13 +4061,13 @@
   {
    "step": "fight_the_spiders_below_the_altar",
    "plan": [
-    "run -115 .95",
-    "wait .8",
-    "fight 3100 29",
-    "wait .5",
-    "go -69420 -126430 85",
-    "fight 3200 14",
-    "wait .7"
+    "run -65 .82",
+    "wait 1.55",
+    "face 165",
+    "press grenade",
+    "run -25 1.6",
+    "fight 3100 22 all",
+    "wait .5"
    ],
    "duration": 41,
    "expect": [
@@ -5535,7 +5539,8 @@
   {
    "step": "back_to_the_bike_below_the_wall",
    "plan": [
-    "engage 5482",
+    "go -47340 -46900 30 walk",
+    "face -85",
     "press interact",
     "wait 2"
    ],
@@ -5713,7 +5718,7 @@
    "plan": [
     "press jump",
     "wait .98",
-    "run -90 1.7 jump .11",
+    "run -90 1.22 jump .11",
     "wait .8"
    ],
    "duration": 22,
@@ -6079,18 +6084,20 @@
     },
     {
      "clips": [
-      "hpole_perp_fling"
+      "HPole_swing",
+      "HPole_JumpToHPole1",
+      "ng_inair_hpoleflip_stage1"
      ]
     },
     {
      "probe": "object.6502.joint",
-     "near": -354,
+     "near": -346,
      "tol": 3,
-     "note": "the unloaded pole rises about 46 units during the flight"
+     "note": "at 70 units/s the unloaded pole rises about 54 units over the 46-tick flip flight"
     },
     {
      "probe": "object.6505.body.z",
-     "near": 708,
+     "near": 692,
      "tol": 6,
      "note": "already closing at landing, still clear for the roll"
     },
@@ -6134,13 +6141,13 @@
     },
     {
      "probe": "object.6502.joint",
-     "near": -231,
+     "near": -224,
      "tol": 4
     },
     {
      "probe": "object.6505.body.z",
      "over": "min",
-     "near": 462,
+     "near": 448,
      "tol": 8,
      "note": "still open as she clears the gate"
     }
@@ -6434,8 +6441,8 @@
       "6506:55",
       "5464:55",
       "5470:62",
-      "5467:54",
-      "5470:63"
+      "5470:63",
+      "5467:54"
      ]
     },
     {
@@ -6776,23 +6783,14 @@
     "ride -30750 -38500 670 1 3150 0.5"
    ],
    "duration": 30,
+   "until": {"probe": "step.events", "has": ["cinematicend:6389>6389"]},
    "expect": [
-    {
-     "probe": "bike.mounted",
-     "eq": true
-    },
-    {
-     "probe": "bike.uid",
-     "eq": 5482
-    },
-    {
-     "probe": "player.dead",
-     "eq": false
-    },
-    {
-     "probe": "step.teleports",
-     "eq": 0
-    },
+    {"probe": "bike.mounted", "over": "any", "eq": true},
+    {"probe": "bike.mounted", "eq": false},
+    {"probe": "player.dead", "eq": false},
+    {"probe": "step.teleports", "eq": 1, "note": "190_mex_mayan stands Lara at the stream tail."},
+    {"probe": "player.unit_pos.x", "near": -5107.62, "tol": 2},
+    {"probe": "player.unit_pos.y", "near": 24532.46, "tol": 2},
     {
      "probe": "step.events",
      "seq": [
@@ -6852,10 +6850,9 @@
      "probe": "object.5464.graph",
      "eq": 7
     },
-    {
-     "probe": "step.teleports",
-     "eq": 0
-    }
+    {"probe": "step.teleports", "eq": 1, "note": "After the stream, the script moves Lara to marker 1 of 6389."},
+    {"probe": "player.unit_pos.x", "near": -3952.96, "tol": 2},
+    {"probe": "player.unit_pos.y", "near": 23497.27, "tol": 2}
    ]
   },
   {
@@ -7055,6 +7052,10 @@
     "0.54 jump 0"
    ],
    "duration": 1.68,
+   "until": {
+    "probe": "player.clip",
+    "eq": "motorcycle:motorcycle_jump_inair"
+   },
    "expect": [
     {
      "probe": "bike.mounted",
@@ -7088,10 +7089,10 @@
    "step": "stop_before_the_collapsed_ramp",
    "input": [
     "0 forward -1",
-    "0 right 0.62",
-    "0.64 right 0",
-    "1.6 forward 0",
-    "1.6 jump 1",
+    "0 right -1",
+    "0 jump 1",
+    "1.5 right 0",
+    "1.5 forward 0",
     "2.3 jump 0"
    ],
    "duration": 2.55,
@@ -7243,14 +7244,16 @@
    "plan": [
     "run 90 1.5",
     "run 90 .55 jump .04",
-    "wait 4.2"
+    "wait 5.3"
    ],
    "duration": 10,
    "expect": [
     {
      "clips": [
       "HPole_StartSwing",
-      "hpole_perp_fling",
+      "HPole_swing",
+      "HPole_JumpToHPole1",
+      "ng_inair_hpoleflip_stage1",
       "ledgeb_attach_S"
      ]
     },
@@ -7331,9 +7334,11 @@
   {
    "step": "turn_back_at_the_middle_ramp",
    "plan": [
+    "stick -1 0 .35",
+    "wait .25",
     "ride -36050 1940 225 1 1500 .55"
    ],
-   "duration": 3,
+   "duration": 4,
    "expect": [
     {
      "probe": "bike.mounted",
@@ -7414,10 +7419,14 @@
     "0 forward 1",
     "1.42 jump 1",
     "1.65 jump 0",
-    "2.94 right -0.60",
+    "2.6 right -0.60",
     "3.66 right 0"
    ],
    "duration": 4.1,
+   "until": {
+    "probe": "world.checkpoint",
+    "eq": 6020
+   },
    "expect": [
     {
      "clips": [
@@ -8614,6 +8623,7 @@
   {
    "step": "catch_the_block",
    "plan": [
+    "wait .35",
     "run -90 .55 jump .02"
    ],
    "duration": 6,
@@ -8812,10 +8822,16 @@
   {
    "step": "approach_the_lip",
    "duration": 5,
-   "until": {
-    "probe": "object.5890.joint",
-    "max": 5
-   },
+   "until": [
+    {
+     "probe": "object.5890.joint",
+     "max": 5
+    },
+    {
+     "probe": "player.pos.y",
+     "min": 30920
+    }
+   ],
    "plan": [
     "run 100 .70"
    ],
@@ -9106,7 +9122,7 @@
     "face -30",
     "run -22 .95 jump .09",
     "wait 1.1",
-    "run 0 1.15 jump .03",
+    "run 0 .85 jump .03",
     "run -98 2",
     "wait .2",
     "run -105 2 jump .85",
@@ -10598,6 +10614,7 @@
     "go -49635.0 21284.9 95",
     "go -50585.0 21384.9 100",
     "go -51495.0 20984.9 105",
+    "fight 2400 18 all",
     "go -52275.0 20424.9 100",
     "fight 6400 18",
     "wait .7",
@@ -10679,9 +10696,9 @@
    "plan": [
     "run -45 .4 jump .03",
     "wait 1.65",
-    "run -132 2.94",
+    "run -132 2.6",
     "run -40 6.44",
-    "run 47 6.4",
+    "run 47 5.3",
     "wait .64"
    ],
    "duration": 60,
@@ -10704,8 +10721,9 @@
    "step": "leap_to_the_carved_pillar",
    "plan": [
     "run 135 2.78",
-    "wait .42",
-    "run 45 1.2 jump .03",
+    "wait .7",
+    "run 45 .66 jump .03",
+    "stick 0 1 .50",
     "wait .8"
    ],
    "duration": 60,
@@ -10976,7 +10994,7 @@
   {
    "step": "leap_to_the_first_pole",
    "plan": [
-    "wait 1.0",
+    "wait 1.85",
     "go -42869.0 32320.9 35",
     "wait .42",
     "hold jump .15",
@@ -11015,7 +11033,7 @@
    "step": "cross_above_the_floor_jets",
    "plan": [
     "hold jump .2",
-    "wait 24.51667",
+    "wait 28.5",
     "run 180 4.65",
     "wait .5",
     "run 90 1.5 jump .06",
@@ -11066,7 +11084,7 @@
    "plan": [
     "run 90 1.6 jump .48",
     "wait .67",
-    "go -43353.0 37012.9 80",
+    "go -43353.0 37012.9 35",
     "face 90",
     "hold interact .2",
     "wait 3"
@@ -11198,7 +11216,7 @@
   {
    "step": "jump_back_to_the_low_bar",
    "plan": [
-    "wait 2.0",
+    "wait 10",
     "run -90 1.72 jump .28",
     "wait .52"
    ],
@@ -11235,8 +11253,8 @@
   {
    "step": "drop_beyond_the_fire_traps",
    "plan": [
-    "run -90 2.83 jump .22",
-    "wait .8"
+    "run -90 4.4 jump .9",
+    "wait 1.5"
    ],
    "duration": 60,
    "expect": [
@@ -11263,7 +11281,10 @@
     {
      "clips": [
       "Hpole_perp_attach_M",
-      "hpole_perp_fling"
+      "HPole_StartSwing",
+      "HPole_swing",
+      "HPole_JumpToHPole1",
+      "ng_inair_hpoleflip_stage1"
      ]
     }
    ]
@@ -12457,8 +12478,10 @@
    "plan": [
     "run 180 0.9",
     "wait 0.4",
-    "run 90 2.65 jump 1.8",
-    "wait 0.95"
+    "run 90 3.5 jump 2.65",
+    "wait 2.45",
+    "run 90 .8",
+    "wait .55"
    ],
    "duration": 9,
    "expect": [
@@ -12468,7 +12491,9 @@
       "Hpole_PerptoPara",
       "Hpole_ParatoPerp",
       "HPole_StartSwing",
-      "hpole_perp_fling",
+      "HPole_swing",
+      "HPole_JumpToHPole1",
+      "ng_inair_hpoleflip_stage1",
       "ng_generic_land_forwards"
      ]
     },
@@ -13511,7 +13536,7 @@
   {
    "step": "cross_the_turned_shield",
    "plan": [
-    "run 180 5.6",
+    "run 180 5.3",
     "wait 0.18"
    ],
    "duration": 7,
@@ -13821,17 +13846,20 @@
    "plan": [
     "run 180 0.9",
     "wait 0.4",
-    "run -90 2.65 jump 1.8",
-    "wait 0.95"
+    "run -90 3.5 jump 2.65",
+    "wait 2.5"
    ],
-   "duration": 7,
+   "duration": 8,
    "expect": [
     {
      "probe": "step.clips",
      "seq": [
       "Hpole_PerptoPara",
       "Hpole_ParatoPerp",
-      "hpole_perp_fling",
+      "HPole_StartSwing",
+      "HPole_swing",
+      "HPole_JumpToHPole1",
+      "ng_inair_hpoleflip_stage1",
       "ledgeb_attach_M"
      ]
     },
@@ -13957,7 +13985,7 @@
    "plan": [
     "go -22306.061 73922.453 125",
     "face 90",
-    "wait 4.8",
+    "wait 6.15",
     "fight 3000 12",
     "wait 0.25"
    ],
@@ -14721,7 +14749,7 @@
     "go -23051.061 73887.453 60",
     "face 90",
     "wait 0.14",
-    "go -23020 74126.453 40 walk",
+    "go -23011.061 74126.453 40 walk",
     "wait 0.2",
     "push 1 0 4.25",
     "wait 1.8"
@@ -15135,9 +15163,9 @@
    "step": "jump_back_from_the_slabs_east_corner",
    "plan": [
     "go -23506.061 77571.453 32 walk",
-    "face -83",
+    "face -79",
     "wait 0.25",
-    "run -83 1.13 jump 0.15",
+    "run -79 1.13 jump 0.15",
     "wait 1.35"
    ],
    "duration": 6,
@@ -15308,9 +15336,9 @@
   {
    "step": "jump_to_the_block_beside_the_neck",
    "plan": [
-    "stick 0 -1 1.25",
-    "wait .235",
-    "stick 1 0 1.48 jump .84",
+    "stick 0 -1 1.32",
+    "wait .12",
+    "stick 1 0 1.48 jump .72",
     "wait 1.11"
    ],
    "duration": 6,
@@ -15663,7 +15691,7 @@
     "go -26600 72322.453 200",
     "face -55",
     "wait 0.18",
-    "fight 950 16",
+    "fight 950 20",
     "wait 0.5",
     "go -27016.061 70722.453 200",
     "go -26916.061 69422.453 150"
@@ -16273,7 +16301,7 @@
     "press",
     "wait 4",
     "push 1 0 1 jump",
-    "ride -66600 61500 330 1 2950 .63",
+    "ride -66600 61500 330 1 3150 .63",
     "ride -68400 61440 265 .57 1050 .44",
     "ride -69200 61547 260 .60 1340 .52",
     "ride -70050 61740 210 .62 1280 .50",

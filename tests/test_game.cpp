@@ -75,6 +75,11 @@ game::AnimLibrary syntheticAnims() {
     a.clips["ng_idle"] = rootClip(50, 0);
     a.clips["ng_walk"] = rootClip(38, 11.6f);   // ~348 units/s
     a.clips["ng_run"] = rootClip(20, 42.47f);   // ~1274 units/s
+    a.clips["grapple_rappel_free_jumpoff_swing_forward"] = rootClip(5, 0);
+    a.clips["HPole_swing"] = rootClip(41, 0);
+    a.clips["hpole_perp_swing_off"] = rootClip(10, 0);
+    a.clips["HPole_JumpToHPole1"] = rootClip(3, 0);
+    a.clips["hpole_perp_fling"] = rootClip(15, 0);
     a.clips["sprint_loop"] = rootClip(15, 64.2f);          // ~1927 units/s
     a.clips["ng_sprint_to_exhaust"] = rootClip(17, 49.3f); // 0.567 s
     a.clips["ng_run_exhaust"] = rootClip(20, 42.47f);      // 0.667 s
@@ -1233,14 +1238,21 @@ TEST(GameReal, LaraClipsAndRootMotion) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
     const auto anims = game::loadLaraAnims(bf);
-    size_t weaponClips = 0;
-    for (int i = 0; i < game::kWeaponCount; ++i) weaponClips += game::weaponClipNames(game::Weapon(i)).size();
-    // + the close-combat / carry clips + grenade throw + the five switch use clips (use:2441 / 2605 / 2671 / 2608 / 4129)
-    // + g_grapple's twenty upper-body clips (lara_equip, lara_target0..8, lara_idle0..8, lara_unequip)
-    EXPECT_EQ(anims.clips.size(),
-              game::kLaraClipNames.size() + game::kMeleeClipNames.size() + weaponClips + game::kBikeClipNames.size() + 1 + 5 + 20);
-    for (const auto name : game::kMeleeClipNames) EXPECT_TRUE(anims.find(name)) << name;
-    EXPECT_TRUE(anims.find("use:2605")) << "obj_pull_lever";
+    // Check the clips by the keys used in play. Extra switch variants must not
+    // mask a missing traversal clip, or fail the test just by being present.
+    for (auto name : game::kLaraClipNames) EXPECT_TRUE(anims.find(name)) << name;
+    for (auto name : game::kMeleeClipNames) EXPECT_TRUE(anims.find(name)) << name;
+    for (auto name : game::kBikeClipNames) EXPECT_TRUE(anims.find("motorcycle:" + std::string(name))) << name;
+    for (int i = 0; i < game::kWeaponCount; ++i) {
+        const auto weapon = game::Weapon(i);
+        const auto prefix = std::string(game::weaponObject(weapon)) + ":";
+        for (auto name : game::weaponClipNames(weapon)) EXPECT_TRUE(anims.find(prefix + std::string(name))) << prefix << name;
+    }
+    for (auto key : {"use:2441", "use:2605", "use:2671", "use:2608", "use:4129", "use:3263",
+                     "g_grenade_thrower:combat_grenade_Throw1", "g_grapple:lara_equip", "g_grapple:lara_unequip"})
+        EXPECT_TRUE(anims.find(key)) << key;
+    for (auto prefix : {"g_grapple:lara_target", "g_grapple:lara_idle"})
+        for (int i = 0; i < 9; ++i) EXPECT_TRUE(anims.find(prefix + std::to_string(i))) << prefix << i;
     EXPECT_GE(anims.skeleton.bones.size(), 116u);
     // ng_run: root moves -Y 806.9 units over 19 key intervals, 20 keys per 0.667 s cycle -> ~1274 units/s.
     const auto* run = anims.find("ng_run");
@@ -2070,11 +2082,12 @@ TEST(Game, PoleGrabSwingFlingDrop) {
     Actions fling = forward();
     fling.jump = true;
     w->tick(fling);
-    EXPECT_EQ(s.clip, "hpole_perp_fling");
-    int onPole = 1;
-    for (; onPole < 120 && s.state == State::PoleHang; ++onPole) w->tick({});
+    EXPECT_EQ(s.clip, "HPole_swing") << "a tap queues the exit without cutting phase 3";
+    for (int i = 0; i < 82 && s.clip == "HPole_swing"; ++i) w->tick({});
+    ASSERT_EQ(s.clip, "hpole_perp_swing_off");
+    for (int i = 0; i < 20; ++i) w->tick({});
     ASSERT_EQ(s.state, State::HangJump);
-    EXPECT_NEAR(onPole / 60.0, 0.64, 0.04) << "tru.exe: she leaves the pole 0.64 s after the press";
+    EXPECT_EQ(s.clip, "ng_inair_hpoleflip_stage1");
     for (int i = 0; i < 120 && s.state == State::HangJump; ++i) w->tick({});
     ASSERT_EQ(s.state, State::PoleHang);
     EXPECT_EQ(s.ledge, 1);
@@ -2091,13 +2104,14 @@ TEST(Game, PoleGrabSwingFlingDrop) {
 }
 
 TEST(Game, TraversalIndependentOfRenderRate) {
+    // Release is now queued at the next swing boundary; drop after the second catch.
     const auto script = game::InputScript::parse("0 jump 1\n0.05 jump 0\n1.2 forward 1\n1.8 jump 1\n1.85 jump 0\n2.5 forward 0\n"
-                                                 "3.0 drop 1\n3.1 drop 0\n");
+                                                 "4.2 drop 1\n4.3 drop 0\n");
     auto run = [&](double renderHz) {
         auto w = makeWorld(poleMesh(), {17, 0, 0});
         engine::FrameClock clock(game::kTickSeconds);
-        while (w->ticks() < 230)
-            for (int n = clock.advance(1.0 / renderHz); n > 0 && w->ticks() < 230; --n) w->tick(script.at(w->ticks()));
+        while (w->ticks() < 300)
+            for (int n = clock.advance(1.0 / renderHz); n > 0 && w->ticks() < 300; --n) w->tick(script.at(w->ticks()));
         return w->player().state();
     };
     const auto a = run(30), b = run(60), c = run(144);
@@ -2106,6 +2120,7 @@ TEST(Game, TraversalIndependentOfRenderRate) {
         EXPECT_EQ(a.state, o.state);
     }
     EXPECT_GT(a.pos.x, 1000); // flung to the second pole, then dropped
+    EXPECT_EQ(a.state, State::Idle);
 }
 
 // Crouch (drop held): lower capsule (player data +0x14 = 260) passes under a 350-high slab; letting go
@@ -3258,6 +3273,137 @@ TEST(GameReal, EmbeddedLaraIsPushedOutOfTheWall) {
     }
 }
 
+// GOG tr_pole_fling_flight: Jump 220 while playing 1311, 1320 at 260, 1346 at 284,
+// 73 at 290. An earlier press in S659 (p150) plays 1308 immediately and 46 at +29.
+TEST(GameReal, PoleJumpUsesCurrentSwingPhase) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto mesh = poleMesh();
+    mesh.build();
+    game::World w(std::move(mesh), game::loadLaraAnims(bf), {{17, 0, 0}, 0});
+    const auto& s = w.player().state();
+    const auto press = [&](bool start, int elapsed) {
+        game::PlayerState h;
+        h.state = State::PoleHang;
+        h.ledge = 0;
+        h.ledgeSide = -1;
+        h.ledgeT = 500;
+        h.pos = {17, 0, 170};
+        h.clip = start ? "HPole_StartSwing" : "HPole_swing";
+        h.clipTime = elapsed / 60.0;
+        h.loop = !start;
+        w.restore(h, 0, -0.25f);
+        Actions jump = forward();
+        jump.jump = true;
+        w.tick(jump);
+    };
+    const auto wait = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) w.tick({});
+    };
+    press(true, 29);
+    ASSERT_EQ(s.clip, "hpole_perp_fling");
+    wait(28);
+    ASSERT_EQ(s.state, State::PoleHang);
+    wait(1);
+    EXPECT_EQ(s.clip, "NG_InAir_Feet_Forward_stage1");
+    press(true, 99);
+    ASSERT_EQ(s.clip, "HPole_StartSwing");
+    wait(40);
+    ASSERT_EQ(s.clip, "HPole_swing");
+    wait(24);
+    ASSERT_EQ(s.clip, "HPole_JumpToHPole1");
+    wait(6);
+    EXPECT_EQ(s.clip, "ng_inair_hpoleflip_stage1");
+    press(false, 33);
+    Actions drop;
+    drop.drop = true;
+    w.tick(drop);
+    EXPECT_EQ(s.state, State::Fall);
+    EXPECT_EQ(s.takeOffWait, 0);
+    for (int phase : {4, 16, 33, 74}) {
+        SCOPED_TRACE(phase);
+        press(false, phase);
+        const bool second = phase == 16;
+        wait((second ? 24 : phase < 14 ? 14 : 82 + 14) - phase - 1);
+        ASSERT_EQ(s.clip, second ? "HPole_JumpToHPole1" : "hpole_perp_swing_off");
+        wait(second ? 6 : 20);
+        EXPECT_EQ(s.clip, "ng_inair_hpoleflip_stage1");
+    }
+}
+
+// GOG swingpole-fast (133 -> 162, q32 +0xA64 = 0): along the pole's normal at
+// 568.9/s, not the 1422.25/s target sweep. S663 shares the release with S664.
+TEST(GameReal, PoleMissUsesReleaseSpeedNotSearchSpeed) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto mesh = poleMesh();
+    mesh.markup.resize(1);
+    mesh.build();
+    game::World w(std::move(mesh), game::loadLaraAnims(bf), {{0, 0, 0}, 0});
+    for (bool parallel : {false, true}) {
+        game::PlayerState h;
+        h.state = State::PoleHang;
+        h.ledge = 0, h.ledgeT = 500, h.ledgeSide = parallel ? 1 : -1;
+        h.polePara = parallel;
+        h.clip = parallel ? "hpole_IdleHangPara" : "HPole_StartSwing";
+        h.clipTime = 0.2;
+        h.loop = parallel;
+        h.pos = {17, 0, 170};
+        h.yaw = parallel ? glm::radians(90.0f) : 0.0f;
+        w.restore(h, h.yaw, 0);
+        Actions jump = forward();
+        jump.jump = true;
+        w.tick(jump);
+        const auto& s = w.player().state();
+        ASSERT_EQ(s.clip, parallel ? "hpole_para_fling" : "hpole_perp_fling");
+        for (int i = 0; i < 30 && s.state == State::PoleHang; ++i) w.tick({});
+        ASSERT_EQ(s.state, State::Jump);
+        ASSERT_EQ(s.jumpQuery, 32);
+        EXPECT_EQ(s.clip, "NG_InAir_Feet_Forward_stage1");
+        EXPECT_NEAR(parallel ? s.vel.y : s.vel.x, 568.9f, 0.1f);
+        EXPECT_NEAR(s.vel.z, 15.80278f * 30, 0.1f);
+        const vec3 p = s.pos;
+        for (int i = 0; i < 6; ++i) w.tick({});
+        EXPECT_NEAR(parallel ? s.pos.y - p.y : s.pos.x - p.x, 56.89f, 0.1f);
+    }
+}
+
+// S663 with a live q32 pole target: 1309's last frame launches into node 153,
+// not a frozen copy of the take-off pose. The air clip must not change the target or arc.
+TEST(GameReal, AimedParallelFlingReleasesIntoAir) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto mesh = poleMesh();
+    mesh.build();
+    game::World w(std::move(mesh), game::loadLaraAnims(bf), {{0, 0, 0}, 0});
+    game::PlayerState h;
+    h.state = State::HangJump;
+    h.ledge = 0, h.ledgeSeg = 0, h.ledgeT = 500, h.ledgeSide = 1;
+    h.polePara = true;
+    h.jumpQuery = 32;
+    h.clip = "hpole_para_fling";
+    h.loop = false;
+    h.clipTime = 29.0 / 60;
+    h.flight = 1.0f;
+    h.pos = {0, -950, 200};
+    h.yaw = glm::radians(90.0f);
+    w.restore(h, h.yaw, 0);
+    const auto& s = w.player().state();
+    w.tick({});
+    ASSERT_EQ(s.clip, "NG_InAir_Feet_Forward_stage1");
+    EXPECT_EQ(s.flight, h.flight);
+    const vec3 pos = s.pos, vel = s.vel;
+    w.tick({});
+    EXPECT_NEAR(s.pos.y - pos.y, vel.y / 60, 0.01);
+    EXPECT_LT(s.vel.z, vel.z);
+    for (int i = 1; i < 59; ++i) w.tick({});
+    EXPECT_EQ(s.clip, "NG_InAir_Feet_Forward_stage2");
+    for (int i = 0; i < 2 && s.state == State::HangJump; ++i) w.tick({});
+    ASSERT_EQ(s.state, State::PoleHang);
+    EXPECT_EQ(s.ledge, 0);
+    EXPECT_TRUE(s.polePara);
+}
+
 // l4_traprooms poles 1336 and 1337 (markup 4, z 7133, 1264 apart in y, floor 6358 beside them): a standing
 // jump towards 1336 from 345 short grabs it; swing, fling to 1337.
 TEST(GameReal, TrapRoomsPoleFling) {
@@ -3277,9 +3423,19 @@ TEST(GameReal, TrapRoomsPoleFling) {
     Actions fling = forward();
     fling.jump = true;
     w.tick(fling);
-    for (int i = 0; i < 60 && s.state == State::PoleHang; ++i) w.tick({});
+    ASSERT_EQ(s.clip, "HPole_StartSwing");
+    for (int i = 0; i < 100 && s.clip == "HPole_StartSwing"; ++i) w.tick({});
+    ASSERT_EQ(s.clip, "HPole_swing");
+    for (int i = 0; i < 24 && s.clip == "HPole_swing"; ++i) w.tick({});
+    ASSERT_EQ(s.clip, "HPole_JumpToHPole1");
+    const vec3 hang = s.pos;
+    for (int i = 0; i < 6; ++i) w.tick({});
     ASSERT_EQ(s.state, State::HangJump);
-    // tru.exe under Wine (1336 -> 1337): 23.5 frames in the air, the vertical take-off of query q33 (52.10 a frame)
+    EXPECT_EQ(s.clip, "ng_inair_hpoleflip_stage1");
+    EXPECT_NEAR(s.pos.y - hang.y, 224, 1);
+    EXPECT_NEAR(s.pos.z - hang.z, 295.2f, 1);
+    EXPECT_NEAR(s.clipRate * s.flight, 0.7, 1e-4);
+    // Preserve the aimed flight to 1337, separate from the on-pole release queue.
     EXPECT_NEAR(s.flight, 23.5f / 30.0f, 0.02f);
     const float z0 = s.pos.z, vz0 = s.vel.z;
     float top = z0;
@@ -3323,6 +3479,27 @@ TEST(GameReal, MainHallPoleFlingLandsOnPlatform) {
     EXPECT_NE(s.state, State::Fall);
     EXPECT_NE(s.state, State::Hang) << "she stays on the platform";
     EXPECT_NEAR(s.pos.x, 2094.6f, 1);
+
+    // GOG mhsw: S662 -> S296 from the loop's phase 3 (1364), not the short S664 exit.
+    h.clip = "HPole_swing";
+    h.loop = true;
+    h.clipTime = 0.6;
+    w.restore(h, 0, -0.25f);
+    w.tick(fling);
+    for (int i = 0; i < 120 && s.state == State::PoleHang; ++i) w.tick({});
+    ASSERT_EQ(s.state, State::Jump);
+    ASSERT_EQ(s.clip, "ng_inair_hpoleflip_stage1");
+    EXPECT_NEAR(s.clipRate * s.flight, 0.7, 1e-4);
+    const float launchX = s.pos.x;
+    for (air = 0; air < 120 && s.state == State::Jump; ++air) {
+        EXPECT_EQ(s.clip, "ng_inair_hpoleflip_stage1");
+        w.tick({});
+    }
+    // mhsw x=2850.33 -> 3677.12; native pole grip sits 17 ahead of the PC hang.
+    EXPECT_NEAR(s.pos.x - launchX, 826.79f, 18);
+    EXPECT_NEAR(air / 60.0, 23.0 / 30, 0.03);
+    EXPECT_NEAR(s.pos.x, 2094.6f, 1);
+    EXPECT_NEAR(s.pos.z, 1708.6f, 1);
 }
 
 // l2_junglehub ledge 851 (z 7972): the top of a platform across a gap, 353 over the floor the run-up ends on (y ~9850).
@@ -4402,6 +4579,60 @@ TEST(Game, GrappleSwingAndRelease) {
     EXPECT_EQ(s.clip, "grapple_rappel_free_jumpoff_swing_forward") << "anim graph node 201: off the forward swing";
     EXPECT_NEAR(s.vel.x, std::max(63.21113f * 30, 0.45f * glm::length(vec2(v))), 30.0f) << "along her facing (+X)";
     EXPECT_NEAR(s.vel.z, std::max(47.40834f * 30, 0.85f * v.z), 100.0f);
+}
+
+// GOG chapel_swing_jump_off_birth_hp: S406 at tick 1548, S294 at 1561. No gravity or
+// steering on the stored launch during the release; the rope still carries her to the release key.
+TEST(GameReal, SwingJumpKeepsReleasePhaseAndMomentum) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    CollisionMesh empty;
+    empty.build();
+    game::World w(std::move(empty), game::loadLaraAnims(bf), {{0, 0, 0}, 0});
+    for (const auto& [from, off, air] : {
+             std::tuple{"grapple_rappel_free_active_middle", "grapple_rappel_free_jumpoff", "grapple_rappel_free_jumpoff_inair"},
+             std::tuple{"grapple_rappel_free_swing_forward_end", "grapple_rappel_free_jumpoff", "grapple_rappel_free_jumpoff_inair"},
+             std::tuple{"grapple_rappel_free_swing_backward_end", "grapple_rappel_free_jumpoff", "grapple_rappel_free_jumpoff_inair"},
+             std::tuple{"grapple_rappel_free_swing_forward", "grapple_rappel_free_jumpoff_swing_forward", "grapple_rappel_free_jumpoff_swing_inair"},
+             std::tuple{"grapple_rappel_free_swing_backward", "grapple_rappel_free_jumpoff_swing_backward", "grapple_rappel_free_jumpoff_swing_inair"}}) {
+        SCOPED_TRACE(from);
+        game::PlayerState h;
+        h.state = State::GrappleSwing;
+        h.clip = from;
+        h.grappleUid = 1;
+        h.grappleAnchor = {0, 0, 3000};
+        h.ropeLength = h.ropeMax = 2600;
+        h.vel = {h.clip.ends_with("backward") ? -1000.0f : 1000.0f, 0, 0};
+        w.restore(h, 0, -0.25f);
+        const auto& s = w.player().state();
+        Actions jump;
+        jump.jump = true;
+        w.tick(jump);
+        ASSERT_EQ(s.clip, off);
+        EXPECT_NEAR(s.clipTime, -0.05, 0.0001);
+        for (int i = 1; i < 8; ++i) w.tick({});
+        const vec3 release = s.pos;
+        EXPECT_GT(release.x * glm::sign(h.vel.x), 90);
+        for (int i = 8; i < 13; ++i) w.tick({});
+        EXPECT_EQ(s.clip, off);
+        w.tick({});
+        ASSERT_EQ(s.clip, air);
+        EXPECT_EQ(s.pos, release);
+        EXPECT_NEAR(s.vel.x, 1896.334, 0.1);
+        EXPECT_NEAR(s.vel.z, 1422.25, 0.1);
+        for (int i = 0; i < 11; ++i) w.tick({});
+        EXPECT_NEAR(s.pos.x - release.x, 347.66, 0.1);
+        EXPECT_NEAR(s.pos.z - release.z, 174.16, 0.2);
+        EXPECT_EQ(s.clip, air);
+        for (int i = 11; i < 54; ++i) w.tick({});
+        EXPECT_EQ(s.clip, air) << "node 153 holds the rope pose through the descent";
+        for (int i = 54; i < 75; ++i) w.tick({});
+        EXPECT_NE(s.clip, air) << "a missed landing must resume the fall pose";
+        w.restore(h, 0, -0.25f);
+        w.releaseGrapple(true);
+        EXPECT_EQ(s.clip, off);
+        EXPECT_NEAR(s.clipTime, -0.05, 0.0001);
+    }
 }
 
 // Hanging on the rope over water: let down until her feet are swimDepth (391) under the surface she lets go of the
@@ -11212,8 +11443,11 @@ TEST(GameReal, TrapRoomsPoleDropAfterFling) {
     ASSERT_EQ(s.state, State::PoleHang);
     for (int i = 0; i < 90; ++i) w.tick(forward());
     w.tick(go);
-    for (int i = 0; i < 60 && s.state == State::PoleHang; ++i) w.tick({});
+    for (int i = 0; i < 100 && s.clip == "HPole_StartSwing"; ++i) w.tick({});
+    ASSERT_EQ(s.clip, "HPole_swing");
+    for (int i = 0; i < 30 && s.state == State::PoleHang; ++i) w.tick({});
     ASSERT_EQ(s.state, State::HangJump);
+    ASSERT_EQ(s.clip, "ng_inair_hpoleflip_stage1");
     for (int i = 0; i < 120 && s.state == State::HangJump; ++i) w.tick({});
     ASSERT_EQ(s.state, State::PoleHang);
     ASSERT_EQ(w.collision().markup[size_t(s.ledge)].id, 1337);

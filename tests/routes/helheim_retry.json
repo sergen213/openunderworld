@@ -1,0 +1,67 @@
+{
+  "steps": [
+    {"step": "run_into_eitr",
+     "duration": 10,
+     "plan": ["run 0 2.5", "wait .6", "press drop", "wait 5"],
+     "until": {"probe": "player.dead", "eq": true},
+     "expect": [{"probe": "player.dead", "eq": true},
+                {"probe": "step.health_min", "max": 0},
+                {"probe": "world.checkpoint", "eq": 8940},
+                {"probe": "world.relics", "eq": 1, "over": "all"},
+                {"probe": "step.teleports", "eq": 0},
+                {"visits": ["droptohang", "hang", "fall", "swimsplash"]},
+                {"probe": "player.health_max", "near": 1166.667, "tol": 0.01},
+                {"probe": "step.health_lost", "eq": 6000},
+                {"probe": "save.saves", "eq": 2},
+                {"probe": "save.loads", "eq": 2}]},
+    {"step": "respawn_with_relic",
+     "duration": 8,
+     "until": {"probe": "player.state", "eq": "idle"},
+     "expect": [{"probe": "step.teleports", "eq": 1},
+                {"probe": "world.relics", "eq": 1},
+                {"probe": "world.treasures", "eq": 18},
+                {"probe": "world.health_packs", "eq": 5},
+                {"probe": "player.health", "near": 1166.667, "tol": 0.01},
+                {"probe": "world.checkpoint", "eq": 8940},
+                {"probe": "world.checkpoint_distance", "max": 10},
+                {"probe": "player.dead", "eq": false},
+                {"visits": ["dead", "idle"]},
+                {"probe": "player.health_max", "near": 1166.667, "tol": 0.01},
+                {"probe": "save.loads", "eq": 2},
+                {"probe": "object.8998.uber.0", "eq": 1},
+                {"probe": "step.seconds", "near": 3.0, "tol": 0.1},
+                {"probe": "world.relics", "eq": 1, "over": "all"}]}
+  ],
+  "expect": {
+    "return_to_the_tilted_platform_via_the_second_pillar": [
+      {"probe": "world.checkpoint", "eq": 8940},
+      {"probe": "world.treasures", "eq": 17},
+      {"probe": "world.relics", "eq": 0, "over": "all"},
+      {"probe": "world.health_packs", "eq": 5}
+    ],
+    "release_the_rope_and_grab_the_relic_alcove": [
+      {"probe": "world.relics", "eq": 0},
+      {"probe": "player.health_max", "eq": 1000}
+    ],
+    "pull_up_and_claim_the_arctic_relic": [
+      {"probe": "step.pickup_frames", "has": ["8936@14"]},
+      {"probe": "player.health_max", "near": 1166.667, "tol": 0.01},
+      {"probe": "step.health_delta", "near": 300, "tol": 0.01},
+      {"probe": "world.checkpoint", "eq": 8940},
+      {"probe": "save.saves", "eq": 2}
+    ],
+    "enter_the_open_door_and_reach_the_yggdrasil_passage": [
+      {"probe": "world.relics", "over": "all", "eq": 1},
+      {"probe": "player.health", "over": "all", "near": 1166.667, "tol": 0.01},
+      {"probe": "world.treasures", "eq": 18},
+      {"probe": "world.health_packs", "eq": 5},
+      {"probe": "save.saves", "eq": 2},
+      {"probe": "save.loads", "eq": 2}
+    ],
+    "reload_with_treasure_26_and_the_relic": [
+      {"probe": "world.checkpoint", "eq": 8884},
+      {"probe": "world.unit", "eq": "l7_helheim02"},
+      {"probe": "player.health", "near": 1166.667, "tol": 0.01}
+    ]
+  }
+}

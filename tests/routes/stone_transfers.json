@@ -1,0 +1,38 @@
+{
+  "jump_onto_the_lowered_outer_stone": {
+    "step": "watch_for_the_lowered_outer_stone",
+    "duration": 38,
+    "until": [
+      {"probe": "object.8367.lara.x", "max": -1200},
+      {"probe": "object.8367.lara.y", "min": -1650, "max": -1600}
+    ],
+    "expect": [
+      {"probe": "player.grounded", "over": "all", "eq": true},
+      {"probe": "step.health_min", "min": 1},
+      {"probe": "step.teleports", "eq": 0}
+    ]
+  },
+  "transfer_to_the_middle_stone": {
+    "step": "ride_the_outer_stone_until_the_middle_ledge_approaches",
+    "duration": 10,
+    "until": [{"probe": "object.8386.lara.y", "min": -1100}],
+    "expect": [
+      {"probe": "object.8367.lara.z", "over": "all", "near": 402, "tol": 25},
+      {"probe": "player.grounded", "over": "all", "eq": true},
+      {"probe": "step.teleports", "eq": 0}
+    ]
+  },
+  "jump_from_the_highest_stone_to_the_turning_cylinder": {
+    "step": "approach_the_east_panel_on_the_highest_stone",
+    "duration": 18,
+    "until": [
+      {"probe": "player.unit_pos.y", "min": -1650, "max": -1590},
+      {"probe": "player.unit_pos.x", "min": 1800}
+    ],
+    "expect": [
+      {"probe": "object.8384.lara.z", "over": "all", "near": 402, "tol": 25},
+      {"probe": "player.grounded", "over": "all", "eq": true},
+      {"probe": "step.teleports", "eq": 0}
+    ]
+  }
+}

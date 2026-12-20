@@ -182,7 +182,7 @@
      "expect": [{"probe": "player.dead", "eq": false},
                 {"visits": ["shimmy", "hangjump", "polehang"]},
                 {"probe": "player.ledge", "eq": 853}]},
-    {"step": "turn_and_swing_across", "plan": ["run 180 .85", "wait .85", "run 180 1.35 jump .94", "wait 2"], "duration": 35,
+    {"step": "turn_and_swing_across", "plan": ["run 180 .85", "wait .85", "run 180 1.35 jump .94", "wait 3"], "duration": 35,
      "expect": [{"probe": "player.dead", "eq": false},
                 {"visits": ["polehang", "hangjump", "polehang"]},
                 {"probe": "player.ledge", "eq": 854}]},

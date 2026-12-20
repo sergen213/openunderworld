@@ -2307,6 +2307,21 @@ bool World::waterNative(int32_t uid, std::string_view type, uint32_t function, s
         result = uint32_t(std::ceil(player_.contactDepthWith(uid)));
         return true;
     }
+    // 0x731530 clears the rider synchronously. The script can now park the
+    // motorcycle independently of the stream's player tail (6389, 7403, 7464).
+    if (type == "larabase" && function == 53) {
+        if (const auto it = bikes_.find(riding_); riding_ && it != bikes_.end()) {
+            Bike& b = it->second;
+            b.phase = BikePhase::Parked;
+            b.speed = b.steer = 0;
+            b.vel = b.kick = vec3(0);
+            b.air = false;
+            b.simWorld.reset();
+            riding_ = 0;
+            if (const auto& s = player_.state(); s.state == State::Vehicle) player_.spawn(s.pos, s.yaw);
+        }
+        return true;
+    }
     // 54 (0x777E40 LaraBase_IsHerVehicle): the instance is the vehicle Lara is on (her +0xF00, set by the mount 0x741570 Player_MountVehicle, cleared by the
     // dismount 0x731530 Player_DismountVehicle). l4_trailstart's temple reveal 6677 asks it of bike 5482 before it sets her down beside it.
     if (type == "larabase" && function == 54) {
@@ -3160,14 +3175,14 @@ void World::tickObjects(float dt) {
     // elevators and drawbridges open / travel by their transition's anim reference (ms_ani_tombdoor doors_opening,
     // sa_uo_elevator_adrenaline falling), the bones carrying their collision segments.
     poseUberModels();
-    // Lara rides the dynamic she stands on (platforms, a door swinging under her); gripping a block, its push carries her.
-    const vec3 feet = player_.state().pos;
-    const auto ground = col_.groundProbe(feet + vec3(0, 0, 20), 60);
-    // (not at a yacht's wheel: her seat is set from the hull's frame, Boat.cpp)
-    const int under = ground && player_.state().state != State::Block && !helm() ? ground->dynamic : -1;
-    const glm::mat4 before = under >= 0 ? col_.dynamics[under].transform : glm::mat4(1);
-    // ... and the markup she is on (a ledge, pole, beam, ladder, hold of an object: tickObjectMarkup), by its frame.
+    // A grip owns her frame even when stationary. A roller passing under a pole must not
+    // carry her through the release. Blocks and the yacht already position her directly.
     const int ride = player_.attachedMarkup();
+    const vec3 feet = player_.state().pos;
+    int under = -1;
+    if (ride < 0 && player_.state().state != State::Block && !helm())
+        if (const auto ground = col_.groundProbe(feet + vec3(0, 0, 20), 60)) under = ground->dynamic;
+    const glm::mat4 before = under >= 0 ? col_.dynamics[under].transform : glm::mat4(1);
     const std::optional<glm::mat4> rideBefore = ride >= 0 ? objectMarkupFrame(ride) : std::nullopt;
     tickJoints(dt);
     poseInserted(); // a loaded plate gets its saved pose in tickJoints, before the weight is placed

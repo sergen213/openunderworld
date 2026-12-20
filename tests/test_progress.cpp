@@ -1145,6 +1145,51 @@ TEST(ChaptersReal, EndgameSaveAndRevisit) {
             ASSERT_TRUE(w.uberState(4837));
             EXPECT_EQ(*w.uberState(4837), (std::vector<uint32_t>{0, 2, 1, 0, 0, 1})) << "unvisited shadow pillars";
         }
+        if (r.chapter == 7) {
+            // Treasure 181 lies under the shelf. Dive through the trench west of the
+            // bridge and approach from below, without crossing another checkpoint.
+            constexpr int treasure = 9207;
+            ASSERT_EQ(w.checkpoint(), (game::CheckpointRef{"l7_arctic_sea", 9094}));
+            ASSERT_FALSE(w.collected.contains(treasure));
+            const auto beforeDive = w.found;
+            const auto requests = w.autosaveRequests();
+            const auto dive = [&](bool firstVisit) {
+                auto swim = app::Autopilot::parse(
+                    "swim 6508.8 -1624.8 -10701.9 600\nswim -4600 -29300 -18800 400\n"
+                    "swim -4600 -29300 -42400 430\nswim -4200 -28700 -46700 280\n"
+                    "swim -4065 -19378 -48400 145\nwait .35\npress interact\nwait 2\n");
+                game::StickRateFilter stick(game::moveStickRate(bf).value_or(99));
+                for (int i = 0; i < 6600 && !swim.done(); ++i) {
+                    auto input = swim.step(i, w);
+                    input.move = stick.step(input.move, 0.5f);
+                    w.tick(input);
+                    for (const auto& pickup : w.pickedUp()) {
+                        ASSERT_TRUE(firstVisit);
+                        EXPECT_EQ(pickup.id, treasure);
+                        EXPECT_EQ(pickup.reward, 181);
+                        EXPECT_EQ(save::captureCheckpoint(w).ticks, w.ticks());
+                    }
+                }
+                ASSERT_TRUE(swim.done()) << swim.failure();
+                ASSERT_FALSE(swim.failed()) << swim.failure();
+                ASSERT_LT(w.player().state().pos.z, -48000);
+                ASSERT_EQ(w.checkpoint(), (game::CheckpointRef{"l7_arctic_sea", 9094}));
+                ASSERT_EQ(w.respawns(), 0u);
+            };
+            ASSERT_NO_FATAL_FAILURE(dive(true));
+            ASSERT_TRUE(w.collected.contains(treasure));
+            ASSERT_EQ(w.autosaveRequests(), requests + 1);
+            const auto earned = save::captureCheckpoint(w);
+            ASSERT_EQ(earned.found[0], beforeDive[0] + 1);
+            ASSERT_EQ(earned.found[1], beforeDive[1]);
+            save::startTreasureHunt(save::parse(save::serialize(earned)), w);
+            ASSERT_TRUE(w.collected.contains(treasure));
+            const auto restarted = w.autosaveRequests();
+            ASSERT_NO_FATAL_FAILURE(dive(false));
+            EXPECT_EQ(w.found, earned.found);
+            EXPECT_EQ(w.collected, earned.collected);
+            EXPECT_EQ(w.autosaveRequests(), restarted);
+        }
         EXPECT_FALSE(w.health().dead());
         EXPECT_TRUE(w.script().playerControl());
         EXPECT_TRUE(w.script().takeMovies().empty());

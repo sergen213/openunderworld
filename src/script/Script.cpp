@@ -1854,23 +1854,22 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 if (bike) mounts_.push_back(bike), lastBike_ = bike;
                 return true;
             }
-            // larabase 53 (0x79A4D0 -> 0x777E10 LaraBase_RemountVehicle): post 0x85 again to the bike 52 last named (Lara +0xF00 vehicle), if any:
-            // l4_ballcourt's 190_mex end handler (6389 vt 58) puts her back on bike 5482 for the ride out.
+            // 0x777E10 posts 0x85 to the current vehicle. Its handler at 0x6BF90B
+            // takes the same-bike branch of 0x741570: dismount, not another mount.
             if (!std::strcmp(name, "larabase") && nc.function == 53 && nc.args.empty()) {
-                if (lastBike_) mounts_.push_back(lastBike_);
-                return true;
+                mounts_.clear();
+                lastBike_ = 0;
+                uint32_t result = 0;
+                return !water_ || water_(0, name, nc.function, {}, result);
             }
-            // larabase 54 (0x79A4E0 -> 0x777E40 LaraBase_IsHerVehicle): true when the instance in the instanceref argument is her vehicle
-            // (Lara +0xF00, non-null): the bike 52 last named here, else the one the world says she rides (the world
-            // binding below; one binding answered alone before, so l4_trailstart's reveal 6677 never set her down beside
-            // bike 5482). l5_valgrind's 240_val_gate (7464 vt 58) remembers with it that she rode in on bike 7229, to put
-            // her back on it afterwards.
+            // 0x777E40 tests the live mount, not the bike last named by a chapter
+            // intro. A pending 52 is already visible to later calls in this handler.
             if (!std::strcmp(name, "larabase") && nc.function == 54 && nc.args.size() == 1) {
                 const vm::Value& a = nc.args[0];
                 int32_t bike = a.kind == vm::Value::Kind::Object ? a.uid : int32_t(a.bits);
                 if (a.kind == vm::Value::Kind::Member)
                     if (const auto holder = resolve(a.uid)) bike = int32_t(holder->fields[a.offset]);
-                if (!water_ || (bike != 0 && bike == lastBike_)) {
+                if (!water_ || !mounts_.empty()) {
                     nc.result = vm::Value::scalar(bike != 0 && bike == lastBike_);
                     return true;
                 }
@@ -4453,6 +4452,9 @@ void Runtime::restoreRuntime(const nlohmann::json& r) {
         if (key.second == kGameGlobals)
             for (const auto& [off, value] : globalStickies_) in->fields[off] = value;
     nextAuxiliaryUid_ = lowest;
+    // makeMachine stamps the current tick. A stamp from the outgoing world
+    // skips one poll when the resumed script reaches that tick again.
+    tick_ = r.at("tick");
     for (auto& o : objects_) resume(o);
     attachSavedThreads();
     clocks_.clear();
@@ -4471,7 +4473,6 @@ void Runtime::restoreRuntime(const nlohmann::json& r) {
         messages_.push_back({m.at(0).get<uint32_t>(), m.at(1).get<uint32_t>(), m.at(2).get<std::string>(), m.at(3).get<int32_t>()});
         if (m.size() > 4) messages_.back().member = m.at(4).get<uint32_t>();
     }
-    tick_ = r.at("tick");
     spawnFrame_ = r.value("spawnFrame", uint8_t(3));
     if (const auto& p = r.at("playerUnit"); p.is_array())
         playerUnit_ = {p.at(0).get<uint32_t>(), p.at(1).is_null() ? std::nullopt : std::optional<uint32_t>(p.at(1).get<uint32_t>())};

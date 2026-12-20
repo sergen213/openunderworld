@@ -512,8 +512,7 @@ TEST(VehicleReal, FirstRideOverThePitByAutopilot) {
 TEST(VehicleReal, ShaftCinematicStandsTheBikeOnItsMarker) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
-    // 0: the end handler after the cutscene's end stood her on foot; 1: both handlers at once while she still sits on
-    // the bike, as World sends them (the placement waits until the stream's end takes her off); 2: she did not ride in
+    // 0: start and end separated by playback; 1: skipped; 2: she did not ride in.
     for (const int order : {0, 1, 2}) {
         const bool rodeIn = order != 2;
         SCOPED_TRACE(order);
@@ -529,12 +528,18 @@ TEST(VehicleReal, ShaftCinematicStandsTheBikeOnItsMarker) {
         const auto bikeAt = [&] { return game::vec3((*w.bikeMatrix(7229, 1))[3]); };
         const game::vec3 start = bikeAt();
         ASSERT_GT(glm::length(start - to), 10000.0f);
-        if (rodeIn) w.script().call(7403, 58);
-        if (order == 1) {
-            w.script().call(7403, 60);
-            for (int i = 0; i < 20; ++i) w.tick({});
-            ASSERT_TRUE(w.ridden());
-            EXPECT_LT(glm::length(bikeAt() - start), 50.0f) << "not under her";
+        if (rodeIn) {
+            w.script().call(7403, 58);
+            w.tick({}); // deliver the queued start call
+            ASSERT_FALSE(w.ridden()) << "larabase 53 dismounts before stream playback";
+            EXPECT_EQ(w.bikes().at(7229).phase, game::BikePhase::Parked);
+            if (order == 0) {
+                for (int i = 0; i < 20; ++i) w.tickWhileCinematicPlays();
+                EXPECT_FALSE(w.ridden());
+                EXPECT_EQ(w.bikes().at(7229).speed, 0.0f);
+            } else {
+                w.script().call(7403, 60);
+            }
         }
         // the cutscene's end leaves her standing (ours: World places her; she is off the bike from then on)
         game::PlayerState s;

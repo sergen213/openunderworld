@@ -1,5 +1,17 @@
 # Checkpoints, live saves and Treasure Hunt
 
+## Helheim relic and Arctic trench
+
+`ch19_relic_death_to_portal` starts on the ice. After Lara takes relic
+8936, drop into Eitr **before** making another manual save. Death must return
+her to 8940 with the relic and 1166.667 health. The next manual save and
+reload in the passage must retain both at 8884.
+
+`ChaptersReal.EndgameSaveAndRevisit` dives below the bridge from Treasure
+Hunt checkpoint 9094. Taking 9207 in the trench adds one treasure and
+requests one autosave. Restarting Treasure Hunt from that save and diving
+again must not grant another reward or request another save.
+
 ## Fourth-beam reveal
 
 Lighting the final beam records a checkpoint during the gate shot. Finishing the

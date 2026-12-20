@@ -96,7 +96,9 @@
         },
         {
           "clips": [
-            "hpole_perp_fling",
+            "HPole_swing",
+            "HPole_JumpToHPole1",
+            "ng_inair_hpoleflip_stage1",
             "Hpole_perp_attach_M"
           ]
         },

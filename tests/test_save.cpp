@@ -3306,6 +3306,8 @@ TEST(StreamReal, SerpentPullSaveLoad) {
         if (t == 119) {
             ASSERT_EQ(s.grappleUid, 751);
             EXPECT_EQ(s.clip, "grapple_idle");
+            // GOG at rest: the hook hits the ring surface, not the sight point ~100 units farther away.
+            EXPECT_NEAR(s.ropeLength, 1947.045f, 3.0f);
             ASSERT_TRUE(w.uberJoint(751, 0));
             EXPECT_EQ(w.uberJoint(751, 0)->payload, 30);
             EXPECT_NEAR(w.uberJoint(751, 0)->x, -0.992f, 0.01f);
@@ -4286,7 +4288,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
          },
          [](const game::World& w) { return w.player().state().clip == "HPole_swing"; }},
         // ... and mid-fling: in the air between 1336 and 1337 (Player::poleFling)
-        {"l4_traprooms", game::Spawn{{14300, -21200, 6400}, 1.5707963f}, 115, 240, [](uint64_t t) {
+        {"l4_traprooms", game::Spawn{{14300, -21200, 6400}, 1.5707963f}, 185, 240, [](uint64_t t) {
              game::Actions a;
              a.move.y = t < 60 ? 1.0f : 0.0f;
              a.jump = t == 60;

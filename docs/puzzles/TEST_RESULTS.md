@@ -1,5 +1,54 @@
 # Puzzle test results
 
+## Puzzle continuity · 0.83.0
+
+`campaign_ending` passed from the prologue to the monastery in one
+process: 1,880 steps, 9,181 checks, 855,828 input ticks, 12 saves and
+reloads, no fixtures or reported script failures (`07e61ffa6f9572b1`).
+The ending ran 8297 → 8263 → 8138 and requested the final autosave.
+Lara finished with 91 treasures and four relics. The chapter-only
+Mexico ride also passed 486 steps and 2,334 checks.
+
+This checks one playable route, not every solution or every frame.
+The OpenGL Original run used synchronous loading, the 60 Hz clock,
+no audio device, no movie files and `--draw-last`. The in-engine
+cutscenes still ran. The test watches the moving weight and the three
+orbiting stones before jumping; fight length and cutscene playback
+can both change the arrival time.
+
+In Mexico, the event-only test missed a death during the entrance to
+Xibalba. While the cutscene showed its own motorcycle, the live bike
+coasted into the pit and the world clock went backwards on respawn.
+Keeping Lara seated would miss the actual exit. The original stream
+ends at local (−5107.62, 24532.46), not on the parked bike near marker
+6406. In Jan Mayen the shaft and gate have separate player exits and
+bike markers 7404 and 7473. Check these positions, not just survival.
+The west calendar calls 5470:63 from 5470:62 before 5467:54, as in
+the original state-entry script.
+
+The Arctic relic recovery passed 118 steps and 837 checks over 78,937
+input ticks (`35024ac57ac5d928`). Death in Eitr restored checkpoint
+8940 with the relic; the route continued to a further save and reload.
+The separate Treasure Hunt check kept the trench pickup across reload.
+
+The Windows ledge recordings reach the top in 34 ticks on a moving
+pull-up, 49 from rest and 147 for the handstand. The moving pull-up
+still differs by 1.56 units in height. The Thailand panel catch matched
+the catch tick, with a maximum vertical difference of 0.63 units over
+155 samples.
+
+The original chapel and backward rope jumps take 13 ticks from the
+button press to free flight. Eleven ticks into flight, each has moved
+347.66 units horizontally and 174.16 up. The forward rope transition
+comes from the animation graph, not a separate recorded jump. Aimed
+pole releases still differ: one measured flight took 47 ticks over
+811.19 units here, versus 46 over 826.79 on Windows.
+
+The eight measured Windows pickup, insertion and turn durations agree.
+The Mediterranean ring catch still differs in rope length (1,949.35
+versus 1,947.05 units in the checkpoint comparison). Timing matches
+do not establish identical motion, camera, sound or rendering.
+
 ## Mediterranean eye door in older saves · 0.82.1
 
 A yacht quicksave and the subsequent checkpoint 234 had saved the eye positions

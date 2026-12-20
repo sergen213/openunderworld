@@ -171,11 +171,11 @@
         {"probe": "world.unit", "eq": "l3_chapel"}
       ] },
     { "step": "traverse_and_swing",
-      "plan": ["run -90 2.9", "wait 1.2", "run 180 2.9 jump 1.6", "wait 1.2"],
+      "plan": ["run -90 2.9", "wait 1.2", "run 180 2.9 jump 2.1", "wait 3.0"],
       "duration": 16,
       "expect": [
         {"probe": "step.states", "seq": ["polehang", "jump", "land", "idle"]},
-        {"probe": "step.clips", "seq": ["HPole_ParaForward", "HPole_StartSwing", "hpole_perp_fling"]},
+        {"probe": "step.clips", "seq": ["HPole_ParaForward", "HPole_StartSwing", "HPole_swing", "HPole_JumpToHPole1", "ng_inair_hpoleflip_stage1"]},
         {
           "probe": "player.pos.z",
           "near": -5058,
@@ -210,11 +210,11 @@
         {"probe": "world.unit", "eq": "l3_chapel"}
       ] },
     { "step": "return_swing",
-      "plan": ["run 90 2.6", "wait 1.2", "run 0 2.9 jump 1.6", "wait 1.2"],
+      "plan": ["run 90 2.6", "wait 1.2", "run 0 2.9 jump 2.1", "wait 3.0"],
       "duration": 14,
       "expect": [
         {"probe": "step.states", "seq": ["polehang", "jump", "land", "idle"]},
-        {"probe": "step.clips", "seq": ["HPole_ParaForward", "HPole_StartSwing", "hpole_perp_fling"]},
+        {"probe": "step.clips", "seq": ["HPole_ParaForward", "HPole_StartSwing", "HPole_swing", "HPole_JumpToHPole1", "ng_inair_hpoleflip_stage1"]},
         {"probe": "player.pos.z", "near": -5058, "tol": 3},
         {"probe": "player.pos.x", "min": 150},
         {"probe": "world.treasures", "eq": 4},
@@ -357,16 +357,16 @@
       "duration": 6,
       "expect": [
         {"probe": "step.states", "seq": ["hangjump", "polehang"]},
-        {"probe": "step.clips", "seq": ["HPole_StartSwing", "hpole_perp_fling", "Hpole_perp_attach_M"]},
+        {"probe": "step.clips", "seq": ["HPole_StartSwing", "HPole_swing", "HPole_JumpToHPole1", "ng_inair_hpoleflip_stage1", "Hpole_perp_attach_M"]},
         {"probe": "player.ledge", "eq": 1078},
         {"probe": "player.pos.x", "near": -1966, "tol": 8}
       ] },
     { "step": "swing_to_north_gallery",
-      "plan": ["run 180 2.9 jump 1.6", "wait 1.5"],
+      "plan": ["run 180 2.9 jump 1.6", "wait 2.0"],
       "duration": 7,
       "expect": [
         {"probe": "step.states", "seq": ["jump", "land", "idle"]},
-        {"probe": "step.clips", "seq": ["HPole_StartSwing", "hpole_perp_fling", "ng_generic_land_forwards"]},
+        {"probe": "step.clips", "seq": ["HPole_StartSwing", "HPole_swing", "HPole_JumpToHPole1", "ng_inair_hpoleflip_stage1", "ng_generic_land_forwards"]},
         {"probe": "player.pos.z", "near": -5057, "tol": 5},
         {"probe": "player.pos.x", "near": -4364, "tol": 20},
         {"probe": "world.treasures", "eq": 5},
@@ -790,7 +790,7 @@
         {"probe": "object.4835.uberjoint.0", "min": 260, "max": 365}
       ] },
     { "step": "swing_through_closing_doors_to_dark_stairway",
-      "plan": ["go -5030 1900 85", "face 180", "wait 0.2", "press grapple", "wait 1.1", "run 180 3.65 jump 2.1", "wait 1.2"],
+      "plan": ["go -5030 1900 85", "face 180", "wait 0.2", "press grapple", "wait 1.1", "run 180 4.1 jump 2.1", "wait 1.2"],
       "duration": 13,
       "expect": [
         {"probe": "step.states", "seq": ["grapplethrow", "grappleswing", "jump"]},

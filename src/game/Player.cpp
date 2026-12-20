@@ -34,10 +34,9 @@ constexpr float kSwimVelocityBlend = 0.25f;
 // between which that lead falls to nothing [O-runtime fit, Wine trace under1.txt].
 constexpr float kSwimSteerLead = 9.2f * kPi / 180, kSwimSteerLo = -14.0f * kPi / 180, kSwimSteerHi = 8.5f * kPi / 180;
 // Poles, tru.exe under Wine (2026-11-06, docs/GAMEPLAY.md "Poles"): the catch hands over to the idle
-// hang after kPoleAttachIdle; a fling leaves the pole kPoleFlingDelay after the press (0.64 s twice, 0.31 / 0.81 s
-// without a target: [I] the phase rule); q33's take-off (73.72 forward, 52.10 up a 30 Hz frame, lara.drm query
+// hang after kPoleAttachIdle; q17/q33's take-off (73.72 forward, 52.10 up a 30 Hz frame, lara.drm query
 // table); a targeted fling reaches its target kFlingFrames (30 Hz) after leaving; across -> along turns in 0.30 s.
-constexpr float kPoleAttachIdle = 0.83f, kPoleFlingDelay = 0.64f; // attach: clip time (Hpole_perp_attach_M starts at frame 4)
+constexpr float kPoleAttachIdle = 0.83f; // attach: clip time (Hpole_perp_attach_M starts at frame 4)
 constexpr float kFlingForward = 73.72f * 30.0f, kFlingUp = 52.10f * 30.0f, kFlingFrames = 23.5f;
 constexpr float kPerpToParaRate = 1.5f / 0.30f;
 // Standing on a pole: the root kPoleTopRise over its axis (hpole_to_perch 638.4 up from the hang, hands 619.4 over its
@@ -224,20 +223,29 @@ float refinedFlightTime(vec3 delta, float vz, float gravity, const MarkupProfile
     return std::max(flight.minFrames / 30.0f, time);
 }
 
+// S533 aligns to the ledge normal, not the idle clip's hand centroid.
+// Keep that target through S445 so the next release starts at the same depth.
+constexpr float kBracedDepth = 161.19f, kBracedHeight = 493.84f; // 0x74ED30 + settled root motion (ChartShadow)
+bool bracedIdle(std::string_view clip) { return clip == "ledgeb_idle" || clip == "ledgeB_idleB"; }
 bool aimedDrop(const PlayerState& s) {
     return s.jumpQuery == 44 && s.aimMarkup >= 0 &&
-           (s.state == State::Fall || (s.state == State::Hang && s.ledge == s.aimMarkup && s.clip == "ledgeb_attach_M"));
+           (s.state == State::Fall || (s.state == State::Hang && s.ledge == s.aimMarkup &&
+                                      (s.clip == "ledgeb_attach_M" || bracedIdle(s.clip))));
 }
 
 // S1037: straight braced drop. Pattern 1461, joint 107 has constant translations
 // in M/D and FM/FD; the side weight is zero. 0x751D10 subtracts the sampled
 // offset (+A50), 0x751FC0 repeats the solve +C22 times. Units: 30 Hz frames.
-struct DropFlight { vec3 velocity; float seconds; };
-DropFlight bracedDrop(const MarkupProfile& p, float descent, vec3 forward, float gravity) {
-    constexpr float depth = 161.19f, height = 493.84f; // S445, ChartShadow
-    constexpr float downSpeed = 63.211128f, flatSpeed = 632.111267f; // q44 +DC/+E4
+constexpr float kDropDownSpeed = 63.211128f, kDropFlatSpeed = 632.111267f; // q44 +DC/+E4
+vec2 bracedOffset(float speed, float downWeight) {
     constexpr vec2 middle(167.50650f, 493.03799f), down(142.22250f, 284.44501f);
     constexpr vec2 farMiddle(276.93021f, 444.52515f), farDown(268.64252f, 158.02501f);
+    const float far = std::min(1.0f, std::abs(speed) / kDropFlatSpeed);
+    return glm::mix(glm::mix(middle, farMiddle, far), glm::mix(down, farDown, far), downWeight);
+}
+
+struct DropFlight { vec3 velocity; float seconds; };
+DropFlight bracedDrop(const MarkupProfile& p, float descent, vec3 forward, float gravity) {
     const float g = gravity / (30.0f * 30.0f);
     float vz = p.velocity.z, speed = 0, frames = 0;
     // Straight release starts in D [I]. Subsequent box weights use velocity
@@ -245,13 +253,12 @@ DropFlight bracedDrop(const MarkupProfile& p, float descent, vec3 forward, float
     // solve hits the eight-frame minimum and launches upward, unlike 632 down.
     float downWeight = 1;
     for (int pass = 0; pass < 4; ++pass) {
-        const float far = std::min(1.0f, std::abs(speed) / flatSpeed);
-        const vec2 offset = glm::mix(glm::mix(middle, farMiddle, far), glm::mix(down, farDown, far), downWeight);
-        const float dz = height - descent - offset.y;
+        const vec2 offset = bracedOffset(speed, downWeight);
+        const float dz = kBracedHeight - descent - offset.y;
         frames = refinedFlightTime(vec3(0, 0, dz), vz * 30, gravity, p.flight) * 30;
-        speed = (depth - offset.x) / frames;
+        speed = (kBracedDepth - offset.x) / frames;
         vz = dz / frames + 0.5f * g * frames;
-        downWeight = std::clamp((g * frames - vz) / downSpeed, 0.0f, 1.0f);
+        downWeight = std::clamp((g * frames - vz) / kDropDownSpeed, 0.0f, 1.0f);
     }
     return {(forward * speed + vec3(0, 0, vz)) * 30.0f, frames / 30};
 }
@@ -400,6 +407,16 @@ static vec3 rootDelta(const AnimLibrary& anims, const PlayerState& s, const anim
     }
     if (s.mirror) d.x = -d.x; // tru.exe 0x441FB0 AnimLayer_StartClip: a mirrored request's root translation x negated
     return d;
+}
+
+// S533 plays pattern 952 on the U layer's 16-frame clock. The first tick
+// already contributes to its four-frame blend; align the clip end to the grip.
+static vec3 bracedCatch(const AnimLibrary& anims, const PlayerState& s, vec3 to, float yaw, float dt) {
+    const double elapsed = s.clipTime - s.clipStart + dt;
+    const auto& clip = *anims.find(s.clip);
+    const double end = clip.durationSeconds();
+    const vec3 remaining = rootDelta(anims, s, clip, elapsed * (30.0 / 16) * end, end);
+    return glm::mix(s.climbFrom, to - rotYaw(yaw, remaining), std::min(1.0f, float(elapsed) * (30.0f / 4)));
 }
 
 std::optional<std::pair<vec3, float>> Player::rootSpan(std::string_view clip, double t0, double t1, bool mirror) const {
@@ -1436,6 +1453,7 @@ bool Player::tryGrabPole(vec3 prevPos) {
             s_.ledge = int(li), s_.ledgeSeg = si, s_.ledgeT = t, s_.ledgeSide = side, s_.polePara = para;
             s_.vel = vec3(0);
             s_.state = State::PoleHang;
+            s_.takeOffWait = 0;
             play(para ? "Hpole_para_attach_S" : "Hpole_perp_attach_M", false);
             placeOnLedge();
             return true;
@@ -1487,6 +1505,8 @@ std::pair<vec3, float> Player::attachPose(int markup, int seg, float t, float si
     // The chart drive sets tru.exe's ledge hang offset (setLedgeHang, 0x74ED30 Chart_LedgeHangTarget_Set); legacy keeps ledgeb_idle's hands on
     // the line (its hand IK and ik_pose depend on that).
     if (!pole && ledgeHang_) off = *ledgeHang_;
+    else if (markup == s_.ledge && aimedDrop(s_))
+        off = vec3(off.x, -kBracedDepth, kBracedHeight); // preserve the lateral grip selected at release
     return {pointOn(m, seg, t) - rotYaw(yaw, off), yaw};
 }
 
@@ -3453,13 +3473,14 @@ void Player::launchHangJump(float vz) {
 // physics conditions on the swing states). Which stick angle selects which, and the stop clip by the phase the loop
 // is released in (the clip whose first pose matches that phase's end: B after phase 2, C after 3, A after 4), are [I].
 void Player::pole(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
-    if (s_.ledge < 0 || size_t(s_.ledge) >= col_.markup.size()) { startFall(s_.vel); return; }
+    if (s_.ledge < 0 || size_t(s_.ledge) >= col_.markup.size()) { s_.takeOffWait = 0; startFall(s_.vel); return; }
     const auto& m = col_.markup[size_t(s_.ledge)];
     const std::string clip = s_.clip;
     const bool attaching = clip == "Hpole_perp_attach_M" || clip == "Hpole_para_attach_S";
     const bool turning = clip == "Hpole_PerptoPara" || clip == "Hpole_ParatoPerp" || clip == "Hpole_Paraturn180" ||
                          clip == "Hpole_swingreverseA";
     if (dropPressed && !turning) {
+        s_.takeOffWait = 0;
         const bool para = s_.polePara;
         s_.regrabCooldown = 0.4f;
         const int from = s_.ledge;
@@ -3468,8 +3489,21 @@ void Player::pole(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
         play(para ? "Hpole_detach_dropPara" : "Hpole_detach_dropPerp", false);
         return;
     }
-    const bool flinging = clip == "hpole_perp_fling" || clip == "hpole_para_fling";
-    if (jumpPressed && !turning && !attaching && !flinging) {
+    // T1224 -> S662. Graph 113 queues the rest of the current swing, even on a tap.
+    // 1311 carries through 1320 and 1319 to 1346; 1319 goes straight to 1346.
+    // The other loop phases wait for the end of 1320, then 1364. Neither restarts the swing.
+    const bool start = clip == "HPole_StartSwing", loop = clip == "HPole_swing";
+    constexpr float phase1 = 7 / 30.0f, phase2 = 12 / 30.0f;
+    if (jumpPressed && (loop || (start && s_.clipTime - s_.clipStart >= 40.0 / 60))) {
+        // S659 (the first 40 ticks of 1312) still takes T1210 -> S664.
+        if (const auto* c = anims_.find(clip); c && s_.takeOffWait <= 0) {
+            const double phase = std::fmod(s_.clipTime, c->durationSeconds());
+            s_.takeOffWait = start || (phase >= phase1 && phase < phase2) ? phase2 : phase1;
+        }
+    }
+    const bool flip = clip == "HPole_JumpToHPole1" || clip == "hpole_perp_swing_off";
+    bool flinging = flip || clip == "hpole_perp_fling" || clip == "hpole_para_fling";
+    if (jumpPressed && !turning && !attaching && !flinging && s_.takeOffWait <= 0) {
         if ((clip == "HPole_idleHangPerp" || clip == "hpole_IdleHangPara") && glm::length(move) <= 0.5f) { // onto the top
             s_.state = State::Perch;
             play(s_.polePara ? "hpole_para_to_perch" : "hpole_to_perch", false);
@@ -3481,15 +3515,23 @@ void Player::pole(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
             if (const auto* q = anims_.traversalQuery(32); q &&
                 jumpToPole(markupSearch(*q, false, s_.yaw, true), 32, "hpole_para_fling")) return;
         }
-        // the fling clip on the pole, then the leap (poleFling)
         play(s_.polePara ? "hpole_para_fling" : "hpole_perp_fling", false);
-        s_.flight = 0; // time on the pole since the press
-        return;
+        flinging = true;
     }
-    if (flinging) { // tru.exe under Wine: she leaves the pole kPoleFlingDelay after the press, the clip carrying her
+    if (flinging) {
         s_.pos += toWorld(advanceClip(dt));
-        s_.flight += dt;
-        if (s_.flight >= kPoleFlingDelay) poleFling();
+        if (clipDone()) {
+            // S662 and S664 both leave at AnimationEnded. Node 153 tests native 25
+            // (0x6E9A10, q17) to pick 73 -> 47 instead of the ordinary 46 -> 47.
+            s_.jumpQuery = flip ? 17 : 32;
+            s_.jumpTime = 0, s_.aimMarkup = -1, s_.jumpAimed = false;
+            poleFling();
+            const char* air = flip ? "ng_inair_hpoleflip_stage1" : "NG_InAir_Feet_Forward_stage1";
+            // Both S305 (pole) and S296 (ledge) fit request 73 to the target time
+            // (+0x77c). The GOG stream-swing traces play at 21/10.3145 and 21/13.0816.
+            const auto* anim = flip && s_.flight > 0 ? anims_.find(air) : nullptr;
+            play(air, false, anim ? float(anim->durationSeconds() / s_.flight) : 1.0f);
+        }
         return;
     }
     // tru.exe under Wine: the catch hands over to the idle hang (input taken again) 0.62-0.85 s after it (three jump
@@ -3528,12 +3570,23 @@ void Player::pole(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
     const float fwd = mag > 0.5f ? glm::dot(move, f) / mag : 0.0f;
     const float along = mag > 0.5f ? glm::dot(move, dir) / mag : 0.0f, across = mag > 0.5f ? glm::dot(move, n) / mag : 0.0f;
     if (!s_.polePara) {
-        if (clip == "HPole_StartSwing" || clip == "HPole_swing") {
+        if (start || loop) {
             const anim::Clip* c = anims_.find(clip);
             const double t0 = s_.clipTime;
             advanceClip(dt);
             const double t1 = s_.clipTime;
-            if (clip == "HPole_StartSwing") {
+            if (s_.takeOffWait > 0) {
+                if (start && clipDone()) {
+                    play("HPole_swing", true);
+                    s_.clipStart = s_.clipTime = 0; // queued 1320 begins at phase zero
+                } else if (loop && c) {
+                    const double phase = std::fmod(t0, c->durationSeconds());
+                    if (phase < s_.takeOffWait && phase + t1 - t0 >= s_.takeOffWait) {
+                        play(s_.takeOffWait == phase2 ? "HPole_JumpToHPole1" : "hpole_perp_swing_off", false);
+                        s_.takeOffWait = 0;
+                    }
+                }
+            } else if (start) {
                 constexpr double kPhase1 = 0.7; // HPole_StartSwing_Phase1: 21 frames; its end pose starts Hpole_startswing_endA
                 if (fwd <= 0.7f && t0 < kPhase1 && t1 >= kPhase1) play("Hpole_startswing_endA", false);
                 else if (clipDone()) play(fwd > 0.7f ? "HPole_swing" : "Hpole_swingstopA", fwd > 0.7f);
@@ -3720,7 +3773,11 @@ void Player::poleFling(float dirSign) {
     if (bestLi < 0) {
         s_.ledge = -1;
         s_.flight = 0;
-        s_.vel = vec3(f * kFlingForward, kFlingUp);
+        // S663/S664 share S666's q32. Its sweep (+8) travels at 47.41/frame;
+        // the release (+0x14, 0x727F8E) starts at 18.96. A targetless S664
+        // in the GOG p150 and swingpole-fast traces leaves at 568.9 units/s.
+        const auto* q = s_.clip == "hpole_perp_fling" || s_.clip == "hpole_para_fling" ? anims_.traversalQuery(32) : nullptr;
+        s_.vel = q ? vec3(f * q->flight.v0.y, q->flight.v0.z) * 30.0f : vec3(f * kFlingForward, kFlingUp);
         s_.state = State::Jump;
         return;
     }
@@ -4480,6 +4537,7 @@ void Player::forceSavingGrab() {
         }
     case State::PoleHang: // T1168 -> S625, node 8
         if (s_.clip == "hpole_perch_fall_to_hpole") return; // S672 outside S616
+        s_.takeOffWait = 0;
         play(s_.polePara ? "Hpole_para_bad_attach_loop" : "hpole_attach_bad_loop", true);
         placeOnLedge();
         break;
@@ -5004,6 +5062,10 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
     }
     case State::Jump:
     case State::Fall:
+        if (s_.state == State::Jump && s_.jumpQuery == 54 && s_.clip.starts_with("grapple_rappel_free_jumpoff") && !s_.clip.ends_with("_inair")) {
+            ropeTakeoff(dt);
+            break;
+        }
         if (s_.state == State::Jump && s_.clip.starts_with("grapple_rappel_jumpoff_")) {
             rappelTakeoff(dt);
             break;
@@ -5034,7 +5096,12 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         if (swanClip(s_.clip)) {
             if (clipDone() && s_.clip == "ng_inair_swan_stage1" && anims_.find("ng_inair_swan_stage2")) play("ng_inair_swan_stage2", false);
             else if (clipDone() && s_.clip != "ng_inair_swan_stage3") play("ng_inair_swan_stage3", true);
-        } else if (s_.state == State::Jump && clipDone())
+        } else if (s_.state == State::Jump && clipDone() &&
+                   // Request 73 starts on key 1 and holds its final key until the aimed catch.
+                   !(s_.jumpQuery == 17 && s_.jumpAimed && s_.flight > 0) &&
+                   // 814/815 have no queued successor. Keep the pose to contact; if the catch
+                   // is missed, resume the falling animation at the hard-fall threshold [I].
+                   !(s_.jumpQuery == 54 && s_.clip.ends_with("_inair") && s_.fallStartZ - s_.pos.z < t_.landHardFall))
             play(s_.clip == "NG_InAir_Feet_Forward_stage2" ? "NG_InAir_Feet_Forward_stage3" : "NG_InAir_Feet_Forward_stage2",
                  s_.clip == "NG_InAir_Feet_Forward_stage2");
         else if (s_.state == State::Fall && clipDone()) play("NG_InAir_Feet_Forward_stage3", true); // after a let-go clip
@@ -5052,11 +5119,17 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                     s_.ledgeSide = s_.aimSide;
                     s_.aimLeft = 0;
                     s_.regrabCooldown = 0;
+                    // Pattern 1461's last pose uses the previous velocity; 952
+                    // takes the impact velocity (0x7508E3 -> 0x744710).
+                    const auto weight = [](float vz) { return std::clamp(-vz / (30 * kDropDownSpeed), 0.0f, 1.0f); };
+                    const vec2 offset = bracedOffset(glm::length(xy(s_.vel)) / 30, weight(s_.vel.z + t_.gravity * dt));
+                    playMix("ledgeb_attach_M", "ledgeb_attach_D", weight(s_.vel.z));
                     s_.vel = vec3(0);
                     s_.state = State::Hang;
-                    s_.climbFrom = s_.pos;
+                    const auto [to, yaw] = attachPose(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide);
+                    s_.climbFrom = to + rotYaw(yaw, vec3(0, offset.x - kBracedDepth, kBracedHeight - offset.y));
                     s_.climbYawFrom = s_.yaw;
-                    play("ledgeb_attach_M", false);
+                    s_.pos = bracedCatch(anims_, s_, to, yaw, dt);
                     break;
                 }
                 s_.aimMarkup = -1;
@@ -5146,6 +5219,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                 // spends 37 ticks in S296 (the query hit is 18.8 frames at 30 Hz).
                 const vec3 target = attachPose(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide, parallelFling).first;
                 s_.vel = aimVelocity(s_.vel, s_.pos, target, s_.flight, t_.gravity);
+                if (parallelFling) play("NG_InAir_Feet_Forward_stage1", false);
             }
             break;
         }
@@ -5158,10 +5232,14 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         }
         if (takeOff || s_.clip == "hpole_perch_Jump_back" || s_.clip == "ladder_jump_back") advanceRoot(dt);
         else advanceClip(dt);
+        // Node 153 queues 46 -> 47 for q32, including 1309 with a live pole target.
+        if (s_.jumpQuery == 32 && s_.clip == "NG_InAir_Feet_Forward_stage1" && clipDone())
+            play("NG_InAir_Feet_Forward_stage2", false);
         const float step = std::min(dt, s_.flight);
         // tryPoleLeap, the running jump's rush, the DICE jump up onto a ledge: no gravity
         // Although they share the air clip, the wall (q12) and beam (q102) pole jumps use aimVelocity's gravity arc.
-        const bool ballistic = s_.jumpQuery == 12 || s_.jumpQuery == 37 || s_.jumpQuery == 44 || s_.jumpQuery == 102;
+        const bool ballistic = s_.jumpQuery == 12 || s_.jumpQuery == 17 || s_.jumpQuery == 32 ||
+                               s_.jumpQuery == 37 || s_.jumpQuery == 44 || s_.jumpQuery == 102;
         const bool straight = (s_.clip.starts_with("NG_InAir") && !ballistic) ||
                               (s_.clip == "bbeam_jump_vertical_stage2" && (s_.aimFlags & 4)) ||
                               (s_.clip.starts_with("DICE_") && s_.clip.ends_with("jump_up"));
@@ -5192,6 +5270,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         const bool saving = !pole && badAttach(pointOn(target, s_.ledgeSeg, s_.ledgeT).z - anims_.hangHandOffset.z);
         s_.vel = vec3(0);
         s_.state = pole ? State::PoleHang : State::Hang;
+        s_.takeOffWait = 0;
         s_.savingGrab = saving ? t_.savingGrabSeconds : 0.0f;
         play(saving ? "ledgeb_bad_attach_M" : attach, false);
         if (s_.jumpQuery == 37 && s_.clip == "ledgeb_attach_M")
@@ -5229,10 +5308,11 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             // re-grab delay expires. PC uses S1037 then S533 after 22 ticks.
             // Outside straight braced drops, let the falling hands test actual
             // contact upon entering the next grip's vertical window [I].
+            // A settled q44 grip already has the clearance of the released root.
+            const vec3 offWall = aimedDrop(s_) && bracedIdle(s_.clip) ? s_.pos : s_.pos - forward() * 20.0f;
             s_.aimMarkup = -1; // a new release can interrupt S533
             float lockout = 0.4f;
             vec3 release(0);
-            const vec3 offWall = s_.pos - forward() * 20.0f;
             if (const auto* p = anims_.traversalQuery(44)) {
                 const auto found = markupSearch(*p, false, s_.yaw, false);
                 if (jumpToPole(found, 44, "NG_InAir_Feet_Forward_stage3")) break;
@@ -5329,13 +5409,12 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             startHangCorner(s_.ledgeSeg, along, lateral))
             break;
         std::string_view way = sideEnd ? "right" : std::abs(lateral) > 0.5f ? "" : fw < -0.5f ? "back" : fw > 0.5f ? "up" : "";
-        // The free hang (no wall under it, hangFreeAt) offers no hang jump (T573..T580 need cond 691): no lean toward a target; the back lean is node 27's free
-        // branch, request 1005 ledgeu_drop_antic_untargeted looping from the idle [O: node programs; the up lean's request 959 / 960 is not ported: [I] she keeps the idle]
+        // Free hang: no side jump (T573..T580 need cond 691); node 27's back lean is the untargeted loop 1005.
         const bool fh = hangFree();
         bool untargetedBack = false;
         if (fh) {
             untargetedBack = way == "back";
-            if (!untargetedBack) way = "";
+            if (way == "right") way = "";
         } else if (way == "right" && hangJumpTarget(lateral > 0 ? 1 : -1).markup < 0) way = "";
         else if (way == "up") {
             if (const int t = hangJumpTarget(0).markup; t < 0 || t == s_.ledge) way = "";
@@ -5347,12 +5426,10 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         const std::string_view pullUp = anims_.find("ledgeb_jumpuptostand") ? "ledgeb_jumpuptostand" : "ledgeb_climbup_fast";
         // A climb-up clip (State::ClimbUp): started where it expects the ledge - its hands (at the start time) on the
         // ledge in x/y, its root at the clip's end on the ledge top (end - start rise); nothing to snap at the end.
-        // `whole`: from the clip's first frame (the chart's S456 plays ledgeb_climbup_fast whole: 0.82 s under Wine;
-        // its request 1002's start frame 6 is the quick pull-up straight out of a catch, T558).
-        const auto climb = [&](std::string_view clip, bool whole = false) {
+        // The start frame is where the blend ends. Starting 1003 at frame 5 would skip 133 units of rise.
+        const auto climb = [&](std::string_view clip) {
             s_.state = State::ClimbUp;
             play(hangClip(clip), false);
-            if (whole) s_.clipTime = s_.clipStart = 0;
             const anim::Clip* c = anims_.find(s_.clip);
             if (const auto h = c ? anims_.handsAt(*c, s_.clipTime) : std::nullopt) {
                 const float rise = rootTranslation(*c, c->durationSeconds(), false).z - rootTranslation(*c, s_.clipTime, false).z;
@@ -5360,6 +5437,8 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                 s_.pos += toWorld({hang.x - h->x, hang.y - h->y, hang.z - rise});
                 reseated_ = true;
             }
+            // S456 samples its first half-frame on entry (Wine hang_jump_up).
+            s_.pos += toWorld(advanceClip(dt));
         };
         // Pulling up (chart S439, entered by the Jump press with a top to climb onto; tru.exe under Wine, l4_temple ledge
         // 1155): Jump let go -> S456, the pull-up (T608; Wine: it starts 13 ms after the release and she stands 0.82 s
@@ -5375,7 +5454,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                 s_.pullWait = -1;
                 if (hangClearance() != 2) break; // the top got blocked meanwhile
                 if (flair) climb("ledgeb_climbupflair");
-                else climb(pullUp, true);
+                else climb(pullUp);
                 break;
             }
             s_.state = State::Hang;
@@ -5391,7 +5470,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             // A top to climb onto: Jump pressed goes to the chart's S439, which waits on the button (below).
             // With the stick up she is in the lean S435, whose Jump press pulls up at once (T613; Wine).
             if (cls == 2 && fw <= 0.5f && anims_.find("ledgeb_climbupflair")) { s_.pullWait = 0; break; }
-            if (cls == 2) climb(pullUp, anims_.find("ledgeb_climbupflair") != nullptr);
+            if (cls == 2) climb(pullUp);
             else if (cls == 5) climb("ledgeb_jumpuptocrouch"); // S439 T615 -> S455 -> crouch_Idle [O-data; clip by name I]
             else if (cls == 8) startHangToWallHug();          // S439 T697 -> S1251 bbeam_flip_foward -> Wall_Hug_Idle
             else if (kind == 0 && tryHangToBeam()) {
@@ -5416,14 +5495,34 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                                         s_.clip.ends_with("_antic_to_idle")) && !clipDone()) {
             advanceClip(dt);
             if ((s_.jumpQuery == 37 || aimedDrop(s_)) && s_.clip == "ledgeb_attach_M") {
-                // S533 on 805 reaches the hang heading over 8 ticks and eases
-                // its root onto the grip over 18. [I] Approximate the blend in
-                // seconds, sampling the current grip in case it moved.
+                // Both catches align the heading in 8 ticks. Only the jump (q37)
+                // uses the approximate 18-tick ease onto the moving grip.
                 const float ticks = float(s_.clipTime - s_.clipStart) * 60;
                 const auto [to, yaw] = attachPose(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide);
-                s_.pos = glm::mix(s_.climbFrom, to, glm::smoothstep(0.0f, 18.0f, ticks));
+                s_.pos = s_.jumpQuery == 44 ? bracedCatch(anims_, s_, to, yaw, dt)
+                                           : glm::mix(s_.climbFrom, to, glm::smoothstep(0.0f, 18.0f, ticks));
                 s_.yaw = wrapAngle(s_.climbYawFrom + wrapAngle(yaw - s_.climbYawFrom) * std::min(1.0f, ticks / 8));
             }
+            break;
+        }
+        // T554 -> S434, node 23. Native 1/82 (0x6EA5A0) tests raw clearance, not hangClearance's folded 11.
+        // With a target, release or clip end plays S446/958 before a tick of idle (Wine ch_hang_right_hold).
+        if (fh && (way == "up" || s_.clip == "ledgeu_climbup_to_idle" ||
+                   (s_.clip == "ledgeu_climbup_antic" && way.empty() && std::abs(lateral) <= 0.3f))) {
+            s_.state = State::Hang;
+            if (way.empty()) play("ledgeu_climbup_to_idle", false);
+            else if (s_.clip != "ledgeu_climbup_to_idle" && s_.clip != "ledgeu_climbup_antic" &&
+                     s_.clip != "ledgeu_climbup_antic_untargeted") {
+                const int cls = hangClearanceClass();
+                const bool target = cls != 0 && cls != 11;
+                play(target ? "ledgeu_climbup_antic" : "ledgeu_climbup_antic_untargeted", !target);
+            }
+            advanceClip(dt);
+            if (clipDone()) {
+                if (s_.clip == "ledgeu_climbup_antic") play("ledgeu_climbup_to_idle", false);
+                else play("ledgeu_idle", true);
+            }
+            placeOnLedge();
             break;
         }
         if (!way.empty()) {
@@ -5475,10 +5574,20 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         // when ledgeb_right_hustle (968) was playing, so after the first hustle (967) and after a plain shimmy it is the idle at once [O: node 30 pc 245..302 +
         // Wine w2/Batch20LedgeHang mid_*_chain: S441 / S442 967 -> S448 / S451 954; Wine hustle_inside 968 -> 962]; the free hang's node 30 plays ledgeu_rightend
         // (requests 992..1004, one clip) after any ledgeu_right / hustle [O: node 30 free branch].
-        if (stickOn && atEnd) {
+        const bool freeStep = fh && (s_.clip == "ledgeu_right" || s_.clip == "ledgeu_right_hustle");
+        const bool stopping = s_.clip == "ledgeu_rightend" || s_.clip == "ledgeb_right_end";
+        if ((stickOn && atEnd) || (!stickOn && !hustling && (freeStep || stopping || s_.clip == "ledgeb_right_hustle"))) {
             s_.state = State::Hang, s_.fastAgain = false, shimmyHustled_ = false;
-            if ((fh ? s_.clip.starts_with("ledgeu_right") : s_.clip == "ledgeb_right_hustle") && anims_.find(hangClip("ledgeb_right_end"))) play(hangClip("ledgeb_right_end"), false, 1.0f, s_.mirror);
-            else if (s_.clip != hangClip("ledgeb_right_end") || clipDone()) play(hangClip("ledgeb_idle"), true);
+            if (freeStep || (s_.clip == "ledgeb_right_hustle" && anims_.find("ledgeb_right_end"))) {
+                // Node 30 selects a later key of the same stop clip for an interrupted hustle.
+                const bool hustle = s_.clip == "ledgeu_right_hustle";
+                const double frame = s_.clipTime * 30;
+                play(hangClip("ledgeb_right_end"), false, 1.0f, s_.mirror);
+                if (hustle && anims_.patterns.size() > 1004) {
+                    const auto& pattern = anims_.patterns[frame < 13 ? 1000 : frame < 20 ? 994 : frame < 29 ? 992 : 1004];
+                    s_.clipTime = s_.clipStart = (pattern.start - pattern.blend) / 30.0;
+                }
+            } else if (!stopping || clipDone()) play(hangClip("ledgeb_idle"), true);
             advanceClip(dt);
             placeOnLedge();
             break;
@@ -5567,8 +5676,13 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                 if (!clipDone()) break;
             }
         } else {
-            s_.pos += toWorld(advanceClip(dt));
-            if (!clipDone()) break;
+            // S456 / S440 T244 reads event 0x14 before the next root step. Without input T274 plays the tail.
+            const bool pullUp = s_.clip == "ledgeb_jumpuptostand" || s_.clip == "ledgeu_climbupground" ||
+                                s_.clip == "ledgeb_climbupflair" || s_.clip == "ledgeu_climbupflair";
+            if (!(wantsMove && pullUp && anims_.settleReleased(s_.clip, s_.clipTime))) {
+                s_.pos += toWorld(advanceClip(dt));
+                if (!clipDone()) break;
+            }
         }
         const bool hurdle = s_.clip.starts_with("hurdle_");
         s_.ledge = -1;

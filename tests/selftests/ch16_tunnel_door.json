@@ -286,10 +286,12 @@
      "note": "the cutscene's end stands her on foot"
     },
     {
-     "probe": "player.pos.x",
-     "near": -31476,
-     "tol": 150
+     "probe": "player.unit_pos.x",
+     "near": -2364.01,
+     "tol": 2
     },
+    {"probe": "player.unit_pos.y", "near": 5509.15, "tol": 2},
+    {"probe": "step.teleports", "eq": 2, "note": "235_val_shaft header tail, then 7403 marker 1 before the checkpoint."},
     {
      "probe": "object.7400.uberjoint.1",
      "min": 655
@@ -675,7 +677,9 @@
     {"calls": ["7464:58", "7464:60"]},
     {"probe": "player.state", "eq": "idle"},
     {"probe": "world.unit", "eq": "l5_valgrind"},
-    {"probe": "step.teleports", "eq": 0},
+    {"probe": "step.teleports", "eq": 1, "note": "240_val_gate stands Lara in the gate volume."},
+    {"probe": "player.unit_pos.x", "near": 1517.26, "tol": 2},
+    {"probe": "player.unit_pos.y", "near": -6209.87, "tol": 2},
     {"probe": "step.drop", "min": 4500},
     {"calls": ["7361:64", "7361:67"]}
    ]
@@ -697,14 +701,17 @@
     {"probe": "bike.mounted", "eq": false},
     {"probe": "player.state", "eq": "idle"},
     {"probe": "step.health_lost", "eq": 0},
-    {"calls": ["7464:61"]}
+    {"calls": ["7464:61"]},
+    {"probe": "step.teleports", "eq": 1},
+    {"probe": "player.unit_pos.x", "near": 648.19, "tol": 2},
+    {"probe": "player.unit_pos.y", "near": -4227.67, "tol": 2}
    ]
   },
   {
    "step": "reach_the_power_blocks",
    "plan": [
-    "run -120 2.6 jump 0.86",
-    "wait 1",
+    "go -21100 -23700 160",
+    "go -21100 -18200 160",
     "go -23720 -17840 150",
     "wait 0.4"
    ],
@@ -713,9 +720,11 @@
     {"probe": "player.state", "eq": "idle"},
     {"probe": "step.health_lost", "eq": 0},
     {"probe": "step.teleports", "eq": 0},
-    {"visits": ["run", "jumpprep", "jump", "run"]},
-    {"probe": "world.checkpoint", "eq": 7403, "note": "7514 introduces 7329, but the first niche has not activated it"},
-    {"probe": "step.drop", "min": 800}
+    {"visits": ["run", "idle"]},
+    {"probe": "world.checkpoint", "eq": 7329},
+    {"probe": "player.pos.x", "near": -23720, "tol": 180},
+    {"probe": "player.pos.y", "near": -17840, "tol": 180},
+    {"probe": "step.drop", "max": 100, "note": "The scene leaves her on the floor beside the gate, not up on the ramp."}
    ]
   },
   {
@@ -2954,12 +2963,12 @@
    "plan": [
     "run 0 1.35 jump .08",
     "wait .4",
-    "run 0 2.1 jump .74",
+    "run 0 2.1 jump .55",
     "wait 1"
    ],
    "duration": 13,
    "expect": [
-    {"clips": ["ng_running_jump_forwards", "Hpole_perp_attach_M", "HPole_StartSwing", "hpole_perp_fling", "Hpole_perp_attach_M"]},
+    {"clips": ["ng_running_jump_forwards", "Hpole_perp_attach_M", "HPole_StartSwing", "hpole_perp_fling", "NG_InAir_Feet_Forward_stage1", "Hpole_perp_attach_M"]},
     {"probe": "player.state", "eq": "polehang"},
     {"probe": "player.ledge", "eq": 1479},
     {"probe": "player.ledge", "over": "any", "eq": 1476},
@@ -2971,7 +2980,7 @@
   {
    "step": "swing_to_the_third_bar_perch_and_jump_to_the_high_bar",
    "plan": [
-    "run 0 2.1 jump .74",
+    "run 0 2.1 jump .55",
     "wait 1.2",
     "press jump",
     "wait 2.55",
@@ -2980,7 +2989,7 @@
    ],
    "duration": 20,
    "expect": [
-    {"clips": ["hpole_perp_fling", "Hpole_perp_attach_M", "hpole_to_perch", "hpole_perch_Jump_forward", "Hpole_perp_attach_M"]},
+    {"clips": ["HPole_StartSwing", "hpole_perp_fling", "NG_InAir_Feet_Forward_stage1", "Hpole_perp_attach_M", "hpole_to_perch", "hpole_perch_Jump_forward", "Hpole_perp_attach_M"]},
     {"probe": "player.state", "eq": "polehang"},
     {"probe": "player.ledge", "eq": 1590},
     {"probe": "player.ledge", "over": "any", "eq": 1477},
@@ -2999,7 +3008,7 @@
    ],
    "duration": 15,
    "expect": [
-    {"clips": ["Hpole_PerptoPara", "Hpole_ParatoPerp", "HPole_StartSwing", "HPole_swing", "hpole_perp_fling", "ledgeb_attach_S"]},
+    {"clips": ["Hpole_PerptoPara", "Hpole_ParatoPerp", "HPole_StartSwing", "HPole_swing", "hpole_perp_swing_off", "ng_inair_hpoleflip_stage1", "ledgeb_attach_S"]},
     {"probe": "player.state", "eq": "hang"},
     {"probe": "player.ledge", "eq": 1584},
     {"probe": "player.pos.x", "min": -29300},
@@ -3164,13 +3173,21 @@
     "run 0 1.62 jump .05",
     "run 0 2 jump .13",
     "run 0 .92 jump .66",
-    "wait 1",
+    "run 0 2 jump 1.35",
+    "run 0 2 jump 1.4",
+    "run 0 2.65 jump 2.35",
+    "wait .57",
     "press drop",
-    "wait 1.4"
+    "wait .38"
    ],
    "duration": 21,
    "expect": [
-    {"clips": ["hpole_para_fling", "Hpole_para_attach_S", "hpole_para_fling", "Hpole_para_attach_S", "HPole_ParaForward", "hpole_para_fling", "Hpole_para_attach_S", "Hpole_detach_dropPara", "hpole_perch_ready"]},
+    {"clips": [
+     "hpole_para_fling", "Hpole_para_attach_S", "hpole_para_fling", "NG_InAir_Feet_Forward_stage1", "Hpole_para_attach_S",
+     "HPole_ParaForward", "hpole_para_fling", "Hpole_para_attach_S", "hpole_para_fling", "NG_InAir_Feet_Forward_stage1", "Hpole_para_attach_S",
+     "HPole_ParaForward", "hpole_para_fling", "Hpole_para_attach_S", "hpole_para_fling", "NG_InAir_Feet_Forward_stage1", "Hpole_para_attach_S",
+     "Hpole_detach_dropPara", "hpole_perch_ready"
+    ]},
     {"probe": "player.ledge", "over": "any", "eq": 1578},
     {"probe": "player.ledge", "over": "any", "eq": 1577},
     {"probe": "player.ledge", "over": "any", "eq": 1576},
@@ -3351,12 +3368,12 @@
    "plan": [
     "run 180 1.04 jump .11",
     "wait .83",
-    "run 180 2.1 jump .74",
+    "run 180 2.1 jump .55",
     "wait 1.1"
    ],
    "duration": 12,
    "expect": [
-    {"clips": ["ng_running_jump_forwards", "Hpole_perp_attach_M", "HPole_StartSwing", "hpole_perp_fling", "Hpole_perp_attach_M"]},
+    {"clips": ["ng_running_jump_forwards", "Hpole_perp_attach_M", "HPole_StartSwing", "hpole_perp_fling", "NG_InAir_Feet_Forward_stage1", "Hpole_perp_attach_M"]},
     {"probe": "player.ledge", "over": "any", "eq": 1475},
     {"probe": "player.state", "eq": "polehang"},
     {"probe": "player.ledge", "eq": 1590},
@@ -3367,12 +3384,13 @@
   {
    "step": "release_the_high_bar_on_the_inward_swing_and_ride_the_top_of_the_hammer",
    "plan": [
-    "run 180 6.9 jump 5.2",
+    "wait .46",
+    "run 180 6.42 jump 5.2",
     "wait 1.28"
    ],
    "duration": 18,
    "expect": [
-    {"clips": ["HPole_StartSwing", "HPole_swing", "hpole_perp_fling", "ng_running_land"]},
+    {"clips": ["HPole_StartSwing", "HPole_swing", "HPole_JumpToHPole1", "ng_inair_hpoleflip_stage1", "ng_running_land"]},
     {"probe": "player.state", "eq": "idle"},
     {"probe": "player.pos.x", "max": -21000},
     {"probe": "player.pos.z", "over": "max", "min": -38100},
@@ -3645,9 +3663,9 @@
    "step": "jump_from_the_flat_top_onto_the_two_metal_stubs",
    "plan": [
     "run -90 1.62 jump .2",
-    "wait 1.2",
+    "wait .2",
     "run -90 1.6 jump .09",
-    "wait 1.44"
+    "wait .24"
    ],
    "duration": 9,
    "expect": [
@@ -3663,7 +3681,7 @@
    "step": "jump_to_the_square_column_stand_on_its_lip_and_sidestep_to_the_chimney",
    "plan": [
     "run -90 1.64 jump .14",
-    "wait 1.2",
+    "wait .4",
     "press jump",
     "wait 2",
     "run 180 3.25",
@@ -3844,6 +3862,10 @@
   },
   {
    "step": "shoot_the_yeti_thrall_and_stomp_it_before_it_recovers",
+   "input": [
+    "14.7 right -1",
+    "23.5 right 0"
+   ],
    "plan": [
     "run -94 1.0",
     "fight 4900 40 all",
@@ -3908,8 +3930,7 @@
     "go -42415 -121174 128",
     "go -43348 -121143 66",
     "face 90",
-    "wait .43",
-    "wait 2.25",
+    "wait .25",
     "run 90 .49 jump .05",
     "run -90 .85 jump .12",
     "wait .92"
@@ -4062,12 +4083,13 @@
     "run 0 1.64 jump .54",
     "wait .64",
     "run 0 1.79 jump .49",
-    "run 0 1.21 jump .06",
-    "wait 1"
+    "run 0 .42 jump .06",
+    "wait 1.1",
+    "go -32170 -122470 70"
    ],
    "duration": 16,
    "expect": [
-    {"clips": ["ng_running_jump_forwards", "ng_running_land", "ng_running_jump_forwards", "Hpole_perp_attach_M", "HPole_StartSwing", "hpole_perp_fling", "ng_generic_land_forwards"]},
+    {"clips": ["ng_running_jump_forwards", "ng_running_land", "ng_running_jump_forwards", "Hpole_perp_attach_M", "HPole_StartSwing", "hpole_perp_fling", "NG_InAir_Feet_Forward_stage1", "ng_generic_land_forwards"]},
     {"probe": "player.ledge", "over": "any", "eq": 1480},
     {"probe": "player.state", "eq": "idle"},
     {"probe": "player.pos.x", "min": -32500},
@@ -4079,14 +4101,14 @@
   {
    "step": "vault_to_the_low_bar_and_swing_up_to_the_high_doorway_bar",
    "plan": [
-    "run 0 1.18 jump .21",
+    "run 0 1 jump .21",
     "wait .22",
-    "run 0 1.46 jump .31",
-    "wait 1.21"
+    "run 0 1.46 jump .08",
+    "wait .63"
    ],
    "duration": 12,
    "expect": [
-    {"clips": ["ng_running_jump_forwards", "Hpole_perp_attach_M", "HPole_StartSwing", "hpole_perp_fling", "HPole_idleHangPerp"]},
+    {"clips": ["ng_running_jump_forwards", "Hpole_perp_attach_M", "HPole_StartSwing", "hpole_perp_fling", "NG_InAir_Feet_Forward_stage1", "Hpole_perp_attach_M", "HPole_idleHangPerp"]},
     {"probe": "player.state", "eq": "polehang"},
     {"probe": "player.ledge", "eq": 1590},
     {"probe": "player.ledge", "over": "any", "eq": 1478},
@@ -4102,7 +4124,7 @@
    ],
    "duration": 13,
    "expect": [
-    {"clips": ["HPole_StartSwing", "HPole_swing", "hpole_perp_fling", "ledgeb_attach_S", "ledgeb_idle"]},
+    {"clips": ["HPole_StartSwing", "HPole_swing", "hpole_perp_swing_off", "ng_inair_hpoleflip_stage1", "ledgeb_attach_S", "ledgeb_idle"]},
     {"probe": "player.state", "eq": "hang"},
     {"probe": "player.ledge", "eq": 1580},
     {"probe": "player.ledge", "over": "any", "eq": 1590},

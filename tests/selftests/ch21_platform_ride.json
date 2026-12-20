@@ -301,7 +301,7 @@
    "plan": ["run 0 0.3 jump 0.05", "wait 1.5"],
    "duration": 2.5,
    "expect": [
-    {"clips": ["grapple_rappel_free_jumpoff_swing_forward", "ng_generic_land_forwards", "ng_idle"]},
+    {"clips": ["grapple_rappel_free_jumpoff_swing_forward", "grapple_rappel_free_jumpoff_swing_inair", "ng_generic_land_forwards", "ng_idle"]},
     {"probe": "grapple.attached", "eq": false},
     {"probe": "player.grounded", "eq": true},
     {"probe": "world.checkpoint", "eq": 8180},
@@ -608,9 +608,24 @@
    ]
   },
   {
+   "step": "watch_for_the_lowered_stone_at_the_front_ledge",
+   "duration": 30,
+   "note": "A fireball can knock Lara down on the middle ring. Wait for the approaching corner of the stone instead of timing the jump from the drop.",
+   "plan": ["go 3780 4530 35", "face -130"],
+   "until": [
+    {"probe": "object.8368.lara.x", "max": -750},
+    {"probe": "object.8368.lara.y", "min": -1200, "max": -1160}
+   ],
+   "expect": [
+    {"probe": "player.state", "eq": "idle"},
+    {"probe": "step.health_min", "min": 1},
+    {"probe": "step.teleports", "eq": 0}
+   ]
+  },
+  {
    "step": "board_the_lowered_stone_at_the_front_ledge",
-   "duration": 18,
-   "plan": ["go 3780 4530 35", "face -130", "wait 7.7", "run -130 .55 jump .05", "wait 1.5"],
+   "duration": 4,
+   "plan": ["run -130 .55 jump .05", "wait 1.5"],
    "expect": [
     {"clips": ["ng_running_jump_forwards", "ng_running_land"]},
     {"probe": "object.8368.lara.z", "near": 402, "tol": 25},

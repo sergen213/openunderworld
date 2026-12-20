@@ -994,7 +994,14 @@ TEST(AudioReal, SoundPlexVoiceDtps) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const ou::cdc::BigfileSet bf(gameDir());
     PlexBank bank;
-    bank.add(std::make_shared<const ou::cdc::Drm>(ou::cdc::parseDrm(*bf.read("pc-w\\generalbank.drm"))));
+    auto general = std::make_shared<const ou::cdc::Drm>(ou::cdc::parseDrm(*bf.read("pc-w\\generalbank.drm")));
+    const std::weak_ptr<const ou::cdc::Drm> source = general;
+    bank.add(general);
+    // GameSound indexes every DTP for chatter. Playing a graph must not pin the streamed unit.
+    for (const auto& section : general->sections)
+        if (section.type == ou::cdc::SectionType::DtpData) bank.find(section.id);
+    general.reset();
+    EXPECT_TRUE(source.expired());
     bank.add(std::make_shared<const ou::cdc::Drm>(ou::cdc::parseDrm(*bf.read("pc-w\\lara.drm"))));
     const Plex* hint = bank.find(284);
     ASSERT_TRUE(hint);

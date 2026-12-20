@@ -19,15 +19,15 @@
     {"step":"long_catch", "duration":0.016666667,
      "expect":[{"probe":"player.ledge","eq":674},{"probe":"player.clip","eq":"ledgeb_attach_M"},{"probe":"player.pos.z","near":-9764.25,"tol":4}]},
     {"step":"long_settle", "duration":0.516666667,
-     "expect":[{"probe":"player.clip","eq":"ledgeb_idle"},{"probe":"player.ledge","eq":674},{"probe":"step.health_lost","eq":0}]},
+     "expect":[{"probe":"player.clip","eq":"ledgeb_idle"},{"probe":"player.ledge","eq":674},{"probe":"step.health_lost","eq":0},{"probe":"player.pos.y","near":37936.42,"tol":1}]},
     {"step":"short_release", "input":["0.3 drop 1","0.4 drop 0"], "duration":0.416666667,
      "expect":[{"probe":"step.air_ticks","eq":7},{"probe":"step.height_gain","near":32.95,"tol":1},{"probe":"player.pos.y","near":37939.64,"tol":1}]},
     {"step":"descending_to_short_grip", "duration":0.233333333,
      "expect":[{"probe":"step.air_ticks","eq":14},{"probe":"player.ledge","eq":-1},{"probe":"player.pos.z","near":-10093.51,"tol":4}]},
     {"step":"short_catch", "duration":0.016666667,
-     "expect":[{"probe":"player.ledge","eq":675},{"probe":"player.clip","eq":"ledgeb_attach_M"}]},
+     "expect":[{"probe":"player.ledge","eq":675},{"probe":"player.clip","eq":"ledgeb_attach_M"},{"probe":"player.pos.z","near":-10087.06,"tol":1}]},
     {"step":"short_settle", "duration":0.516666667,
-     "expect":[{"probe":"player.clip","eq":"ledgeb_idle"},{"probe":"player.ledge","eq":675},{"probe":"step.health_lost","eq":0}]},
+     "expect":[{"probe":"player.clip","eq":"ledgeb_idle"},{"probe":"player.ledge","eq":675},{"probe":"step.health_lost","eq":0},{"probe":"player.pos.y","near":37936.60,"tol":1}]},
     {"step":"load_airborne_save", "input":["0 load 1","0.05 load 0"], "duration":0.3,
      "expect":[{"probe":"save.loads","eq":1},{"probe":"save.failed","eq":0},{"probe":"world.checkpoint","eq":2591},{"probe":"player.grounded","eq":true},{"probe":"player.ledge","eq":-1},{"probe":"player.pos.y","near":39301.36,"tol":2}]},
     {"step":"back_to_edge", "plan":["go -20250 37800 60"], "duration":8,
@@ -38,6 +38,6 @@
     {"step":"save_on_catch", "input":["0 save 1","0.05 save 0"], "duration":0.516666667,
      "expect":[{"probe":"save.saves","eq":2},{"probe":"player.clip","eq":"ledgeb_idle"},{"probe":"player.ledge","eq":674}]},
     {"step":"load_caught_grip", "input":["0 load 1","0.05 load 0"], "duration":0.516666667,
-     "expect":[{"probe":"save.loads","eq":2},{"probe":"save.restored","eq":true},{"probe":"save.failed","eq":0},{"probe":"player.clip","eq":"ledgeb_idle"},{"probe":"player.ledge","eq":674},{"probe":"step.health_lost","eq":0}]}
+     "expect":[{"probe":"save.loads","eq":2},{"probe":"save.restored","eq":true},{"probe":"save.failed","eq":0},{"probe":"player.clip","eq":"ledgeb_idle"},{"probe":"player.ledge","eq":674},{"probe":"step.health_lost","eq":0},{"probe":"player.pos.y","near":37936.42,"tol":1}]}
   ]
 }

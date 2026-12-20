@@ -275,6 +275,9 @@ const Plex* PlexBank::find(uint32_t id) {
         try {
             slot = std::make_unique<Plex>(parsePlex(*it->second.first, it->second.second, 0));
         } catch (const FormatError&) { /* not a SoundPlex DTP */ }
+        // The cached graph (or miss) owns everything it needs. Keep the id for
+        // first-bank priority, not the entire level after its last DTP is read.
+        it->second.first.reset();
     }
     return slot.get();
 }

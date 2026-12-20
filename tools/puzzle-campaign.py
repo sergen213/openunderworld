@@ -82,6 +82,10 @@ def ship_route(scenarios):
         raise ValueError("missing ship recording from the yacht through the smoke door to Thailand")
     # Use one of the five kits brought back from the tomb. The vent guard
     # takes longer to reach the landing on the streamed approach.
+    # Marker 13 faces across the deck. Yacht 1552 keeps rotating during the
+    # approach movie; the isolated boarding spawn's world yaw is not invariant.
+    heading = next(c for c in steps[0]["expect"] if c.get("probe") == "player.yaw")
+    heading.update(probe="object.1552.lara.yaw", near=90)
     steps[0]["input"] = ["0.3 heal 1", "0.4 heal 0"]
     steps[0]["expect"].extend([
         {"probe": "player.health", "min": 950},
@@ -134,7 +138,10 @@ def thailand_exit(scenarios):
         if step["step"] == "step_onto_the_wall":
             step["plan"] = ["run 145 1.5"]
         elif step["step"] == "run_toward_the_hub":
+            # A shorter rope slows down before the hub clears the wall. Stay on the
+            # wall through the last few units of the upswing before jumping left.
             next(c for c in step["until"] if c["probe"] == "player.speed")["max"] = 265
+            step["until"].append({"probe": "player.pos.z", "min": -11566.5})
         for check in step["expect"]:
             if check.get("probe") == "world.treasures":
                 check["eq"] += 2  # the lift and rune hall jars
@@ -193,7 +200,7 @@ def coastal_thailand(scenarios, *, from_ship=False):
     ledge["expect"].append(ambient)
     panel = room_steps["walk_the_panel_round"]
     sounds = next(c for c in panel["expect"] if c.get("probe") == "step.sounds")
-    sounds["has"].remove("script:2714:152")
+    sounds["has"] = ["joint:2667:1", "joint:2667:3"]
     # The power-down movie outlasts the timer on plane 2638. The calls
     # and removal happen during playback, not after control returns.
     crossing = room_steps["through_the_exit_to_the_broken_bridge"]
@@ -214,6 +221,12 @@ def thailand_from_ship(scenarios):
     """Continue the west walkway run, keeping its relic, pickups, damage and combat history."""
     steps = coastal_thailand(scenarios, from_ship=True)["steps"]
     by_name = {s["step"]: s for s in steps}
+    # The fifth drop already brings Lara within range of 2601. Its +96
+    # sound fires on approach, before the long wait and the actual pickup.
+    treasure = by_name["treasure_27"]["expect"]
+    chime = next(c for c in treasure if c.get("probe") == "step.sounds")
+    treasure.remove(chime)
+    by_name["drop_5"]["expect"].append(chime)
     # 2562 was checked at the end of the ship escape, before the boat settles.
     boat = by_name["on_the_boat"]
     boat["expect"] = [c for c in boat["expect"] if c.get("probe") != "step.events"]
@@ -266,15 +279,22 @@ def manor_to_mexico(scenarios, *, from_thailand=False):
     # Record just those controls, sharing every puzzle and collision assertion.
     by_name = {s["step"]: s for s in mexico["steps"]}
     controls = json.loads((scenarios.parent / "routes/mexico_approaches.json").read_text())
-    for name, inputs in controls["prologue" if from_thailand else "manor"].items():
-        if inputs.keys() - {"plan", "input", "duration", "until"}:
-            raise ValueError(f"expected ordinary controls for {name}")
-        by_name[name].update(inputs)
+    for group in ("both", "prologue" if from_thailand else "manor"):
+        for name, inputs in controls[group].items():
+            if inputs.keys() - {"plan", "input", "duration", "until"}:
+                raise ValueError(f"expected ordinary controls for {name}")
+            for key, value in inputs.items():
+                if key == "until" and value is None:
+                    # The slower joined bike uses the full duration on the skull stairs.
+                    del by_name[name][key]
+                else:
+                    by_name[name][key] = value
     # The extra relic raises the health restored on this bank. Check the measured total.
     health = next(c for c in by_name["tranquilize_the_jaguar"]["expect"] if c.get("probe") == "player.health")
     if from_thailand:
         del health["eq"]
         health.update(near=673.333, tol=0.1)
+        by_name["tranquilize_the_jaguar"]["expect"].append({"probe": "step.health_lost", "eq": 0})
     else:
         health["eq"] = 631.6666259765625
     for step in mexico["steps"]:
@@ -304,28 +324,83 @@ def manor_from_thailand(scenarios):
     steps = manor_to_mexico(scenarios, from_thailand=True)["steps"]
     by_name = {s["step"]: s for s in steps}
     # The tomb relic save and reload were recorded in this same test, before the six in the Manor.
-    carried = {"world.treasures": 32, "world.relics": 1, "weapon.shots_fired": 867,
+    # The crew and Thailand wildlife account for 793 shots on this approach.
+    # Both crypt urns must still break by melee, without spending another round.
+    carried = {"world.treasures": 32, "world.relics": 1, "weapon.shots_fired": 793,
                "save.saves": 1, "save.loads": 1}
     for step in steps:
         for check in step["expect"]:
             probe = check.get("probe")
             if probe in carried:
                 check["eq" if "eq" in check else "min"] += carried[probe]
+    # The earlier bat attacks leave Lara below the healing threshold. She uses
+    # kit 4756 fighting at the lower bar; 4755 is the only kit left by the pad.
+    for name, count in (("reload_near_bar", 0), ("lower_corridor_first_aid", 1)):
+        checks = by_name[name]["expect"]
+        next(c for c in checks if c.get("probe") == "world.health_packs")["eq"] = count
+        checks.append({"probe": "weapon.health_packs_used", "eq": 11})
     health = next(c for c in by_name["collect_chapel_relic"]["expect"] if c.get("probe") == "player.health")
     del health["eq"]
-    health.update(near=1000 * 8 / 6, tol=0.1)
+    # After the pad fight Lara has 571.67 HP. The relic adds 300, not a full refill.
+    health.update(near=871.667, tol=0.1)
+    by_name["collect_chapel_relic"]["expect"].extend([
+        {"probe": "step.health_delta", "near": 300, "tol": 0.1},
+        {"probe": "player.health_max", "near": 1000 * 8 / 6, "tol": 0.1},
+    ])
+    by_name["up_and_round_the_pit"]["plan"][0] = "go -15000 1900 100"
+    # The tape's own checkpoint is active when the thralls appear, before
+    # the passage marker takes over again for the manual save.
+    study = by_name["in_the_study"]["expect"]
+    next(c for c in study if c.get("probe") == "world.checkpoint")["eq"] = 4654
+    study.append({"probe": "step.events", "has": ["checkpoint:4654>4654"]})
+    by_name["first_thrall_takes_off"]["expect"].append({"probe": "world.checkpoint", "eq": 4622})
     # One spider stays at the foot of the stairs instead of following to the crank.
     corridor = by_name["return_through_relic_corridor_to_octagon"]
     corridor["plan"][5:5] = ["fight 2250 10", "wait 1.1"]
     corridor["duration"] += 15
     by_name["race_to_right_handholds"]["plan"][2] = "go -4700 1180 90"
-    by_name["push_pillar_between_cage_and_broken_column"]["expect"].extend([
-        {"probe": "object.4674.uberslide.1.x", "near": -2895, "tol": 5},
-        {"probe": "object.4674.uberslide.1.y", "near": 2700, "tol": 5},
+    # Approach square to the serpent's face so the sideways push stays
+    # engaged. Return on the south side and step off the trim after pushing.
+    by_name["drag_serpent_pillar_to_stairs"]["plan"][2] = "go -26296 870 25 walk"
+    by_name["leap_onto_serpent_pillar"]["plan"][0] = "run -114 0.8 jump 0"
+    by_name["eleventh_treasure_and_jump_back_to_serpent"]["plan"][5] = "go -23960 1700 70"
+    pillar = by_name["push_pillar_between_cage_and_broken_column"]
+    # Keep pushing until the pillar stops against the broken column's trim.
+    pillar["plan"][13] = "push 1 0 5.2"
+    pillar["plan"].append("go -28380 2950 20 walk")
+    pillar["expect"].extend([
+        {"probe": "object.4674.uberslide.1.x", "near": -2853, "tol": 5},
+        {"probe": "object.4674.uberslide.1.y", "near": 2734, "tol": 5},
+    ])
+    by_name["drop_into_the_tech_room_and_depart_for_mexico"]["expect"].extend([
+        {"probe": "weapon.health_packs_used", "eq": 15},
+        {"probe": "world.health_packs", "eq": 0},
     ])
     by_name["reach_the_temple_stairs"]["expect"].append({"probe": "world.relics", "eq": 2})
+    for name in ("descend_between_the_serpents", "the_cinematic_parks_the_bike_before_the_pit"):
+        by_name[name]["expect"].append({"probe": "step.health_lost", "eq": 0})
     by_name["ride_on_from_the_serpent_pit"]["expect"].append({"probe": "world.treasures", "eq": 47})
     return steps
+
+
+def helheim_retry(scenarios):
+    route = json.loads((scenarios / "ch19_arctic_sea_from_ice.json").read_text())
+    retry = json.loads((scenarios.parent / "routes/helheim_retry.json").read_text())
+    steps = route["steps"]
+    names = [step["step"] for step in steps]
+    del steps[names.index("reload_with_treasure_26_and_the_relic") + 1:]
+    steps[names.index("pull_up_and_claim_the_arctic_relic") + 1:
+          names.index("enter_the_open_door_and_reach_the_yggdrasil_passage")] = retry["steps"]
+    if (route.get("start_chapter") != 7 or {"level", "load", "spawn", "chart_state", "chart_spawn", "fixtures"} & route.keys()
+            or any("fixtures" in step for step in steps)):
+        raise ValueError("the Helheim retry must play from the ice without fixtures")
+    by_name = {step["step"]: step for step in steps}
+    for name, checks in retry["expect"].items():
+        by_name[name]["expect"].extend(checks)
+    route.update(name="ch19_relic_death_to_portal", chapter="19 Helheim · Relic and checkpoint retry",
+                 note="Start on the ice. Collect the relic and drop into Eitr before saving. "
+                      "Respawn at the portal, cross into the passage and reload there with the relic.")
+    return route
 
 
 def arctic_sea(scenarios):
@@ -535,19 +610,49 @@ def northern_continuation(scenarios):
     for name, plan in controls.items():
         by_name[name]["plan"] = plan
 
-    # Seven prior live saves, three relics and 1,574 shots in the first fifteen chapters.
-    # Jan Mayen uses two extra shots on this approach. Temporary actor/script IDs also advance.
+    # The spiders can delay the climb. Start timing the leap from the rising
+    # weight crossing the lip, not from the end of combat.
+    band = by_name["jump_to_the_middle_iron_band_and_up_to_the_upper_band"]
+    band["plan"].pop()  # Replace the chapter's fixed wait.
+    band["until"] = [{"probe": "player.ledge", "eq": 1585},
+                     {"probe": "player.pos.z", "min": -40400},
+                     {"probe": "player.state", "eq": "hang"}]
+
+    # After the full cutscene the opposite spoke of shaft 6982 faces the counterweight.
+    shaft = by_name["round_the_weight_and_jump_back_to_the_turning_shaft"]
+    next(c for c in shaft["expect"] if c.get("probe") == "player.ledge")["eq"] = 1594
+
+    # The three stones advance independently during the second support movie.
+    # Wait on solid ground for each transfer; this brings a different set of
+    # rotating grips to the same fixed panel.
+    waits = json.loads((scenarios.parent / "routes/stone_transfers.json").read_text())
+    for name, wait in waits.items():
+        steps.insert(steps.index(by_name[name]), wait)
+    grips = {1995: 2000, 1983: 1991, 1971: 1979}
+    release = by_name["ride_the_top_ring_until_it_passes_over_the_slope"]
+    next(c for c in release["until"] if c["probe"] == "player.unit_pos.y")["max"] = -1080
+
+    # The joined approach spends 223 rounds in Jan Mayen, versus 221 from the chapter start.
+    # The additional encounters in earlier chapters also advance the spawned soldier IDs.
+    mexico_shots = 1541
+    chamber_shots = mexico_shots + 223
     carry = {"world.treasures": 55, "world.relics": 3, "save.saves": 7, "save.loads": 7,
-             "weapon.shots_fired": 1576, "weapon.health_packs_used": 19}
+             "weapon.shots_fired": chamber_shots - 221, "weapon.health_packs_used": 19}
     spawns = {"enemy.1073741824.alive": "enemy.1073741902.alive",
               "enemy.1073741825.alive": "enemy.1073741903.alive"}
     for step in steps:
+        if step["step"] == "under_the_ice":
+            # With the carried weapons and soldier placements the bow-to-ice fight
+            # takes 51 shots, one more than on the Jan Mayen start.
+            carry["weapon.shots_fired"] += 1
         for check in step["expect"]:
             probe = check.get("probe")
             if probe in carry:
                 check["eq" if "eq" in check else "min"] += carry[probe]
             elif probe in spawns:
                 check["probe"] = spawns[probe]
+            elif probe == "player.ledge" and check.get("eq") in grips:
+                check["eq"] = grips[check["eq"]]
             elif probe == "player.health" and check.get("eq") == 1000:
                 check["eq"] = 1500
     landing = by_name["jump_down_to_the_second_symbol_and_light_it"]
@@ -558,7 +663,7 @@ def northern_continuation(scenarios):
         checks.extend([{"probe": "world.treasures", "eq": treasures}, {"probe": "world.relics", "eq": 3}])
         if name != "under_the_ice":
             checks.extend([{"probe": "world.health_packs", "eq": 0},
-                           {"probe": "weapon.shots_fired", "eq": 1574 if name == "on_the_bike" else 1797},
+                           {"probe": "weapon.shots_fired", "eq": mexico_shots if name == "on_the_bike" else chamber_shots},
                            {"probe": "weapon.health_packs_used", "eq": 19 if name == "on_the_bike" else 28},
                            {"probe": "player.health", "eq": 1500}])
         checks.append({"probe": "weapon.current", "eq": "pistols"})
@@ -637,6 +742,8 @@ def campaign(scenarios, recording="campaign_yacht"):
         return andaman_wall_kicks(scenarios)
     if recording == "ch18_container_climb":
         return andaman_to_monastery(scenarios)
+    if recording == "ch19_relic_death_to_portal":
+        return helheim_retry(scenarios)
     if recording == "ch19_arctic_sea_from_ice":
         return arctic_sea(scenarios)
     route = None
