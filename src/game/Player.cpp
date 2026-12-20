@@ -376,16 +376,23 @@ void Player::playMix(std::string_view clip, std::string_view other, float mix) {
 
 // Root motion of the clip between t0 and t1, its blend-space partner phase-synced and weighted in.
 static vec3 rootDelta(const AnimLibrary& anims, const PlayerState& s, const anim::Clip& c, double t0, double t1) {
-    if (s.clip == "perch_jump_forward" || s.clip.starts_with("hpole_perch_to_top_run") ||
+    // Braced shimmy requests 956, 964..968 have a three-frame mode-0 blend from
+    // the origin. Wine hustle_inside: 967 moves 4.85 per tick, not four still ticks
+    // followed by a lurch. Dropping key zero also loses 13.33 per hustle.
+    constexpr double shimmyBlend = 3.0 / 30.0;
+    const bool shimmy = s.state == State::Shimmy && !s.loop && t0 < shimmyBlend && s.clip.starts_with("ledgeb_");
+    if (shimmy || s.clip == "perch_jump_forward" || s.clip.starts_with("hpole_perch_to_top_run") ||
         (s.state == State::Beam && s.clip == "bbeam_somersault_forward")) {
         // Requests 663, 1300, 1301 and 161 blend to the first in-motion sample,
         // including the nonzero first key. Subtracting key 0 loses 30.490 on 663.
-        const double blend = clipBlend({}, s.clip).blendSeconds;
+        const double blend = shimmy ? shimmyBlend : clipBlend({}, s.clip).blendSeconds;
         const auto root = [&](double t) {
             if (t >= blend) return rootTranslation(c, t, false);
             return rootTranslation(c, blend, false) * float(std::max(t, 0.0) / blend);
         };
-        return root(t1) - root(t0);
+        vec3 d = root(t1) - root(t0);
+        if (shimmy && s.mirror) d.x = -d.x;
+        return d;
     }
     vec3 d = rootTranslation(c, t1, s.loop) - rootTranslation(c, t0, s.loop);
     if (!s.blendWeights.empty()) {
@@ -1575,9 +1582,15 @@ bool Player::startHangCorner(int seg, float along, float lateral) {
     const float yawA = attachPose(s_.ledge, seg, s_.ledgeT, s_.ledgeSide).second;
     const float yawB = attachPose(index, to, along > 0 ? 0.0f : segLen(next, to), s_.ledgeSide).second;
     const float mid = yawA + wrapAngle(yawB - yawA) * 0.5f;
-    const anim::Clip* idle = anims_.find(concave ? "ledgeb_concave_idle" : "ledgeb_convex_idle");
-    vec3 hands = idle ? anims_.handsAt(*idle, 0).value_or(anims_.hangHandOffset) : anims_.hangHandOffset;
-    if (mirror) hands.x = -hands.x;
+    // Wine b20_sprint_jump t404 and t1155_corner_left t264: the convex pivot
+    // keeps the hang radius (~161.6) and height (493.83). The idle hands are
+    // 212 out and would put the next grip on the narrow post at chapel 1076.
+    vec3 hands(0, -kBracedDepth, kBracedHeight);
+    if (concave) {
+        const anim::Clip* idle = anims_.find("ledgeb_concave_idle");
+        hands = idle ? anims_.handsAt(*idle, 0).value_or(anims_.hangHandOffset) : anims_.hangHandOffset;
+        if (mirror) hands.x = -hands.x;
+    }
     s_.climbFrom = s_.pos, s_.climbYawFrom = s_.yaw;
     s_.climbTo = pointOn(m, seg, s_.ledgeT) - rotYaw(mid, hands);
     s_.climbYawTo = s_.yaw + wrapAngle(mid - s_.yaw);
@@ -1613,8 +1626,9 @@ bool Player::hangCorner(float lateral, float fw, bool jumpPressed, float dt) {
             shimmyHustled_ = true;
             if (stick) {
                 s_.state = State::Shimmy;
-                s_.clip.clear();
-                play(hustled ? "ledgeb_right_hustle2" : "ledgeb_right_3", false, 1, lateral < 0);
+                // Keep the outgoing phase: on a free span node 33 selects 985 (-4), not the
+                // idle/loop start 984. Wine b20_sprint_jump, chapel 1076, tick 436.
+                play(hangFree() ? "ledgeu_right" : hustled ? "ledgeb_right_hustle2" : "ledgeb_right_3", false, 1, lateral < 0);
             } else {
                 play("ledgeb_idle", true);
             }
@@ -4474,6 +4488,8 @@ void Player::airBrake(vec2 move) {
 // Moving markup: the states that hold her on (or fly her to) a markup item.
 int Player::attachedMarkup() const {
     switch (s_.state) {
+    // A shelf can turn throughout the pull-up. Both ends of the move must stay in its frame.
+    case State::WallHug:
     case State::Hang: case State::Shimmy: case State::DropToHang: case State::PoleHang: case State::Beam:
     case State::Ladder: case State::Perch: case State::Pillar: case State::ClimbUp: case State::HangJump:
         return s_.ledge >= 0 && size_t(s_.ledge) < col_.markup.size() ? s_.ledge : -1;
@@ -5236,6 +5252,13 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         if (s_.jumpQuery == 32 && s_.clip == "NG_InAir_Feet_Forward_stage1" && clipDone())
             play("NG_InAir_Feet_Forward_stage2", false);
         const float step = std::min(dt, s_.flight);
+        // Pattern 1403 turns 150 degrees. Finish facing the ledge in flight
+        // rather than rotating her whole body on contact [I: linear residual].
+        if (s_.clip == "Wall_hug_Jump_Up_Twist" && col_.markup[size_t(s_.ledge)].type == 1 && s_.flight > 0) {
+            const vec2 dir = segDir(col_.markup[size_t(s_.ledge)], s_.ledgeSeg);
+            const float facing = yawOf(vec2(dir.y, -dir.x) * s_.ledgeSide);
+            s_.yaw = wrapAngle(s_.yaw + wrapAngle(facing - s_.yaw) * (step / s_.flight));
+        }
         // tryPoleLeap, the running jump's rush, the DICE jump up onto a ledge: no gravity
         // Although they share the air clip, the wall (q12) and beam (q102) pole jumps use aimVelocity's gravity arc.
         const bool ballistic = s_.jumpQuery == 12 || s_.jumpQuery == 17 || s_.jumpQuery == 32 ||
@@ -5472,7 +5495,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             if (cls == 2 && fw <= 0.5f && anims_.find("ledgeb_climbupflair")) { s_.pullWait = 0; break; }
             if (cls == 2) climb(pullUp);
             else if (cls == 5) climb("ledgeb_jumpuptocrouch"); // S439 T615 -> S455 -> crouch_Idle [O-data; clip by name I]
-            else if (cls == 8) startHangToWallHug();          // S439 T697 -> S1251 bbeam_flip_foward -> Wall_Hug_Idle
+            else if (cls == 8) startHangToWallHug();          // S439 T697 -> S1251 shelf pull-up
             else if (kind == 0 && tryHangToBeam()) {
             } else if (fh) { // the free hang has no jump: she stays hanging [O: no transition from S439 for it in the chart]
             } else if (startHangJump(kind)) {
@@ -5597,16 +5620,21 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         if (hustling && press && sameWay && hc && (hc->durationSeconds() - s_.clipTime) * 30.0 <= t_.hustleQueueFrames)
             b.interact.take(), s_.fastAgain = true;
         if (!hustling) s_.fastAgain = false;
-        if (again || (press && !hustling)) {
-            b.interact.take();
+        const auto startHustle = [&](bool mirror) {
             s_.state = State::Shimmy;
+            s_.fastAgain = false;
             const std::string next = nextHustle(); // reads the clip that plays now
             s_.clip.clear(); // from the request's start frame again
             shimmyHustled_ = true;
-            play(next, false, 1.0f, again ? s_.mirror : lateral < 0);
+            play(next, false, 1.0f, mirror);
+        };
+        if (again || (press && !hustling)) {
+            b.interact.take();
+            startHustle(again ? s_.mirror : lateral < 0);
         } else if (hustling) {
             s_.state = State::Shimmy;
         } else if (stickOn) {
+            const bool fromIdle = s_.clip == "ledgeb_idle" || s_.clip == "ledgeB_idleB" || s_.clip == "ledgeu_idle";
             s_.state = State::Shimmy;
             // S432 / S431 = request 33 (node 33). Its program (graph dump of lara.drm) and Wine w2/Batch20LedgeHang mid_left / mid_right: the LEFT shimmy (the stick's mirror
             // differs from the idle's) plays `ledgeb_idlertol` (956, 14 frames, accelerating) and then ledgeb_right (966) looping; the RIGHT one plays ledgeb_right_3 (964) at once,
@@ -5625,8 +5653,14 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                 shimmyHustled_ = onHustle;
                 play(useRtol ? "ledgeb_idlertol" : pick, false, 1.0f, useRtol ? rtolMir : mir);
             } else if (clipDone()) {
-                s_.clip.clear(); // restarts the same variant too
+                if (s_.clip == pick) s_.clip.clear(); // a new pass, not a change of request
                 play(pick, false, 1.0f, mir);
+            }
+            // S458/S459 take the first stick tick before node 33 moves the grip
+            // (Wine mid_left/right 100 -> 101, ch_hang_left_recover 60 -> 61).
+            if (fromIdle) {
+                placeOnLedge();
+                break;
             }
         } else {
             s_.state = State::Hang;
@@ -5656,6 +5690,10 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
                 if (s_.ledgeSeg == 0 && ds < 0) s_.ledgeT = std::max(inset, s_.ledgeT);
                 if (size_t(s_.ledgeSeg) + 2 == lm.points.size() && ds > 0) s_.ledgeT = std::min(len - inset, s_.ledgeT);
             }
+            // T621/T624: the outgoing move owns this tick's displacement, but the queued
+            // request is already at frame zero (Wine hustle_inside 141), before a corner
+            // can consume the new move's first step.
+            if (s_.fastAgain && hustling && clipDone()) startHustle(s_.mirror);
         }
         placeOnLedge();
         break;

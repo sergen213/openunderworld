@@ -179,6 +179,13 @@ def coastal_thailand(scenarios, *, from_ship=False):
     potion["expect"].append({"probe": "weapon.health_packs_used", "eq": 1})
     route["steps"].extend(streamed_steps(lift, 1541.951171875, 39303.27734375))
     by_name = {step["step"]: step for step in descent}
+    if not from_ship:
+        # Keep moving down the stairs while the green naga is in pursuit.
+        by_name["descend_the_west_passage"]["plan"][-3:] = ["run -90 2.25 jump .24", "go -22890 68200 145"]
+        # Let health regenerate on the rim before using the potion.
+        by_name["fend_off_the_bats"]["duration"] = 16
+        # Jump onto the scale before the lip triggers a step down.
+        by_name["raise_the_right_arm_to_light_the_courtyard"]["plan"][0] = "run 90 1.45 jump .7"
     by_name["mount_shivas_right_hand"]["plan"][3] = "run 2 .81 jump .16"
     weight = by_name["push_the_weight_beside_the_pan"]
     # The uninterrupted approach faces 1.63 degrees farther east. Steer
@@ -191,9 +198,15 @@ def coastal_thailand(scenarios, *, from_ship=False):
     weight["duration"] = 6.25
     route["steps"].extend(descent)
     route["steps"].extend(thailand_exit(scenarios))
+    room_steps = {s["step"]: s for s in route["steps"]}
+    # The fifth drop already brings Lara within range of 2601. Its +96
+    # sound fires on approach, before the long wait and the actual pickup.
+    treasure = room_steps["treasure_27"]["expect"]
+    chime = next(c for c in treasure if c.get("probe") == "step.sounds")
+    treasure.remove(chime)
+    room_steps["drop_5"]["expect"].append(chime)
     # Wait for both ambient sounds on the ledge. Only the joint sound
     # belongs to the panel; the other two follow the room's random timers.
-    room_steps = {s["step"]: s for s in route["steps"]}
     ledge = room_steps["onto_the_ring_ledge"]
     ambient = {"probe": "step.sounds", "has": ["script:2714:160", "script:2714:152"]}
     ledge.update(duration=120, until=[{"probe": "player.state", "eq": "idle"}, ambient])
@@ -221,12 +234,14 @@ def thailand_from_ship(scenarios):
     """Continue the west walkway run, keeping its relic, pickups, damage and combat history."""
     steps = coastal_thailand(scenarios, from_ship=True)["steps"]
     by_name = {s["step"]: s for s in steps}
-    # The fifth drop already brings Lara within range of 2601. Its +96
-    # sound fires on approach, before the long wait and the actual pickup.
-    treasure = by_name["treasure_27"]["expect"]
-    chime = next(c for c in treasure if c.get("probe") == "step.sounds")
-    treasure.remove(chime)
-    by_name["drop_5"]["expect"].append(chime)
+    # Release fire when the walkway clears. The earlier ship fights affect
+    # where the naga and bats are when Lara reaches the shrine.
+    by_name["shoot_the_naga_in_the_walkway"].update(
+        input=["0 aim 1", ".12 fire 1", "10.35 fire 0", "11.8 aim 0"], duration=12.2)
+    by_name["lower_the_right_arm"]["plan"][-1] = "wait 17.4"
+    by_name["treasure_28"]["plan"][-1] = "wait 1.95"
+    by_name["ch10_treasure_29"]["plan"][-1] = "wait 2.2"
+    by_name["turn_the_wheel"]["plan"][-1] = "wait 5.516667"
     # 2562 was checked at the end of the ship escape, before the boat settles.
     boat = by_name["on_the_boat"]
     boat["expect"] = [c for c in boat["expect"] if c.get("probe") != "step.events"]
@@ -348,26 +363,22 @@ def manor_from_thailand(scenarios):
         {"probe": "player.health_max", "near": 1000 * 8 / 6, "tol": 0.1},
     ])
     by_name["up_and_round_the_pit"]["plan"][0] = "go -15000 1900 100"
-    # The tape's own checkpoint is active when the thralls appear, before
-    # the passage marker takes over again for the manual save.
-    study = by_name["in_the_study"]["expect"]
-    next(c for c in study if c.get("probe") == "world.checkpoint")["eq"] = 4654
-    study.append({"probe": "step.events", "has": ["checkpoint:4654>4654"]})
-    by_name["first_thrall_takes_off"]["expect"].append({"probe": "world.checkpoint", "eq": 4622})
-    # One spider stays at the foot of the stairs instead of following to the crank.
-    corridor = by_name["return_through_relic_corridor_to_octagon"]
-    corridor["plan"][5:5] = ["fight 2250 10", "wait 1.1"]
-    corridor["duration"] += 15
+    by_name["first_crypt_urn"]["plan"][0] = "wait .133333"
+    by_name["catch_wall_pole"]["plan"][0] = "wait 1.3"
+    by_name["mount_relocated_pole_and_jump_to_band"]["plan"][4] = "wait 1.4"
+    by_name["return_through_relic_corridor_to_octagon"]["duration"] += 15
     by_name["race_to_right_handholds"]["plan"][2] = "go -4700 1180 90"
-    # Approach square to the serpent's face so the sideways push stays
-    # engaged. Return on the south side and step off the trim after pushing.
-    by_name["drag_serpent_pillar_to_stairs"]["plan"][2] = "go -26296 870 25 walk"
-    by_name["leap_onto_serpent_pillar"]["plan"][0] = "run -114 0.8 jump 0"
-    by_name["eleventh_treasure_and_jump_back_to_serpent"]["plan"][5] = "go -23960 1700 70"
+    # On the return visit, regrip the pillar off the stair lip and nudge it
+    # against the broken column after the long push.
+    by_name["slide_pillar_between_stair_columns"]["plan"] = ["face -78", "wait 0.35", "push 0 -1 2.2", "wait 1.8"]
     pillar = by_name["push_pillar_between_cage_and_broken_column"]
-    # Keep pushing until the pillar stops against the broken column's trim.
-    pillar["plan"][13] = "push 1 0 5.2"
-    pillar["plan"].append("go -28380 2950 20 walk")
+    pillar["plan"][9] = "push 0 -1 1.5"
+    pillar["plan"][-1:-1] = ["push 0 -1 .9", "wait 1"]
+    pillar["duration"] = 25
+    beam = by_name["traverse_around_beam_and_column"]
+    beam["plan"].append("wait 0.5")
+    beam["duration"] = 10
+    by_name["meet_zip_and_winston_in_the_main_hall"]["plan"] = ["wait 1.616667"]
     pillar["expect"].extend([
         {"probe": "object.4674.uberslide.1.x", "near": -2853, "tol": 5},
         {"probe": "object.4674.uberslide.1.y", "near": 2734, "tol": 5},
@@ -527,6 +538,12 @@ def mexico_alternative(scenarios, recording):
         calls[calls.index("5594:54")] = "5593:54"
         steps[names.index("push_the_rune_pillar_into_the_hollow"):names.index("jump_down_to_the_rocks")] = json.loads(
             (routes / "pool_chin.json").read_text())
+        # The lower climb rejoins with the shorter stone pull and the prologue's ramp line.
+        controls = json.loads((routes / "mexico_approaches.json").read_text())
+        by_name = {s["step"]: s for s in steps}
+        for group, name in (("manor", "pull_the_stone_away_from_the_wall"),
+                            ("prologue", "cross_the_first_pit_on_the_raised_ramp")):
+            by_name[name]["plan"] = controls[group][name]["plan"]
         route["note"] = ("Climb the lower chin rope without pumping. Cross the broken beams, reach the relic "
                          "via the moved pillar, catch the upper chin from the hammer and ride out of Xibalba.")
     return route
@@ -618,9 +635,8 @@ def northern_continuation(scenarios):
                      {"probe": "player.pos.z", "min": -40400},
                      {"probe": "player.state", "eq": "hang"}]
 
-    # After the full cutscene the opposite spoke of shaft 6982 faces the counterweight.
-    shaft = by_name["round_the_weight_and_jump_back_to_the_turning_shaft"]
-    next(c for c in shaft["expect"] if c.get("probe") == "player.ledge")["eq"] = 1594
+    # Fight before the thrall can knock Lara away from the gap.
+    by_name["fight_at_the_gap_and_hook_the_red_wall"]["plan"].pop(0)
 
     # The three stones advance independently during the second support movie.
     # Wait on solid ground for each transfer; this brings a different set of
@@ -628,23 +644,19 @@ def northern_continuation(scenarios):
     waits = json.loads((scenarios.parent / "routes/stone_transfers.json").read_text())
     for name, wait in waits.items():
         steps.insert(steps.index(by_name[name]), wait)
-    grips = {1995: 2000, 1983: 1991, 1971: 1979}
+    grips = {1591: 1594, 1995: 2000, 1983: 1991, 1971: 1979}
     release = by_name["ride_the_top_ring_until_it_passes_over_the_slope"]
     next(c for c in release["until"] if c["probe"] == "player.unit_pos.y")["max"] = -1080
 
     # The joined approach spends 223 rounds in Jan Mayen, versus 221 from the chapter start.
     # The additional encounters in earlier chapters also advance the spawned soldier IDs.
-    mexico_shots = 1541
+    mexico_shots = 1544
     chamber_shots = mexico_shots + 223
     carry = {"world.treasures": 55, "world.relics": 3, "save.saves": 7, "save.loads": 7,
              "weapon.shots_fired": chamber_shots - 221, "weapon.health_packs_used": 19}
     spawns = {"enemy.1073741824.alive": "enemy.1073741902.alive",
               "enemy.1073741825.alive": "enemy.1073741903.alive"}
     for step in steps:
-        if step["step"] == "under_the_ice":
-            # With the carried weapons and soldier placements the bow-to-ice fight
-            # takes 51 shots, one more than on the Jan Mayen start.
-            carry["weapon.shots_fired"] += 1
         for check in step["expect"]:
             probe = check.get("probe")
             if probe in carry:

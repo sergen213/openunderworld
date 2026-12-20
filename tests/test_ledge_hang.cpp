@@ -77,6 +77,51 @@ TEST(LedgeHangReal, ShimmyEntryClipsFollowNode33) {
     }
 }
 
+// ch01_hall_molding_back_jump's pit. Wine ledge19/hustle_inside (same braced requests):
+// 967 advances 29.09 during its first three frames and 384.6 in total, including key zero.
+TEST(LedgeHangReal, HallHustleMovesThroughTheBlendAndChains) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l3_bedroom_hall", {{-6050, -10760, 1745}, glm::radians(65.0f)});
+    const auto& s = w.player().state();
+    for (int t = 0; t < 180; ++t) {
+        Actions a;
+        a.move.y = t < 18 ? 1.0f : 0.0f;
+        a.jump = t >= 3 && t < 18;
+        w.tick(a);
+    }
+    ASSERT_EQ(s.ledge, markupIndex(w, 965));
+    ASSERT_EQ(s.clip, "ledgeb_idle");
+    const auto idle = s;
+    // Wine shimmy_stop: S459 on the first stick tick, S432 the next, S445 on release.
+    for (int t = 0; t < 40; ++t) w.tick(stick(w, -1, 0));
+    EXPECT_NEAR(s.pos.y - idle.pos.y, 147.52f, 0.3f);
+    const float stop = s.pos.y;
+    w.tick({});
+    EXPECT_EQ(s.clip, "ledgeb_idle");
+    EXPECT_FLOAT_EQ(s.pos.y, stop);
+    w.restore(idle, idle.yaw, -0.25f);
+    for (int t = 0; t < 6; ++t) w.tick(stick(w, -1, 0));
+    ASSERT_EQ(s.clip, "ledgeb_idlertol");
+    const float start = s.pos.y;
+    for (int t = 0; t < 35; ++t) {
+        w.tick(stick(w, -1, 0, t == 0 || t == 22));
+        ASSERT_EQ(s.clip, "ledgeb_right_hustle2");
+        if (t < 6) {
+            EXPECT_NEAR(s.pos.y - start, (t + 1) * 4.85f, 0.2f);
+        }
+    }
+    const auto first = s.clipSerial;
+    w.tick(stick(w, -1, 0));
+    EXPECT_NEAR(s.pos.y - start, 384.6f, 0.3f);
+    ASSERT_NE(s.clipSerial, first);
+    ASSERT_TRUE(s.clip == "ledgeb_right_hustle" || s.clip == "ledgeb_right_hustle2");
+    EXPECT_DOUBLE_EQ(s.clipTime, 0.0);
+    const float next = s.pos.y;
+    w.tick(stick(w, -1, 0));
+    EXPECT_NEAR(s.pos.y - next, s.clip == "ledgeb_right_hustle" ? 7.82f : 4.85f, 0.1f);
+}
+
 // A hustle that follows a hustle is a random entry of [ledgeb_right_hustle, ledgeb_right_hustle2] (node 34, cdc::RandomTarget::PlayRandomEntry 0x448320),
 // not the other one: both come up, and the same sequence every run.
 TEST(LedgeHangReal, ChainedHustlePicksRandomlyAndRepeats) {
@@ -101,6 +146,50 @@ TEST(LedgeHangReal, ChainedHustlePicksRandomlyAndRepeats) {
     EXPECT_EQ(runs[0], runs[1]);
     EXPECT_GT(std::count(runs[0].begin(), runs[0].end(), "ledgeb_right_hustle"), 0);
     EXPECT_GT(std::count(runs[0].begin(), runs[0].end(), "ledgeb_right_hustle2"), 0);
+}
+
+// The first Mexico temple: the shelf after the pillar leap (1457), then the twist to 1460.
+TEST(LedgeHangReal, TempleShelfPullAndTwistFollowTheRoot) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l4_trailstart", {{64120, -40795, 5707}, 0});
+    game::PlayerState h;
+    h.state = State::Hang;
+    h.ledge = markupIndex(w, 1457);
+    ASSERT_GE(h.ledge, 0);
+    h.ledgeSide = -1;
+    h.ledgeT = 532.094f;
+    h.clip = "ledgeb_idle";
+    w.restore(h, 0, -0.25f);
+    const auto& s = w.player().state();
+    for (int i = 0; i < 20; ++i) w.tick({});
+    ASSERT_EQ(s.clip, "ledgeb_idle");
+    const auto start = s.pos;
+    const float heading = s.yaw;
+    Actions jump;
+    jump.jump = true;
+    w.tick(jump);
+    ASSERT_EQ(s.state, State::WallHug);
+    EXPECT_EQ(s.clip, "Wall_Hug_Ledge_Braced_Pullup");
+    for (int i = 0; i < 30; ++i) w.tick({});
+    // At frame 15 (zero-based key 14), 1398 is at shelf height and turning clockwise.
+    EXPECT_NEAR(s.pos.z - start.z, 494.46f, 5);
+    EXPECT_NEAR(std::sin(s.yaw - heading), std::sin(-1.157f), 0.04f);
+    for (int i = 30; i < 88; ++i) w.tick({});
+    ASSERT_EQ(s.clip, "Wall_Hug_Idle");
+    w.tick(jump);
+    ASSERT_EQ(s.clip, "Wall_hug_Jump_Up_Twist");
+    const float shelfYaw = s.yaw;
+    for (int i = 0; i < 20 && s.flight <= 0; ++i) w.tick({});
+    ASSERT_GT(s.flight, 0);
+    EXPECT_NEAR(std::cos(s.yaw - shelfYaw), std::cos(glm::radians(150.0f)), 0.03f);
+    for (int i = 0; i < 60 && s.state == State::HangJump; ++i) {
+        const float previous = s.yaw;
+        w.tick({});
+        EXPECT_GT(std::cos(s.yaw - previous), 0.999f) << "flight or catch tick " << i;
+    }
+    ASSERT_EQ(s.state, State::Hang);
+    EXPECT_EQ(s.ledge, markupIndex(w, 1460));
 }
 
 // l3_chapel's scaffold loop 1009 has no wall under it: tru.exe's free hang (0x74F480 Ledge_ProbeBraceWall finds no wall, ledgeu_idle 990, ledgeu_right, no hang jump).
@@ -143,6 +232,8 @@ TEST(LedgeHangReal, FreeHangPlaysTheLedgeuSet) {
     for (int i = 0; i < 30; ++i) w.tick({});
     for (int i = 0; i < 20; ++i) w.tick(stick(w, 1, 0));
     ASSERT_EQ(s.clip, "ledgeu_right");
+    // S458 takes a tick. Node 33 from idle 990 uses 984 (start 5, blend 5).
+    EXPECT_NEAR(s.clipTime * 30, 9.5, 1e-4);
     const vec3 stop = s.pos;
     w.tick({});
     EXPECT_EQ(s.clip, "ledgeu_rightend");
@@ -234,6 +325,70 @@ TEST(LedgeHangReal, PullUpIsJumpUpToStand) {
     EXPECT_NEAR(s.pos.z - p0.z, 494, 4);
 }
 
+// Wine b20_sprint_jump (436): phase 2 (1031) hands off to 985 at frame -4.
+// Exercise that turn on the open scaffold 1009; h759_walk_sweep_birth (685..733)
+// clocks a full free loop at 48 ticks, moving 161.07 units.
+TEST(LedgeHangReal, ChapelCornerResumesTheFreeShimmy) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l3_chapel", {{4707, 5137, -6654}, 0});
+    game::PlayerState h;
+    h.state = State::Hang;
+    h.ledge = markupIndex(w, 1009);
+    ASSERT_GE(h.ledge, 0);
+    h.ledgeSeg = 1;
+    h.ledgeT = 40;
+    h.ledgeSide = -1;
+    h.clip = "ledgeb_idle";
+    w.restore(h, 0, -0.25f);
+    w.tick({});
+    const auto& s = w.player().state();
+    auto left = [&] { w.tick(stick(w, -std::cos(s.yaw), -std::sin(s.yaw))); };
+    for (int t = 0; t < 100 && s.clip != "ledgeb_convex_right_phase2"; ++t) left();
+    ASSERT_EQ(s.clip, "ledgeb_convex_right_phase2");
+    for (int t = 0; t < 60 && s.state != State::Shimmy; ++t) left();
+    ASSERT_EQ(s.ledgeSeg, 0);
+    ASSERT_EQ(s.clip, "ledgeu_right");
+    EXPECT_NEAR(s.clipTime * 30, -4, 1e-4);
+    const float grip = s.ledgeT;
+    for (int t = 0; t < 56; ++t) left();
+    EXPECT_NEAR(grip - s.ledgeT, 161.07f, 0.1f);
+    // Sample inside each movement burst, not the long rest between strokes.
+    for (int t = 0; t < 12; ++t) left();
+    EXPECT_NEAR(grip - s.ledgeT, 181.21f, 0.1f);
+    for (int t = 0; t < 48; ++t) left();
+    EXPECT_NEAR(grip - s.ledgeT, 342.28f, 0.2f);
+}
+
+// Wine b20_sprint_jump: at tick 404 the root is 161.62 from the joint, not
+// the 212 of the idle hand pose. The outgoing 1031 selects 985 at tick 436.
+TEST(LedgeHangReal, ChapelConvexTurnClearsTheNarrowPost) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l3_chapel", {{4882, 4094, -5867}, 0});
+    game::PlayerState h;
+    h.state = State::Hang;
+    h.ledge = markupIndex(w, 1076);
+    ASSERT_GE(h.ledge, 0);
+    h.ledgeSeg = 7;
+    h.ledgeT = 40;
+    h.ledgeSide = -1;
+    h.clip = "ledgeb_idle";
+    w.restore(h, 0, -0.25f);
+    w.tick({});
+    const auto& s = w.player().state();
+    auto left = [&] { w.tick(stick(w, -std::cos(s.yaw), -std::sin(s.yaw))); };
+    for (int t = 0; t < 100 && s.clip != "ledgeb_convex_right_phase2"; ++t) left();
+    ASSERT_EQ(s.clip, "ledgeb_convex_right_phase2");
+    const auto joint = w.collision().markup[size_t(h.ledge)].points[7];
+    EXPECT_NEAR(std::hypot(s.pos.x - joint.x, s.pos.y - joint.y), 161.62f, 1);
+    EXPECT_NEAR(joint.z - s.pos.z, 493.83f, 1);
+    for (int t = 0; t < 60 && s.state != State::Shimmy; ++t) left();
+    ASSERT_EQ(s.ledgeSeg, 6);
+    EXPECT_TRUE(w.player().hangFree());
+    EXPECT_EQ(s.clip, "ledgeu_right");
+    EXPECT_NEAR(s.clipTime * 30, -4, 1e-4);
+}
 // A plain shimmy into a convex corner (Wine t1155_corner_left / _right: ledge 1155, 966 -> phase 1 (request 1030) -> phase 2 (1031) -> `ledgeb_right_3` (964)): phase 2 follows phase 1
 // at once (no corner idle in between while the stick is held).
 TEST(LedgeHangReal, ConvexCornerRunsPhase1ThenPhase2) {

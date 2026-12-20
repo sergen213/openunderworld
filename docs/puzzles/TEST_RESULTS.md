@@ -1,5 +1,39 @@
 # Puzzle test results
 
+## Climbing and route checks · 0.83.3
+
+The standalone Thailand route reached the Manor in OpenGL Original:
+447 steps, 1,575 checks, 159,293 ticks. The Vulkan shelf captures showed
+an unbraced shimmy, a pull-up onto the narrow shelf and the next jump.
+The two chapel paths passed 176 and 74 steps. A separate simulation
+from the Mexico exit reached the monastery in 423 steps (2,567 checks).
+
+The continuous game run passed 1,410 steps before Lara missed ledge
+1238 on the upper serpent swing. The chapter-start release catches that
+ledge in the separate Mexico run. An uninterrupted finish with these
+climbing changes is not verified.
+
+## Jan Mayen opening · 0.83.2
+
+`game_cine_menu_load_scene` compared the same chapter shortcut loaded
+from the menu and at startup. OpenGL Original frames 648 and 924 were
+identical. The downloaded AppImage also played all 1,451 frames after
+Load Game on Vulkan Enhanced with full RT, then mounted bike 7229.
+
+Compared with the Windows captures at 205, 648, 922 and 1269, both
+native paths show the winter jacket, snowfield, ice cliffs and tunnel
+in the corresponding shots. The snow density and cliff brightness
+still differ. This is not a pixel match to Windows.
+
+## Jan Mayen · 0.83.1
+
+The downloaded AppImage passed seven input runs (178 checks) with
+the legacy chapter shortcut and an earned approach. Tests covered
+throttle, both closed leaves, opening on foot, remounting, saving
+and reloading, then crossing the doorway. The Mexico pit and traproom
+approaches also passed. These are native gameplay checks, not a
+frame-by-frame Windows impact comparison.
+
 ## Puzzle continuity · 0.83.0
 
 `campaign_ending` passed from the prologue to the monastery in one

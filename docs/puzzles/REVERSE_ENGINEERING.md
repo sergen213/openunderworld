@@ -6,6 +6,39 @@ These addresses refer to the GOG x86 `tru.exe` with SHA-256
 [chapter index](https://tombraiders.net/stella/walks/TR8walk/) define the player routes.
 The timings and state numbers below come from this executable and the supplied PC data.
 
+## Jan Mayen · first ride and sliding door
+
+[O] In the PC intro 7530, after 0.6 seconds the snowfield bike 7528 is
+hidden. `0x79A4B0` → `0x777DD0` posts `0x85` to the bike and player.
+The PC ride continues on 7229 in the tunnel. The obstruction before
+this handoff is static snowfield terrain, not the sliding door.
+
+[O] Door 7400 has two linked sliders. Each leaf has its own solid
+section. Replacing both moving collision proxies with the first
+section leaves a path through the closed door. Native checks cover
+both leaves and the open path. [U] Impact speed and rebound against
+each leaf have not been measured in a matching Windows run.
+
+## Narrow shelves and free corners
+
+[O] The PC shelf transition S439 → S1251 names graph node 175,
+not animation pattern 175 (a forward beam flip). The braced pull-up
+moves the hands 0.16 units on the first native tick, down from 56.71.
+The upward twist uses the first four keys and turns in flight: the
+remaining catch rotation fell from 89.84° to 0.34° on the Mexico climb.
+
+[O] On the chapel scaffold the Windows trace leaves phase 2 (1031)
+for an unbraced right shimmy (985, frame −4). The repeating stroke
+(984) moves 161.07 units in 48 ticks. Native scaffold 1009 now covers
+that handoff and the following strokes.
+
+[O] At the convex turn in `b20_sprint_jump` (tick 404), the root is
+161.62 units from the joint and 493.83 below it. The idle hand pose
+placed the root about 212 units out. On chapel ledge 1076 that put the
+outgoing grip over a narrow post: the brace ray hit terrain face 8812
+at depth 19.706. Using the measured pivot clears the post and selects
+985 at frame −4. [U] The exact PC hand path between samples is unknown.
+
 ## Thailand · catch after stepping off the map ledge
 
 S722 transitions 1408/1409 check falling even with the stick centred. S380

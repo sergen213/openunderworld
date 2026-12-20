@@ -130,6 +130,8 @@ float camForceStrength(const CamForceSet* s, float offBehind, const ForceInputs&
 // is picked (docs/formats/ANIMATION.md "Transitions"). Unlisted clips: blend 3 (the table's most common
 // value), start 0.
 ClipBlend clipBlend(std::string_view from, std::string_view to) {
+    // S1251 graph 175: all six shelf pull-ups have blend/start 4/4 (first sample at 0).
+    if (to.starts_with("Wall_Hug_Ledge_")) return {4.0f / 30.0f, 0};
     struct Row { std::string_view name; int blend, start; };
     static constexpr Row kRows[] = {
         {"combat_runback", 8, 3}, {"grapple_rappel_ledge_runoff_back", 3, 1}, // S731 / S336, patterns 548 / 766
@@ -163,7 +165,6 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"swim_surface_idle_turn_90", 1, 1}, {"swim_surface_idle_turn_180", 1, 1}, // requests 832 / 833
         // traversal (requests most often used for each clip)
         {"bbeam_walk", 5, 5}, {"bbeam_idle", 6, 6}, {"bbeam_walk_attach", 7, 1}, {"bbeam_jumpland", 5, 5}, {"bbeam_ledgeu_climbup", 1, 10}, {"ledgeb_jumpuptocrouch", 3, 3},
-        {"bbeam_flip_foward", 5, 5},
         {"bbeam_walk_turn180", 5, 5}, {"drop_to_ledgeb", 3, 3}, {"ledgeb_jump_up", 8, 4}, {"ledgeb_jump_back", 5, 0},
         {"ledgeb_jump_right", 3, 1}, {"ledgeb_attach_U", 4, 4}, {"ledgeb_attach_S", 4, 4}, {"ledgeb_attach_F", 4, 4},
         {"HPole_idleHangPerp", 0, 0}, {"Hpole_perp_attach_M", 2, 4}, {"HPole_StartSwing", 4, 4}, {"HPole_swing", 1, 1},
@@ -272,6 +273,9 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     for (const auto& k : kRows)
         if (k.name == to) r = k;
     if (from == "ng_run_start" && to == "ng_run") r.blend = 2, r.start = 14; // request 730: ng_run entered mid-stride
+    // Node 33: request 984 from idle 990 (or the next pass at time zero),
+    // 985 from another move. Both blend for five frames, only 985 has a lead.
+    if (to == "ledgeu_right" && (from == "ledgeu_idle" || from.empty())) r.start = 5;
     // The anticipation patterns (1295/1297) override the next request's blend with 15 frames at
     // +0x1B. On PC 1295 → 1296 the first sampled channel time is -950 at tick zero, then -900.
     if ((from == "hpole_perch_Jump_forward_Antic" && to == "hpole_perch_Jump_forward") ||
@@ -324,6 +328,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      {"ledgeu_reach_right", true}, {"ledgeu_reach_settle_right", true},
                                      {"ledgeu_climbup_antic", true}, {"ledgeu_climbup_to_idle", true},
                                      {"ledgeu_climbup_antic_untargeted", false}, {"ledgeu_rightend", true},
+                                     {"ledgeu_right", true}, {"ledgeu_right_hustle", true},
                                      {"ledgeb_reach_up", true}, {"ledgeu_reach_up", true},
                                      {"ledgeb_reach_settle_up", true},
                                      {"ledgeb_reach_settle_down", true}, {"ledgeu_reach_settle_down", true},
@@ -411,7 +416,9 @@ const std::vector<std::string_view> kLaraClipNames = {
     "swim_surfacedive", "swim_submerged_idle", "swim_sub", "swim_sub_up", "swim_sub_down", "swim_climbout",
     "swim_climbout_A", "swim_climbout_B", "swim_climbout_C", // the higher edge (requests 890 -> 889 -> 888, Player::tryClimbOut)
     "bbeam_walk", "bbeam_idle", "bbeam_walk_attach", "bbeam_jumpland", "bbeam_walk_turn180", "drop_to_ledgeb",
-    "bbeam_ledgeu_climbup", "ledgeb_jumpuptocrouch", "bbeam_flip_foward", // from the hang by its clearance (Player.cpp State::Hang)
+    "bbeam_ledgeu_climbup", "ledgeb_jumpuptocrouch", "bbeam_flip_foward", // the flip is still in live saves from before S1251 used graph 175
+    "Wall_Hug_Ledge_Braced_Pullup", "Wall_Hug_Ledge_Braced_Pullup_concave_90", "Wall_Hug_Ledge_Braced_Pullup_convex_90",
+    "Wall_Hug_Ledge_Unbraced_Pullup", "Wall_Hug_Ledge_Unbraced_Pullup_concave_90", "Wall_Hug_Ledge_Unbraced_Pullup_convex_90",
     "bbeam_unbalance_walk_left", "bbeam_unbalance_walk_right", "bbeam_idle_wobble_fwd", // off balance (Player::beam)
     "bbeam_sprint", "bbeam_unbalance_sprint_left", "bbeam_unbalance_sprint_right", // the beam sprint (request 171)
     "bbeam_jumpup_rftfwd", "bbeam_jumpfwd_rftfwd", "bbeam_jump_vertical_stage2", // the beam jumps (requests 178 / 179 / 195)
@@ -656,7 +663,8 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
     if (const auto base = formats::objectBaseSection(drm))
         for (const auto& [name, events] : clipEvents(drm, *base)) {
             if (!lib.clips.contains(name) ||
-                (!name.starts_with("DICE_") && !name.starts_with("ledge") && !name.starts_with("hpole_perch_to_top_run")))
+                (!name.starts_with("DICE_") && !name.starts_with("ledge") && !name.starts_with("Wall_Hug_Ledge_") &&
+                 !name.starts_with("hpole_perch_to_top_run")))
                 continue;
             bool starts = false;
             int frame = -1;

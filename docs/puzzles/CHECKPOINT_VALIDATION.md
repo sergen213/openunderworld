@@ -1,5 +1,19 @@
 # Checkpoints, live saves and Treasure Hunt
 
+## Jan Mayen chapter shortcut
+
+An old chapter shortcut can load the snowfield without starting the ride.
+From Chapter Select, let the intro finish: Lara must be riding 7229 in
+`l5_valgrind_tunnel`, not beside 7528 in `l5_startsnow`. Accelerate to
+the closed door, dismount, slide the door open, remount and save. Reload
+while seated. The door must stay open and crossing 7472 must start 7403.
+
+Only a legacy idle start at the original chapter spawn without saved
+script, runtime or checkpoint progress should replay the handoff.
+A manual save made away from the intro must not move Lara back there.
+To recover from a manual save already stuck in the snow, choose the
+chapter again instead of resuming that save.
+
 ## Helheim relic and Arctic trench
 
 `ch19_relic_death_to_portal` starts on the ice. After Lara takes relic

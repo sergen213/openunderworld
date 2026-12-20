@@ -373,7 +373,7 @@
               {"probe": "step.teleports", "eq": 0},
               {"probe": "player.dead", "over": "all", "eq": false}]},
   {"step": "down_the_spanning_ledge",
-   "plan": ["face -39", "run -39 .56", "run -39 1.1 drop .09", "wait 1.03", "go 34499 -28100 93",
+   "plan": ["face -39.25", "run -39.25 .56", "run -39.25 1.1 drop .09", "wait 1.03", "go 34499 -28100 93",
             "go 34781 -23495 93", "wait .48"], "duration": 17,
    "expect": [{"clips": ["hurdle_down_mid_150", "hurdle_down_mid_150"]},
               {"probe": "world.checkpoint", "eq": 633},

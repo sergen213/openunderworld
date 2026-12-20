@@ -14,8 +14,11 @@
   },
   "transfer_to_the_middle_stone": {
     "step": "ride_the_outer_stone_until_the_middle_ledge_approaches",
-    "duration": 10,
-    "until": [{"probe": "object.8386.lara.y", "min": -1100}],
+    "duration": 50,
+    "until": [
+      {"probe": "object.8386.lara.x", "max": 0},
+      {"probe": "object.8386.lara.y", "min": -1100}
+    ],
     "expect": [
       {"probe": "object.8367.lara.z", "over": "all", "near": 402, "tol": 25},
       {"probe": "player.grounded", "over": "all", "eq": true},

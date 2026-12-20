@@ -74,7 +74,7 @@
      "expect": [{"probe": "player.dead", "eq": false},
                 {"probe": "player.state", "eq": "hang"},
                 {"probe": "player.ledge", "eq": 706}]},
-    {"step": "reach_around_the_next_corner", "plan": ["run 90 2.3", "wait .52", "run 180 3.1", "wait .65", "run 180 1", "wait 1.4"], "duration": 35,
+    {"step": "reach_around_the_next_corner", "plan": ["run 90 2.3", "wait .52", "run 180 3.1", "wait .45", "run 180 2.2", "wait .4"], "duration": 35,
      "expect": [{"probe": "player.dead", "eq": false},
                 {"probe": "player.state", "eq": "hang"},
                 {"probe": "player.ledge", "eq": 707}]},

@@ -178,7 +178,7 @@
               {"probe": "world.relics", "eq": 1},
               {"probe": "water.5608.height", "min": -30000}]},
   {"step": "lower_jump_to_the_block_beside_the_neck",
-   "plan": ["stick 0 -1 0.67", "wait 2.33", "stick 1 0 1.48 jump 0.75", "wait 1.25"],
+   "plan": ["stick 0 -1 0.75", "wait 2.33", "stick 1 0 1.48 jump 0.75", "wait 1.25"],
    "duration": 6,
    "expect": [{"visits": ["grappleswing", "jump", "hang"]},
               {"probe": "player.ledge", "eq": 1238},

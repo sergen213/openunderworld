@@ -1584,7 +1584,8 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   top gives 2 (all of it), 5 (from 260) or 1. The hang states (S530 / S531 / S542 / S548): class 2 → S551
   `ledgeb_climbup_fast` (T558), 11 → `ledgeb_jump_up` (T573; ours: the hang jump up, which needs a target), anything else → S439: 5 → S455 (onto the top
   crouching, `crouch_Idle` after; ours `ledgeb_jumpuptocrouch` [I: clip by name]), 8 with the attached markup 628 →
-  S1251 `bbeam_flip_foward` → `Wall_Hug_Idle` (ours carried onto the shelf as the walk-on [I]), a balance beam as the
+  S1251 → `Wall_Hug_Ledge_Braced_Pullup` or its unbraced and corner variants → `Wall_Hug_Idle`. Node 175 selects a shelf pull-up,
+  not pattern 175 (the forward beam flip). The clip supplies the turn; the ledge sets the final grip and facing [I]. A balance beam as the
   jump target (T698, 625) → S882 → S885 `bbeam_ledgeu_climbup` (request 184) → the beam idle [O-data]. That clip has
   no root motion: her root stands on the beam line from its first frame, the hands 105 behind it and 28.6 to her
   side, on the ledge [O: clip]; ours takes the beam whose line lies within 100 over the top and 60 of the ledge's
@@ -2724,7 +2725,8 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   (206 right, 45° left, hands 212 out: `ledgeb_convex_idle`) / `_phase2`, and the corner leans `ledgeb_<kind>_jump_up_antic`
   / `_jump_back_antic` (loops). 740 ledge joints turn more than 45° in all units, 573 of them 85..95°
   (openunderworld-work/ladderleans/survey.txt). Ours: shimmying onto such a joint plays phase1 into the corner pose
-  (hands on the joint, facing between the walls; concave where the next segment turns toward her side), the corner idle,
+  (facing between the walls; concave where the next segment turns toward her side), the corner idle,
+  with the convex root keeping the measured 161.62-unit hang radius rather than the idle hands' 212,
   the stick up / back leans, the stick on along the ledge phase2 onto the next segment (back: phase2 mirrored onto the
   first); left = mirrored. The hang group's states use local request numbers, so which state plays which is [I];
   jumps at a corner are the hang's; corner attaches (`ledgeb_<kind>_attach_*`) are not used [U].

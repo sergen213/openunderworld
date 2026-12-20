@@ -5,6 +5,15 @@ an input error, an incomplete mechanic or a difference from the Windows route. O
 with the intended inputs establishes a blocker. A test that starts in a later room does not resolve an
 earlier gap.
 
+## Climbing and motorcycle comparisons
+
+- Both chapel corners (1009 and 1076) now enter a free hang on the
+  recorded approach. The intermediate hand positions on 1076 still need
+  a frame-by-frame comparison with Windows.
+- The [Jan Mayen shortcut](CHECKPOINT_VALIDATION.md#jan-mayen-chapter-shortcut)
+  and both sliding leaves have native input coverage. A paired Windows
+  collision recording is still needed to compare impact and rebound.
+
 ## Where continuous play stops
 
 | Section | Reproduction or evidence gap | Next check |

@@ -1178,9 +1178,8 @@ bool Player::tryWallHug(vec2 move) {
     return false;
 }
 
-// From the hang onto a wall-hug shelf (clearance class 8, Player::hangClearance): the chart's S439 T697 -> S1251
-// bbeam_flip_foward (request 175) -> S1250 -> Wall_Hug_Idle [O-data]; carried kShelfDepth in from the line at its
-// height and turned round to the wall over the clip [I: the clip's own root motion is not used].
+// S439 T697 -> S1251 names graph node 175, not pattern 175 (a forward beam flip).
+// Native 1/7 selects the brace; 1/100 and 1/101 test the vertex turn (0x752790 -> 0x723540).
 void Player::startHangToWallHug() {
     const auto& m = col_.markup[size_t(s_.ledge)];
     const vec2 d = ledgeDir(m, s_.ledgeSeg);
@@ -1189,7 +1188,22 @@ void Player::startHangToWallHug() {
     s_.climbYawFrom = s_.yaw, s_.climbYawTo = s_.yaw + wrapAngle(yawOf(-xy(shelf)) - s_.yaw);
     s_.vel = vec3(0);
     s_.state = State::WallHug;
-    play("bbeam_flip_foward", false);
+    const int seg = s_.ledgeSeg;
+    const float length = ledgeLen(m, seg);
+    const int joint = s_.ledgeT < 0.05f * length ? seg : s_.ledgeT > 0.95f * length ? seg + 1 : -1;
+    float turn = 0;
+    if (joint > 0 && size_t(joint + 1) < m.points.size()) {
+        const vec2 a = ledgeDir(m, joint - 1), b = ledgeDir(m, joint);
+        turn = a.x * b.y - a.y * b.x;
+    }
+    constexpr float threshold = 0.8660254f; // sin(60 degrees)
+    const bool free = hangFree();
+    if (turn < -threshold)
+        play(free ? "Wall_Hug_Ledge_Unbraced_Pullup_concave_90" : "Wall_Hug_Ledge_Braced_Pullup_concave_90", false);
+    else if (turn > threshold)
+        play(free ? "Wall_Hug_Ledge_Unbraced_Pullup_convex_90" : "Wall_Hug_Ledge_Braced_Pullup_convex_90", false);
+    else
+        play(free ? "Wall_Hug_Ledge_Unbraced_Pullup" : "Wall_Hug_Ledge_Braced_Pullup", false);
 }
 
 // Climbing out of the water onto a higher ledge: the chart's S237 plays swim_climbout_A (request 890: the grab, no root
@@ -1335,6 +1349,9 @@ void Player::wallHugJump(vec2 move) {
     s_.regrabCooldown = 0.3f;
     play(way == 2 ? "Wall_hug_Jump_Up_Twist" : way == 0 ? "Wall_Hug_Jump_Forward" : "Wall_Hug_jump_left", false, 1, way == -1);
     if (j.markup >= 0) { // the take-off clip (root motion, turn), then the flight aimed at its hang (State::HangJump)
+        // S1258 -> S1256: pattern 1403 starts at 4 - 4, not key 4. Skipping
+        // the first four keys loses 60 degrees of the twist before take-off.
+        if (way == 2) s_.clipTime = s_.clipStart = 0;
         s_.ledge = j.markup, s_.ledgeSeg = j.seg, s_.ledgeT = j.t, s_.ledgeSide = j.side, s_.polePara = false;
         s_.state = State::HangJump;
         s_.vel = vec3(0);
@@ -1368,7 +1385,8 @@ void Player::wallHug(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
     const std::string clip = s_.clip;
     const float mag = glm::length(move);
     const float left = mag > 0.5f ? glm::dot(move, xy(rotYaw(s_.yaw, vec3(1, 0, 0)))) / mag : 0.0f; // model +X = her left
-    if (clip == "bbeam_walk_turn180" || clip == "bbeam_flip_foward") {
+    // A live save made mid-pull on older builds finishes its saved flip and warp.
+    if (clip == "bbeam_walk_turn180" || clip == "bbeam_flip_foward" || clip.starts_with("Wall_Hug_Ledge_")) {
         if (!warpStep(dt)) return;
         play("Wall_Hug_Idle", true);
     } else if (clip.starts_with("Wall_Hug_Shimmy_to_")) { // round a corner: the clip carries her onto the next segment

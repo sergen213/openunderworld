@@ -196,7 +196,7 @@
      "expect": [{"visits": ["hang"]},
                 {"probe": "player.ledge", "eq": 945},
                 {"probe": "step.height_gain", "near": -512.5, "tol": 8}]},
-    {"step": "drop_to_the_floor", "input": ["0.1 drop 1", "0.2 drop 0"], "duration": 4, "until": {"probe": "player.grounded", "eq": true},
+    {"step": "drop_to_the_floor", "input": ["0.217 drop 1", "0.317 drop 0"], "duration": 4, "until": {"probe": "player.grounded", "eq": true},
      "expect": [{"visits": ["hang", "fall", "land"]},
                 {"probe": "step.drop", "near": 1251, "tol": 10},
                 {"probe": "player.pos.z", "near": 49, "tol": 10},

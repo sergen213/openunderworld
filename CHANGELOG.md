@@ -6,6 +6,13 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.83.3] - 2026-12-20
+
+- Lara now pulls herself onto narrow shelves instead of flipping onto them. When jumping up from a shelf she turns toward the next grip before her hands reach it.
+- Fixed lost sideways movement when Lara starts or speeds up a shimmy, including consecutive taps of Interact at the Manor. A corner ending over open space now leads into a free hang.
+- Fixed Lara snapping sideways at the end of a pull-up on the rotating tower in Jan Mayen.
+- The full campaign replay still needs a fresh end-to-end pass. The last run missed the upper serpent ledge in Mexico.
+
 ## [0.83.2] - 2026-12-20
 
 - Fixed chapter openings showing the previous level and outfit when loaded from the menu. Jan Mayen now opens on the snowfield with Lara in her winter gear.

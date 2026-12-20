@@ -285,7 +285,7 @@
                 {"probe": "step.health_min", "min": 1},
                 {"probe": "step.teleports", "eq": 0}]},
 
-    {"step": "slide_to_the_jaguar_sill", "plan": ["go 770 -33915 50", "face -30", "run -22 .95 jump .09", "wait 1.1", "run 0 1.15 jump .03", "run -98 2", "wait .2", "run -105 2 jump .85", "wait 1"], "duration": 60,
+    {"step": "slide_to_the_jaguar_sill", "plan": ["go 770 -33915 50", "face -30", "run -22 .95 jump .09", "wait 1.1", "run 0 .85 jump .03", "run -98 2", "wait .2", "run -105 2 jump .85", "wait 1"], "duration": 60,
      "expect": [{"probe": "step.teleports", "eq": 0},
                 {"clips": ["ledgeu_attach_U", "ledgeu_climbupground", "slope_slidefront", "slope_jumpF", "ledgeb_attach_M"]},
                 {"probe": "player.state", "eq": "hang"},
@@ -328,7 +328,7 @@
 
     {"step": "climb_around_the_alcove_corner", "plan": ["run 180 .79 jump .03", "wait .35", "run 0 2.6 jump .41", "wait .38", "run 0 5", "wait .8", "run 90 3", "wait .5"], "duration": 60,
      "expect": [{"probe": "step.teleports", "eq": 0},
-                {"clips": ["bbeam_flip_foward", "Wall_Hug_Jump_Forward", "DICE_R_air_attach_mid", "ledgeb_reach_settle_up", "ledgeb_convex_right_phase2"]},
+                {"clips": ["Wall_Hug_Ledge_Braced_Pullup", "Wall_Hug_Jump_Forward", "DICE_R_air_attach_mid", "ledgeb_reach_settle_up", "ledgeb_convex_right_phase2"]},
                 {"probe": "player.state", "eq": "hang"},
                 {"probe": "step.health_min", "min": 1}]},
 
@@ -348,7 +348,7 @@
                 {"probe": "player.pos.z", "near": 6386.87, "tol": 2},
                 {"probe": "step.health_min", "min": 1}]},
 
-    {"step": "ascend_the_rough_wall", "plan": ["run 150 2.6", "wait .6", "hold forward 3.1", "wait .5"], "duration": 60,
+    {"step": "ascend_the_rough_wall", "plan": ["run 150 .55", "wait .6", "hold forward 4.267", "wait .5"], "duration": 60,
      "expect": [{"probe": "step.teleports", "eq": 0},
                 {"probe": "player.state", "eq": "climb"},
                 {"probe": "step.health_min", "min": 1}]},
@@ -431,9 +431,9 @@
                 {"probe": "player.state", "eq": "hang"},
                 {"probe": "step.health_min", "min": 1}]},
 
-    {"step": "shimmy_around_the_corner_and_mantle", "plan": ["wait 1", "run 0 5.2", "wait 1", "run 135 .52 jump .02", "wait 2"], "duration": 60,
+    {"step": "shimmy_around_the_corner_and_mantle", "plan": ["wait .1", "run 0 7.15", "wait 1", "run 135 .52 jump .02", "wait 1.8"], "duration": 60,
      "expect": [{"probe": "step.teleports", "eq": 0},
-                {"clips": ["ledgeb_convex_right_phase1", "ledgeb_convex_right_phase2", "bbeam_flip_foward"]},
+                {"clips": ["ledgeb_convex_right_phase1", "ledgeb_convex_right_phase2", "Wall_Hug_Ledge_Unbraced_Pullup"]},
                 {"probe": "player.state", "eq": "wallhug"},
                 {"probe": "step.health_min", "min": 1}]},
 

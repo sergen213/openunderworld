@@ -758,7 +758,7 @@
     {"visits": ["shimmy"]},
     {"clips": ["ledgeb_convex_right_phase2", "ledgeb_concave_right_phase2", "ledgeb_convex_right_phase2"], "note": "Depending on the grab point, the first corner can occur during either of the first two shimmies."},
     {"probe": "player.ledge", "eq": 1835},
-    {"probe": "player.pos.x", "near": -5808, "tol": 15},
+    {"probe": "player.pos.x", "near": -5784, "tol": 15},
     {"probe": "step.health_min", "min": 1},
     {"probe": "step.teleports", "eq": 0}
    ]

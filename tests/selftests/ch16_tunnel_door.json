@@ -901,7 +901,7 @@
   {
    "step": "wait_on_the_stationary_hold",
    "plan": [
-    "wait 2.88"
+    "wait 2.98"
    ],
    "duration": 4,
    "expect": [
@@ -1041,7 +1041,7 @@
      "clips": [
       "bbeam_jump_vertical_stage2",
       "ledgeb_attach_S",
-      "bbeam_flip_foward",
+      "Wall_Hug_Ledge_Braced_Pullup",
       "Wall_Hug_Idle"
      ]
     },
@@ -1049,6 +1049,7 @@
      "probe": "player.ledge",
      "eq": 1682
     },
+    {"probe": "step.peak_speed", "max": 6000, "note": "Stay with the turning shelf throughout the pull-up, not just at the last frame."},
     {
      "probe": "player.state",
      "eq": "wallhug"
@@ -1669,7 +1670,7 @@
     "wait 2.7",
     "go -25560 -19830 40 walk",
     "face -47",
-    "wait .5",
+    "wait .766",
     "press jump",
     "wait .81",
     "press jump",
@@ -1687,7 +1688,7 @@
       "ledgeb_attach_S",
       "ledgeb_jump_up",
       "ledgeb_attach_U",
-      "bbeam_flip_foward",
+      "Wall_Hug_Ledge_Braced_Pullup",
       "Wall_Hug_Idle"
      ]
     },
@@ -1709,6 +1710,7 @@
      "probe": "player.ledge",
      "eq": 1742
     },
+    {"probe": "step.peak_speed", "max": 6000, "note": "The steam-pole shelf turns during the pull-up."},
     {
      "probe": "player.state",
      "eq": "wallhug"
@@ -1744,8 +1746,9 @@
    "plan": ["run -137 1.28", "run 55 .76", "wait .35", "press jump", "wait 2", "press jump", "wait 2.1"],
    "duration": 9,
    "expect": [
-    {"clips": ["bbeam_walk", "bbeam_jump_vertical_stage2", "ledgeb_attach_S", "bbeam_flip_foward"]},
+    {"clips": ["bbeam_walk", "bbeam_jump_vertical_stage2", "ledgeb_attach_S", "Wall_Hug_Ledge_Braced_Pullup"]},
     {"probe": "player.ledge", "eq": 1710},
+    {"probe": "step.peak_speed", "max": 6000, "note": "Stay with the first pale shelf while it turns."},
     {"probe": "player.state", "eq": "wallhug"}
    ]
   },
@@ -1761,11 +1764,12 @@
   },
   {
    "step": "stand_on_the_second_pale_shelf",
-   "plan": ["run -9 1.28", "run -170 .76", "wait .35", "press jump", "wait 2", "press jump", "wait 2.1"],
+   "plan": ["run -9 1.28", "run -170 .76", "wait .35", "press jump", "wait 2.8", "press jump", "wait 1.3"],
    "duration": 9,
    "expect": [
-    {"clips": ["bbeam_walk", "bbeam_jump_vertical_stage2", "ledgeb_attach_S", "bbeam_flip_foward"]},
+    {"clips": ["bbeam_walk", "bbeam_jump_vertical_stage2", "ledgeb_attach_S", "Wall_Hug_Ledge_Braced_Pullup"]},
     {"probe": "player.ledge", "eq": 1726},
+    {"probe": "step.peak_speed", "max": 6000, "note": "Stay with the second pale shelf while it turns."},
     {"probe": "player.state", "eq": "wallhug"}
    ]
   },
@@ -1853,7 +1857,7 @@
   {
    "step": "drop_from_the_crown_to_the_steam_poles",
    "plan": [
-    "go -23915 -22810 35 walk", "run -76 .45", "wait 4.80",
+    "go -23852 -22790 35 walk", "run -76 .45", "wait 4.88",
     "press drop", "wait 1.97", "press drop", "wait 1.8", "press drop", "wait 2"
    ],
    "duration": 17,
@@ -1886,7 +1890,7 @@
   {
    "step": "ride_the_counter_rotating_poles_down",
    "plan": [
-    "run -12 .8", "wait 1.87", "press drop", "wait 1.5",
+    "run -18 .35", "run -12 .44", "wait 1.77", "press drop", "wait 1.5",
     "run -136 1.73", "wait .28", "press drop", "wait .45", "press interact", "wait 1.84",
     "press drop", "wait 2", "press drop", "wait 1.9", "run 149 .42", "wait 1.49"
    ],
@@ -2317,8 +2321,8 @@
   {
    "step": "center_the_grip_and_climb_onto_the_beam",
    "plan": [
-    "run 0 .17",
-    "wait 1.1",
+    "run 0 .25",
+    "wait 1.03",
     "run 90 3.4 jump .05",
     "wait .35"
    ],
@@ -2352,9 +2356,9 @@
    "step": "traverse_both_corners_above_the_next_beam",
    "plan": [
     "run 45 2.2",
-    "run 90 5.4",
-    "run 180 2.5",
-    "wait .7"
+    "run 90 7.1",
+    "run 180 1.5",
+    "wait 1.2"
    ],
    "duration": 14,
    "expect": [
@@ -2371,7 +2375,7 @@
    "plan": [
     "press drop",
     "wait 1.4",
-    "run 90 16.8 jump 13.3",
+    "run 90 14.3 jump 13.3",
     "wait .4"
    ],
    "duration": 24,
@@ -2388,11 +2392,11 @@
    "step": "round_the_second_column_and_stand_on_the_shelf",
    "plan": [
     "run 0 2.7",
-    "run 90 5.1",
+    "run 90 6.5",
     "run 180 1.2",
     "wait .6",
     "press jump",
-    "wait 2.4"
+    "wait 1.5"
    ],
    "duration": 15,
    "expect": [
@@ -2407,7 +2411,7 @@
    "step": "jump_sideways_and_catch_beyond_the_gap",
    "plan": [
     "run 180 1.5 jump .15",
-    "wait 1.4"
+    "wait .3"
    ],
    "duration": 5,
    "expect": [
@@ -2497,7 +2501,7 @@
    ],
    "duration": 10,
    "expect": [
-    {"clips": ["ledgeb_bad_attach_M", "ledgeb_bad_attach_recover", "ledgeb_right_3", "ledgeb_attach_M", "bbeam_flip_foward", "Wall_Hug_Idle"]},
+    {"clips": ["ledgeb_bad_attach_M", "ledgeb_bad_attach_recover", "ledgeb_right_3", "ledgeb_attach_M", "Wall_Hug_Ledge_Braced_Pullup", "Wall_Hug_Idle"]},
     {"probe": "player.state", "eq": "wallhug"},
     {"probe": "player.ledge", "eq": 1556},
     {"probe": "player.ledge", "over": "any", "eq": 1483},
@@ -2532,11 +2536,11 @@
    "step": "go_around_the_pillar_and_drop_to_the_long_beam",
    "plan": [
     "run 0 2.35",
-    "run -90 5.3",
-    "run 180 1.59",
-    "wait .6",
+    "run -90 7.3",
+    "run 180 2.6",
+    "wait .05",
     "press drop",
-    "wait 1.8"
+    "wait 1.23"
    ],
    "duration": 14,
    "expect": [
@@ -2577,7 +2581,7 @@
    ],
    "duration": 14,
    "expect": [
-    {"clips": ["perch_jump_forward", "ledgeb_attach_M", "bbeam_flip_foward", "Wall_Hug_Shimmy_to_Convex_left_90", "Wall_Hug_Shimmy_Left"]},
+    {"clips": ["perch_jump_forward", "ledgeb_attach_M", "Wall_Hug_Ledge_Braced_Pullup", "Wall_Hug_Shimmy_to_Convex_left_90", "Wall_Hug_Shimmy_Left"]},
     {"probe": "player.state", "eq": "wallhug"},
     {"probe": "player.ledge", "eq": 1558},
     {"probe": "player.pos.y", "max": -112850},
@@ -2765,7 +2769,7 @@
    ],
    "duration": 19,
    "expect": [
-    {"clips": ["perch_jump_forward", "ledgeb_attach_M", "bbeam_flip_foward", "Wall_Hug_Shimmy_to_Convex_left_90", "Wall_Hug_Shimmy_Left"]},
+    {"clips": ["perch_jump_forward", "ledgeb_attach_M", "Wall_Hug_Ledge_Braced_Pullup", "Wall_Hug_Shimmy_to_Convex_left_90", "Wall_Hug_Shimmy_Left"]},
     {"probe": "player.state", "eq": "wallhug"},
     {"probe": "player.ledge", "eq": 1558},
     {"probe": "player.pos.y", "max": -112850},
@@ -2887,7 +2891,7 @@
   {
    "step": "leap_back_to_the_turning_shaft_and_climb_onto_it",
    "plan": [
-    "wait .74",
+    "wait 1.07",
     "run 0 1 jump .09",
     "wait 1.18",
     "press jump",
@@ -2946,8 +2950,7 @@
     "go -37630 -111194 65",
     "go -35950 -111168 65",
     "face 0",
-    "press heal",
-    "wait .13"
+    "wait .28"
    ],
    "duration": 18,
    "expect": [
@@ -2961,7 +2964,7 @@
   {
    "step": "leap_over_the_first_grinders_and_swing_to_the_second_bar",
    "plan": [
-    "run 0 1.35 jump .08",
+    "run 0 1.35 jump .51",
     "wait .4",
     "run 0 2.1 jump .55",
     "wait 1"
@@ -3101,8 +3104,8 @@
     "run 0 2.77 jump 1.3",
     "wait .54",
     "run 0 1.04 drop .04",
-    "run 0 1.47 jump .33",
-    "wait .61"
+    "run 0 1.47 jump .28",
+    "wait .48"
    ],
    "duration": 13,
    "expect": [
@@ -3120,7 +3123,7 @@
    "plan": [
     "go -10922 -115563 85",
     "face 148",
-    "wait .12",
+    "run 148 .12",
     "press interact",
     "wait 1.68"
    ],
@@ -3291,8 +3294,8 @@
    "step": "ride_the_weight_up_climb_round_and_jump_back_to_the_rotating_shaft",
    "plan": [
     "run 180 1.12",
-    "run -120 1.45",
-    "wait 3.7",
+    "run -120 1.35",
+    "wait 3.8",
     "run 180 1.53 jump .09",
     "wait 1"
    ],
@@ -3652,7 +3655,7 @@
    ],
    "duration": 20,
    "expect": [
-    {"clips": ["bbeam_flip_foward", "Wall_Hug_Shimmy_Left", "Wall_Hug_Shimmy_to_Convex_left_90", "Wall_Hug_Jump_Forward", "ng_generic_land_forwards"]},
+    {"clips": ["Wall_Hug_Ledge_Braced_Pullup", "Wall_Hug_Shimmy_Left", "Wall_Hug_Shimmy_to_Convex_left_90", "Wall_Hug_Jump_Forward", "ng_generic_land_forwards"]},
     {"probe": "player.state", "eq": "idle"},
     {"probe": "player.pos.x", "min": -23030},
     {"probe": "step.teleports", "eq": 0},
@@ -3690,7 +3693,7 @@
    ],
    "duration": 17,
    "expect": [
-    {"clips": ["perch_jump_forward", "ledgeb_attach_M", "bbeam_flip_foward", "Wall_Hug_Shimmy_to_Convex_left_90"]},
+    {"clips": ["perch_jump_forward", "ledgeb_attach_M", "Wall_Hug_Ledge_Braced_Pullup", "Wall_Hug_Shimmy_to_Convex_left_90"]},
     {"probe": "player.state", "eq": "wallhug"},
     {"probe": "player.ledge", "eq": 1494},
     {"probe": "step.teleports", "eq": 0},
@@ -4079,13 +4082,14 @@
   {
    "step": "jump_the_rollers_and_release_the_center_bar_on_the_first_forward_swing",
    "plan": [
-    "wait .25",
+    "wait .22",
     "run 0 1.64 jump .54",
     "wait .64",
-    "run 0 1.79 jump .49",
+    "run 0 1.77 jump .47",
     "run 0 .42 jump .06",
     "wait 1.1",
-    "go -32170 -122470 70"
+    "go -32170 -122470 70",
+    "press heal"
    ],
    "duration": 16,
    "expect": [
@@ -4119,8 +4123,9 @@
   {
    "step": "jump_to_the_fourth_hammer",
    "plan": [
-    "run 0 5.0 jump 3.5",
-    "wait 1.17"
+    "wait .23",
+    "run 0 3.65 jump 2.3",
+    "wait .77"
    ],
    "duration": 13,
    "expect": [

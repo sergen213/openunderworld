@@ -160,7 +160,7 @@
         {"probe": "world.unit", "eq": "l3_chapel"}
       ] },
     { "step": "catch_wall_pole",
-      "plan": ["wait 1.3", "fight 2270 15", "go -367 -1440 90 walk", "face 180", "wait 0.4", "run 180 1.45 jump 0.08", "wait 1.5"],
+      "plan": ["wait 2.6", "fight 2270 15", "go -367 -1440 90 walk", "face 180", "wait 0.4", "run 180 1.45 jump 0.08", "wait 1.5"],
       "duration": 31,
       "expect": [
         {"probe": "step.states", "seq": ["jump", "polehang"]},
@@ -722,7 +722,7 @@
         {"probe": "player.ledge", "eq": 1069}
       ] },
     { "step": "return_through_relic_corridor_to_octagon",
-      "plan": ["press drop", "wait 1.8", "go -10100 -1880 90", "go -11300 -1850 85", "go -13550 -1930 90", "go -13530 -2720 85", "go -10400 -2720 120", "go -9600 -2730 130", "go -9540 -390 105", "go -7900 -340 105", "go -7400 1010 90", "wait 0.6"],
+      "plan": ["press drop", "wait 1.8", "go -10100 -1880 90", "go -11300 -1850 85", "go -13550 -1930 90", "fight 2250 10", "wait 1.1", "go -13530 -2720 85", "go -10400 -2720 120", "go -9600 -2730 130", "go -9540 -390 105", "go -7900 -340 105", "go -7400 1010 90", "wait 0.6"],
       "duration": 58,
       "expect": [
         {"probe": "player.pos.x", "max": -7200},
@@ -896,7 +896,8 @@
       "expect": [
         {"probe": "player.grounded", "eq": true},
         {"probe": "player.pos.x", "max": -27000},
-        {"probe": "world.checkpoint", "eq": 4622},
+        {"probe": "world.checkpoint", "eq": 4654},
+        {"probe": "step.events", "has": ["checkpoint:4654>4654"]},
         {"probe": "inventory.items", "has": ["g_gauntletright"]},
         {"probe": "enemy.4712.alive", "eq": false},
         {"probe": "enemy.4684.type", "eq": "panther_thrall"},
@@ -913,6 +914,7 @@
       "expect": [
         {"probe": "enemy.4685.clip", "eq": "jump_down_inair_static"},
         {"probe": "enemy.4684.pos.z", "min": 150},
+        {"probe": "world.checkpoint", "eq": 4622},
         {"probe": "step.teleports", "eq": 0}
       ] },
     { "step": "save_after_tape",
@@ -971,7 +973,7 @@
         {"probe": "player.dead", "eq": false}
       ] },
     { "step": "drag_serpent_pillar_to_stairs",
-      "plan": ["go -27270 1420 110", "go -26440 1110 130", "go -26300 830 100 walk", "face -90", "wait 0.4", "push -1 0 2.91", "wait 1.5"],
+      "plan": ["go -27270 1420 110", "go -26440 1110 130", "go -26296 870 25 walk", "face -90", "wait 0.4", "push -1 0 2.91", "wait 1.5"],
       "duration": 15,
       "expect": [
         {"probe": "step.clips", "seq": ["thor_engage", "thor_backward", "thor_disengage"]},
@@ -995,7 +997,7 @@
         {"probe": "player.pos.z", "near": -1184, "tol": 12}
       ] },
     { "step": "leap_onto_serpent_pillar",
-      "plan": ["run -114 1 jump 0", "wait 1.2", "press jump", "wait 1.8"],
+      "plan": ["run -114 0.8 jump 0", "wait 1.2", "press jump", "wait 1.8"],
       "duration": 7,
       "expect": [
         {"probe": "step.states", "seq": ["wallhug", "hangjump", "hang", "climbup", "idle"]},
@@ -1012,7 +1014,7 @@
         {"probe": "player.pos.z", "near": 158, "tol": 12}
       ] },
     { "step": "eleventh_treasure_and_jump_back_to_serpent",
-      "plan": ["go -23300 1730 90", "go -23166 1000 90", "press interact", "wait 1.8", "go -23300 1800 90", "go -23960 1920 70", "face 180", "wait 0.4", "run 180 1.6 jump 0.18", "wait 1.4"],
+      "plan": ["go -23300 1730 90", "go -23166 1000 90", "press interact", "wait 1.8", "go -23300 1800 90", "go -23960 1700 70", "face 180", "wait 0.4", "run 180 1.6 jump 0.18", "wait 1.4"],
       "duration": 17,
       "expect": [
         {"probe": "step.pickups", "has": ["treasure:4643"]},
@@ -1058,7 +1060,7 @@
         {"probe": "player.pos.z", "near": -620, "tol": 12}
       ] },
     { "step": "push_pillar_between_cage_and_broken_column",
-      "plan": ["go -27720 3650 100 walk", "face 0", "wait 0.4", "press drop", "wait 1.9", "press drop", "wait 1.8", "face 180", "wait 0.4", "push 0 -1 2.4", "wait 1.5", "face 180", "wait 0.4", "push 1 0 3.4", "wait 1.5"],
+      "plan": ["go -27720 3650 100 walk", "face 0", "wait 0.4", "press drop", "wait 1.9", "press drop", "wait 1.8", "face 180", "wait 0.4", "push 0 -1 2.0", "wait 1.5", "face 180", "wait 0.4", "push 1 0 5.2", "wait 1.5", "go -28380 2950 20 walk"],
       "duration": 21,
       "expect": [
         {"probe": "step.clips", "seq": ["drop_to_ledgeb", "thor_left", "thor_forward", "thor_disengage"]},
@@ -1078,7 +1080,7 @@
       "plan": ["go -29920 3520 60 walk", "go -29920 2390 70 walk", "face 137", "wait 0.35", "press jump", "wait 1.8", "press jump", "wait 2", "face 0", "wait 0.5"],
       "duration": 15,
       "expect": [
-        {"probe": "step.clips", "seq": ["ledgeb_attach_S", "bbeam_flip_foward", "Wall_Hug_Idle"]},
+        {"probe": "step.clips", "seq": ["ledgeb_attach_S", "Wall_Hug_Ledge_Braced_Pullup", "Wall_Hug_Idle"]},
         {"probe": "player.ledge", "eq": 991},
         {"probe": "player.pos.z", "near": -1184, "tol": 12},
         {"probe": "player.dead", "eq": false}
@@ -1117,7 +1119,7 @@
         {"probe": "player.dead", "eq": false}
       ] },
     { "step": "traverse_around_beam_and_column",
-      "plan": ["run 180 1.05", "run -90 4.5", "wait 0.5"],
+      "plan": ["run 180 1.05", "run -90 6.8"],
       "duration": 8,
       "expect": [
         {"probe": "step.clips", "seq": ["ledgeu_right", "ledgeb_convex_right_phase1", "ledgeb_right_hustle2"]},
@@ -1657,7 +1659,7 @@
       "plan": ["press jump", "wait 2"],
       "duration": 4,
       "expect": [
-        {"probe": "step.clips", "seq": ["bbeam_flip_foward", "Wall_Hug_Idle"]},
+        {"probe": "step.clips", "seq": ["Wall_Hug_Ledge_Braced_Pullup", "Wall_Hug_Idle"]},
         {"probe": "player.pos.z", "near": 4576, "tol": 12},
         {"probe": "player.dead", "eq": false}
       ] },
@@ -1686,7 +1688,7 @@
         {"probe": "player.dead", "eq": false}
       ] },
     { "step": "traverse_right_and_drop_on_the_balcony",
-      "plan": ["run -90 1.35", "run 0 2.5", "wait 0.4", "press drop", "wait 1.8"],
+      "plan": ["run -90 1.35", "run 0 3.55", "wait 0.4", "press drop", "wait 1.8"],
       "duration": 9,
       "expect": [
         {"probe": "step.clips", "seq": ["ledgeb_convex_right_phase1", "ledgeb_convex_right_phase2", "ng_generic_land_forwards"]},

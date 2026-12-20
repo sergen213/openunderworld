@@ -551,8 +551,8 @@
    "step": "climb_in_the_window",
    "duration": 20,
    "plan": [
-    "run -90 1.55",
-    "wait .7",
+    "run -90 1.5",
+    "wait .75",
     "press drop",
     "wait 1.7",
     "run 180 .5 jump .05",
@@ -911,7 +911,7 @@
     "go 62200 -41480 150",
     "go 62570 -39804 155",
     "press",
-    "wait 3"
+    "wait 3.066667"
    ],
    "expect": [
     {
@@ -2926,8 +2926,8 @@
    "plan": [
     "run 180 1.35",
     "run 90 1.2",
-    "run 180 1.2",
-    "wait .65",
+    "run 180 1.233333",
+    "wait .616667",
     "press jump",
     "wait 1.8"
    ],
@@ -2992,7 +2992,7 @@
     "run -90 2.0",
     "wait .55",
     "press jump",
-    "wait 1.7"
+    "wait 1.2"
    ],
    "duration": 20,
    "expect": [
@@ -3023,10 +3023,10 @@
    "plan": [
     "run -164 .65 jump .08",
     "wait 1.35",
-    "run -90 3.3",
-    "wait .65",
+    "run -90 2.5",
+    "wait .2",
     "press jump",
-    "wait 1.6"
+    "wait .85"
    ],
    "duration": 20,
    "expect": [
@@ -3056,7 +3056,7 @@
    "plan": [
     "run 180 1.55",
     "run -90 2.2",
-    "wait .65",
+    "wait 3.15",
     "press drop",
     "wait 1.3",
     "press drop",
@@ -4061,13 +4061,16 @@
   {
    "step": "fight_the_spiders_below_the_altar",
    "plan": [
-    "run -65 .82",
-    "wait 1.55",
     "face 165",
     "press grenade",
-    "run -25 1.6",
+    "wait .65",
+    "run -65 .82",
+    "wait 1.55",
+    "run -45 1.6",
     "fight 3100 22 all",
-    "wait .5"
+    "wait .5",
+    "press drop",
+    "wait .85"
    ],
    "duration": 41,
    "expect": [
@@ -4096,14 +4099,14 @@
   {
    "step": "climb_the_column_in_the_corner",
    "plan": [
-    "go -70160 -126560 105",
-    "go -68810 -126530 90",
-    "go -68610 -126080 75",
     "go -68490 -125884 60 walk",
     "face 0",
     "wait .36",
     "run 0 .42 jump .12",
     "wait 1.15",
+    "face 144",
+    "wait .3",
+    "run 144 .45",
     "hold forward 3.8",
     "wait 1.25"
    ],
@@ -5860,9 +5863,9 @@
    "plan": [
     "go -47548.5 -43719.8 60",
     "go -47948.5 -43819.8 60",
-    "go -47835 -44350 13 walk",
+    "go -47835 -44340 13 walk",
     "face 24",
-    "run 20.4 .117",
+    "run 20 .117",
     "wait .15",
     "push 1 0 4.85",
     "wait 1"
@@ -7419,7 +7422,7 @@
     "0 forward 1",
     "1.42 jump 1",
     "1.65 jump 0",
-    "2.6 right -0.60",
+    "2.94 right -0.60",
     "3.66 right 0"
    ],
    "duration": 4.1,
@@ -9386,7 +9389,7 @@
     },
     {
      "clips": [
-      "bbeam_flip_foward",
+      "Wall_Hug_Ledge_Braced_Pullup",
       "Wall_Hug_Jump_Forward",
       "DICE_R_air_attach_mid",
       "ledgeb_reach_settle_up",
@@ -9488,9 +9491,9 @@
   {
    "step": "ascend_the_rough_wall",
    "plan": [
-    "run 150 2.6",
+    "run 150 .55",
     "wait .6",
-    "hold forward 3.1",
+    "hold forward 4.267",
     "wait .5"
    ],
    "duration": 60,
@@ -9892,11 +9895,11 @@
   {
    "step": "shimmy_around_the_corner_and_mantle",
    "plan": [
-    "wait 1",
-    "run 0 5.2",
+    "wait .1",
+    "run 0 7.133333",
     "wait 1",
     "run 135 .52 jump .02",
-    "wait 2"
+    "wait .966667"
    ],
    "duration": 60,
    "expect": [
@@ -9908,7 +9911,7 @@
      "clips": [
       "ledgeb_convex_right_phase1",
       "ledgeb_convex_right_phase2",
-      "bbeam_flip_foward"
+      "Wall_Hug_Ledge_Unbraced_Pullup"
      ]
     },
     {
@@ -10522,6 +10525,7 @@
     "wait 1",
     "go -47445.0 17754.9 120",
     "go -48145.0 19184.9 125",
+    "fight 2400 8",
     "go -49545.0 19684.9 100",
     "engage 5701 walk",
     "press",
@@ -10696,7 +10700,7 @@
    "plan": [
     "run -45 .4 jump .03",
     "wait 1.65",
-    "run -132 2.6",
+    "run -132 3.1",
     "run -40 6.44",
     "run 47 5.3",
     "wait .64"
@@ -10897,15 +10901,15 @@
     "run -45 3.1",
     "wait .9",
     "run -45 1.02 jump .1",
-    "wait 2",
+    "wait 1.65",
     "run -45 1.74",
     "wait 1.2",
     "hold drop .1",
     "wait 1.6",
-    "run 0 5.2",
+    "run 0 6.716667",
     "wait 1",
     "run -135 .52 jump .02",
-    "wait 2"
+    "wait .833333"
    ],
    "duration": 60,
    "expect": [
@@ -10930,8 +10934,8 @@
     "wait 1.6",
     "run 90 .58 jump .04",
     "wait 2.5",
-    "run 95 1.34 jump .07",
-    "wait 1.9"
+    "run 103 1.1 jump .07",
+    "wait 2.14"
    ],
    "duration": 60,
    "expect": [
@@ -11033,7 +11037,7 @@
    "step": "cross_above_the_floor_jets",
    "plan": [
     "hold jump .2",
-    "wait 28.5",
+    "wait 26.333",
     "run 180 4.65",
     "wait .5",
     "run 90 1.5 jump .06",
@@ -12283,7 +12287,7 @@
     },
     {
      "probe": "player.health",
-     "eq": 590
+     "eq": 650
     }
    ]
   },
@@ -13130,7 +13134,7 @@
   {
    "step": "stand_inside_the_chimney",
    "plan": [
-    "run -45 2.65",
+    "run -45 3.1",
     "wait 0.25",
     "press jump",
     "wait 1.45"
@@ -13141,7 +13145,7 @@
      "probe": "step.clips",
      "seq": [
       "ledgeb_convex_right_phase2",
-      "bbeam_flip_foward",
+      "Wall_Hug_Ledge_Braced_Pullup",
       "Wall_Hug_Idle"
      ]
     },
@@ -13205,7 +13209,7 @@
   {
    "step": "leap_back_to_the_short_beam",
    "plan": [
-    "run 45 3.65",
+    "run 45 2.22",
     "wait 0.25",
     "run 90 1.2 jump 0.25",
     "wait 0.48"
@@ -13234,11 +13238,11 @@
   {
    "step": "traverse_the_wall_beam",
    "plan": [
-    "run 45 4.15",
+    "run 45 4.7",
     "wait 0.28",
     "press jump",
     "wait 1.32",
-    "run 0 4.0",
+    "run 0 4.43",
     "wait 0.25"
    ],
    "duration": 12,
@@ -13607,7 +13611,7 @@
     },
     {
      "probe": "player.pos.x",
-     "near": -20332.290546875,
+     "near": -20297.940546875,
      "tol": 6
     },
     {
@@ -14749,7 +14753,7 @@
     "go -23051.061 73887.453 60",
     "face 90",
     "wait 0.14",
-    "go -23011.061 74126.453 40 walk",
+    "go -22994.061 74126.453 40 walk",
     "wait 0.2",
     "push 1 0 4.25",
     "wait 1.8"
@@ -15336,9 +15340,9 @@
   {
    "step": "jump_to_the_block_beside_the_neck",
    "plan": [
-    "stick 0 -1 1.32",
+    "stick 0 -1 1.35",
     "wait .12",
-    "stick 1 0 1.48 jump .72",
+    "stick 1 0 1.48 jump .75",
     "wait 1.11"
    ],
    "duration": 6,
@@ -15694,7 +15698,7 @@
     "fight 950 20",
     "wait 0.5",
     "go -27016.061 70722.453 200",
-    "go -26916.061 69422.453 150"
+    "go -26919.061 69422.453 150"
    ],
    "duration": 40,
    "expect": [
@@ -15738,7 +15742,7 @@
    "step": "pull_the_stone_away_from_the_wall",
    "plan": [
     "engage 5609 walk",
-    "push -1 0 4",
+    "push -1 0 4.28",
     "wait 0.5"
    ],
    "duration": 12,
@@ -15777,6 +15781,8 @@
   {
    "step": "take_both_treasures_behind_the_stone",
    "plan": [
+    "go -26200 73720 100",
+    "go -26200 71800 130",
     "go -26890.061 68572.453 60",
     "press",
     "wait 2",
@@ -15820,6 +15826,8 @@
    "step": "climb_back_to_the_upper_walkway",
    "plan": [
     "go -26996.061 72022.453 165",
+    "go -26225 72420 120",
+    "go -26225 74200 120",
     "go -27036.061 74117.453 145"
    ],
    "duration": 16,
@@ -16437,7 +16445,7 @@
   {
    "step": "cross_the_first_pit_on_the_raised_ramp",
    "plan": [
-    "ride -36070 10400 565 1 3560 .5",
+    "ride -36070 10400 565 1 4200 .5",
     "ride -36070 3360 600 1 4740 .5"
    ],
    "duration": 15,

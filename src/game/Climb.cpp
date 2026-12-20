@@ -312,13 +312,18 @@ bool Player::hangJumpToHold() {
 // heading turns to climbYawTo with it (corners). True once the clip is done (she is at climbTo).
 bool Player::warpStep(float dt) {
     const anim::Clip* c = anims_.find(s_.clip);
-    advanceClip(dt);
+    const bool shelfPull = s_.clip.starts_with("Wall_Hug_Ledge_");
+    if (shelfPull) advanceRoot(dt); // use the clip's signed turn, not the shortest path between opposite headings
+    else advanceClip(dt);
     const double dur = c ? c->durationSeconds() : 0;
     // A DICE hold-to-hold move (S592) ends where its root motion ends, not at the clip's end: tru.exe under Wine (l1_ship_sinking_hall, Up held from hold 11) starts the next hop 1 tick after the
     // root reaches hold 12 (z 9562.00 at tick 152, 9562.58 at 154) and 52 ticks later is on hold 25, where the clip's settling tail (8 ticks, no root motion) used to stand her still at every hold
     // [O-runtime]. The turn and the residual finish by then too. The diagonal clips (6 -> 26) have root motion to their last frame here, while Wine leaves S592 8 ticks earlier and snaps the last
     // 21 units in one tick (z 10529.00 at 154, 10550.38 at 155): not ported, ending every hop 4 frames early fits all three measured hops but pops the chest 48 units on the cliff's chain [I].
     double eff = dur;
+    if (shelfPull) { // S1250 T2046: event 0x14 frees her before the balancing tail ends.
+        if (auto end = anims_.criticalEndFrames.find(s_.clip); end != anims_.criticalEndFrames.end()) eff = end->second / 30.0;
+    }
     if (c && s_.clip.starts_with("DICE_") && s_.clip.find("_to_") != std::string::npos) {
         static thread_local std::unordered_map<const anim::Clip*, double> settle;
         auto [it, fresh] = settle.try_emplace(c, dur);
@@ -340,7 +345,7 @@ bool Player::warpStep(float dt) {
         p[a] = r > 0.33f && r < 3.0f ? now[a] * r : now[a] + (want[a] - end[a]) * ease;
     }
     s_.pos = s_.climbFrom + rotYaw(s_.climbYawFrom, p);
-    s_.yaw = lerpYaw(s_.climbYawFrom, s_.climbYawTo, ease);
+    if (!shelfPull) s_.yaw = lerpYaw(s_.climbYawFrom, s_.climbYawTo, ease);
     if (!(clipDone() || s_.clipTime >= eff)) return false;
     s_.pos = s_.climbTo, s_.yaw = s_.climbYawTo;
     return true;
