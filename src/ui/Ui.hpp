@@ -243,10 +243,10 @@ struct GraphicsOptions {
     int cineDof = 0;                               // tri-state (default off)
     int weather = 0;                               // 0 auto, 1 off, 2 rain, 3 snow
     int snowAccumulation = 0;                      // tri-state (default on)
-    bool fsr = false;                              // upscaler fsr
+    int upscaler = 0;                              // 0 off, 1 FSR 3.1, 2 FSR 4.1 INT8
     int fsrQuality = 1;                            // 0 native, 1 quality, 2 balanced, 3 performance, 4 ultra performance
     int sharpness = 5;                             // 0..10 slider = config sharpness * 10
-    bool frameGeneration = false;                  // needs fsr
+    bool frameGeneration = false;                  // needs an upscaler
     bool effects = true;
     bool antiLag = false;                          // AMD Anti-Lag (Vulkan, VK_AMD_anti_lag)
     int tonemap = 0;                               // 0 original, 1 agx (config tonemap)
@@ -255,7 +255,7 @@ struct GraphicsOptions {
     int hair = 0;                                  // config::kHairQualities: 0 original .. 6 adaptive (strand hair)
     int hairStyle = 0;                             // config::kHairStyles: 0 ponytail, 1 braid
     // Set by the app from the live renderer: rows that cannot apply are greyed (shown, not selectable).
-    bool rtSupported = true, fsrSupported = true, antiLagSupported = true, hairSupported = true;
+    bool rtSupported = true, fsrSupported = true, fsr4Supported = true, antiLagSupported = true, hairSupported = true;
     bool operator==(const GraphicsOptions&) const = default;
 };
 

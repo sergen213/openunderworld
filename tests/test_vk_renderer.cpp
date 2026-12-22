@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdlib>
 
 #include "render/Renderer.hpp"
@@ -22,6 +23,19 @@ double meanAbsDiff(const ou::render::Image& a, const ou::render::Image& b) {
     double s = 0;
     for (size_t i = 0; i < a.rgb.size(); ++i) s += std::abs(int(a.rgb[i]) - int(b.rgb[i]));
     return s / double(a.rgb.size());
+}
+
+// The image averaged over 16x16 blocks: what two upscalers must agree on, whatever fine detail each one makes.
+ou::render::Image blocks(const ou::render::Image& img) {
+    ou::render::Image out{img.width / 16, img.height / 16, {}};
+    for (int y = 0; y < out.height; ++y)
+        for (int x = 0; x < out.width; ++x)
+            for (int c = 0; c < 3; ++c) {
+                int sum = 0;
+                for (int j = 0; j < 256; ++j) sum += img.rgb[size_t(((y * 16 + j / 16) * img.width + x * 16 + j % 16) * 3 + c)];
+                out.rgb.push_back(uint8_t(sum / 256));
+            }
+    return out;
 }
 
 size_t brightness(const ou::render::Image& img) {
@@ -219,6 +233,39 @@ TEST(VulkanRenderer, RayTracingTracesOneBatchLod) {
     EXPECT_EQ(v.r->rtStatus().tlasUpdates, 0u);
 }
 
+// An open wall far from the world origin has nothing to occlude it: the rays start from a point rebuilt from the depth,
+// whose rounding there (~10 units) must not put them behind the wall (l2_cliffclimb: cliff faces black for one frame while
+// the camera turned). Each frame starts without history, which would average the bad ones away.
+TEST(VulkanRenderer, RayTracedAoLeavesFarOpenWallLit) {
+    VkWindow v;
+    if (!v.skip.empty()) GTEST_SKIP() << v.skip;
+    if (!v.r->rtStatus().supported) GTEST_SKIP() << "no ray tracing: " << v.r->rtStatus().reason;
+    ou::scene::SceneData scene = ou::scene::makePlaceholderScene();
+    ou::scene::MeshData wall;
+    const float x = -27000.0f, y = -14700.0f;
+    for (const auto& c : {std::array{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}})
+        wall.vertices.push_back({{x, y - 20000.0f * c[0], 15000.0f * c[1]}, {-1.0f, 0.0f, 0.0f}, {0.0f, 0.0f}});
+    wall.indices = {0, 1, 2, 0, 2, 3};
+    wall.submeshes = {{0, 6}};
+    wall.submeshes[0].doubleSided = true;
+    scene.meshes = {wall};
+    EXPECT_TRUE(v.r->upload(scene).empty());
+    ou::render::FrameOptions off = enhanced(ou::render::RayTracing::Full), on = off;
+    off.msaa = on.msaa = 1;
+    off.rtGi = on.rtGi = false;
+    on.ao = ou::render::AmbientOcclusion::Rt;
+    v.cam.nearZ = 5.0f;
+    for (int i = 0; i < 200; ++i) {
+        v.cam.position = {-34749.2f + 3.7f * float(i), -14716.0f + (i % 2 ? 600.0f : 0.0f), 200.0f + 1.3f * float(i)};
+        v.cam.yaw = 0.004f * float(i - 100), v.cam.pitch = 0.0f;
+        const ou::render::Image open = blocks(v.frame(off)), ao = blocks(v.frame(on));
+        int darkest = 0;
+        for (size_t k = 0; k < ao.rgb.size(); ++k) darkest = std::max(darkest, int(open.rgb[k]) - int(ao.rgb[k]));
+        EXPECT_GT(brightness(open), 0u);
+        EXPECT_LE(darkest, 30) << "frame " << i; // one-frame ray noise: at most 12; a wall behind itself: ~100
+    }
+}
+
 // OU_VK_NO_RT=1 simulates a device without ray queries: RT requests fall back to the shadow map.
 TEST(VulkanRenderer, RayTracingFallsBackToShadowMap) {
     using ou::render::RayTracing;
@@ -401,6 +448,45 @@ TEST(VulkanRenderer, ResidentMeshesKeepBlases) {
     EXPECT_TRUE(v.r->upload(*keyed).empty());
     v.frame(enhanced(RayTracing::Full));
     EXPECT_EQ(v.r->rtStatus().blasBuilds, builds);
+}
+
+// FSR 4.1 INT8 draws the scene FSR 3.1 draws (colour path, orientation, motion and depth inputs), with frame generation and at
+// every quality mode, and an odd output size, which the network cannot do, runs FSR 3.1 until the window is even again.
+TEST(VulkanRenderer, Fsr4MatchesFsr3AndFallsBack) {
+    VkWindow v;
+    if (!v.skip.empty()) GTEST_SKIP() << v.skip;
+    if (!v.r->fsr4Supported()) GTEST_SKIP() << "no FSR 4 on this device";
+    EXPECT_TRUE(v.r->upload(ou::scene::makePlaceholderScene()).empty());
+    ou::render::FrameOptions o = enhanced();
+    o.sharpness = 0;
+    const ou::render::Image native = blocks(v.frame(o));
+    auto settle = [&] {
+        ou::render::Image img;
+        for (int i = 0; i < 16; ++i) img = v.frame(o);
+        return blocks(img);
+    };
+    auto active = [&](const char* version) { return v.r->upscalerSummary().find(version) != std::string::npos; };
+    for (const int quality : {0, 1, 2, 3, 4}) {
+        o.fsrQuality = quality, o.frameGeneration = quality == 1;
+        o.upscaler = ou::render::Upscaler::Fsr;
+        const ou::render::Image fsr3 = settle();
+        EXPECT_TRUE(active("FSR 3.1")) << v.r->upscalerSummary();
+        o.upscaler = ou::render::Upscaler::Fsr4;
+        const ou::render::Image fsr4 = settle();
+        EXPECT_TRUE(active("FSR 4.1.2 INT8")) << v.r->upscalerSummary();
+        EXPECT_LT(meanAbsDiff(fsr4, fsr3), 2.0) << quality; // measured: at most 1.3; without the non-linear colour flag 2.1-2.7
+        EXPECT_LT(meanAbsDiff(fsr4, native), 2.0) << quality;
+    }
+    auto resize = [&](int w, int h) {
+        SDL_SetWindowSize(v.w, w, h);
+        SDL_SyncWindow(v.w);
+        SDL_PumpEvents();
+        settle();
+    };
+    resize(321, 241);
+    EXPECT_TRUE(active("FSR 3.1") && active("even output size")) << v.r->upscalerSummary();
+    resize(322, 242);
+    EXPECT_TRUE(active("FSR 4.1.2 INT8")) << v.r->upscalerSummary();
 }
 
 // The interactive wave field's compute passes (render/WaterField.hpp) run each Enhanced frame with an active field:

@@ -12,7 +12,7 @@ A feature is only "Tested" with automated tests in `tests/`, and only "Verified"
 | 3 | Native rendering: SDL3 + OpenGL viewer of original assets, debug camera | Done (`ou-viewer`, GL + Vulkan) |
 | 4 | Engine foundations: scene/streaming, animation, collision, character control | Done; fidelity work per system continues (compatibility matrix) |
 | 5 | Playable section: traversal, puzzles, combat, saving | Playable from chapter 0 to the credits (`ProgressionReal.CriticalPathInOrder`); open items per row below |
-| 6 | Vulkan backend, enhanced rendering, optional RT | Done (Vulkan 1.3 at GL parity; RT shadows, reflections, AO / GI; FSR 3.1 upscaling + frame generation) |
+| 6 | Vulkan backend, enhanced rendering, optional RT | Done (Vulkan 1.3 at GL parity; RT shadows, reflections, AO / GI; FSR 3.1 / FSR 4.1 INT8 upscaling + frame generation) |
 | 7 | Qt launcher, packaging, CI, signed updates | Done (Qt 6 launcher, AppImage in Ubuntu 24.04 container, CI, Ed25519-signed updates) |
 | 8 | Edition compatibility, fidelity verification, release | In progress: only the GOG 1.1.0.0 build is available for testing; other editions untested |
 

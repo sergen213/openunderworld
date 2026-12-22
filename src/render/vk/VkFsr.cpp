@@ -15,6 +15,8 @@ namespace ou::render::vkfsr {
 #if OU_HAS_FSR
 namespace {
 
+constexpr uint64_t kFsr4Provider = 0xf5a5ca1e01001002ull; // AMD's version id of FSR 4.1.2 (third_party/fsr4up-vk)
+
 FfxApiResource resource(const Image& i, uint32_t state) {
     VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     ci.imageType = VK_IMAGE_TYPE_2D;
@@ -69,30 +71,65 @@ std::string probe(VkPhysicalDevice gpu) {
     return {};
 }
 
+std::string probeFsr4([[maybe_unused]] VkPhysicalDevice gpu) {
+#if OU_HAS_FSR4
+    VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+    VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13};
+    VkPhysicalDeviceFeatures2 f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f12};
+    vkGetPhysicalDeviceFeatures2(gpu, &f);
+    VkPhysicalDeviceVulkan13Properties p13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
+    VkPhysicalDeviceProperties2 p{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &p13};
+    vkGetPhysicalDeviceProperties2(gpu, &p);
+    if (!f12.shaderFloat16 || !f12.shaderInt8) return "no FP16 / INT8 shader arithmetic";
+    if (!f13.shaderIntegerDotProduct) return "no integer dot products";
+    if (!f.features.shaderStorageImageExtendedFormats) return "no extended storage image formats";
+    if (!f13.subgroupSizeControl || p13.minSubgroupSize > 32 || p13.maxSubgroupSize < 32 ||
+        !(p13.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT))
+        return "no 32-wide compute subgroups";
+    return {};
+#else
+    return "built without FSR 4";
+#endif
+}
+
 VkExtent2D renderExtent(VkExtent2D display, int quality) {
     static constexpr float kRatio[] = {1.0f, 1.5f, 1.7f, 2.0f, 3.0f}; // FfxApiUpscaleQualityMode order
     const float r = kRatio[std::clamp(quality, 0, 4)];
     return {std::max(1u, uint32_t(float(display.width) / r)), std::max(1u, uint32_t(float(display.height) / r))};
 }
 
-std::string upscalerVersion() { return version(FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE); }
 std::string frameGenerationVersion() { return version(FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION); }
 
-bool Context::create(VkDevice device, VkPhysicalDevice gpu, VkExtent2D render, VkExtent2D display, bool frameGeneration,
+std::string Context::upscalerVersion() const {
+    ffxContext ctx = upscaler_;
+    ffxQueryGetProviderVersion q{};
+    q.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
+    return ctx && ffxQuery(&ctx, &q.header) == FFX_API_RETURN_OK && q.versionName ? q.versionName : "?";
+}
+
+bool Context::create(VkDevice device, VkPhysicalDevice gpu, VkExtent2D render, VkExtent2D display, bool fsr4, bool frameGeneration,
                      std::string& error) {
     destroy();
-    render_ = render, display_ = display;
+    if (fsr4 && (display.width % 2 || display.height % 2)) { // its border pass reads garbage there, in AMD's DLL too
+        error = "FSR 4 needs an even output size";
+        return false;
+    }
+    render_ = render, display_ = display, fsr4_ = fsr4;
     auto backend = backendDesc(device, gpu);
     ffxCreateContextDescUpscale up{};
     up.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
-    // The API version this was built against (SDK 2.1+ contract; lets a newer provider, e.g. a future Linux FSR 4,
-    // be picked by the loader without code changes here).
+    ffxOverrideVersion provider{};
+    provider.header.type = FFX_API_DESC_TYPE_OVERRIDE_VERSION;
+    provider.versionId = kFsr4Provider;
+    if (fsr4) backend.header.pNext = &provider.header;
+    // The API version this was built against (SDK 2.1+ contract).
     ffxCreateContextDescUpscaleVersion ver{};
     ver.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE_VERSION;
     ver.header.pNext = &backend.header;
     ver.version = FFX_UPSCALER_VERSION;
     up.header.pNext = &ver.header;
-    // Input = the post pass output: display-referred (gamma-encoded) LDR colour; exposure 1.
+    // Input = the post pass output: display-referred (gamma-encoded) LDR colour; exposure 1. FSR 4's extra sRGB dispatch
+    // flag stays off: it blends in linear light, which the game never does, and lands further from the native image.
     up.flags = FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE;
     up.maxRenderSize = {render.width, render.height};
     up.maxUpscaleSize = {display.width, display.height};
@@ -102,7 +139,7 @@ bool Context::create(VkDevice device, VkPhysicalDevice gpu, VkExtent2D render, V
         return false;
     }
     upscaler_ = ctx;
-    // Masks this provider consumes (FSR 4 needs no reactive mask; FSR 3.1 takes it as optional input).
+    // Masks this provider consumes (FSR 4 has no reactive mask; FSR 3.1 takes it as optional input).
     ffxQueryDescUpscaleGetResourceRequirements req{};
     req.header.type = FFX_API_QUERY_DESC_TYPE_UPSCALE_GET_RESOURCE_REQUIREMENTS;
     reactive_ = ffxQuery(&ctx, &req.header) != FFX_API_RETURN_OK ||
@@ -134,6 +171,7 @@ void Context::destroy() {
             ffxDestroyContext(&ctx, nullptr);
             *c = nullptr;
         }
+    fsr4_ = false;
 }
 
 glm::vec2 Context::nextJitter() {
@@ -237,10 +275,11 @@ bool Context::generate(VkCommandBuffer cmd, const Image& present, const Image& d
 
 #else // built without the FidelityFX SDK (no DXC at configure time, third_party/fidelityfx-sdk/CMakeLists.txt)
 std::string probe(VkPhysicalDevice) { return "built without FSR (no DXC)"; }
+std::string probeFsr4(VkPhysicalDevice gpu) { return probe(gpu); }
 VkExtent2D renderExtent(VkExtent2D display, int) { return display; }
-std::string upscalerVersion() { return "-"; }
 std::string frameGenerationVersion() { return "-"; }
-bool Context::create(VkDevice, VkPhysicalDevice, VkExtent2D, VkExtent2D, bool, std::string& error) {
+std::string Context::upscalerVersion() const { return "-"; }
+bool Context::create(VkDevice, VkPhysicalDevice, VkExtent2D, VkExtent2D, bool, bool, std::string& error) {
     error = probe(VK_NULL_HANDLE);
     return false;
 }

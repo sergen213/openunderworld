@@ -39,6 +39,7 @@ inline constexpr std::array<std::string_view, 3> kWaterDetail{"auto", "standard"
 inline constexpr std::array<std::string_view, 2> kOcean{"fft", "procedural"};
 inline constexpr std::array<std::string_view, 5> kAtmosphere{"auto", "off", "low", "medium", "high"};
 inline constexpr std::array<std::string_view, 4> kWeather{"auto", "off", "rain", "snow"};
+inline constexpr std::array<std::string_view, 3> kUpscaler{"off", "fsr", "fsr4"};
 inline constexpr std::array<std::string_view, 5> kFsrQuality{"native", "quality", "balanced", "performance", "ultra_performance"};
 inline constexpr std::array<std::string_view, 2> kTonemap{"original", "agx"};
 inline constexpr std::array<int, 4> kDayLengths{12, 24, 48, 96}; // minutes (DAY LENGTH)
@@ -69,7 +70,7 @@ inline std::vector<std::pair<int, int>> resolutionChoices(std::pair<int, int> de
     return r;
 }
 
-// Menu values of a graphics config + display. rtSupported / fsrSupported / antiLagSupported / hairSupported stay true (the app sets them from the renderer).
+// Menu values of a graphics config + display. The *Supported flags stay true (the app sets them from the renderer).
 inline ui::GraphicsOptions graphicsMenu(const config::GraphicsConfig& g, const Display& d, std::pair<int, int> desktop) {
     using namespace graphics_detail;
     ui::GraphicsOptions m;
@@ -86,7 +87,7 @@ inline ui::GraphicsOptions graphicsMenu(const config::GraphicsConfig& g, const D
     m.waterColor = indexOf(config::kWaterColors, g.waterColor);
     m.atmosphere = indexOf(kAtmosphere, g.atmosphere), m.lightShafts = toTri(g.lightShafts), m.cineDof = toTri(g.cineDof), m.weather = indexOf(kWeather, g.weather);
     m.snowAccumulation = toTri(g.snowAccumulation);
-    m.fsr = g.upscaler == "fsr", m.fsrQuality = indexOf(kFsrQuality, g.fsrQuality), m.sharpness = sharpnessStep(g.sharpness);
+    m.upscaler = indexOf(kUpscaler, g.upscaler), m.fsrQuality = indexOf(kFsrQuality, g.fsrQuality), m.sharpness = sharpnessStep(g.sharpness);
     m.frameGeneration = g.frameGeneration, m.effects = g.effects, m.antiLag = g.antiLag, m.tonemap = indexOf(kTonemap, g.tonemap);
     m.timeOfDay = indexOf(config::kTimesOfDay, g.timeOfDay), m.dayLength = dayLengthStep(g.dayLength);
     m.hair = indexOf(config::kHairQualities, g.hair);
@@ -116,10 +117,10 @@ inline void applyGraphicsMenu(const ui::GraphicsOptions& m, config::GraphicsConf
     g.waterColor = at(config::kWaterColors, m.waterColor);
     g.atmosphere = at(kAtmosphere, m.atmosphere), g.lightShafts = fromTri(m.lightShafts), g.cineDof = fromTri(m.cineDof), g.weather = at(kWeather, m.weather);
     g.snowAccumulation = fromTri(m.snowAccumulation);
-    g.upscaler = m.fsr ? "fsr" : "off", g.fsrQuality = at(kFsrQuality, m.fsrQuality);
+    g.upscaler = at(kUpscaler, m.upscaler), g.fsrQuality = at(kFsrQuality, m.fsrQuality);
     g.tonemap = at(kTonemap, m.tonemap);
     if (m.sharpness != sharpnessStep(g.sharpness)) g.sharpness = float(std::clamp(m.sharpness, 0, 10)) / 10;
-    g.frameGeneration = m.fsr && m.frameGeneration, g.effects = m.effects, g.antiLag = m.antiLag;
+    g.frameGeneration = m.upscaler && m.frameGeneration, g.effects = m.effects, g.antiLag = m.antiLag;
     g.timeOfDay = at(config::kTimesOfDay, m.timeOfDay);
     if (m.dayLength != dayLengthStep(g.dayLength)) g.dayLength = float(at(kDayLengths, m.dayLength));
     g.hair = at(config::kHairQualities, m.hair); // the advanced hair keys stay (launcher / config only)

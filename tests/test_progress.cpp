@@ -310,9 +310,15 @@ TEST(Menus, GraphicsOptions) {
     EXPECT_EQ(g.rtProfile, 1); // BALANCED (4K / 120)
     m.input(ui::Nav::Back), m.input(ui::Nav::Down), m.input(ui::Nav::Down), m.input(ui::Nav::Accept); // UPSCALING
     ASSERT_EQ(m.screen(), ui::Screen::GfxUpscaling);
-    g.fsr = true, g.frameGeneration = true;
-    m.input(ui::Nav::Accept); // FSR off: frame generation needs it
-    EXPECT_FALSE(g.fsr);
+    g.upscaler = 1, g.frameGeneration = true;
+    m.input(ui::Nav::Right);
+    EXPECT_EQ(g.upscaler, 2); // FSR 4.1 INT8
+    EXPECT_TRUE(g.frameGeneration);
+    g.fsr4Supported = false; // runs as FSR 3.1: the stored choice stays until the row is used
+    m.input(ui::Nav::Down), m.input(ui::Nav::Up);
+    EXPECT_EQ(g.upscaler, 2);
+    m.input(ui::Nav::Accept); // from FSR 3.1 round to off: frame generation needs an upscaler
+    EXPECT_EQ(g.upscaler, 0);
     EXPECT_FALSE(g.frameGeneration);
     m.input(ui::Nav::Down);
     EXPECT_EQ(m.cursor(), 4); // FSR QUALITY / SHARPNESS / FRAME GENERATION greyed: AMD ANTI-LAG

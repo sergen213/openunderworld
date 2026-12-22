@@ -339,7 +339,7 @@ void stepChoice(const Item& it, int d, bool wrap) {
 // Keeps GraphicsOptions what config::resolve() accepts: explicit RT needs preset enhanced, frame generation needs FSR.
 void sanitize(GraphicsOptions& g) {
     if (g.preset == 1 && g.rt >= 2) g.rt = 0;
-    if (!g.fsr) g.frameGeneration = false;
+    if (!g.upscaler) g.frameGeneration = false;
 }
 
 // PDA pages (left list): SONAR MAP, AREA INFO, WEAPON SELECTION, INVENTORY, FIELD ASSISTANCE, JOURNAL (greyed without
@@ -704,11 +704,13 @@ std::vector<Item> Menus::itemsOf(Screen screen) {
     }
     case Screen::GfxUpscaling: {
         GraphicsOptions& g = graphics;
-        return {{.label = "AMD FSR", .toggle = &g.fsr, .onId = 45, .offId = 46, .greyed = !g.fsrSupported},
-                {.label = "FSR QUALITY", .greyed = !g.fsr, .choice = &g.fsrQuality,
+        std::vector<std::string> upscalers{"OFF", "FSR 3.1", "FSR 4.1 INT8"};
+        if (!g.fsr4Supported) upscalers.pop_back(); // a stored FSR 4 shows as the FSR 3.1 it runs as, and stays stored
+        return {{.label = "AMD FSR", .greyed = !g.fsrSupported, .choice = &g.upscaler, .choices = std::move(upscalers)},
+                {.label = "FSR QUALITY", .greyed = !g.upscaler, .choice = &g.fsrQuality,
                  .choices = {"NATIVE", "QUALITY", "BALANCED", "PERFORMANCE", "ULTRA PERFORMANCE"}},
-                {.label = "SHARPNESS", .value = &g.sharpness, .greyed = !g.fsr},
-                {.label = "FRAME GENERATION", .toggle = &g.frameGeneration, .onId = 45, .offId = 46, .greyed = !g.fsr},
+                {.label = "SHARPNESS", .value = &g.sharpness, .greyed = !g.upscaler},
+                {.label = "FRAME GENERATION", .toggle = &g.frameGeneration, .onId = 45, .offId = 46, .greyed = !g.upscaler},
                 {.label = "AMD ANTI-LAG", .toggle = &g.antiLag, .onId = 45, .offId = 46, .greyed = !g.antiLagSupported},
                 {.stringId = 469}};
     }

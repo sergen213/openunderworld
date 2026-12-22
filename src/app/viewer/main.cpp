@@ -519,7 +519,7 @@ int main(int argc, char** argv) {
         fo.originalShaders = opt.gfx.originalShaders, fo.time = float(frame) / 60.0f; // deterministic wind phase per frame
         fo.brightness = opt.gfx.brightness;
         fo.tonemap = ou::render::Tonemap(opt.gfx.tonemap);
-        fo.upscaler = opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off;
+        fo.upscaler = opt.gfx.fsr4 ? ou::render::Upscaler::Fsr4 : opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off;
         fo.fsrQuality = opt.gfx.fsrQuality, fo.sharpness = opt.gfx.sharpness, fo.frameGeneration = opt.gfx.frameGeneration;
         fo.water = ou::render::WaterQuality(opt.gfx.water); // no ripple sim / volumes in the viewer
         // no chapter in the viewer: "auto" keeps the unit's own colours, an explicit preset applies

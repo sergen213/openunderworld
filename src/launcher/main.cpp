@@ -590,7 +590,8 @@ private:
         hairBudget_->setSuffix(" ms");
         hairBudget_->setValue(g.hairBudgetMs);
         // AMD FSR (Vulkan only, docs/RENDERING.md "FSR").
-        upscaler_ = choice({{"Off (native)", "off"}, {"AMD FSR 3.1 (Vulkan)", "fsr"}}, g.upscaler);
+        upscaler_ = choice({{"Off (native)", "off"}, {"AMD FSR 3.1 (Vulkan)", "fsr"}, {"AMD FSR 4.1 INT8 (Vulkan)", "fsr4"}}, g.upscaler);
+        upscaler_->setToolTip("FSR 4.1 INT8 is the machine-learning upscaler: a sharper, steadier image for more GPU time. Graphics cards that cannot run it use FSR 3.1.");
         fsrQuality_ = choice({{"Native AA", "native"}, {"Quality (1.5x)", "quality"}, {"Balanced (1.7x)", "balanced"},
                               {"Performance (2x)", "performance"}, {"Ultra performance (3x)", "ultra_performance"}}, g.fsrQuality);
         sharpness_ = new QDoubleSpinBox;
@@ -603,7 +604,7 @@ private:
         antiLag_->setChecked(g.antiLag);
         antiLag_->setToolTip("Lower input latency: AMD Anti-Lag 2 (VK_AMD_anti_lag, built into RADV; works with frame generation). No effect elsewhere.");
         auto fsrEnable = [this] {
-            const bool on = upscaler_->currentData().toString() == "fsr";
+            const bool on = upscaler_->currentData().toString() != "off";
             fsrQuality_->setEnabled(on), sharpness_->setEnabled(on), frameGeneration_->setEnabled(on);
         };
         connect(upscaler_, &QComboBox::currentIndexChanged, this, fsrEnable);
@@ -1121,7 +1122,7 @@ private:
         g.upscaler = s(upscaler_->currentData().toString());
         g.fsrQuality = s(fsrQuality_->currentData().toString());
         g.sharpness = float(sharpness_->value());
-        g.frameGeneration = g.upscaler == "fsr" && frameGeneration_->isChecked();
+        g.frameGeneration = g.upscaler != "off" && frameGeneration_->isChecked();
         g.antiLag = antiLag_->isChecked();
         g.hair = s(hair_->currentData().toString());
         g.hairStyle = s(hairStyle_->currentData().toString());

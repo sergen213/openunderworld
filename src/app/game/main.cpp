@@ -166,7 +166,7 @@ void usage() {
                  "               [--water-color auto|original|emerald|coral_lagoon|pelagic_cobalt|mineral_jade|subpolar_slate|clear]\n"
                  "               [--atmosphere auto|off|low|medium|high] [--shafts on|off] [--weather auto|off|rain|snow]\n"
                  "               [--snow-accumulation on|off]\n"
-                 "               [--upscaler off|fsr] [--fsr-quality native|quality|balanced|performance|ultra_performance]\n"
+                 "               [--upscaler off|fsr|fsr4] [--fsr-quality native|quality|balanced|performance|ultra_performance]\n"
                  "               [--sharpness 0..1] [--frame-generation on|off] (FSR: Vulkan only) [--fx on|off] [--anti-lag on|off]\n"
                  "               [--lang en|fr|de|it|es|nl|pl|ru|cs|hu] (text, voice, subtitles)\n"
                  "               [--config config.json]\n"
@@ -3179,7 +3179,7 @@ int main(int argc, char** argv) {
         const SDL_DisplayMode* dm = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window.get()));
         menus.graphics = ou::app::graphicsMenu(opt.graphics, display(), dm ? std::pair(dm->w, dm->h) : std::pair(0, 0));
         menus.graphics.rtSupported = renderer->rtStatus().supported;
-        menus.graphics.fsrSupported = renderer->fsrSupported();
+        menus.graphics.fsrSupported = renderer->fsrSupported(), menus.graphics.fsr4Supported = renderer->fsr4Supported();
         menus.graphics.antiLagSupported = renderer->antiLagSupported();
         menus.graphics.hairSupported = renderer->hairStatus().supported;
     };
@@ -3217,11 +3217,11 @@ int main(int argc, char** argv) {
         if (d.renderer != opt.renderer && !swapFrom) swapFrom = opt.renderer;
         opt.renderer = d.renderer;
         appliedGraphics = menus.graphics, graphicsDirty = true;
-        std::fprintf(stderr, "ou-game: tick %llu graphics: %s %dx%d%s vsync %d fov %.0f | %s rt %s msaa %d water %s fsr %s fx %d tonemap %s "
+        std::fprintf(stderr, "ou-game: tick %llu graphics: %s %dx%d%s vsync %d fov %.0f | %s rt %s msaa %d water %s upscaler %s %s fx %d tonemap %s "
                              "time of day %s (%.0f min)\n",
                      (unsigned long long)world->ticks(), opt.renderer.c_str(), opt.width, opt.height, opt.fullscreen ? " fullscreen" : "",
                      int(opt.vsync), world->fovDeg, g.preset.c_str(), g.rt.c_str(), opt.gfx.msaa, g.water.c_str(),
-                     opt.gfx.fsr ? g.fsrQuality.c_str() : "off", int(opt.gfx.effects), g.tonemap.c_str(), g.timeOfDay.c_str(), g.dayLength);
+                     g.upscaler.c_str(), g.fsrQuality.c_str(), int(opt.gfx.effects), g.tonemap.c_str(), g.timeOfDay.c_str(), g.dayLength);
     };
     // AUDIO/VISUAL > LANGUAGE (locale::kInstallLanguages order, its names in the current text). A switch applies at once as
     // tru.exe 0x49A900 Localization_SetLanguage (spec mask, locals.bin reload): menus and prompts redraw in the new text, voice lines and
@@ -3964,7 +3964,7 @@ int main(int argc, char** argv) {
         fo.ao = ou::render::AmbientOcclusion(opt.gfx.ao), fo.aoSamples = opt.gfx.aoSamples;
         fo.originalShaders = opt.gfx.originalShaders, fo.brightness = opt.gfx.brightness;
         fo.tonemap = ou::render::Tonemap(opt.gfx.tonemap);
-        fo.upscaler = opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off; // FSR history resets at camera cuts (VkRenderer)
+        fo.upscaler = opt.gfx.fsr4 ? ou::render::Upscaler::Fsr4 : opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off; // FSR history resets at camera cuts (VkRenderer)
         fo.fsrQuality = opt.gfx.fsrQuality, fo.sharpness = opt.gfx.sharpness;
     };
     // Strand hair for Lara (docs/RENDERING.md "Strand hair", docs/hair/ENGINE_ARCHITECTURE.md §2.4 / §2.6): the renderer
@@ -4672,6 +4672,7 @@ int main(int argc, char** argv) {
             }
             swapFrom.reset();
             menus.graphics.rtSupported = renderer->rtStatus().supported, menus.graphics.fsrSupported = renderer->fsrSupported();
+            menus.graphics.fsr4Supported = renderer->fsr4Supported();
             menus.graphics.antiLagSupported = renderer->antiLagSupported();
             menus.graphics.hairSupported = renderer->hairStatus().supported;
             appliedGraphics = menus.graphics;

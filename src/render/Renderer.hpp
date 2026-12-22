@@ -41,8 +41,8 @@ struct TextVertex {
 enum class RayTracing : uint8_t { Off, Shadows, Full };
 // Ray-tracing budget tier (config graphics.rt_profile): Quality 4K / 60 Hz, Balanced 4K / 120 Hz, HighRefresh 4K / 240 Hz.
 enum class RtProfile { Quality, Balanced, HighRefresh };
-// Temporal upscaler of the Vulkan backend.
-enum class Upscaler : uint8_t { Off, Fsr };
+// Temporal upscaler of the Vulkan backend: FSR 3.1, or FSR 4.1 INT8 (FSR 3.1 where the device cannot run it).
+enum class Upscaler : uint8_t { Off, Fsr, Fsr4 };
 // Global tone mapping of the post pass (docs/RENDERING.md "Tone mapping"). Original = the scene as drawn (FrameOptions::hdr
 // adds the ACES fit); Agx = Oklab gamut compression + hue-constant highlight desaturation + AgX-style display curve.
 enum class Tonemap : uint8_t { Original, Agx };
@@ -441,6 +441,8 @@ public:
     virtual std::string upscalerSummary() const { return "FSR: Vulkan only"; }
     // FSR / frame generation can run on this device (after init; Vulkan only). Menus grey the upscaler rows otherwise.
     virtual bool fsrSupported() const { return false; }
+    // FSR 4.1 INT8 can run on this device too. Menus leave it out of the choices otherwise.
+    virtual bool fsr4Supported() const { return false; }
     // FSR frame generation: generated frames presented so far (the overlay's FPS counts them with the real ones).
     virtual uint64_t generatedFrames() const { return 0; }
     // VK_AMD_anti_lag is enabled on this device (after init). Menus grey the Anti-Lag row otherwise.

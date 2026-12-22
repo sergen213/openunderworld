@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(OpenUnderworld VERSION 0.83.3 LANGUAGES CXX)
+project(OpenUnderworld VERSION 0.84.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -282,6 +282,10 @@ foreach(t 24x24x16x16_R16_UINT 24x24x16x32_R32_UINT)
 endforeach()
 # AMD FSR 3.1.6 upscaling + frame generation (FidelityFX SDK 2.4.0 ffx-api, third_party/fidelityfx-sdk; sets OU_HAS_FSR).
 add_subdirectory(third_party/fidelityfx-sdk)
+set(OU_HAS_FSR4 OFF)
+if(OU_HAS_FSR)
+  add_subdirectory(third_party/fsr4up-vk) # FSR 4.1.2 INT8 as a second upscaler of ou_ffx; sets OU_HAS_FSR4
+endif()
 # Strand hair shaders (docs/hair/ENGINE_ARCHITECTURE.md §3): src/render/vk/shaders/hair_*.{comp,vert,frag} -> <name>.inc,
 # included by VkHair.cpp. Empty while no slice has added one; hair_common.glsl is an include, not a stage.
 file(GLOB OU_VK_HAIR_SHADERS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_*.comp
@@ -305,7 +309,7 @@ add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc
 list(APPEND OU_VK_HAIR_SPV ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc)
 add_library(ou_render_vk STATIC src/render/vk/VkRenderer.cpp src/render/vk/VkFsr.cpp src/render/vk/VkHair.cpp
             src/render/vk/VkHairRt.cpp src/render/vk/VkHairDeep.cpp ${OU_VK_SPV} ${OU_VK_HAIR_SPV})
-target_compile_definitions(ou_render_vk PRIVATE OU_HAS_FSR=$<BOOL:${OU_HAS_FSR}>)
+target_compile_definitions(ou_render_vk PRIVATE OU_HAS_FSR=$<BOOL:${OU_HAS_FSR}> OU_HAS_FSR4=$<BOOL:${OU_HAS_FSR4}>)
 if(OU_HAS_FSR)
   target_link_libraries(ou_render_vk PRIVATE ou_ffx)
 endif()

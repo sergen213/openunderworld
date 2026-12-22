@@ -66,11 +66,11 @@ struct GraphicsConfig {
     std::string tonemap = "original";
     // AMD FSR (Vulkan only, docs/RENDERING.md "FSR"): temporal upscaling from a lower render resolution (MSAA / FXAA off),
     // optionally with frame generation (one generated frame between real ones).
-    std::string upscaler = "off";           // "off" | "fsr"
+    std::string upscaler = "off";           // "off" | "fsr" (FSR 3.1) | "fsr4" (FSR 4.1 INT8; FSR 3.1 where unsupported)
     std::string fsrQuality = "quality";     // "native" (AA only) | "quality" (1.5x) | "balanced" (1.7x) | "performance" (2x)
                                             // | "ultra_performance" (3x)
     float sharpness = 0.5f;                 // FSR sharpening 0..1, 0 = off
-    bool frameGeneration = false;           // needs upscaler "fsr"
+    bool frameGeneration = false;           // needs upscaler "fsr" or "fsr4"
     bool effects = true;                    // the original particle effects (src/fx: particles, ribbons, lightning,
                                             // glows, effect lights, screen filters); false = none (sounds stay)
     bool antiLag = false;                   // AMD Anti-Lag (VK_AMD_anti_lag, Vulkan only; docs/RENDERING.md "Anti-Lag")
@@ -106,7 +106,7 @@ struct GraphicsSettings {
     int atmosphere = 0; // render::Atmosphere: 0 off .. 3 high
     bool lightShafts = true;
     int weather = 0;    // 0 off, 1 the unit's weather (game::unitWeather), 2 rain, 3 snow
-    bool fsr = false;
+    bool fsr = false;   // either FSR upscaler; fsr4 below picks which
     int fsrQuality = 1; // 0 native .. 4 ultra performance (= render::FrameOptions::fsrQuality)
     float sharpness = 0.5f;
     bool frameGeneration = false;
@@ -138,6 +138,7 @@ struct GraphicsSettings {
     bool hairWind = true, hairWetness = true, hairRt = false;
     float hairBudgetMs = 0.8f;
     int hairStyle = 0;          // 0 ponytail 1 braid (kHairStyles; docs/hair/BRAID.md); last, as above
+    bool fsr4 = false;          // with fsr: the FSR 4.1 INT8 upscaler (render::Upscaler::Fsr4); last, as above
     bool operator==(const GraphicsSettings&) const = default;
 };
 // Throws std::runtime_error on an unknown preset, msaa, rt, rtQuality, rtProfile, ao, aoQuality, upscaler, fsrQuality, tonemap or
@@ -150,7 +151,7 @@ inline float defaultFov(std::string_view preset) { return preset == "original" ?
 // Command-line graphics flags shared by the apps: --preset, --msaa, --shadows/--fxaa/--hdr on|off, --shaders original|generic,
 // --rt, --rt-quality, --rt-profile quality|balanced|high_refresh, --rt-lights / --rt-reflections / --rt-gi on|off, --ao off|cortao|rt, --ao-quality low|medium|high|ultra,
 // --water original|enhanced, --water-detail, --water-color, --ocean fft|procedural,
-// --atmosphere, --shafts on|off, --weather, --brightness, --upscaler off|fsr, --fsr-quality, --sharpness, --frame-generation on|off, --fx on|off,
+// --atmosphere, --shafts on|off, --weather, --brightness, --upscaler off|fsr|fsr4, --fsr-quality, --sharpness, --frame-generation on|off, --fx on|off,
 // --anti-lag on|off, --tonemap original|agx, --time-of-day default|day|night|cycle, --day-length MINUTES, --hair QUALITY,
 // --hair-sim-rate N, --hair-iterations N, --hair-thickness X, --hair-collision / --hair-transparency / --hair-shadows V,
 // --hair-wind / --hair-wetness / --hair-rt on|off, --hair-budget MS, --hair-style ponytail|braid. false = not a

@@ -275,7 +275,7 @@ marked reactive).
 | Piece | Choice |
 |---|---|
 | Resolution | Half: texel q traces from full-resolution pixel 2q of the pre-pass depth (`sampler2DMS` sample 0 with MSAA: `rt_indirect_ms`). |
-| Surface | Position = eye + camera ray (OuShadow `rayBase/U/V`, jittered as drawn) × view depth from the depth (`w = P[3][2] / (d + P[2][2])` of the remapped projection). A primary ray within 1 % of that depth (mask 1) gives the receiver's albedo (texture rgb) and its vertex normal, used where it agrees with the depth normal (one-sided differences with the smaller step) within cos 0.3. One shadow ray toward the sun gives its direct-sun factor (ndl × visibility). |
+| Surface | Position = eye + camera ray (OuShadow `rayBase/U/V`, jittered as drawn) × view depth from the depth (`w = P[3][2] / (d + P[2][2])` of the remapped projection), pulled toward the eye by the largest rounding error of w (`surfaceAt`: (2e-7 × distance of the eye to the origin + 1.2e-7 w) × w / near; up to ~14 units at 8000 on l2_cliffclimb). [O] Without it whole cliff faces there lay behind themselves in some frames and went black while the camera turned (their history gone, nothing averaged it away). A primary ray within 1 % of that depth (mask 1) gives the receiver's albedo (texture rgb) and its vertex normal, used where it agrees with the depth normal (one-sided differences with the smaller step) within cos 0.3. One shadow ray toward the sun gives its direct-sun factor (ndl × visibility). |
 | Rays | 1 cosine-weighted hemisphere ray per half-res pixel (2 with `rt_quality high` and GI), its two random numbers interleaved gradient noise of q and of q with x / y swapped (two independent linear forms: IGN of q and of q + an offset are functions of one scalar, their points lay on two diagonal lines of the unit square, and the per-frame shift moved those lines over the hemisphere, so the whole screen's AO / bounce swung ~3 % with a 5.5-frame period), shifted along R2 per frame, masks 1 + 4 (solid or casting; water, including the planar-reflection sea, is mask 2: l2_cliffclimb's sea plane lies ~30 units above the yacht deck and hid every ray). AO: occlusion 1 − (t / 250)² for hits within 250 units. GI (rays to 2000 units): the hit's texture × vertex colour × sun colour (c212) × lambert × its sun visibility (one more shadow ray) — its baked light is not bounced again; escaping rays add 0.15 × fog colour; both × 1.5 (`kGiStrength`). |
 | Denoise | Temporal: reprojection through the previous frame's jittered view-projection (eye-relative, composed in double), bilinear over the history taps whose view depth (5 %) and normal (cos 0.8) agree, AO history clipped to the 3×3 raw AO mean ± (2σ + 0.5) (only an occluder that moved away; a tight box — Kabus 22 `rt_filter.comp`'s 2σ — collapsed wherever the nine 1-ray values agreed, biased the AO bright and made surfaces that lost their history pop dark while moving; the bounce is not clipped), blend max(1 / (n + 1), 0.06 GI / 0.08 AO), n ≤ 32 frames; reset on a camera cut (500 units) or after a frame without the pass. The direct-sun factor of the composite is accumulated the same way (history length image `.g`, clamped to its 3×3 min / max): its single hard ray toggled along shadow edges with the FSR jitter. Spatial: 3 à-trous B3 5×5 iterations (strides 1, 2, 4) with plane-distance (1 % of the depth) and normal (cos¹⁶) stopping. |
 | Composite | The last iteration writes rgb = bounce × receiver albedo, a = AO factor = mix(1, mix(ao², 1, 0.4 × direct sun), 0.85) (AO darkens the ambient / baked part much more than what the sun lights; 0.85 = `kAoStrength`), both faded out between 6000 and 12000 units of depth. The opaque ray-traced draws (generic `scene.frag` with `rt` bit 0, translated programs in `ouSunEnd` unless reflective) take a as their ambient / indirect light factor (sun.glsl `ouAo`, as the CORTAO map: generic `0.45 × a + 0.55 × ndl × vis`, translated programs through the ambient registers, "Ambient occlusion" below; before CORTAO it multiplied the whole colour) and add rgb (`ouIndirect`), joint-bilaterally upsampled from the 2×2 half-res texels by view-depth agreement. `OuShadow.screen.w` bits 1 / 2 say whether the pass ran. AO alone skips the primary ray (depth normal, no albedo) and traces 1 ray at every quality. |
@@ -1332,16 +1332,24 @@ default preset is Enhanced: `GraphicsConfig::preset = "enhanced"`, src/config/Co
 The OpenGL backend stays the portability/reference path for Original Fidelity; Enhanced
 features land in Vulkan first.
 
-## FSR upscaling + frame generation (Vulkan only; `graphics.upscaler off|fsr`, `--upscaler`)
+## FSR upscaling + frame generation (Vulkan only; `graphics.upscaler off|fsr|fsr4`, `--upscaler`)
 
 AMD FSR SDK **2.4.0** (ffx-api) built from source (`third_party/fidelityfx-sdk/README.md`): FSR 3.1.6 upscaler and
 FSR 3.1.6 frame generation, Vulkan backend, providers linked statically. OpenGL ignores it ("FSR: Vulkan only" in F1).
+The open part has no build system, no shader permutation headers / generator and HLSL-only shaders; we build it with our
+CMake and DXC (`tools/ffx_shaders.py`). The Vulkan frame-generation swapchain is Win32-bound, so presentation is ours.
 
-- **Why not FSR 4 / the 2.4.0 binaries**: FSR 4.1.2 ML upscaling, FSR 4.0.x frame generation and the ffx loader ship
-  only as signed Windows DLLs (`signedbin/amd_fidelityfx_{loader,upscaler,framegeneration}_vk.dll`, PE, binary-only
-  licence forbidding reverse engineering) — they cannot load in a native Linux process. The open part has no build
-  system, no shader permutation headers / generator and HLSL-only shaders; we build it with our CMake and DXC
-  (`tools/ffx_shaders.py`). The Vulkan frame-generation swapchain is Win32-bound, so presentation is ours.
+- **FSR 4.1.2 INT8** (`fsr4`): AMD's machine-learning upscaler, its full INT8 network (`FSR4-i8`, AMD's choice for RDNA 3).
+  AMD ships it for Vulkan only as a Windows DLL; `third_party/fsr4up-vk` records the same passes natively over the shaders
+  and weights the build takes from that DLL. It is a second provider of the ffx-api, chosen by version id, with the same
+  inputs, jitter and output as FSR 3.1 except that no reactive mask is drawn or read. Its extra sRGB colour flag is left
+  off: [O] with it the still l2_cliffclimb deck was further from native (16x16 block error, native AA 0.62 against 0.38,
+  balanced 0.91 against 0.69 of 255), equally sharp and stable, and no better in motion. Frame
+  generation stays FSR 3.1.6. It needs FP16, INT8, integer dot products, 32-wide compute subgroups and extended storage
+  image formats (`vkfsr::probeFsr4`) and an even output size. Where it cannot run, or a dispatch fails, FSR 3.1 runs
+  instead, the saved setting stays, and F1 and stderr say why. `OU_VK_NO_FSR4=1` disables it. Cost [O] (2026-12-21,
+  RX 7900 XTX, RADV, l2_cliffclimb deck, 960×526 → 1920×1052, "FSR/end" GPU time): 1.89 ms against FSR 3.1's 0.38 ms.
+  Validation reports the same harmless `OpImageWrite` texel-size message for its shaders as for FSR 3.1's.
 - **Settings**: `graphics.fsr_quality` / `--fsr-quality native|quality|balanced|performance|ultra_performance` (render
   scale 1, 1/1.5, 1/1.7, 1/2, 1/3), `graphics.sharpness` / `--sharpness 0..1` (RCAS, default 0.5),
   `graphics.frame_generation` / `--frame-generation on|off` (needs FSR). Launcher: Graphics page. With FSR on, MSAA and

@@ -745,6 +745,15 @@ TEST(Config, GraphicsPresets) {
     EXPECT_FLOAT_EQ(resolve(bright).brightness, 1.5f);
     EXPECT_THROW(resolve(rt("enhanced", "on")), std::runtime_error);
     EXPECT_THROW(resolve(rt("enhanced", "full", "ultra")), std::runtime_error);
+    auto upscaled = g("enhanced"); // upscaler: fsr4 is an FSR too, so frame generation works with it
+    upscaled.upscaler = "fsr4", upscaled.frameGeneration = true;
+    EXPECT_TRUE(resolve(upscaled).fsr && resolve(upscaled).fsr4 && resolve(upscaled).frameGeneration);
+    upscaled.upscaler = "fsr";
+    EXPECT_TRUE(resolve(upscaled).fsr && !resolve(upscaled).fsr4);
+    upscaled.upscaler = "off";
+    EXPECT_THROW(resolve(upscaled), std::runtime_error);
+    upscaled.upscaler = "fsr5", upscaled.frameGeneration = false;
+    EXPECT_THROW(resolve(upscaled), std::runtime_error);
     auto profile = rt("enhanced", "full"); // rt_profile: the RT budget tier, default quality
     EXPECT_EQ(profile.rtProfile, "quality");
     EXPECT_EQ(resolve(profile).rtProfile, 0);

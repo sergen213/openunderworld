@@ -146,8 +146,9 @@ GraphicsSettings resolve(const GraphicsConfig& g) {
     s.brightness = g.brightness;
     if (g.tonemap == "agx") s.tonemap = 1;
     else if (g.tonemap != "original") throw std::runtime_error("tonemap must be original or agx, got " + g.tonemap);
-    if (g.upscaler == "fsr") s.fsr = true;
-    else if (g.upscaler != "off") throw std::runtime_error("upscaler must be off or fsr, got " + g.upscaler);
+    s.fsr4 = g.upscaler == "fsr4";
+    s.fsr = s.fsr4 || g.upscaler == "fsr";
+    if (!s.fsr && g.upscaler != "off") throw std::runtime_error("upscaler must be off, fsr or fsr4, got " + g.upscaler);
     static const std::string kFsrQuality[] = {"native", "quality", "balanced", "performance", "ultra_performance"};
     const auto q = std::find(std::begin(kFsrQuality), std::end(kFsrQuality), g.fsrQuality);
     if (q == std::end(kFsrQuality))
@@ -155,7 +156,7 @@ GraphicsSettings resolve(const GraphicsConfig& g) {
     s.fsrQuality = int(q - std::begin(kFsrQuality));
     if (!(g.sharpness >= 0.0f && g.sharpness <= 1.0f)) throw std::runtime_error("sharpness must be within 0..1");
     s.sharpness = g.sharpness;
-    if (g.frameGeneration && !s.fsr) throw std::runtime_error("frame generation needs upscaler fsr");
+    if (g.frameGeneration && !s.fsr) throw std::runtime_error("frame generation needs upscaler fsr or fsr4");
     s.frameGeneration = g.frameGeneration;
     s.effects = g.effects;
     s.antiLag = g.antiLag;

@@ -949,6 +949,7 @@ public:
             if (r == VK_SUBOPTIMAL_KHR) swapchainDirty_ = true;
             else if (r != VK_SUCCESS) swapchainDirty_ = true, generatedIndex_ = UINT32_MAX;
         }
+        const bool generatedAcquired = generatedIndex_ != UINT32_MAX; // its semaphore needs a wait even if FSR fails below
         VK_CHECK(vkResetFences(device_, 1, &f.fence)); // only after a successful acquire, else the next wait deadlocks
         VK_CHECK(vkResetCommandPool(device_, f.pool, 0));
         VkCommandBuffer cmd = f.cmd;
@@ -1946,8 +1947,9 @@ public:
                                           drawOverlay();
                                           vkCmdEndRendering(cmd);
                                       });
-            if (!fsrDone) { // failed dispatch: FSR off from the next frame (swapchain rebuilt without it)
-                std::fprintf(stderr, "ou: FSR off: %s\n", fsrError_.c_str());
+            if (!fsrDone) { // failed dispatch: FSR 4 falls back to FSR 3.1, FSR 3.1 turns off, from the next frame (swapchain rebuilt)
+                std::fprintf(stderr, "ou: FSR %soff: %s\n", fsr_.fsr4() ? "4 " : "", fsrError_.c_str());
+                if (fsr_.fsr4()) fsr4Reason_ = std::exchange(fsrError_, {});
                 swapchainDirty_ = true;
                 generatedIndex_ = UINT32_MAX;
             }
@@ -1976,7 +1978,7 @@ public:
         const uint32_t images = generatedIndex_ != UINT32_MAX ? 2 : 1;
         VkCommandBufferSubmitInfo cbi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, nullptr, cmd, 0};
         VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
-        si.waitSemaphoreInfoCount = images;
+        si.waitSemaphoreInfoCount = generatedAcquired ? 2 : 1;
         si.pWaitSemaphoreInfos = wait;
         si.commandBufferInfoCount = 1;
         si.pCommandBufferInfos = &cbi;
@@ -2169,6 +2171,7 @@ public:
     }
 
     bool fsrSupported() const override { return device_ && fsrReason_.empty(); }
+    bool fsr4Supported() const override { return fsrSupported() && fsr4Reason_.empty(); }
     bool antiLagSupported() const override { return antiLagUpdate_ != nullptr; }
 
     // Anti-Lag INPUT marker (the layer may sleep here so input is sampled later). Mode follows the last drawFrame's
@@ -2206,9 +2209,10 @@ public:
         if (!fsr_.valid()) return "!FSR inactive: " + (fsrError_.empty() ? fsrReason_ : fsrError_);
         char line[256];
         std::snprintf(line, sizeof line, "FSR %s %s %ux%u -> %ux%u | frame generation %s (%llu generated)",
-                      vkfsr::upscalerVersion().c_str(), kQuality[fsrQuality_], extent_.width, extent_.height, display_.width,
+                      fsr_.upscalerVersion().c_str(), kQuality[fsrQuality_], extent_.width, extent_.height, display_.width,
                       display_.height, fsr_.frameGeneration() ? ("on, FG " + vkfsr::frameGenerationVersion()).c_str() : "off",
                       (unsigned long long)presentedGenerated_);
+        if (fsr4Requested_ && !fsr_.fsr4()) return line + (" | FSR 4 unavailable: " + (fsr4Reason_.empty() ? fsr4Error_ : fsr4Reason_));
         return line;
     }
     uint64_t generatedFrames() const override { return presentedGenerated_; }
@@ -2663,10 +2667,10 @@ private:
     // both when they change (device idle; a settings change is rare).
     void applySettings(const FrameOptions& o) {
         // FSR: the targets follow the requested mode (recreateSwapchain); FSR anti-aliases, so no MSAA with it.
-        const bool fsr = o.upscaler == Upscaler::Fsr, fg = fsr && o.frameGeneration;
+        const bool fsr = o.upscaler != Upscaler::Off, fsr4 = o.upscaler == Upscaler::Fsr4, fg = fsr && o.frameGeneration;
         const int quality = std::clamp(o.fsrQuality, 0, 4);
-        if (fsr != fsrRequested_ || fg != fsrFrameGen_ || quality != fsrQuality_) {
-            fsrRequested_ = fsr, fsrFrameGen_ = fg, fsrQuality_ = quality;
+        if (fsr != fsrRequested_ || fsr4 != fsr4Requested_ || fg != fsrFrameGen_ || quality != fsrQuality_) {
+            fsrRequested_ = fsr, fsr4Requested_ = fsr4, fsrFrameGen_ = fg, fsrQuality_ = quality;
             fsrError_.clear();
             swapchainDirty_ = true;
         }
@@ -4060,6 +4064,10 @@ private:
             f2.features.independentBlend = VK_TRUE;
         }
         f2.features.shaderStorageImageReadWithoutFormat = f2.features.shaderStorageImageWriteWithoutFormat = fsrReason_.empty();
+        fsr4Reason_ = !fsrReason_.empty() ? fsrReason_ : std::getenv("OU_VK_NO_FSR4") ? "disabled by OU_VK_NO_FSR4" : vkfsr::probeFsr4(gpu_);
+        if (fsr4Reason_.empty())
+            f12.shaderFloat16 = f12.shaderInt8 = f13.shaderIntegerDotProduct = f13.subgroupSizeControl =
+                f2.features.shaderStorageImageExtendedFormats = VK_TRUE;
         VkPhysicalDeviceAntiLagFeaturesAMD antiLag{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD};
         if (hasExtension(deviceExtensions(gpu_), VK_AMD_ANTI_LAG_EXTENSION_NAME)) {
             VkPhysicalDeviceFeatures2 q{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &antiLag};
@@ -4666,7 +4674,7 @@ private:
     }
 
     // Render-resolution FSR inputs and display-resolution outputs (with the swapchain targets), and the FSR contexts.
-    // A context failure leaves FSR off with the reason in upscalerSummary().
+    // A context failure of FSR 4 falls back to FSR 3.1, one of FSR 3.1 leaves FSR off; the reason is in upscalerSummary().
     void createFsrTargets() {
         fsr_.destroy();
         fsrHistory_ = false;
@@ -4689,11 +4697,20 @@ private:
         w.pImageInfo = &ii;
         vkUpdateDescriptorSets(device_, 1, &w, 0, nullptr);
         std::string error;
-        if (!fsr_.create(device_, gpu_, extent_, display_, fsrFrameGen_, error)) {
+        const bool fsr4 = fsr4Requested_ && fsr4Reason_.empty();
+        fsr4Error_.clear();
+        bool ok = fsr_.create(device_, gpu_, extent_, display_, fsr4, fsrFrameGen_, error);
+        if (!ok && fsr4) {
+            fsr4Error_ = error;
+            ok = fsr_.create(device_, gpu_, extent_, display_, false, fsrFrameGen_, error);
+        }
+        if (!ok) {
             fsrError_ = error;
             std::fprintf(stderr, "ou: FSR off: %s\n", error.c_str());
             swapchainDirty_ = true; // native-resolution targets next frame
+            return;
         }
+        std::fprintf(stderr, "ou: %s\n", upscalerSummary().c_str());
     }
     bool fsrActiveRequest() const { return fsrRequested_ && fsrReason_.empty() && fsrError_.empty(); }
     // Scissor of GPU mesh `mesh`'s portal clip (FrameOptions::unitClips via meshClip_); unclipped: the whole target.
@@ -7301,6 +7318,7 @@ private:
     // AMD FSR (docs/RENDERING.md "FSR").
     vkfsr::Context fsr_;
     std::string fsrReason_, fsrError_; // why FSR cannot run here; a runtime failure (FSR off until the settings change)
+    std::string fsr4Reason_, fsr4Error_; // why FSR 4 cannot run here (or a dispatch failed); why its last context did not start
     // Strand hair (docs/RENDERING.md "Strand hair"; VkHair.hpp): every pass behind hair_.active().
     vkhair::HairRenderer hair_;
     static_assert(vkhair::HairRenderer::kFrames == kFramesInFlight);
@@ -7314,7 +7332,7 @@ private:
     uint32_t hairRtBase_ = 0;
     bool hairRtRecords_ = false;
     uint64_t hairDeepSerial_[kFramesInFlight]{}; // HairDeep::mapSerial written into each shadow set (0 = none yet)
-    bool fsrRequested_ = false, fsrFrameGen_ = false, fsrHistory_ = false;
+    bool fsrRequested_ = false, fsr4Requested_ = false, fsrFrameGen_ = false, fsrHistory_ = false;
     int fsrQuality_ = 1;
     // AMD Anti-Lag (docs/RENDERING.md "Anti-Lag"): null = no VK_AMD_anti_lag on this device.
     PFN_vkAntiLagUpdateAMD antiLagUpdate_ = nullptr;

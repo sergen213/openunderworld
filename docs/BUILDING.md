@@ -20,8 +20,8 @@ Launcher and updater: `docs/LAUNCHER.md`, `docs/UPDATES.md`.
 Runtime: a GPU/driver with OpenGL 4.5+ core (4.6 requested; developed on Mesa radeonsi) or Vulkan 1.3
 (see "Vulkan backend" below). `--renderer auto` (the default) uses Vulkan and falls back to OpenGL.
 
-Vendored: only the AMD FidelityFX SDK subset in `third_party/fidelityfx-sdk` (FSR upscaling and frame
-generation, Vulkan). OpenGL entry points come from libepoxy; the overlay font is SDL3's built-in 8x8 debug
+Vendored: the AMD FidelityFX SDK subset in `third_party/fidelityfx-sdk` (FSR upscaling and frame
+generation, Vulkan) and the FSR 4 provider in `third_party/fsr4up-vk`. OpenGL entry points come from libepoxy; the overlay font is SDL3's built-in 8x8 debug
 font (`SDL_RenderDebugText`) rasterised once into a texture atlas.
 
 ### AMD FSR (optional)
@@ -30,6 +30,11 @@ font (`SDL_RenderDebugText`) rasterised once into a texture atlas.
 x86_64 Linux CMake downloads the pinned official DXC v1.9.2609 release (SHA-256 checked). FSR shaders are
 then compiled from HLSL with `tools/ffx_shaders.py`, which needs Python 3. Without DXC, CMake prints
 "FSR disabled" and the build continues without FSR. `-DOU_FSR=OFF` skips it (and the download).
+
+`-DOU_FSR4=ON` (default, needs FSR) adds FSR 4.1 INT8. CMake downloads AMD's 36 MB Vulkan upscaler DLL from the
+FidelityFX SDK v2.4.0 (SHA-256 checked) and `third_party/fsr4up-vk/tools/setup.py` takes its shaders and weights; the
+DLL is not run or shipped. `-DOU_FSR4=OFF` skips it; offline, point `-DFETCHCONTENT_SOURCE_DIR_OU_FSR4_DLL` at the
+folder that holds the DLL.
 
 ## Build
 

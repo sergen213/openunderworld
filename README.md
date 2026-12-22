@@ -141,7 +141,8 @@ OpenUnderworld stands on other people's work. Licences and the exact files are i
 
 **Code included or ported (third-party parts are MIT or CC0, notices kept):**
 
-- [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (MIT, © Advanced Micro Devices): FSR 3.1 upscaling and frame generation, vendored in `third_party/fidelityfx-sdk`.
+- [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (MIT, © Advanced Micro Devices): FSR 3.1 upscaling and frame generation, vendored in `third_party/fidelityfx-sdk`; the FSR 4.1 INT8 shaders and weights.
+- [fsr4up-vk](https://github.com/auz466/fsr4up-vk) by Austin (MIT): the native Vulkan FSR 4.1 provider, adapted in `third_party/fsr4up-vk`.
 - [CORTAO](https://github.com/theagentd/CORTAO) by Daniel Isheden (MIT): the screen-space ray-traced ambient occlusion, vendored unmodified in `third_party/cortao`.
 - [Jolt Physics](https://github.com/jrouwe/JoltPhysics) by Jorrit Rouwe (MIT): the physics engine, fetched at build time.
 - [NeuralSpecOcean](https://github.com/bgbg108555/NeuralSpecOcean) by Sheng Choi (MIT): the spectral ocean, the water colour palettes and optics, and the optional AgX-style tone map are ported from it.

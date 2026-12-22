@@ -1119,7 +1119,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             frameDump->record(player, dumpActors, hgt > 0 ? float(w) / float(hgt) : 1.0f, sentEventIds,
                               {{"render_clock", fo.time}, {"water_clock", fo.oceanTime}, {"water_volumes", fo.waterVolumes.size()},
                                {"water_quality", fo.water == render::WaterQuality::Enhanced ? "enhanced" : "original"},
-                               {"upscaler", fo.upscaler == render::Upscaler::Fsr ? "fsr" : "off"}, {"camera_near", cam.nearZ},
+                               {"upscaler", fo.upscaler == render::Upscaler::Off ? "off" : fo.upscaler == render::Upscaler::Fsr ? "fsr" : "fsr4"}, {"camera_near", cam.nearZ},
                                {"screen_filter_bloom", fo.screenFilter ? fo.screenFilter->amountC : 0.0f},
                                {"screen_overlays", std::move(overlays)}});
         }

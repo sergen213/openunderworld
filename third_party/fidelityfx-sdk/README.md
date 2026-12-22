@@ -4,9 +4,10 @@
   (`Kits/FidelityFX/`: `api/`, `backend/vk/`, `upscalers/`, `framegeneration/{include,internal,fsr3/include,fsr3/internal}`).
 - Licence: MIT (`LICENSE.txt`; the SDK's `docs/license.md` lists every vendored file under its MIT section). Installed as
   `share/licenses/openunderworld/fidelityfx-sdk/` in the AppImage.
-- Not vendored and not usable on Linux: `signedbin/*.dll` (FSR 4.1.2 ML upscaler, FSR 4.0.x frame generation, the ffx
-  loader) are signed Windows PE DLLs under a binary-only, no-reverse-engineering licence; the Vulkan frame-generation
-  swapchain (`framegeneration/fsr3/vk`) is Win32-bound and replaced by our own presentation (VkRenderer::present).
+- Not vendored and not loadable on Linux: `signedbin/*.dll` (FSR 4.1.2 ML upscaler, FSR 4.0.x frame generation, the ffx
+  loader) are Windows PE DLLs. FSR 4.1.2 INT8 comes from `third_party/fsr4up-vk` instead, which registers as a second
+  upscaler in `ou/ffx_providers.cpp`. The Vulkan frame-generation swapchain (`framegeneration/fsr3/vk`) is Win32-bound and
+  replaced by our own presentation (VkRenderer::present).
 
 The release ships no build files, no shader permutation headers and not AMD's `FidelityFX_SC` generator, and its shaders
 are HLSL only. `CMakeLists.txt` builds `ou_ffx` (ffx-api with the providers linked statically); `tools/ffx_shaders.py`

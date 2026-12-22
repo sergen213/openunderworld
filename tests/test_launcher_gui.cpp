@@ -241,7 +241,7 @@ TEST_F(LauncherGui, GraphicsSettingsSaveAndAdoptGameChanges) {
     pick(field<QComboBox>("Upscaler"), "off");
     EXPECT_FALSE(field<QComboBox>("FSR quality")->isEnabled());
     EXPECT_FALSE(box("Frame generation")->isEnabled());
-    pick(field<QComboBox>("Upscaler"), "fsr");
+    pick(field<QComboBox>("Upscaler"), "fsr4");
     EXPECT_TRUE(box("Frame generation")->isEnabled());
     box("Frame generation")->setChecked(true);
     pick(field<QComboBox>("FSR quality"), "balanced");
@@ -256,7 +256,7 @@ TEST_F(LauncherGui, GraphicsSettingsSaveAndAdoptGameChanges) {
     auto c = ou::config::load(paths.config);
     EXPECT_EQ(c.renderer, "vulkan");
     EXPECT_EQ(c.graphics.rt, "full");
-    EXPECT_EQ(c.graphics.upscaler, "fsr");
+    EXPECT_EQ(c.graphics.upscaler, "fsr4");
     EXPECT_EQ(c.graphics.fsrQuality, "balanced");
     EXPECT_TRUE(c.graphics.frameGeneration);
     EXPECT_EQ(c.graphics.weather, "snow");
