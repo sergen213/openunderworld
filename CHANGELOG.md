@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.84.1] - 2026-12-22
+
 - Fixed: with ray tracing and FSR on, soft shadows on Lara and other moving characters flickered in blotches while they moved.
 
 ## [0.84.0] - 2026-12-21
