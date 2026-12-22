@@ -663,6 +663,7 @@ std::vector<Item> Menus::itemsOf(Screen screen) {
                 {.stringId = 1025, .choice = &g.shadows, .choices = {"DEFAULT", "ON", "OFF"}},         // SHADOWS
                 {.label = "ORIGINAL SHADERS", .toggle = &g.originalShaders, .onId = 45, .offId = 46},
                 {.label = "PARTICLE EFFECTS", .toggle = &g.effects, .onId = 45, .offId = 46},
+                {.label = "BLOOM", .toggle = &g.bloom, .onId = 45, .offId = 46},
                 {.label = "TONE MAPPING", .choice = &g.tonemap, .choices = {"ORIGINAL", "AGX"}},
                 {.label = "AMBIENT OCCLUSION", .choice = &g.ao, .choices = {"AUTO", "OFF", "CORTAO", "RAY TRACED"}},
                 {.label = "AO QUALITY", .greyed = g.ao == 1 || (g.ao == 0 && g.preset == 1), .choice = &g.aoQuality,

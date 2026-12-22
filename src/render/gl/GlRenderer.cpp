@@ -1331,7 +1331,7 @@ public:
         glBindTextureUnit(12, r.ocean.get());                                     // ... and the FFT ocean
         glBindVertexArray(r.emptyVao.get());
         glDrawArrays(GL_TRIANGLES, 0, 3);
-        if (grade.on) drawUwComposite(vp, grade, shafts, std::clamp(options.screenFade, 0.0f, 1.0f));
+        if (grade.on) drawUwComposite(vp, grade, shafts, options.bloom, std::clamp(options.screenFade, 0.0f, 1.0f));
         if (options.screenFilter && !options.screenFilter->overlays.empty())
             drawScreenOverlays(vp, options.screenFilter->overlays, std::clamp(options.screenFade, 0.0f, 1.0f));
         if (feedback) { // 0x509630 cdc::PCRenderDevice::EndFrame -> 0x51A2E0 PCFeedbackEffect_CopyFrame: this frame's image (before the HUD) for the next frame's feedback
@@ -2709,8 +2709,8 @@ private:
     // Enhanced under-water composite (render/Water.hpp UwGrade), after the post pass wrote uwHdr: abyssal-garden main.js's
     // bloom chain (down0 uwHdr -> level 0, down level i - 1 -> i, up level i -> i - 1 added), then the grade into the
     // default framebuffer (units 0 / 1 + 14 the blurred shafts, added when `shafts`; uniform location 0 = mode | shafts
-    // on, exposure, fade, strength).
-    void drawUwComposite(Viewport vp, const UwGrade& grade, bool shafts, float fade) {
+    // on, exposure, fade, strength). Without `bloom` no chain: the grade reads the sharp frame as its bloom image.
+    void drawUwComposite(Viewport vp, const UwGrade& grade, bool shafts, bool bloom, float fade) {
         Targets& t = res_->targets;
         auto level = [&](int i) { return glm::ivec2(std::max(1, vp.width >> (i + 1)), std::max(1, vp.height >> (i + 1))); };
         auto blit = [&](int out, float mode, GLuint input) {
@@ -2721,17 +2721,19 @@ private:
             glUniform4f(0, mode, 0.0f, 0.0f, 0.0f);
             glDrawArrays(GL_TRIANGLES, 0, 3);
         };
-        glUseProgram(res_->uwBloomProgram.get());
-        for (int i = 0; i < kUwBloomLevels; ++i) blit(i, i ? 1.0f : 0.0f, i ? t.uwBloom[size_t(i - 1)].get() : t.uwHdr.get());
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        for (int i = kUwBloomLevels - 1; i > 0; --i) blit(i - 1, 2.0f, t.uwBloom[size_t(i)].get());
-        glDisable(GL_BLEND);
+        if (bloom) {
+            glUseProgram(res_->uwBloomProgram.get());
+            for (int i = 0; i < kUwBloomLevels; ++i) blit(i, i ? 1.0f : 0.0f, i ? t.uwBloom[size_t(i - 1)].get() : t.uwHdr.get());
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE);
+            for (int i = kUwBloomLevels - 1; i > 0; --i) blit(i - 1, 2.0f, t.uwBloom[size_t(i)].get());
+            glDisable(GL_BLEND);
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, vp.width, vp.height);
         glUseProgram(res_->uwGradeProgram.get());
         glBindTextureUnit(0, t.uwHdr.get());
-        glBindTextureUnit(1, t.uwBloom[0].get());
+        glBindTextureUnit(1, (bloom ? t.uwBloom[0] : t.uwHdr).get());
         glBindTextureUnit(14, t.shaft[1].get());
         glUniform4f(0, shafts ? 1.0f : 0.0f, grade.exposure, fade, grade.strength);
         glDrawArrays(GL_TRIANGLES, 0, 3);

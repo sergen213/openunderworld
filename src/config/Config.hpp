@@ -73,6 +73,7 @@ struct GraphicsConfig {
     bool frameGeneration = false;           // needs upscaler "fsr" or "fsr4"
     bool effects = true;                    // the original particle effects (src/fx: particles, ribbons, lightning,
                                             // glows, effect lights, screen filters); false = none (sounds stay)
+    bool bloom = true;                      // the soft glow around bright areas: the screen filters' and Enhanced under water's
     bool antiLag = false;                   // AMD Anti-Lag (VK_AMD_anti_lag, Vulkan only; docs/RENDERING.md "Anti-Lag")
     // Time of day in the outdoor units (render/TimeOfDay.hpp; docs/RENDERING.md "Time of day"): "default" (the game's
     // own lighting) | "day" | "night" | "cycle" (a running day-night cycle of dayLength real minutes per 24 hours).
@@ -139,6 +140,7 @@ struct GraphicsSettings {
     float hairBudgetMs = 0.8f;
     int hairStyle = 0;          // 0 ponytail 1 braid (kHairStyles; docs/hair/BRAID.md); last, as above
     bool fsr4 = false;          // with fsr: the FSR 4.1 INT8 upscaler (render::Upscaler::Fsr4); last, as above
+    bool bloom = true;          // render::FrameOptions::bloom; last, as above
     bool operator==(const GraphicsSettings&) const = default;
 };
 // Throws std::runtime_error on an unknown preset, msaa, rt, rtQuality, rtProfile, ao, aoQuality, upscaler, fsrQuality, tonemap or
@@ -152,7 +154,7 @@ inline float defaultFov(std::string_view preset) { return preset == "original" ?
 // --rt, --rt-quality, --rt-profile quality|balanced|high_refresh, --rt-lights / --rt-reflections / --rt-gi on|off, --ao off|cortao|rt, --ao-quality low|medium|high|ultra,
 // --water original|enhanced, --water-detail, --water-color, --ocean fft|procedural,
 // --atmosphere, --shafts on|off, --weather, --brightness, --upscaler off|fsr|fsr4, --fsr-quality, --sharpness, --frame-generation on|off, --fx on|off,
-// --anti-lag on|off, --tonemap original|agx, --time-of-day default|day|night|cycle, --day-length MINUTES, --hair QUALITY,
+// --bloom on|off, --anti-lag on|off, --tonemap original|agx, --time-of-day default|day|night|cycle, --day-length MINUTES, --hair QUALITY,
 // --hair-sim-rate N, --hair-iterations N, --hair-thickness X, --hair-collision / --hair-transparency / --hair-shadows V,
 // --hair-wind / --hair-wetness / --hair-rt on|off, --hair-budget MS, --hair-style ponytail|braid. false = not a
 // graphics flag. Throws std::runtime_error on a bad value (on/off flags

@@ -347,7 +347,7 @@ private:
     QSpinBox* hairIterations_;
     QDoubleSpinBox *hairThickness_, *hairBudget_;
     QDoubleSpinBox* dayLength_;
-    QCheckBox *frameGeneration_, *antiLag_;
+    QCheckBox *frameGeneration_, *antiLag_, *bloom_;
     QCheckBox* rtLights_;
     QCheckBox* rtReflections_; // tri-state: partially checked = unset (on with RT "full")
     QCheckBox* rtGi_; // checked state = resolved value; saved only where it differs from the rt mode's default
@@ -600,6 +600,9 @@ private:
         sharpness_->setValue(g.sharpness);
         frameGeneration_ = new QCheckBox("Frame generation");
         frameGeneration_->setChecked(g.frameGeneration);
+        bloom_ = new QCheckBox("Bloom");
+        bloom_->setChecked(g.bloom);
+        bloom_->setToolTip("The soft glow around bright areas. Off gives a sharper but darker image, most of all near fire and under water.");
         antiLag_ = new QCheckBox("AMD Anti-Lag (Vulkan)");
         antiLag_->setChecked(g.antiLag);
         antiLag_->setToolTip("Lower input latency: AMD Anti-Lag 2 (VK_AMD_anti_lag, built into RADV; works with frame generation). No effect elsewhere.");
@@ -673,6 +676,7 @@ private:
         f->addRow("Weather", weather_);
         f->addRow("Time of day", timeOfDay_);
         f->addRow("Day length", dayLength_);
+        f->addRow("", bloom_);
         f->addRow("Tone mapping", tonemap_);
         f->addRow("Brightness", brightness_);
         f->addRow("Hair quality", hair_);
@@ -1124,6 +1128,7 @@ private:
         g.sharpness = float(sharpness_->value());
         g.frameGeneration = g.upscaler != "off" && frameGeneration_->isChecked();
         g.antiLag = antiLag_->isChecked();
+        g.bloom = bloom_->isChecked();
         g.hair = s(hair_->currentData().toString());
         g.hairStyle = s(hairStyle_->currentData().toString());
         g.hairSimRate = hairSimRate_->currentData().toInt();
@@ -1218,6 +1223,7 @@ private:
             if (d.sharpness != o.sharpness) sharpness_->setValue(d.sharpness);
             if (d.frameGeneration != o.frameGeneration) frameGeneration_->setChecked(d.frameGeneration);
             if (d.antiLag != o.antiLag) antiLag_->setChecked(d.antiLag);
+            if (d.bloom != o.bloom) bloom_->setChecked(d.bloom);
             if (d.hair != o.hair) pick(hair_, q(d.hair));
             if (d.hairStyle != o.hairStyle) pick(hairStyle_, q(d.hairStyle));
             if (d.hairSimRate != o.hairSimRate) pick(hairSimRate_, d.hairSimRate);

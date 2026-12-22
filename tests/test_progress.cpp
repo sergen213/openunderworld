@@ -1813,6 +1813,40 @@ TEST(WaterColumn, StackedSeaBoxesStayOneSea) {
     }
 }
 
+// BLOOM: on unless turned off; flag, config file and menu row agree, and off drops only the screen filter's Finish amount.
+TEST(Config, Bloom) {
+    config::Config cfg;
+    EXPECT_TRUE(config::resolve(cfg.graphics).bloom);
+    EXPECT_THROW(config::applyGraphicsFlag(cfg.graphics, "--bloom", "no"), std::runtime_error);
+    EXPECT_TRUE(config::applyGraphicsFlag(cfg.graphics, "--bloom", "off"));
+    EXPECT_FALSE(config::resolve(cfg.graphics).bloom);
+    EXPECT_TRUE(cfg.graphics.effects && !cfg.graphics.frameGeneration); // the flags that share its parser
+    const std::filesystem::path p = std::filesystem::temp_directory_path() / ("ou_config_bloom_" + std::to_string(::getpid()) + "/config.json");
+    config::save(p, cfg);
+    EXPECT_FALSE(config::load(p).graphics.bloom);
+    std::ofstream(p) << R"({"graphics":{}})"; // a config from before the setting
+    EXPECT_TRUE(config::load(p).graphics.bloom);
+    std::filesystem::remove_all(p.parent_path());
+
+    auto m = app::graphicsMenu(cfg.graphics, {}, {0, 0});
+    EXPECT_FALSE(m.bloom);
+    m.bloom = true;
+    app::Display d;
+    app::applyGraphicsMenu(m, cfg.graphics, d);
+    EXPECT_TRUE(cfg.graphics.bloom);
+
+    render::ScreenFilter sf;
+    sf.amountC = 0.4f, sf.blurC = 3, sf.alphaA = 0.5f;
+    render::FrameOptions fo;
+    fo.screenFilter = &sf;
+    const auto on = render::waterBlock({}, {1920, 1080}, glm::mat4(1), {}, fo);
+    fo.bloom = false;
+    const auto off = render::waterBlock({}, {1920, 1080}, glm::mat4(1), {}, fo);
+    EXPECT_FLOAT_EQ(on.filter[2].x, 0.4f);
+    EXPECT_EQ(off.filter[2].x, 0.0f);
+    EXPECT_FLOAT_EQ(off.filter[0].x, 0.5f); // the filter's other blocks stay
+}
+
 // ---- collectibles: the reward table, treasure urns, relics, health packs (GAMEPLAY.md "Collectibles") ----------
 
 namespace {

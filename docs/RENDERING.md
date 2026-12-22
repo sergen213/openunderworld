@@ -44,6 +44,7 @@ shadows by ray query on capable Vulkan devices (the shadow map elsewhere); the o
 | Tone mapping | original | original (optional `agx`, "Tone mapping" below) | `--tonemap original/agx`, `graphics.tonemap` |
 | Water | TRU's own water shaders | enhanced water ("Water" below): waves, refraction, SSR, ripples, splashes, caustics under water (the under-water look itself is in both) | `--water original/enhanced`, `graphics.water` |
 | Brightness | 1.0 | 1.0 | `--brightness 0.5-2.0`, `graphics.brightness` |
+| Bloom | on | on (off = no Finish block of the screen filters, no bloom chain in the Enhanced under-water composite; the glow sprites belong to the effects below) | `--bloom on/off`, `graphics.bloom` |
 | Original effects (`src/fx`) | on | on (ou-game only; off = no particles / ribbons / lightning / glows / effect lights / screen filters; frame times in docs/formats/EFFECTS.md "Performance") | `--fx on/off`, `graphics.effects` |
 
 `--preset original|enhanced` / `graphics.preset` picks the defaults; explicit settings override

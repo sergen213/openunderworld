@@ -160,6 +160,7 @@ GraphicsSettings resolve(const GraphicsConfig& g) {
     s.frameGeneration = g.frameGeneration;
     s.effects = g.effects;
     s.antiLag = g.antiLag;
+    s.bloom = g.bloom;
     const auto tod = std::find(kTimesOfDay.begin(), kTimesOfDay.end(), g.timeOfDay);
     if (tod == kTimesOfDay.end()) throw std::runtime_error("time of day must be default, day, night or cycle, got " + g.timeOfDay);
     s.timeOfDay = int(tod - kTimesOfDay.begin());
@@ -197,9 +198,9 @@ bool applyGraphicsFlag(GraphicsConfig& g, std::string_view flag, std::string_vie
     else if (flag == "--upscaler") g.upscaler = value;
     else if (flag == "--fsr-quality") g.fsrQuality = value;
     else if (flag == "--sharpness") g.sharpness = std::strtof(std::string(value).c_str(), nullptr);
-    else if (flag == "--frame-generation" || flag == "--fx" || flag == "--anti-lag") {
+    else if (flag == "--frame-generation" || flag == "--fx" || flag == "--anti-lag" || flag == "--bloom") {
         if (value != "on" && value != "off") throw std::runtime_error(std::string(flag) + " wants on or off");
-        (flag == "--fx" ? g.effects : flag == "--anti-lag" ? g.antiLag : g.frameGeneration) = value == "on";
+        (flag == "--fx" ? g.effects : flag == "--anti-lag" ? g.antiLag : flag == "--bloom" ? g.bloom : g.frameGeneration) = value == "on";
     }
     else if (flag == "--rt-lights") {
         if (value != "on" && value != "off") throw std::runtime_error("--rt-lights wants on or off");
@@ -344,6 +345,7 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
             c.graphics.frameGeneration = g->value("frame_generation", c.graphics.frameGeneration);
             c.graphics.effects = g->value("effects", c.graphics.effects);
             c.graphics.antiLag = g->value("anti_lag", c.graphics.antiLag);
+            c.graphics.bloom = g->value("bloom", c.graphics.bloom);
             c.graphics.timeOfDay = g->value("time_of_day", c.graphics.timeOfDay);
             c.graphics.dayLength = g->value("day_length", c.graphics.dayLength);
             c.graphics.hair = g->value("hair", c.graphics.hair);
@@ -426,7 +428,7 @@ nlohmann::json toJson(const Config& c) {
                                {"brightness", c.graphics.brightness}, {"tonemap", c.graphics.tonemap},
                                {"upscaler", c.graphics.upscaler}, {"fsr_quality", c.graphics.fsrQuality},
                                {"sharpness", c.graphics.sharpness}, {"frame_generation", c.graphics.frameGeneration},
-                               {"effects", c.graphics.effects}, {"anti_lag", c.graphics.antiLag},
+                               {"effects", c.graphics.effects}, {"bloom", c.graphics.bloom}, {"anti_lag", c.graphics.antiLag},
                                {"time_of_day", c.graphics.timeOfDay}, {"day_length", c.graphics.dayLength},
                                {"hair", c.graphics.hair}, {"hair_sim_rate", c.graphics.hairSimRate},
                                {"hair_iterations", c.graphics.hairIterations}, {"hair_thickness", c.graphics.hairThickness},

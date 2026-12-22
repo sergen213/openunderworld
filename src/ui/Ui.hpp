@@ -248,6 +248,7 @@ struct GraphicsOptions {
     int sharpness = 5;                             // 0..10 slider = config sharpness * 10
     bool frameGeneration = false;                  // needs an upscaler
     bool effects = true;
+    bool bloom = true;
     bool antiLag = false;                          // AMD Anti-Lag (Vulkan, VK_AMD_anti_lag)
     int tonemap = 0;                               // 0 original, 1 agx (config tonemap)
     int timeOfDay = 0;                             // config::kTimesOfDay: 0 default, 1 day, 2 night, 3 cycle

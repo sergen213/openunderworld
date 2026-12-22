@@ -1858,7 +1858,7 @@ public:
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, postLayout_, 2, 1, &shadowSets_[frameIndex_], 0, nullptr);
             vkCmdDraw(cmd, 3, 1, 0, 0);
         };
-        if (grade.on) recordUwComposite(cmd, [&] { drawPost(uwResolvePipeline_); });
+        if (grade.on) recordUwComposite(cmd, options.bloom, [&] { drawPost(uwResolvePipeline_); });
         VkRenderingAttachmentInfo swap{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         swap.imageView = fsrOn ? fsrInput_.view : swapViews_[imageIndex_];
         swap.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -1873,7 +1873,7 @@ public:
         vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
         if (grade.on) {
             const glm::vec4 v(shafts ? 1.0f : 0.0f, grade.exposure, post.fade, grade.strength);
-            const VkDescriptorSet sets[3] = {uwHdrSet_, uwBloomSets_[0], postWaterSets_[frameIndex_]}; // 2: the shafts
+            const VkDescriptorSet sets[3] = {uwHdrSet_, options.bloom ? uwBloomSets_[0] : uwHdrSet_, postWaterSets_[frameIndex_]}; // 2: the shafts
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, uwGradePipeline_);
             vkCmdPushConstants(cmd, uwGradeLayout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof v, &v);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, uwGradeLayout_, 0, 3, sets, 0, nullptr);
@@ -5942,7 +5942,8 @@ private:
     // post pass into uwHdr_ (the linear frame), then the bloom chain of abyssal-garden main.js: down0 uwHdr_ -> level 0,
     // down level i - 1 -> i, then up level i -> i - 1 added (loaded) back to level 0, which uw_grade.frag samples. Each
     // written image's old contents are discarded (except the up passes' targets); all are left SHADER_READ_ONLY.
-    void recordUwComposite(VkCommandBuffer cmd, const std::function<void()>& resolve) {
+    // Without `bloom` no chain: uw_grade.frag reads the sharp frame as its bloom image.
+    void recordUwComposite(VkCommandBuffer cmd, bool bloom, const std::function<void()>& resolve) {
         constexpr VkPipelineStageFlags2 kOut = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                                         kFrag = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
         auto pass = [&](const GpuImage& out, VkExtent2D size, bool load, const std::function<void()>& draw) {
@@ -5983,6 +5984,7 @@ private:
             vkCmdDraw(cmd, 3, 1, 0, 0);
         };
         pass(uwHdr_, extent_, false, resolve);
+        if (!bloom) return;
         for (int i = 0; i < kUwBloomLevels; ++i)
             pass(uwBloom_[size_t(i)], level(i), false,
                  [&] { blit(uwBloomPipeline_, i ? 1.0f : 0.0f, i ? uwBloomSets_[size_t(i - 1)] : uwHdrSet_); });

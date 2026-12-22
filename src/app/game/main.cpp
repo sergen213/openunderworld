@@ -167,7 +167,7 @@ void usage() {
                  "               [--atmosphere auto|off|low|medium|high] [--shafts on|off] [--weather auto|off|rain|snow]\n"
                  "               [--snow-accumulation on|off]\n"
                  "               [--upscaler off|fsr|fsr4] [--fsr-quality native|quality|balanced|performance|ultra_performance]\n"
-                 "               [--sharpness 0..1] [--frame-generation on|off] (FSR: Vulkan only) [--fx on|off] [--anti-lag on|off]\n"
+                 "               [--sharpness 0..1] [--frame-generation on|off] (FSR: Vulkan only) [--fx on|off] [--bloom on|off] [--anti-lag on|off]\n"
                  "               [--lang en|fr|de|it|es|nl|pl|ru|cs|hu] (text, voice, subtitles)\n"
                  "               [--config config.json]\n"
                  "without --level/--chapter/--load: main menu (New Game plays Movies\\explode.bik, then chapter 0)\n"
@@ -3963,7 +3963,7 @@ int main(int argc, char** argv) {
         fo.rtLights = opt.gfx.rtLights, fo.rtReflections = opt.gfx.rtReflections, fo.rtGi = opt.gfx.rtGi;
         fo.ao = ou::render::AmbientOcclusion(opt.gfx.ao), fo.aoSamples = opt.gfx.aoSamples;
         fo.originalShaders = opt.gfx.originalShaders, fo.brightness = opt.gfx.brightness;
-        fo.tonemap = ou::render::Tonemap(opt.gfx.tonemap);
+        fo.tonemap = ou::render::Tonemap(opt.gfx.tonemap), fo.bloom = opt.gfx.bloom;
         fo.upscaler = opt.gfx.fsr4 ? ou::render::Upscaler::Fsr4 : opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off; // FSR history resets at camera cuts (VkRenderer)
         fo.fsrQuality = opt.gfx.fsrQuality, fo.sharpness = opt.gfx.sharpness;
     };

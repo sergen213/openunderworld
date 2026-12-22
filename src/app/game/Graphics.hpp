@@ -88,7 +88,7 @@ inline ui::GraphicsOptions graphicsMenu(const config::GraphicsConfig& g, const D
     m.atmosphere = indexOf(kAtmosphere, g.atmosphere), m.lightShafts = toTri(g.lightShafts), m.cineDof = toTri(g.cineDof), m.weather = indexOf(kWeather, g.weather);
     m.snowAccumulation = toTri(g.snowAccumulation);
     m.upscaler = indexOf(kUpscaler, g.upscaler), m.fsrQuality = indexOf(kFsrQuality, g.fsrQuality), m.sharpness = sharpnessStep(g.sharpness);
-    m.frameGeneration = g.frameGeneration, m.effects = g.effects, m.antiLag = g.antiLag, m.tonemap = indexOf(kTonemap, g.tonemap);
+    m.frameGeneration = g.frameGeneration, m.effects = g.effects, m.bloom = g.bloom, m.antiLag = g.antiLag, m.tonemap = indexOf(kTonemap, g.tonemap);
     m.timeOfDay = indexOf(config::kTimesOfDay, g.timeOfDay), m.dayLength = dayLengthStep(g.dayLength);
     m.hair = indexOf(config::kHairQualities, g.hair);
     m.hairStyle = indexOf(config::kHairStyles, g.hairStyle);
@@ -120,7 +120,7 @@ inline void applyGraphicsMenu(const ui::GraphicsOptions& m, config::GraphicsConf
     g.upscaler = at(kUpscaler, m.upscaler), g.fsrQuality = at(kFsrQuality, m.fsrQuality);
     g.tonemap = at(kTonemap, m.tonemap);
     if (m.sharpness != sharpnessStep(g.sharpness)) g.sharpness = float(std::clamp(m.sharpness, 0, 10)) / 10;
-    g.frameGeneration = m.upscaler && m.frameGeneration, g.effects = m.effects, g.antiLag = m.antiLag;
+    g.frameGeneration = m.upscaler && m.frameGeneration, g.effects = m.effects, g.bloom = m.bloom, g.antiLag = m.antiLag;
     g.timeOfDay = at(config::kTimesOfDay, m.timeOfDay);
     if (m.dayLength != dayLengthStep(g.dayLength)) g.dayLength = float(at(kDayLengths, m.dayLength));
     g.hair = at(config::kHairQualities, m.hair); // the advanced hair keys stay (launcher / config only)

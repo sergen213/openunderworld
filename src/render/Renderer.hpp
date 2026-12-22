@@ -348,6 +348,7 @@ struct FrameOptions {
     std::span<const FxVertex> fxVertices;
     std::span<const FxBatch> fxBatches;
     const ScreenFilter* screenFilter = nullptr; // original class-5 screen filters (post pass); nullptr / inactive = none
+    bool bloom = true; // false: no Finish block of the screen filter, no bloom chain in the Enhanced under-water composite
     std::span<const MeshOpacity> meshOpacity; // unlisted meshes: 1
     MonitorView monitorView; // the cutscene's mirror / monitor (Mode::None: no pass)
     std::span<const UnitClip> unitClips;     // meshes in no range: unclipped
