@@ -111,6 +111,13 @@ vec2 fragOf(ivec2 q) { return vec2(2 * q) + 0.5; }
 #ifndef OU_DENOISE
 float viewDepth(float d) { return pc.depthW.y / (d + pc.depthW.x); }
 vec3 relAt(ivec2 p) { return rayDir(vec2(p) + depthSpot()) * viewDepth(depthAt(p)); }
+// World position of eye-relative `rel` at view depth w, pulled toward the eye by the largest error w can have: the depth
+// comes from float matrices over world coordinates, whose rounding (~2e-7 of the camera's distance to the origin) and
+// the depth's own (~1.2e-7 w) grow by w / near on the way back (depthW.y = -near). Unpulled, whole faces of a cliff
+// 40000 units out and 8000 away lay up to 12 units behind themselves in some frames, and all their rays hit the face.
+vec3 surfaceAt(vec3 rel, float w) {
+    return ouShadow.eye.xyz + rel * (1.0 - (2.0e-7 * length(ouShadow.eye.xyz) + 1.2e-7 * w) / abs(pc.depthW.y));
+}
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
 // Closest alpha-tested hit among the `mask` instances (sun.glsl kOuMask*): texture and vertex colour, world normal facing
@@ -242,7 +249,7 @@ void main() {
     float d = depthAt(full);
     vec3 ray = rayDir(vec2(full) + depthSpot());
     float w = viewDepth(d);
-    vec3 rel = ray * w, p = ouShadow.eye.xyz + rel;
+    vec3 rel = ray * w, p = surfaceAt(rel, w);
     // Surface normal from the depth: per axis the one-sided difference with the smaller step (never across an edge).
     vec3 dx1 = relAt(min(full + ivec2(1, 0), last)) - rel, dx0 = rel - relAt(max(full - ivec2(1, 0), ivec2(0)));
     vec3 dy1 = relAt(min(full + ivec2(0, 1), last)) - rel, dy0 = rel - relAt(max(full - ivec2(0, 1), ivec2(0)));
@@ -285,7 +292,7 @@ void main() {
     // mean visibility (a shadow thinner than the half-resolution grid is not skipped).
     ivec2 sfull = min(2 * q + ivec2(pc.cfg.y & 1, (pc.cfg.y >> 1) & 1), last);
     float sd = depthAt(sfull);
-    vec3 sp = sd < 1.0 ? ouShadow.eye.xyz + relAt(sfull) : p;
+    vec3 sp = sd < 1.0 ? surfaceAt(relAt(sfull), viewDepth(sd)) : p;
     vec3 so = sp + n * (2.0 + 2.0e-4 * distance(sp, ouShadow.eye.xyz));
     vec2 vx = fract(vec2(ign(vec2(q) + vec2(31.0, 97.0)), ign(vec2(q.yx) + vec2(5.0, 59.0))) + float(pc.cfg.y) * vec2(0.7548776662, 0.5698402910));
     if ((pc.cfg.x & 8) != 0) {
