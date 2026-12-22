@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: with ray tracing and FSR on, soft shadows on Lara and other moving characters flickered in blotches while they moved.
+
 ## [0.84.0] - 2026-12-21
 
 - New upscaler: AMD FSR 4.1 INT8, the machine-learning one, next to FSR 3.1 (Vulkan). Pick it under Graphics > Upscaling, in the launcher or with `--upscaler fsr4`. It works with every FSR quality mode and with frame generation. Graphics cards that cannot run it keep using FSR 3.1.

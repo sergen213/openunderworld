@@ -40,6 +40,7 @@ layout(push_constant) uniform Push {
     ivec4 grid;     // probe volume: world cell of its first probe; w != 0: the volume is in use
     ivec4 gridPrev; // ... at its last update; w != 0: that update happened (else every probe restarts)
     ivec4 visLights; // xyz: table index of the screen shadow lights (uVis g, b, a); w: how many
+    vec4 motion;     // z != 0: uMotion holds this frame's moved meshes; xy: last frame's jitter - this frame's (UV)
 } pc;
 #ifdef OU_MS
 layout(set = 0, binding = 0) uniform sampler2DMS uDepth;
@@ -89,6 +90,8 @@ layout(set = 0, binding = 18, rgba16f) uniform image2D uVis;
 layout(set = 0, binding = 19, rgba16f) uniform image2D uVisPrev;
 layout(set = 0, binding = 20, rgba16f) uniform image2D uVisHist;
 layout(set = 0, binding = 21, rgba16f) uniform image2D uVisFinal;
+// Full resolution: where a mesh that moved (Lara) was last frame, UV without jitter, as fsr_mask.frag; x > 100: none here.
+layout(set = 0, binding = 22) uniform sampler2D uMotion;
 const ivec3 kGrid = kOuProbeGrid;
 // tru.exe shades and writes gamma-space colour (docs/RENDERING.md "Colour space"): what a surface shows is the display
 // encoding of the light leaving it. Light transport is linear, so the rays gather decoded radiance, a hit reflects the
@@ -402,6 +405,12 @@ void main() {
             vec4 c = pc.reproject * vec4(relOf(q, g.w), 1.0);
             if (c.w > 0.0) {
                 vec2 fb = vec2(c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5) / ouShadow.screen.xy; // flipped viewport
+                float near = 0.05;
+                if (pc.motion.z != 0.0) {
+                    // A moved mesh takes its history along; c.w still is the depth it would have had at rest: looser test.
+                    vec2 m = texelFetch(uMotion, min(2 * q, textureSize(uMotion, 0) - 1), 0).xy;
+                    if (m.x < 100.0) fb = fragOf(q) + (m + pc.motion.xy) / ouShadow.screen.xy, near = 0.1;
+                }
                 vec2 h = (fb - 0.5) * 0.5;
                 ivec2 b = ivec2(floor(h));
                 vec2 f = h - vec2(b);
@@ -411,7 +420,7 @@ void main() {
                     ivec2 o = ivec2(i & 1, i >> 1), pp = b + o;
                     if (any(lessThan(pp, ivec2(0))) || any(greaterThanEqual(pp, size))) continue;
                     vec4 pg = imageLoad(uGeomPrev, pp);
-                    if (pg.w <= 0.0 || abs(pg.w - c.w) > 0.05 * c.w || dot(pg.xyz, g.xyz) < 0.8) continue;
+                    if (pg.w <= 0.0 || abs(pg.w - c.w) > near * c.w || dot(pg.xyz, g.xyz) < 0.8) continue;
                     float w = mix(1.0 - f.x, f.x, float(o.x)) * mix(1.0 - f.y, f.y, float(o.y));
                     hist += w * imageLoad(uHistPrev, pp);
                     hv += w * imageLoad(uVisPrev, pp);

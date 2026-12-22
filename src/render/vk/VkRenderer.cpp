@@ -1621,8 +1621,14 @@ public:
             if (hair_.drawPrepass(cmd, {push.viewProj, camera.position, {float(extent_.width), float(extent_.height)}})) hairRebind();
             vkCmdEndRendering(cmd);
             if (indirect) {
+                const glm::vec2 jitterUv = jitter / glm::vec2(extent_.width, extent_.height);
+                if (fsrOn) {
+                    recordMovedMotion(cmd, {push.viewProj, currentVP, fsrHistory_ ? prevViewProj_ : currentVP, enhancedWater, options.cullBackFaces});
+                    hairRebind(); // its own pipeline / sets / buffers
+                }
                 rtMark(cmd, kRtPassIndirect, 0);
-                recordIndirect(cmd, options, rtAo, originals, camera, aspect, zRemap, push.viewProj);
+                recordIndirect(cmd, options, rtAo, originals, camera, aspect, zRemap, push.viewProj,
+                               fsrOn && fsrHistory_ ? glm::vec4(prevJitterUv_ - jitterUv, 1, 0) : glm::vec4(0));
                 rtMark(cmd, kRtPassIndirect, 1);
             }
             if (cortao) recordCortao(cmd, options, camera, aspect, zRemap * camera.projection(aspect) * camera.view());
@@ -1955,6 +1961,7 @@ public:
             }
             fsrHistory_ = fsrDone;
             prevViewProj_ = currentVP, prevCamPos_ = eye.position, prevCamForward_ = eye.forward();
+            prevJitterUv_ = jitter / glm::vec2(extent_.width, extent_.height);
         }
         if (!fsrDone) { // FSR's path leaves the image(s) in PRESENT_SRC itself
             const VkImageMemoryBarrier2 end = imageBarrier(
@@ -3002,6 +3009,7 @@ private:
         glm::uvec4 lights;
         glm::ivec4 grid, gridPrev;
         glm::ivec4 visLights;
+        glm::vec4 motion;
     };
     // The GI's world-space probe volume (rt_indirect.comp kGrid / kCell, "probe volume" there): 32 x 32 x 16 probes 400
     // units (~1.4 m) apart around the camera, two RGBA16F volumes (256 KiB).
@@ -3010,7 +3018,7 @@ private:
     static constexpr int kProbeDim[3] = {32, 32, 16}, kProbeRays = 8;
     static constexpr float kProbeCell = 400.0f;
     void recordIndirect(VkCommandBuffer cmd, const FrameOptions& o, bool ao, bool lightTable, const Camera& camera, float aspect,
-                        const glm::mat4& zRemap, const glm::mat4& viewProj) {
+                        const glm::mat4& zRemap, const glm::mat4& viewProj, const glm::vec4& motion) {
         constexpr VkPipelineStageFlags2 kDepthStages =
             VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
         constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
@@ -3064,7 +3072,7 @@ private:
                        {sunColor, kAoStrength}, {sky, 0.0f},
                        {(ao ? 1 : 0) | (o.rtGi ? 2 : 0) | (history ? 4 : 0) | (indSunMapped_ ? 8 : 0) | (every == 2 ? 16 : every == 4 ? 32 : 0),
                         int(frameCounter_ % 1024), 0, o.rtRays >= 4 && o.rtGi && every == 1 ? 2 : 1},
-                       lights, glm::ivec4(0), probeOrigin_, indVisLights_};
+                       lights, glm::ivec4(0), probeOrigin_, indVisLights_, motion};
         rtStatus_.shadowRays = indExtent_.width * indExtent_.height * uint32_t((indSunMapped_ ? 1 : 0) + indVisLights_.w);
         if (o.rtGi) { // the volume follows the camera in whole cells
             const glm::ivec3 c = glm::ivec3(glm::floor(camera.position / kProbeCell)) - glm::ivec3(kProbeDim[0], kProbeDim[1], kProbeDim[2]) / 2;
@@ -3138,7 +3146,7 @@ private:
     // the RT set, set 2 = the sun shadow set (OuShadow: eye, camera rays, sun). RT devices only.
     void createIndirect() {
         constexpr VkShaderStageFlags cs = VK_SHADER_STAGE_COMPUTE_BIT;
-        std::array<VkDescriptorSetLayoutBinding, 22> b{};
+        std::array<VkDescriptorSetLayoutBinding, 23> b{};
         b[0] = {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, cs, nullptr};
         for (uint32_t i = 1; i < 12; ++i) b[i] = {i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, cs, nullptr};
         b[12] = {12, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, cs, nullptr};         // the frame block: light table, sun registers
@@ -3146,6 +3154,7 @@ private:
         for (uint32_t i = 14; i < 18; ++i) // the probe volume: written (14 / 15), sampled (16 / 17)
             b[i] = {i, i < 16 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, cs, nullptr};
         for (uint32_t i = 18; i < 22; ++i) b[i] = {i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, cs, nullptr}; // shadow visibility
+        b[22] = {22, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, cs, nullptr}; // moved meshes' motion (recordMovedMotion)
         VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, uint32_t(b.size()), b.data()};
         VK_CHECK(vkCreateDescriptorSetLayout(device_, &dl, nullptr, &indSetLayout_));
         const VkDescriptorSetLayout sets[3] = {indSetLayout_, rtSetLayout_, shadowSetLayout_};
@@ -3198,7 +3207,7 @@ private:
                                      VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
             barriers(cmd, ib);
         });
-        const VkDescriptorPoolSize ps[3] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * kFramesInFlight},
+        const VkDescriptorPoolSize ps[3] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 5 * kFramesInFlight},
                                             {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 17 * kFramesInFlight},
                                             {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight}};
         VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, kFramesInFlight, 3, ps};
@@ -3595,26 +3604,31 @@ private:
         });
         for (uint32_t i = 0; i < kFramesInFlight; ++i) {
             const uint32_t j = (i + 1) % kFramesInFlight; // the previous frame's
-            // The pass's set: binding 0 the depth, 1-11 and 18-21 its targets; the shadow set's maps (sun.glsl): 2 the
-            // composite map, 3 its geometry, 7 the shadow visibility map.
-            struct { bool shadowSet; uint32_t binding; VkImageView view; } const views[19] = {
+            // The pass's set: binding 0 the depth, 1-11 and 18-21 its targets, 22 the motion of moved meshes (without FSR
+            // any image: not read); the shadow set's maps (sun.glsl): 2 the composite map, 3 its geometry, 7 the shadow
+            // visibility map.
+            struct { bool shadowSet; uint32_t binding; VkImageView view; } const views[20] = {
                 {false, 0, depth_.view},         {false, 1, ind_.signal.view},  {false, 2, ind_.geom[i].view}, {false, 3, ind_.albedo.view},
                 {false, 4, ind_.geom[j].view},   {false, 5, ind_.hist[j].view}, {false, 6, ind_.hist[i].view}, {false, 7, ind_.len[j].view},
                 {false, 8, ind_.len[i].view},    {false, 9, ind_.tmpA.view},    {false, 10, ind_.tmpB.view},   {false, 11, ind_.final.view},
                 {false, 18, ind_.vis.view},      {false, 19, ind_.visHist[j].view}, {false, 20, ind_.visHist[i].view},
-                {false, 21, ind_.visFinal.view}, {true, 2, ind_.final.view},    {true, 3, ind_.geom[i].view},  {true, 7, ind_.visFinal.view}};
-            VkDescriptorImageInfo ii[19];
-            VkWriteDescriptorSet w[19];
-            for (uint32_t n = 0; n < 19; ++n) {
-                ii[n] = {fontSampler_, views[n].view, n == 0 ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL};
+                {false, 21, ind_.visFinal.view}, {true, 2, ind_.final.view},    {true, 3, ind_.geom[i].view},  {true, 7, ind_.visFinal.view},
+                {false, 22, fsr_.valid() ? motion_.view : ind_.tmpA.view}};
+            VkDescriptorImageInfo ii[20];
+            VkWriteDescriptorSet w[20];
+            for (uint32_t n = 0; n < 20; ++n) {
+                const bool sampled = n == 0 || views[n].shadowSet || views[n].binding == 22;
+                ii[n] = {fontSampler_, views[n].view, n == 0 ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+                                                      : views[n].binding == 22 && fsr_.valid() ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                                                                                               : VK_IMAGE_LAYOUT_GENERAL};
                 w[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
                 w[n].dstSet = views[n].shadowSet ? shadowSets_[i] : indSets_[i];
                 w[n].dstBinding = views[n].binding;
                 w[n].descriptorCount = 1;
-                w[n].descriptorType = n == 0 || views[n].shadowSet ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+                w[n].descriptorType = sampled ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
                 w[n].pImageInfo = &ii[n];
             }
-            vkUpdateDescriptorSets(device_, 19, w, 0, nullptr);
+            vkUpdateDescriptorSets(device_, 20, w, 0, nullptr);
         }
         indLast_ = 0; // new targets: no history
     }
@@ -4724,6 +4738,89 @@ private:
         return mesh < meshClip_.size() && meshClip_[mesh] >= 0 && clipHidden(unitClips_[size_t(meshClip_[mesh])]);
     }
 
+    // What the mesh draws of recordFsrMasks / recordMovedMotion share: view-projections as FsrMaskPush, the frame's options.
+    struct FsrMeshView {
+        glm::mat4 jittered, current, previous;
+        bool enhancedWater, cullBackFaces;
+    };
+    // The scene clears depth after the backdrop. Its motion and reactivity belong only on that clear depth,
+    // not on scenery behind the sky cards' model positions (FSR discarded history on Mexico's temple walls).
+    void fsrMaskDepth(VkCommandBuffer cmd, bool exterior) {
+        const VkViewport flipped{0, float(extent_.height), float(extent_.width), -float(extent_.height), exterior ? 1.0f : 0.0f, 1};
+        vkCmdSetViewport(cmd, 0, 1, &flipped);
+        vkCmdSetDepthBias(cmd, exterior ? 0.0f : -64.0f, 0.0f, exterior ? 0.0f : -1.0f);
+    }
+    void drawFsrMesh(VkCommandBuffer cmd, const FsrMeshView& v, uint32_t mi, const scene::SubMesh& s, glm::vec4 params) {
+        if (clippedAway(mi)) return;
+        const GpuMesh& m = meshes_[mi];
+        const VkRect2D clip = clipScissor(mi);
+        vkCmdSetScissor(cmd, 0, 1, &clip);
+        const VkDeviceSize zero[2] = {0, 0};
+        const VkBuffer vb[2] = {m.vertices.buffer, m.prevVertices.buffer ? m.prevVertices.buffer : m.vertices.buffer};
+        vkCmdBindVertexBuffers(cmd, 0, 2, vb, zero);
+        vkCmdBindIndexBuffer(cmd, m.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+        const FsrMaskPush p{v.jittered * m.model, v.current * m.model, v.previous * m.model, params};
+        vkCmdPushConstants(cmd, fsrMaskLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p);
+        const VkDescriptorSet set = textureSet(s.textureId);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrMaskLayout_, 0, 1, &set, 0, nullptr);
+        vkCmdSetCullMode(cmd, v.cullBackFaces && !s.doubleSided ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
+        if (s.exterior) fsrMaskDepth(cmd, true);
+        vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
+        if (s.exterior) fsrMaskDepth(cmd, false);
+    }
+    // Meshes moved since the last frame (CPU-skinned characters, animated objects): their own motion.
+    void drawMovedMeshes(VkCommandBuffer cmd, const FsrMeshView& v) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrMotionPipeline_);
+        fsrMaskDepth(cmd, false);
+        for (uint32_t mi = 0; mi < meshes_.size(); ++mi) {
+            const GpuMesh& m = meshes_[mi];
+            if (m.movedFrame != frameCounter_ + 1 || !m.prevVertices.buffer || (v.enhancedWater && m.water)) continue;
+            for (const auto& s : m.submeshes)
+                if (s.blend == scene::Blend::Opaque || s.depthWrite) drawFsrMesh(cmd, v, mi, s, {s.alphaRef / 255.0f, 0, 0, 0});
+        }
+    }
+    // The moved meshes' motion for the RT screen pass's history (rt_indirect.comp uMotion), right after the depth pre-pass:
+    // motion_ is only filled for FSR after the scene (recordFsrMasks, which starts it over). depth_ stays an attachment.
+    // shortcut: with FSR only (motion_ and prevVertices exist, one sample); without it a character's RT light follows the
+    // camera alone and is noisier while she moves. Keep both without FSR if that shows.
+    void recordMovedMotion(VkCommandBuffer cmd, const FsrMeshView& v) {
+        constexpr VkPipelineStageFlags2 kDepthStages =
+            VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        constexpr VkPipelineStageFlags2 kColorOut = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        constexpr VkAccessFlags2 kColorRW = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        const VkImageMemoryBarrier2 in[] = {
+            imageBarrier(motion_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kColorOut, 0, kColorOut, kColorRW),
+            imageBarrier(reactive_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kColorOut, 0, kColorOut, kColorRW),
+        };
+        const VkMemoryBarrier2 depthDone{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                                         kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT};
+        barriers(cmd, in, &depthDone);
+        VkRenderingAttachmentInfo color[2]{{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}};
+        color[0].imageView = motion_.view, color[1].imageView = reactive_.view; // reactive_: in the pipeline's formats, not written
+        color[0].imageLayout = color[1].imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        color[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, color[1].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        color[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE, color[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        color[0].clearValue.color.float32[0] = 1.0e4f; // no moved mesh here
+        VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        depth.imageView = depth_.view;
+        depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        ri.renderArea = {{0, 0}, extent_};
+        ri.layerCount = 1;
+        ri.colorAttachmentCount = 2;
+        ri.pColorAttachments = color;
+        ri.pDepthAttachment = &depth;
+        vkCmdBeginRendering(cmd, &ri);
+        drawMovedMeshes(cmd, v);
+        vkCmdEndRendering(cmd);
+        const VkImageMemoryBarrier2 out =
+            imageBarrier(motion_.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kColorOut,
+                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        barriers(cmd, {&out, 1});
+    }
+
     // Motion vectors + reactivity at the render resolution after the scene (docs/RENDERING.md "FSR"). depth_ goes
     // DEPTH_ATTACHMENT -> DEPTH_READ_ONLY (tested + sampled here) -> SHADER_READ_ONLY with motion_ / reactive_ for FSR.
     void recordFsrMasks(VkCommandBuffer cmd, const FrameOptions& options, bool splashDrawn,
@@ -4738,7 +4835,8 @@ private:
                          kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                          kDepthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                          VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_ASPECT_DEPTH_BIT),
-            imageBarrier(motion_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kColorOut, 0, kColorOut, kColorRW),
+            imageBarrier(motion_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                         kColorOut | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, kColorOut, kColorRW), // + recordIndirect's reads
             imageBarrier(reactive_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kColorOut, 0, kColorOut, kColorRW),
         };
         barriers(cmd, in);
@@ -4776,47 +4874,16 @@ private:
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrCameraLayout_, 0, 1, &fsrDepthSet_, 0, nullptr);
         vkCmdDraw(cmd, 3, 1, 0, 0);
 
-        // The scene clears depth after the backdrop. Its motion and reactivity belong only on that clear depth,
-        // not on scenery behind the sky cards' model positions (FSR discarded history on Mexico's temple walls).
-        auto maskDepth = [&](bool exterior) {
-            const VkViewport flipped{0, float(extent_.height), float(extent_.width), -float(extent_.height), exterior ? 1.0f : 0.0f, 1};
-            vkCmdSetViewport(cmd, 0, 1, &flipped);
-            vkCmdSetDepthBias(cmd, exterior ? 0.0f : -64.0f, 0.0f, exterior ? 0.0f : -1.0f);
-        };
         const glm::mat4& previousVP = fsrHistory_ ? prevViewProj_ : currentVP;
-        auto draw = [&](uint32_t mi, const scene::SubMesh& s, glm::vec4 params) {
-            if (clippedAway(mi)) return;
-            const GpuMesh& m = meshes_[mi];
-            const VkRect2D clip = clipScissor(mi);
-            vkCmdSetScissor(cmd, 0, 1, &clip);
-            const VkDeviceSize zero[2] = {0, 0};
-            const VkBuffer vb[2] = {m.vertices.buffer, m.prevVertices.buffer ? m.prevVertices.buffer : m.vertices.buffer};
-            vkCmdBindVertexBuffers(cmd, 0, 2, vb, zero);
-            vkCmdBindIndexBuffer(cmd, m.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-            const FsrMaskPush p{jitteredVP * m.model, currentVP * m.model, previousVP * m.model, params};
-            vkCmdPushConstants(cmd, fsrMaskLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p);
-            const VkDescriptorSet set = textureSet(s.textureId);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrMaskLayout_, 0, 1, &set, 0, nullptr);
-            vkCmdSetCullMode(cmd, cullBackFaces && !s.doubleSided ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
-            if (s.exterior) maskDepth(true);
-            vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
-            if (s.exterior) maskDepth(false);
-        };
-        // Meshes moved since the last frame (CPU-skinned characters, animated objects): their own motion.
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrMotionPipeline_);
-        maskDepth(false);
-        for (uint32_t mi = 0; mi < meshes_.size(); ++mi) {
-            const GpuMesh& m = meshes_[mi];
-            if (m.movedFrame != frameCounter_ + 1 || !m.prevVertices.buffer || (enhancedWater && m.water)) continue;
-            for (const auto& s : m.submeshes)
-                if (s.blend == scene::Blend::Opaque || s.depthWrite) draw(mi, s, {s.alphaRef / 255.0f, 0, 0, 0});
-        }
+        const FsrMeshView view{jitteredVP, currentVP, previousVP, enhancedWater, cullBackFaces};
+        auto draw = [&](uint32_t mi, const scene::SubMesh& s, glm::vec4 params) { drawFsrMesh(cmd, view, mi, s, params); };
+        drawMovedMeshes(cmd, view);
         hair_.drawMotion(cmd, {jitteredVP, lodEye_, {float(extent_.width), float(extent_.height)}}, currentVP, previousVP); // the strands' own motion (the reactive pipeline binds next)
         // Reactivity: blended surfaces that do not write depth by their alpha (90 %), Enhanced water surfaces 60 %
         // (animated shading with no motion of its own), fx sprites and splash droplets by their contribution (90 %).
         const bool reactive = fsr_.reactiveUsed();
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrReactivePipeline_);
-        maskDepth(false);
+        fsrMaskDepth(cmd, false);
         for (uint32_t mi = 0; reactive && mi < meshes_.size(); ++mi) {
             const GpuMesh& m = meshes_[mi];
             for (uint32_t si = 0; si < m.submeshes.size(); ++si) {
@@ -4834,7 +4901,7 @@ private:
             const VkDeviceSize zero = 0;
             vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrFxPipeline_);
-            maskDepth(false);
+            fsrMaskDepth(cmd, false);
             vkCmdBindVertexBuffers(cmd, 0, 1, &fxBuffers_[frameIndex_].buffer, &zero);
             vkCmdPushConstants(cmd, fsrFxLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(glm::mat4),
                                &jitteredVP);
@@ -7367,6 +7434,7 @@ private:
     VkDescriptorPool fsrPool_ = VK_NULL_HANDLE;
     VkDescriptorSet fsrDepthSet_ = VK_NULL_HANDLE;
     glm::mat4 prevViewProj_{1.0f}; // previous frame, unjittered
+    glm::vec2 prevJitterUv_{0.0f}; // its jitter
     glm::vec3 prevCamPos_{0.0f}, prevCamForward_{0.0f};
     uint64_t frameCounter_ = 0, presentedGenerated_ = 0; // presented real / generated frames
     std::array<Staging, kFramesInFlight> staging_;

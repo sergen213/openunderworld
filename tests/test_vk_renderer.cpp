@@ -266,6 +266,52 @@ TEST(VulkanRenderer, RayTracedAoLeavesFarOpenWallLit) {
     }
 }
 
+// A ridged object the camera travels with looks the same every frame, so its ray-traced AO must settle: the history has to
+// follow the mesh (Lara's skin flickered in dark blotches while she moved: only the camera's motion was reprojected).
+TEST(VulkanRenderer, RayTracedAoFollowsMovingMesh) {
+    VkWindow v;
+    if (!v.skip.empty()) GTEST_SKIP() << v.skip;
+    if (!v.r->rtStatus().supported || !v.r->fsrSupported()) GTEST_SKIP() << "no ray tracing or no FSR";
+    ou::scene::SceneData scene = ou::scene::makePlaceholderScene();
+    ou::scene::MeshData ridges; // vertical folds, 120 units apart and 60 deep
+    for (int i = -12; i < 12; ++i)
+        for (const float side : {-1.0f, 1.0f}) {
+            const uint32_t b = uint32_t(ridges.vertices.size());
+            const float y0 = 60.0f * float(2 * i) + (side > 0 ? 60.0f : 0.0f), x0 = side > 0 ? 60.0f : 0.0f, x1 = 60.0f - x0;
+            const std::array<float, 3> n{-0.7071f, side * 0.7071f, 0.0f};
+            for (const auto& c : {std::array{x0, y0, -600.0f}, {x1, y0 + 60.0f, -600.0f}, {x1, y0 + 60.0f, 600.0f}, {x0, y0, 600.0f}})
+                ridges.vertices.push_back({{c[0], c[1], c[2]}, {n[0], n[1], n[2]}, {0.0f, 0.0f}});
+            ridges.indices.insert(ridges.indices.end(), {b, b + 1, b + 2, b, b + 2, b + 3});
+        }
+    ridges.submeshes = {{0, uint32_t(ridges.indices.size())}};
+    ridges.submeshes[0].doubleSided = true;
+    scene.meshes = {ridges};
+    EXPECT_TRUE(v.r->upload(scene).empty());
+    ou::render::FrameOptions o = enhanced(ou::render::RayTracing::Full);
+    o.msaa = 1, o.sharpness = 0, o.rtGi = false, o.fsrQuality = 0;
+    o.upscaler = ou::render::Upscaler::Fsr;
+    o.ao = ou::render::AmbientOcclusion::Rt;
+    o.rtProfile = ou::render::RtProfile::HighRefresh;
+    // Mean change between consecutive frames (16x16 blocks), travelling `step` units a frame.
+    auto unrest = [&](float step) {
+        ou::render::Image last;
+        double sum = 0;
+        for (int i = 0; i < 48; ++i) {
+            std::vector<ou::scene::Vertex> moved = ridges.vertices;
+            for (auto& p : moved) p.position[1] += step * float(i);
+            EXPECT_TRUE(v.r->updateVertices(0, moved));
+            v.cam.position = {-700.0f, step * float(i), 0.0f};
+            v.cam.yaw = v.cam.pitch = 0.0f;
+            const ou::render::Image img = blocks(v.frame(o));
+            if (i >= 24) sum += meanAbsDiff(img, last) / 24;
+            last = img;
+        }
+        return sum;
+    };
+    const double still = unrest(0.0f), moving = unrest(47.0f);
+    EXPECT_LT(moving, 2.0 * still + 0.1); // measured: 0.16 / 0.06; following the camera alone 1.48
+}
+
 // OU_VK_NO_RT=1 simulates a device without ray queries: RT requests fall back to the shadow map.
 TEST(VulkanRenderer, RayTracingFallsBackToShadowMap) {
     using ou::render::RayTracing;
