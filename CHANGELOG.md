@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-23
+
 - New graphics setting: Bloom, on by default. Turn it off under Graphics > Quality, in the launcher or with `--bloom off` to remove the soft glow around bright areas, under water too. The image is then sharper but darker, most of all near fire (issue #1).
 
 ## [0.84.1] - 2026-12-22
