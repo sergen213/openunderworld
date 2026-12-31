@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Faster: the game no longer draws what is outside the camera's view, about 4 to 9 % less time per frame in large levels with the same picture. New graphics setting Culling (launcher, `--culling off|basic|full`): Basic is the default; Full also skips hidden objects and triangles on the graphics card, which was slower than Basic on the card we tested
+
 ## [0.85.0] - 2026-12-23
 
 - New graphics setting: Bloom, on by default. Turn it off under Graphics > Quality, in the launcher or with `--bloom off` to remove the soft glow around bright areas, under water too. The image is then sharper but darker, most of all near fire (issue #1).

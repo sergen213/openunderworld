@@ -1564,6 +1564,48 @@ LEVELS.md "Streaming"), and draws them the same way:
   exterior, section 7996 vb 1) is gone; gameplay frames (l2_cliffclimb VK + GL, l3_main_bedroom) unchanged. Test
   `PortalClips.OnlyTheCurrentUnitDrawsItsExterior`.
 
+## Culling (GL + Vulkan; `graphics.culling off|basic|full`, `cull_distance`, `cull_pixels`, `--culling`, `--cull-distance`, `--cull-pixels`)
+
+`FrameOptions::culling`; the camera passes only: shadow maps cull against their own volumes and ray tracing keeps the whole
+scene. Default `basic`.
+
+- **basic**: each camera view (main, AO pre-pass, water, planar reflection, monitor view) tests mesh bounding spheres with its
+  own camera and target height (`render::culled`): frustum, `cull_distance` (0 = no limit) and `cull_pixels`, the smallest
+  projected diameter (unset: 1 with Enhanced, 0 with Original). The sphere grows by what the vertex programs add
+  (`original::vertexMotion`, `waveReach`): wind, the sum of c25 and c26.x times the mesh scale; sea waves, 2 x the sum of
+  c63; Enhanced water surfaces 5 m [I]. The reflection plane is chosen from all meshes, culled or not.
+- **full, Vulkan** (`vk/VkCull.cpp`, `shaders/cull.comp`): submeshes are cut into clusters of 64 consecutive triangles
+  (`render/Clusters.hpp`: box, sphere, normal cone). Compute passes test the clusters (frustum, cone, depth pyramid), then
+  their triangles (back faces, off screen, between pixel centres), and write the surviving indices in the original order
+  plus one `vkCmdDrawIndexedIndirect` per submesh: every draw has its own push constants and textures, so they cannot share
+  one. Only draws whose vertex program is proven to be WorldViewProject x position take part (`sm3::plainPosition` runs
+  it on the CPU); meshes moved by `updateVertices` skip the cluster bounds.
+- **Occlusion, Vulkan**: two passes in the depth pre-pass (AO or RT on). Early draws the clusters visible last frame, the
+  pyramid (farthest depth, sides rounded up to powers of two) is built from it, late retests everything and draws what
+  came into view, in the same frame. Without a pre-pass it stays off: colour drawn in two passes reorders coplanar surfaces.
+  In the pre-pass that order still picks the AO normal where surfaces coincide (at most 8 pixels of 960 x 540).
+- `OU_CULL_STAGES` (Vulkan, a sum of 1 frustum, 2 clusters, 4 triangles, 8 occlusion) replaces the setting's stages, `OU_VK_NO_CULL=1`
+  disables the GPU part, `OU_VK_PRESENT_STATS=1` prints the triangles tested and drawn.
+
+Mean frame time in ms [O], RX 7900 XTX, 1080p, Enhanced, RT full, turning camera, 300 frames, mean of two runs:
+
+| Spot | off | basic | + clusters, triangles | full (+ occlusion) |
+|---|---|---|---|---|
+| l3_main_bedroom | 2.89 | 2.86 | 2.86 | 3.07 |
+| l2_junglehub | 8.07 | 7.38 | 7.42 | 7.71 |
+| l4_ballcourt | 7.66 | 7.09 | 7.16 | 7.46 |
+| l2_cliffclimb deck | 7.68 | 7.29 | 7.26 | 7.44 |
+| l4_trailstart | 6.86 | 6.56 | 6.57 | 6.79 |
+
+`full` draws 190k of junglehub's 526k submitted triangles, but triangles are not what these frames wait for: the
+second pre-pass and the pyramid cost more than the hidden triangles did. It may pay on slower geometry hardware [I].
+
+**Light clusters**: the loops over the whole light table run only at ray hits (GI, probe volume, reflections), on or off the
+screen. So the clusters are world cells: 16 x 16 x 8 of 800 units around the camera, plus one for everywhere outside, each
+with a 64-bit mask of the lights whose sphere and cone reach it (`render/LightGrid.hpp`). The CPU rebuilds them when a light
+moves or the camera enters another cell. Same picture; 37 -> 3.9 lights per GI hit in l3_main_bedroom, 0.005-0.07 ms a
+frame. `OU_VK_NO_LIGHT_CLUSTERS=1` turns it off.
+
 ## Visual sweep (2026-10-29)
 
 Captures [O]: `ou-game` Release (HEAD 1550709 + the fixes below), 1920×1080, 120 frames, every `--chapter 0-8` start plus
@@ -1677,7 +1719,7 @@ Root causes and fixes:
 Original preset (GL path untouched; Vulkan `--preset original --rt off --water original`, ch2 frame 300) is
 byte-identical before / after. Not changed: the remaining RT cost is alpha-tested casters and traversal (l2_junglehub:
 RT off 1.9 ms scene vs 7.9 with RT); FSR upscale ~0.75 ms at 4K; post 1.4 ms under water / in l4_ballcourt and ch7;
-uploads + refits 1–2 ms with many animated meshes (no frustum culling of draws: GPU-cheap here, RT off scene ≤ 1.9 ms);
+uploads + refits 1–2 ms with many animated meshes (draws were not culled yet: see "Culling");
 ch5 / l1_seafloor streaming hitches (mean above p95). A depth-EQUAL main pass (no rays from transparent texels of
 pre-passed foliage) was measured and gave nothing.
 

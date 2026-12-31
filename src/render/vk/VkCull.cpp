@@ -286,8 +286,9 @@ void Culler::record(VkCommandBuffer cmd, Phase phase, glm::vec2 size, bool trian
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, stages_[s]);
         vkCmdDispatch(cmd, groups[s].x, groups[s].y, 1);
     }
-    barrier(cmd, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT,
-            VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT);
+    barrier(cmd, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, // the draws, and beginFrame's read of the counts
+            VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT | VK_PIPELINE_STAGE_2_HOST_BIT,
+            VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_HOST_READ_BIT);
     if (mainView && phase != Phase::Early) submitted_[frame_] = triangles_, last_[frame_] = phase;
 }
 

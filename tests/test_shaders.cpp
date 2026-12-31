@@ -948,6 +948,7 @@ TEST(OriginalShading, VertexMotionCoversWindAndWaves) {
     const render::WaterVolume sea{{-100, -100, -100}, {100, 100, 0}, {{}, {}, {}, {100, 75, -50, 25}}};
     EXPECT_FLOAT_EQ(render::original::waveReach({&sea, 1}, {150, 0, 0}, 60), 500);
     EXPECT_EQ(render::original::waveReach({&sea, 1}, {150, 0, 0}, 40), 0); // beside the volume
+}
 
 // Light clusters: no light that reaches a point (sun.glsl OU_DEFINE_LIGHT_AT's tests on the light registers) is missing
 // from the mask of the point's cell. Points in the view frustum, at the lights' own edges, behind the camera (ray hits).

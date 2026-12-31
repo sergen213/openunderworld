@@ -569,7 +569,7 @@ private:
                                "AUDIO/VISUAL > APPEARANCE)");
         culling_ = choice({{"Off (draw everything)", "off"}, {"Basic: out of view, too small", "basic"},
                            {"Full: + hidden objects and triangles", "full"}}, g.culling);
-        culling_->setToolTip("Skips what the camera cannot see: faster, same picture");
+        culling_->setToolTip("Skips what the camera cannot see: faster, same picture. Basic was the fastest on the card we tested");
         hairSimRate_ = new QComboBox;
         for (const int hz : {0, 60, 120, 240}) hairSimRate_->addItem(hz ? QString("%1 Hz").arg(hz) : QString("Preset default"), hz);
         hairSimRate_->setCurrentIndex(std::max(0, hairSimRate_->findData(g.hairSimRate)));
