@@ -57,7 +57,7 @@ target_include_directories(ou_placeholder PUBLIC src)
 # RenderCommon + the D3D9 SM3 -> GLSL translator of the Original Fidelity path (docs/formats/SHADERS.md).
 add_library(ou_render_common STATIC src/render/RenderCommon.cpp src/render/ShaderTranslate.cpp src/render/OriginalShading.cpp
   src/render/Water.cpp src/render/Ocean.cpp src/render/WaterField.cpp src/render/Fluid.cpp src/render/Cortao.cpp
-  src/render/TimeOfDay.cpp src/render/Snow.cpp)
+  src/render/TimeOfDay.cpp src/render/Snow.cpp src/render/Clusters.cpp)
 target_include_directories(ou_render_common PUBLIC src)
 # CORTAO ambient occlusion (third_party/cortao, MIT): CORTAOParameters.h for render/Cortao.cpp only.
 target_include_directories(ou_render_common PRIVATE third_party/cortao/src)
@@ -179,6 +179,19 @@ add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/snow_mask.comp.inc
                            ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/snow_mask.comp
                    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/snow_mask.comp VERBATIM)
 list(APPEND OU_VK_SPV ${OU_VK_SPV_DIR}/snow_mask.comp.inc)
+# GPU culling (VkCull.cpp): cull.comp once per STAGE, the depth pyramid from single-sampled and MSAA sources.
+foreach(v "cull_0 cull -DSTAGE=0" "cull_1 cull -DSTAGE=1" "cull_2 cull -DSTAGE=2" "cull_3 cull -DSTAGE=3" "cull_4 cull -DSTAGE=4"
+        "cull_pyramid cull_pyramid -DOU_SINGLE" "cull_pyramid_ms cull_pyramid -DOU_MSAA")
+  separate_arguments(v)
+  list(GET v 0 name)
+  list(GET v 1 file)
+  list(GET v 2 def)
+  set(src ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/${file}.comp)
+  add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/${name}.comp.inc
+                     COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num ${def} -o ${OU_VK_SPV_DIR}/${name}.comp.inc ${src}
+                     DEPENDS ${src} VERBATIM)
+  list(APPEND OU_VK_SPV ${OU_VK_SPV_DIR}/${name}.comp.inc)
+endforeach()
 # Enhanced water's animated water texture (abyssal-garden W_WATER; render/Water.hpp agWaterSource), with post.vert.
 add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/uw_water.frag.inc
                    COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -o ${OU_VK_SPV_DIR}/uw_water.frag.inc ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/uw_water.frag
@@ -308,7 +321,7 @@ add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc
                    COMMENT "glslc hair_oit_accum.frag")
 list(APPEND OU_VK_HAIR_SPV ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc)
 add_library(ou_render_vk STATIC src/render/vk/VkRenderer.cpp src/render/vk/VkFsr.cpp src/render/vk/VkHair.cpp
-            src/render/vk/VkHairRt.cpp src/render/vk/VkHairDeep.cpp ${OU_VK_SPV} ${OU_VK_HAIR_SPV})
+            src/render/vk/VkHairRt.cpp src/render/vk/VkHairDeep.cpp src/render/vk/VkCull.cpp ${OU_VK_SPV} ${OU_VK_HAIR_SPV})
 target_compile_definitions(ou_render_vk PRIVATE OU_HAS_FSR=$<BOOL:${OU_HAS_FSR}> OU_HAS_FSR4=$<BOOL:${OU_HAS_FSR4}>)
 if(OU_HAS_FSR)
   target_link_libraries(ou_render_vk PRIVATE ou_ffx)

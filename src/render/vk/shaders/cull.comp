@@ -1,0 +1,209 @@
+#version 460
+// GPU culling of the camera draws (VkCull.cpp, docs/RENDERING.md "Culling"). One dispatch per STAGE:
+//   0 test:  per cluster its bounds (frustum, normal cone, Hi-Z), then its triangles -> a mask of the survivors
+//   1 block: exclusive prefix sums of the survivors within blocks of 256 clusters
+//   2 top:   the same over the blocks (65536 clusters at most)
+//   3 emit:  the surviving triangles' indices, in the order of the draws' own index lists
+//   4 args:  one indexed indirect draw per submesh
+// Two lists: 0 = the pass's main list, 1 = the late pass's additions (clusters hidden last frame, visible now).
+#extension GL_EXT_buffer_reference : require
+#if STAGE == 0 || STAGE == 3 || STAGE == 4
+layout(local_size_x = 64) in;
+#else
+layout(local_size_x = 256) in;
+#endif
+
+struct Cluster { vec4 center /* w: radius */; vec4 extent /* w: cone cutoff */; vec3 axis; uint visible; }; // render::Cluster
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer Clusters { Cluster at[]; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Floats { float at[]; };
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Uints { uint at[]; };
+layout(buffer_reference, std430, buffer_reference_align = 8) buffer Pairs { uvec2 at[]; };
+struct Work { uvec2 mask[2]; uint early, pad; };
+layout(buffer_reference, std430, buffer_reference_align = 8) buffer Works { Work at[]; };
+struct Draw { // vkcull::Culler::GpuDraw
+    mat4 clip; // mesh space -> D3D clip space
+    vec4 eye;  // mesh space
+    Floats vertices;
+    Uints indices;
+    Clusters clusters;
+    uint firstIndex, triangles, firstCluster, clusterCount, flags, pad;
+};
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Draws { Draw at[]; };
+layout(push_constant) uniform Push {
+    Draws draws;
+    Works work;
+    Pairs scan, blocks; // blocks[256]: the totals
+    Uints args, out0, out1, stats;
+    uint drawCount, clusterCount, phase, flags;
+    vec2 size; // the view's pixels
+    uint maxDraws;
+} pc;
+layout(set = 0, binding = 0) uniform sampler2D uPyramid;
+
+const uint kGroupsX = 1024, kVertexFloats = 18;      // = VkCull.cpp
+const uint kEarly = 0, kLate = 1, kSingle = 2;        // vkcull::Phase
+const uint kBackfaces = 1, kBounds = 2, kCone = 4, kOccluder = 8; // vkcull::DrawFlags
+const uint kTriangles = 1, kPixelCentres = 2;         // view flags
+
+uvec2 offsetOf(uint cluster) {
+    return cluster < pc.clusterCount ? pc.scan.at[cluster] + pc.blocks.at[cluster >> 8] : pc.blocks.at[256];
+}
+
+#if STAGE == 0
+shared uint sMask[2];
+shared uint sAlive;
+
+// D3D clip volume, a hair wider than the rasteriser's.
+uint outside(vec4 p) {
+    const float w = p.w + abs(p.w) * 1e-5;
+    return uint(p.x < -w) | uint(p.x > w) << 1 | uint(p.y < -w) << 2 | uint(p.y > w) << 3 | uint(p.z < -abs(p.w) * 1e-5) << 4 | uint(p.z > w) << 5;
+}
+vec2 pixel(vec4 p) { return (vec2(p.x, -p.y) / p.w * 0.5 + 0.5) * pc.size; } // y down (negative-height viewport)
+
+bool clusterVisible(Draw d, Cluster c) {
+    if ((d.flags & kBounds) == 0) return true;
+    if ((d.flags & kCone) != 0) {
+        const vec3 v = c.center.xyz - d.eye.xyz;
+        if (c.extent.w < 1.0 && dot(v, c.axis) >= c.extent.w * length(v) + c.center.w) return false;
+    }
+    uint all = 63u;
+    bool front = true;
+    vec2 lo = vec2(1e30), hi = vec2(-1e30);
+    float nearest = 1.0;
+    for (int i = 0; i < 8; ++i) {
+        const vec4 p = d.clip * vec4(c.center.xyz + c.extent.xyz * vec3((i & 1) * 2 - 1, (i & 2) - 1, (i >> 1 & 2) - 1), 1.0);
+        all &= outside(p);
+        if (p.w < 1e-2 || p.z < 0.0) front = false;
+        else lo = min(lo, pixel(p)), hi = max(hi, pixel(p)), nearest = min(nearest, p.z / p.w);
+    }
+    if (all != 0) return false;
+    if (pc.phase != kLate || !front) return true;
+    // Hidden when the box's nearest depth lies behind everything drawn over its rectangle, grown by a pixel: the level
+    // whose texels span the rectangle needs at most 2 x 2 of them (level n covers 2^(n + 1) pixels).
+    const ivec2 a = ivec2(clamp(floor(lo) - 1.0, vec2(0), pc.size - 1.0)), b = ivec2(clamp(floor(hi) + 1.0, vec2(0), pc.size - 1.0));
+    const int span = max(b.x - a.x, b.y - a.y);
+    const int level = clamp(findMSB(max(span, 1)), 0, textureQueryLevels(uPyramid) - 1);
+    const ivec2 s = a >> (level + 1), e = b >> (level + 1);
+    float farthest = 0.0;
+    for (int y = s.y; y <= e.y; ++y)
+        for (int x = s.x; x <= e.x; ++x) farthest = max(farthest, texelFetch(uPyramid, ivec2(x, y), level).r);
+    return nearest <= farthest + 2e-7; // a few steps of the depth format near 1
+}
+
+vec4 corner(Draw d, uint i) {
+    const uint v = d.indices.at[d.firstIndex + i] * kVertexFloats;
+    return d.clip * vec4(d.vertices.at[v], d.vertices.at[v + 1], d.vertices.at[v + 2], 1.0);
+}
+
+bool triangleVisible(Draw d, uint t) {
+    const vec4 a = corner(d, t * 3), b = corner(d, t * 3 + 1), c = corner(d, t * 3 + 2);
+    if ((outside(a) & outside(b) & outside(c)) != 0) return false;
+    if (min(a.w, min(b.w, c.w)) < 1e-2) return true; // crosses the eye plane: the clipper's
+    const vec2 p = pixel(a), q = pixel(b), r = pixel(c), lo = min(p, min(q, r)), hi = max(p, max(q, r));
+    // The rasteriser snaps corners to 1/256 pixel; far off screen their float error outgrows that.
+    const float snap = 1.0 / 128.0 + 1e-6 * max(max(abs(lo.x), abs(lo.y)), max(abs(hi.x), abs(hi.y)));
+    if ((pc.flags & kPixelCentres) != 0 && any(equal(floor(lo - snap - 0.5), floor(hi + snap - 0.5)))) return false;
+    if ((d.flags & kBackfaces) == 0) return true;
+    const vec2 u = q - p, v = r - p;
+    return u.x * v.y - u.y * v.x < 2.0 * snap * (abs(u.x) + abs(u.y) + abs(v.x) + abs(v.y) + snap); // front: < 0 with y down
+}
+
+void main() {
+    const uint id = gl_WorkGroupID.y * kGroupsX + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+    if (id >= pc.clusterCount) return;
+    uint lo = 0, hi = pc.drawCount - 1;
+    while (lo < hi) { // the last draw starting at or before the cluster
+        const uint mid = (lo + hi + 1) / 2;
+        if (pc.draws.at[mid].firstCluster <= id) lo = mid; else hi = mid - 1;
+    }
+    Draw d = pc.draws.at[lo];
+    const uint k = id - d.firstCluster;
+    if (i == 0) {
+        sMask[0] = sMask[1] = 0;
+        const Cluster c = d.clusters.at[k];
+        const bool drawn = pc.phase != kEarly || ((d.flags & kOccluder) != 0 && c.visible != 0);
+        sAlive = uint(drawn && clusterVisible(d, c));
+    }
+    barrier();
+    if (sAlive != 0 && i < d.triangles - k * 64 && ((pc.flags & kTriangles) == 0 || triangleVisible(d, k * 64 + i)))
+        atomicOr(sMask[i >> 5], 1u << (i & 31));
+    barrier();
+    if (i != 0) return;
+    const uvec2 mask = uvec2(sMask[0], sMask[1]);
+    pc.work.at[id].mask[0] = mask;
+    if (pc.phase == kLate) {
+        d.clusters.at[k].visible = sAlive;
+        pc.work.at[id].mask[1] = (d.flags & kOccluder) == 0 || pc.work.at[id].early != 0 ? uvec2(0) : mask;
+    } else {
+        pc.work.at[id].mask[1] = uvec2(0);
+        pc.work.at[id].early = sAlive;
+    }
+}
+#elif STAGE == 1 || STAGE == 2
+shared uvec2 sSum[256];
+
+void main() {
+    const uint i = gl_LocalInvocationIndex, block = gl_WorkGroupID.x;
+#if STAGE == 1
+    const uint id = block * 256 + i;
+    uvec2 own = uvec2(0);
+    if (id < pc.clusterCount) {
+        const Work w = pc.work.at[id];
+        own = uvec2(bitCount(w.mask[0].x) + bitCount(w.mask[0].y), bitCount(w.mask[1].x) + bitCount(w.mask[1].y));
+    }
+#else
+    const uvec2 own = i * 256 < pc.clusterCount ? pc.blocks.at[i] : uvec2(0);
+#endif
+    sSum[i] = own;
+    barrier();
+    for (uint step = 1; step < 256; step <<= 1) {
+        if ((i & step) != 0) sSum[i] += sSum[(i & ~(2 * step - 1)) + step - 1]; // the source has the bit clear: not written now
+        barrier();
+    }
+#if STAGE == 1
+    if (id < pc.clusterCount) pc.scan.at[id] = sSum[i] - own;
+    if (i == 255) pc.blocks.at[block] = sSum[255];
+#else
+    pc.blocks.at[i] = sSum[i] - own;
+    if (i == 255) {
+        pc.blocks.at[256] = sSum[255];
+        pc.stats.at[pc.phase * 2] = sSum[255].x, pc.stats.at[pc.phase * 2 + 1] = sSum[255].y;
+    }
+#endif
+}
+#elif STAGE == 3
+uint below(uvec2 mask, uint i) {
+    return i < 32 ? bitCount(mask.x & ((1u << i) - 1)) : bitCount(mask.x) + bitCount(mask.y & ((1u << (i - 32)) - 1));
+}
+
+void main() {
+    const uint id = gl_WorkGroupID.y * kGroupsX + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+    if (id >= pc.clusterCount) return;
+    const Work w = pc.work.at[id];
+    const bvec2 on = bvec2((w.mask[0][i >> 5] >> (i & 31) & 1) != 0, (w.mask[1][i >> 5] >> (i & 31) & 1) != 0);
+    if (!any(on)) return;
+    uint lo = 0, hi = pc.drawCount - 1;
+    while (lo < hi) {
+        const uint mid = (lo + hi + 1) / 2;
+        if (pc.draws.at[mid].firstCluster <= id) lo = mid; else hi = mid - 1;
+    }
+    const uint from = pc.draws.at[lo].firstIndex + ((id - pc.draws.at[lo].firstCluster) * 64 + i) * 3;
+    Uints source = pc.draws.at[lo].indices;
+    const uvec3 t = uvec3(source.at[from], source.at[from + 1], source.at[from + 2]);
+    const uvec2 to = (offsetOf(id) + uvec2(below(w.mask[0], i), below(w.mask[1], i))) * 3;
+    if (on.x) pc.out0.at[to.x] = t.x, pc.out0.at[to.x + 1] = t.y, pc.out0.at[to.x + 2] = t.z;
+    if (on.y) pc.out1.at[to.y] = t.x, pc.out1.at[to.y + 1] = t.y, pc.out1.at[to.y + 2] = t.z;
+}
+#else
+void main() {
+    const uint d = gl_GlobalInvocationID.x;
+    if (d >= pc.drawCount) return;
+    const uint c = pc.draws.at[d].firstCluster;
+    const uvec2 first = offsetOf(c), count = offsetOf(c + pc.draws.at[d].clusterCount) - first;
+    for (uint list = 0; list < 2; ++list) { // VkDrawIndexedIndirectCommand
+        const uint o = (list * pc.maxDraws + d) * 5;
+        pc.args.at[o] = count[list] * 3, pc.args.at[o + 1] = min(count[list], 1), pc.args.at[o + 2] = first[list] * 3;
+        pc.args.at[o + 3] = 0, pc.args.at[o + 4] = 0;
+    }
+}
+#endif

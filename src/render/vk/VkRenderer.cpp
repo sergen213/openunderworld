@@ -2,6 +2,7 @@
 // device-memory allocator (no VMA), staging uploads, SPIR-V embedded at build time (glslc).
 // Entry points come straight from the linked loader (libvulkan); extension functions via
 // vkGetInstanceProcAddr. Output is meant to match the GL backend pixel-for-pixel modulo rasterisation.
+#include "render/Clusters.hpp"
 #include "render/Cortao.hpp"
 #include "render/Fluid.hpp"
 #include "render/Ocean.hpp"
@@ -12,6 +13,7 @@
 #include "render/TimeOfDay.hpp"
 #include "render/Snow.hpp"
 #include "render/vk/AntiLag.hpp"
+#include "render/vk/VkCull.hpp"
 #include "render/vk/VkFsr.hpp"
 #include "render/vk/VkHair.hpp"
 #include "render/vk/VkHairDeep.hpp"
@@ -497,6 +499,9 @@ struct GpuMesh {
     Buffer detailIndices;         // render::detailCasterIndices (RT sun-shadow rays only), `detailCount` indices
     std::vector<uint32_t> detail; // their upload source
     uint32_t detailCount = 0;
+    Buffer clusters; // GPU culling: every submesh's render::Cluster list (empty without the culler)
+    std::vector<Cluster> clusterData; // their upload source
+    std::vector<uint32_t> clusterFirst; // per submesh
     // FSR motion vectors of meshes moved by updateVertices: the previous drawn frame's vertices (GPU copy at the start
     // of the frame) and the frame counter of the last update; the staging slot of a pending updateVertices.
     Buffer prevVertices;
@@ -647,6 +652,7 @@ public:
             createDevice();
             createPipelines();
             createStaticResources();
+            if (cullSupported_) cull_.init(gpu_, device_, pipelineCache_);
             hair_.init({gpu_, device_, pipelineCache_, rtStatus_.supported, queue_, queueFamily_}, hairReason_);
             // HairRt: deep hair shadow (placeholder maps in every shadow set) and the hair BLAS.
             hairDeep_.init(gpu_, device_, pipelineCache_, queue_, queueFamily_, shadowFormat_);
@@ -921,6 +927,7 @@ public:
             fenceNs_ += (std::chrono::steady_clock::now() - start).count();
         }
         retire(false);
+        if (cull_.ready()) cull_.beginFrame(frameIndex_);
         hair_.beginFrame(options.hair, frameIndex_); // nullptr (original hair): every hair_ call below records nothing
         // HairRt: this frame's deep hair shadow fit and its shadow set bindings (before anything binds the set).
         hairDeep_.beginFrame(options.hair, hair_.active(), frameIndex_, sunToward(environment_), options.shadows || options.rt != RayTracing::Off,
@@ -1205,12 +1212,18 @@ public:
 
         VkPipeline bound = VK_NULL_HANDLE;
         uint32_t boundMesh = UINT32_MAX;
-        auto bindMesh = [&](uint32_t mesh) {
-            if (mesh == boundMesh) return;
+        VkBuffer boundIndices = VK_NULL_HANDLE;
+        int cullList = 0; // the culler's list the passes draw from: 1 = the late pass's additions
+        auto bindMesh = [&](const DrawRef& d) {
             const VkDeviceSize zero = 0;
-            vkCmdBindVertexBuffers(cmd, 0, 1, &meshes_[mesh].vertices.buffer, &zero);
-            vkCmdBindIndexBuffer(cmd, meshes_[mesh].indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-            boundMesh = mesh;
+            if (d.mesh != boundMesh) vkCmdBindVertexBuffers(cmd, 0, 1, &meshes_[boundMesh = d.mesh].vertices.buffer, &zero);
+            const VkBuffer indices = d.cull == vkcull::kNone ? meshes_[d.mesh].indices.buffer : cull_.indexBuffer(cullList);
+            if (indices != boundIndices) vkCmdBindIndexBuffer(cmd, boundIndices = indices, 0, VK_INDEX_TYPE_UINT32);
+        };
+        auto drawTriangles = [&](const DrawRef& d) {
+            const scene::SubMesh& s = meshes_[d.mesh].submeshes[d.sub];
+            if (d.cull == vkcull::kNone) vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
+            else cull_.draw(cmd, d.cull, cullList);
         };
         int scissorClip = -1; // the portal clip set as the scissor (-1: the whole target)
         bool portalClips = true; // off in the reflection pass (the clips are the camera's)
@@ -1297,7 +1310,7 @@ public:
         };
         auto opacityOf = [&](uint32_t mesh) { return mesh < opacity_.size() ? opacity_[mesh] : 1.0f; };
         // A hair draw bound its own pipeline / sets / buffers (vkhair::HairRenderer): the next scene draw binds again.
-        auto hairRebind = [&] { bound = VK_NULL_HANDLE, boundMesh = UINT32_MAX, layout = Bound::None; };
+        auto hairRebind = [&] { bound = VK_NULL_HANDLE, boundMesh = UINT32_MAX, boundIndices = VK_NULL_HANDLE, layout = Bound::None; };
         // With a depth pre-pass the opaque pipelines set their depth writes per draw (createPipeline): off for the pre-passed
         // draws of the main pass, on where nothing pre-passed them (planar reflection, screen readers).
         bool opaqueWrites = true;
@@ -1308,15 +1321,16 @@ public:
         };
         // A submesh's draw with its cull mode; two-sided blended ones as a back-face then a front-face draw (drawSidesApart).
         // `both`: a one-sided submesh from behind too (glass with RT reflections: a pane mirrors the room it closes).
-        auto drawSides = [&](const scene::SubMesh& s, float op, bool both = false) {
+        auto drawSides = [&](const DrawRef& d, float op, bool both = false) {
+            const scene::SubMesh& s = meshes_[d.mesh].submeshes[d.sub];
             if (both || drawSidesApart(s, op, options.cullBackFaces)) {
                 vkCmdSetCullMode(cmd, VK_CULL_MODE_FRONT_BIT);
-                vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
+                drawTriangles(d);
                 vkCmdSetCullMode(cmd, VK_CULL_MODE_BACK_BIT);
             } else {
                 vkCmdSetCullMode(cmd, options.cullBackFaces && !s.doubleSided ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
             }
-            vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
+            drawTriangles(d);
         };
         auto drawOriginal = [&](const DrawRef& d, const OrigDraw& od, VkPipeline p, bool prepassDraw = false) {
             if (p != bound) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = p);
@@ -1346,18 +1360,62 @@ public:
             if (const auto& r = od.monitor ? monitorView : reflection; r && od.reflection) std::memcpy(ob.inst, r->rows, sizeof ob.inst);
             if (monitorView && od.monitor && options.monitorView.mode == MonitorView::Mode::Mirror) original::fillMirror(ob, options.monitorView);
             vkCmdPushConstants(cmd, origLayout_, kPushStages, 0, sizeof ob, &ob);
-            bindMesh(d.mesh);
+            bindMesh(d);
             clipTo(d.mesh);
             depthWrites(s, opacityOf(d.mesh), prepassDraw);
             // A character's blended parts (hair cards, lashes: no depth write in tru.exe, whose translucent pass comes
             // last) write depth where later passes read it: the Enhanced water drew the sea over Lara's ponytail and the
             // atmosphere hazed it as the sky behind (030_med_yacht frame 251). Their alpha test keeps the empty texels out.
             if (needDepth && m.character && s.blend == scene::Blend::Alpha && opacityOf(d.mesh) >= 1) vkCmdSetDepthWriteEnable(cmd, VK_TRUE);
-            drawSides(s, opacityOf(d.mesh), od.glass && rtOn && options.rtReflections);
+            drawSides(d, opacityOf(d.mesh), od.glass && rtOn && options.rtReflections);
         };
         auto origDraw = [&](const DrawRef& d) -> const OrigDraw* {
             const OrigDraw* od = originals ? &origDraws_[d.mesh][d.sub] : nullptr;
             return od && od->program >= 0 ? od : nullptr;
+        };
+        // FrameOptions::culling for one view: what its sphere test leaves of order_, each draw with its slot in the GPU
+        // culler. The backdrop stays whole (it follows the camera), as do draws whose program moves its vertices.
+        // OU_CULL_STAGES (measurements): 1 frustum + 2 clusters + 4 triangles + 8 occlusion instead of the setting's.
+        static const char* const cullStages = std::getenv("OU_CULL_STAGES");
+        Culling culling = options.culling;
+        if (cullStages) {
+            const int s = std::atoi(cullStages);
+            culling.frustum = s & 1, culling.clusters = s & 2, culling.triangles = s & 4, culling.occlusion = s & 8;
+        }
+        const bool gpuCull = culling.clusters && cull_.ready(), occlude = gpuCull && culling.occlusion;
+        viewCulled_.assign(meshes_.size(), 0);
+        auto cullDraws = [&](const Camera& c, VkExtent2D size, std::vector<DrawRef>& out, bool mainView) {
+            const CullView v = cullView(original::viewProjD3D(c, aspect), c, float(size.height));
+            out.clear();
+            if (gpuCull) cull_.beginView();
+            uint32_t mesh = UINT32_MAX;
+            bool hidden = false, mirrored = false;
+            glm::mat4 clip{1};
+            glm::vec3 eye{0};
+            for (DrawRef d : order_) {
+                const GpuMesh& m = meshes_[d.mesh];
+                const scene::SubMesh& s = m.submeshes[d.sub];
+                const OrigDraw* od = origDraw(d);
+                if (!s.exterior && (!od || origPrograms_[size_t(od->program)].plainPosition) && !(enhancedWater && waterDraw(d.mesh, d.sub))) {
+                    if (d.mesh != mesh) {
+                        mesh = d.mesh, hidden = culled(culling, v, m.center, m.radius, false);
+                        if (mainView) viewCulled_[mesh] = hidden;
+                        if (gpuCull && !hidden)
+                            clip = v.viewProjD3D * m.model, eye = glm::vec3(glm::inverse(m.model) * glm::vec4(v.eye, 1)),
+                            mirrored = glm::determinant(glm::mat3(m.model)) <= 0;
+                    }
+                    if (hidden) continue;
+                    if (gpuCull && m.clusters.buffer) {
+                        const bool opaque = drawBlend(s, opacityOf(d.mesh)) == scene::Blend::Opaque, back = opaque && options.cullBackFaces && !s.doubleSided;
+                        d.cull = cull_.add({clip, eye, address(m.vertices.buffer), address(m.indices.buffer),
+                                            address(m.clusters.buffer) + m.clusterFirst[d.sub] * sizeof(Cluster), s.firstIndex, s.indexCount,
+                                            (back ? vkcull::kBackfaces : 0u) | (m.dirty ? 0u : vkcull::kBounds) |
+                                                (back && mainView && !m.dirty && !mirrored ? vkcull::kCone : 0u) |
+                                                (opaque && !(od && od->screen) ? vkcull::kOccluder : 0u)});
+                    }
+                }
+                out.push_back(d);
+            }
         };
         // Time of day backdrop (Sky::backdropPass, shaders/sky.*): `modes` bit 0 = the tint (the frame so far x the tint)
         // after the opaque exterior (or first without one), bit 1 = the stars and the moon, added under the star coverage
@@ -1402,6 +1460,8 @@ public:
             original::fillPssm(fb, pssm, camera);
             irradiance_.fill(fb, options.sky ? options.sky->probes : nullptr);
             std::memcpy((monitorPass ? monFrameUbo_ : reflFrameUbo_)[frameIndex_].mapped, &fb, sizeof fb);
+            cullDraws(refl.camera, size, mirrorOrder_, false);
+            cull_.record(cmd, vkcull::Phase::Single, {float(size.width), float(size.height)}, culling.triangles, samples_, false);
             std::vector<VkImageMemoryBarrier2> rb = {
                 imageBarrier(target.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                              VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, kColorOut,
@@ -1442,11 +1502,11 @@ public:
             rp.viewProj = zRemap * refl.camera.projection(aspect) * refl.camera.view();
             rp.rt = 0;
             // Exterior terrain first, then a depth clear, as in the main pass (SubMesh::exterior).
-            const size_t exterior = exteriorCount(meshes_, std::span<const DrawRef>(order_));
-            const size_t skyAt = exteriorBlendStart(meshes_, std::span<const DrawRef>(order_), exterior, opacityOf);
+            const size_t exterior = exteriorCount(meshes_, std::span<const DrawRef>(mirrorOrder_));
+            const size_t skyAt = exteriorBlendStart(meshes_, std::span<const DrawRef>(mirrorOrder_), exterior, opacityOf);
             if (!exterior) drawSky(refl.camera, size, 3, false);
-            for (const DrawRef& d : order_) {
-                const size_t i = size_t(&d - order_.data());
+            for (const DrawRef& d : mirrorOrder_) {
+                const size_t i = size_t(&d - mirrorOrder_.data());
                 if (exterior && i == skyAt && skyAt < exterior) drawSky(refl.camera, size, 1, true);
                 if (exterior && i == exterior) {
                     VkClearAttachment clear{VK_IMAGE_ASPECT_DEPTH_BIT};
@@ -1467,7 +1527,7 @@ public:
                 useGeneric();
                 const VkPipeline p = scenePipelines_[size_t(blend)];
                 if (p != bound) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = p);
-                bindMesh(d.mesh);
+                bindMesh(d);
                 rp.model = m.model;
                 rp.alphaRef = s.alphaRef / 255.0f;
                 rp.opacity = s.blend == scene::Blend::Opaque ? -opacityOf(d.mesh) : opacityOf(d.mesh);
@@ -1475,7 +1535,7 @@ public:
                 depthWrites(s, opacityOf(d.mesh), false);
                 const VkDescriptorSet set = textureSet(s.textureId);
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
-                drawSides(s, opacityOf(d.mesh));
+                drawSides(d, opacityOf(d.mesh));
             }
             if (hair_.drawMain(cmd, {rp.viewProj, refl.camera.position, {float(size.width), float(size.height)}, shadowSets_[frameIndex_], hairLit ? &hairLight[0].x : nullptr})) // HairLook hook: light
                 hairRebind(); // else hair vanishes from mirrors
@@ -1494,12 +1554,28 @@ public:
             reflectionPass(*(reflection = original::reflection(camera, aspect, planeZ, false)), false);
         if (monitor) reflectionPass(*(monitorView = original::monitorReflection(camera, aspect, options.monitorView, false)), true);
         gpuMark(cmd, 4);
+        const glm::vec2 viewSize(extent_.width, extent_.height);
+        cullDraws(camera, extent_, viewOrder_, true);
+        cull_.record(cmd, occlude ? vkcull::Phase::Early : vkcull::Phase::Single, viewSize, culling.triangles, samples_, true);
+        // Between the early pass, whose depth it reads, and the late one.
+        auto occlusionPass = [&] {
+            constexpr VkImageLayout kDraw = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, kRead = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+            const VkImageMemoryBarrier2 read = imageBarrier(depth_.image, kDraw, kRead, kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                                                            VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+            barriers(cmd, {&read, 1});
+            cull_.recordPyramid(cmd);
+            cull_.record(cmd, vkcull::Phase::Late, viewSize, culling.triangles, samples_, true);
+            const VkImageMemoryBarrier2 back = imageBarrier(
+                depth_.image, kRead, kDraw, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, kDepthStages,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+            barriers(cmd, {&back, 1});
+        };
         // Depth pre-pass (RT shadows / AO / GI, screen-space AO; prepassPipelines_): the exterior draws first with depth
         // writes, then the pre-pass renders the inside's opaque depth + normals in a pass of its own (prepassNormal_), the
         // AO / GI passes read them, and the draws load the targets and test against the depth. No resolves before the last.
         VkRenderingAttachmentInfo color1 = color, depth1 = depth;
         VkRenderingInfo ri1 = ri;
-        if (prepassPipelines_) {
+        if (prepassPipelines_ || occlude) { // the early pass's targets are loaded again
             color1.resolveMode = depth1.resolveMode = VK_RESOLVE_MODE_NONE;
             color1.resolveImageView = depth1.resolveImageView = VK_NULL_HANDLE;
             color1.storeOp = depth1.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1538,7 +1614,7 @@ public:
             useGeneric();
             const VkPipeline p = scenePipelines_[size_t(blend)];
             if (p != bound) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = p);
-            bindMesh(d.mesh);
+            bindMesh(d);
             clipTo(d.mesh);
             push.model = m.model;
             push.alphaRef = s.alphaRef / 255.0f;
@@ -1548,7 +1624,7 @@ public:
             depthWrites(s, op, false);
             const VkDescriptorSet set = textureSet(s.textureId);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
-            drawSides(s, op);
+            drawSides(d, op);
         };
         // Depth pre-pass over the leading opaque submeshes of `refs` (opaque ones come first in each drawOrder group):
         // depth + the normal target (prepass.frag, the translated programs' OU_PREPASS variant).
@@ -1556,6 +1632,7 @@ public:
             for (const DrawRef& d : refs) {
                 const scene::SubMesh& s = meshes_[d.mesh].submeshes[d.sub];
                 if (drawBlend(s, opacityOf(d.mesh)) != scene::Blend::Opaque) break;
+                if (cullList == 1 && d.cull == vkcull::kNone) continue; // drawn whole by the early pass
                 if (enhancedWater && waterDraw(d.mesh, d.sub)) continue;
                 // Translated programs pre-pass with their own (invariant) VS and the pre-pass PS (alpha test, normal out).
                 if (const OrigDraw* od = origDraw(d)) {
@@ -1565,7 +1642,7 @@ public:
                 }
                 useGeneric(); // prepass.frag reads OuShadow (eye)
                 if (prepassPipeline_ != bound) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = prepassPipeline_);
-                bindMesh(d.mesh);
+                bindMesh(d);
                 clipTo(d.mesh);
                 push.model = meshes_[d.mesh].model;
                 push.alphaRef = s.alphaRef / 255.0f;
@@ -1573,15 +1650,15 @@ public:
                 vkCmdSetCullMode(cmd, options.cullBackFaces && !s.doubleSided ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
                 const VkDescriptorSet set = textureSet(s.textureId);
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
-                vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
+                drawTriangles(d);
             }
         };
         // Exterior terrain first, then a depth clear: it stays behind everything (tru.exe's far depth range, SubMesh::exterior).
         // Not pre-passed: its opaque draws write depth themselves (and get no AO: the clear removes it from the pre-pass).
-        const size_t exterior = exteriorCount(meshes_, std::span<const DrawRef>(order_));
-        const std::span<const DrawRef> outside(order_.data(), exterior), inside(order_.data() + exterior, order_.size() - exterior);
+        const size_t exterior = exteriorCount(meshes_, std::span<const DrawRef>(viewOrder_));
+        const std::span<const DrawRef> outside(viewOrder_.data(), exterior), inside(viewOrder_.data() + exterior, viewOrder_.size() - exterior);
         // The backdrop tint after the opaque exterior, its stars after the blended exterior (dome cards cover them).
-        const size_t skyAt = exteriorBlendStart(meshes_, std::span<const DrawRef>(order_), exterior, opacityOf);
+        const size_t skyAt = exteriorBlendStart(meshes_, std::span<const DrawRef>(viewOrder_), exterior, opacityOf);
         if (exterior) {
             for (size_t i = 0; i < exterior; ++i) {
                 if (i == skyAt) drawSky(camera, extent_, 1, true);
@@ -1618,6 +1695,17 @@ public:
             vkCmdSetScissor(cmd, 0, 1, &scissor);
             scissorClip = -1;
             prepass(inside);
+            if (occlude) {
+                vkCmdEndRendering(cmd);
+                occlusionPass();
+                pn.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+                vkCmdBeginRendering(cmd, &pri);
+                vkCmdSetViewport(cmd, 0, 1, &flipped);
+                vkCmdSetScissor(cmd, 0, 1, &scissor);
+                scissorClip = -1, cullList = 1;
+                prepass(inside);
+                cullList = 0; // now everything visible, in draw order
+            }
             if (hair_.drawPrepass(cmd, {push.viewProj, camera.position, {float(extent_.width), float(extent_.height)}})) hairRebind();
             vkCmdEndRendering(cmd);
             if (indirect) {
@@ -1648,7 +1736,27 @@ public:
                 hairRebind(), scissorClip = -1; // HairOit hook: the scissor is the whole target again
             hairMark(cmd, vkhair::HairRenderer::kDraw, 1);
         };
-        for (const DrawRef& d : inside) {
+        std::span<const DrawRef> rest = inside;
+        if (occlude && !prepassPipelines_) { // no pre-pass: the opaque draws themselves are the early and the late pass
+            size_t opaque = 0;
+            for (; opaque < inside.size(); ++opaque) {
+                const DrawRef& d = inside[opaque];
+                if (drawBlend(meshes_[d.mesh].submeshes[d.sub], opacityOf(d.mesh)) != scene::Blend::Opaque) break;
+                drawMain(d);
+            }
+            vkCmdEndRendering(cmd);
+            occlusionPass();
+            color.loadOp = depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+            vkCmdBeginRendering(cmd, &ri);
+            vkCmdSetViewport(cmd, 0, 1, &flipped);
+            vkCmdSetScissor(cmd, 0, 1, &scissor);
+            scissorClip = -1, cullList = 1;
+            for (const DrawRef& d : inside.first(opaque))
+                if (const OrigDraw* od = origDraw(d); d.cull != vkcull::kNone && !(od && od->screen)) drawMain(d);
+            cullList = 0;
+            rest = inside.subspan(opaque);
+        }
+        for (const DrawRef& d : rest) {
             if (!hairDrawn && drawBlend(meshes_[d.mesh].submeshes[d.sub], opacityOf(d.mesh)) != scene::Blend::Opaque) drawHair();
             drawMain(d);
         }
@@ -1711,7 +1819,7 @@ public:
                 if (!(m.water || sea_[mi]) || clippedAway(mi)) continue;
                 const VkPipeline want = tessellated && waterfield::touches(options, m.center, m.radius) ? tessellated : flat;
                 if (want != bound) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = want);
-                bindMesh(mi);
+                bindMesh({mi, 0});
                 clipTo(mi);
                 const glm::mat4 wp[2] = {m.model, waterWaves(m.center, m.radius, options.waterVolumes)};
                 const glm::vec4 rest(m.waterRestZ, 0.0f, 0.0f, 0.0f);
@@ -2304,6 +2412,7 @@ public:
             hairDeep_.shutdown(); // HairRt
             hairRt_.shutdown();
             hair_.shutdown();
+            cull_.shutdown();
             destroyFsr();
             for (VkPipeline p : {textPipeline_, shadowPipeline_, pssmPipeline_, postPipeline_,
                                  shaftMarchPipeline_, shaftBlurPipeline_, uwResolvePipeline_, uwBloomPipeline_, uwBloomUpPipeline_,
@@ -2355,6 +2464,7 @@ private:
         std::string vsGlsl, psGlsl;                // translated shaders
         std::array<std::vector<uint32_t>, 4> ps;   // per OrigVariant (compiled at upload; rays only with RT support)
         uint8_t attributes = 0;                    // vertex attribute locations the VS reads
+        bool plainPosition = false;                // sm3::Glsl::plainPosition
         std::array<std::array<VkPipeline, 4>, 4> pipelines{}; // created on first use
         uint64_t vsHash = 0, psHash = 0;           // original::Program::vs / ps: identity across uploads (origStash_)
     };
@@ -2495,6 +2605,7 @@ private:
         for (size_t i = 0; i < n; ++i) {
             OrigProgram& o = origPrograms_[i];
             o.attributes = prep.programs[i].vsGlsl.attributes;
+            o.plainPosition = prep.programs[i].vsGlsl.plainPosition;
             o.vsGlsl = prep.programs[i].vsGlsl.source, o.psGlsl = prep.programs[i].psGlsl.source;
             o.vsHash = prep.programs[i].vs, o.psHash = prep.programs[i].ps;
             if (o.vs.empty()) {
@@ -4044,6 +4155,13 @@ private:
             f12.bufferDeviceAddress = f12.runtimeDescriptorArray = f12.descriptorBindingPartiallyBound =
                 f12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
         }
+        { // GPU culling reads meshes by address (bufferDeviceAddress: required in 1.3, but only for the asking)
+            VkPhysicalDeviceVulkan12Features has{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+            VkPhysicalDeviceFeatures2 q{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &has};
+            vkGetPhysicalDeviceFeatures2(gpu_, &q);
+            cullSupported_ = has.bufferDeviceAddress && !std::getenv("OU_VK_NO_CULL");
+            if (cullSupported_) f12.bufferDeviceAddress = VK_TRUE;
+        }
 
         VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES, &f12};
         f13.dynamicRendering = VK_TRUE;
@@ -4751,7 +4869,7 @@ private:
         vkCmdSetDepthBias(cmd, exterior ? 0.0f : -64.0f, 0.0f, exterior ? 0.0f : -1.0f);
     }
     void drawFsrMesh(VkCommandBuffer cmd, const FsrMeshView& v, uint32_t mi, const scene::SubMesh& s, glm::vec4 params) {
-        if (clippedAway(mi)) return;
+        if (clippedAway(mi) || (viewCulled_[mi] && !s.exterior)) return;
         const GpuMesh& m = meshes_[mi];
         const VkRect2D clip = clipScissor(mi);
         vkCmdSetScissor(cmd, 0, 1, &clip);
@@ -6577,7 +6695,7 @@ private:
     std::shared_ptr<Generation> newGeneration(VkDeviceSize blockSize, size_t textures) {
         auto g = std::make_shared<Generation>();
         g->device = device_;
-        g->memory.init(device_, gpu_, blockSize, rtStatus_.supported);
+        g->memory.init(device_, gpu_, blockSize, rtStatus_.supported || cullSupported_);
         VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, uint32_t(std::max<size_t>(1, textures))};
         VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, ps.descriptorCount, 1, &ps};
         VK_CHECK(vkCreateDescriptorPool(device_, &pci, nullptr, &g->pool));
@@ -6646,7 +6764,8 @@ private:
         const VkDeviceSize vb = m.vertices.size() * sizeof(scene::Vertex), ib = m.indices.size() * sizeof(uint32_t);
         const VkBufferUsageFlags rtInput = rtStatus_.supported ? VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
                                                                      VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
-                                                               : 0;
+                                           : cullSupported_ ? VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
+                                                            : 0;
         g.vertices = createBuffer(gen->memory, vb, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                                                        VK_BUFFER_USAGE_TRANSFER_SRC_BIT | rtInput,
                                   VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
@@ -6654,6 +6773,18 @@ private:
                                  VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         batch.buffers.push_back({g.vertices.buffer, {m.vertices.data(), vb, 0, 0}});
         batch.buffers.push_back({g.indices.buffer, {m.indices.data(), ib, 0, 0}});
+        if (cullSupported_) {
+            for (const auto& s : g.submeshes) {
+                g.clusterFirst.push_back(uint32_t(g.clusterData.size()));
+                buildClusters(m.vertices, std::span(m.indices).subspan(s.firstIndex, s.indexCount), g.clusterData);
+            }
+            if (const VkDeviceSize bytes = g.clusterData.size() * sizeof(Cluster)) {
+                g.clusters = createBuffer(gen->memory, bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                                                                  VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                                          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+                batch.buffers.push_back({g.clusters.buffer, {g.clusterData.data(), bytes, 0, 0}});
+            }
+        }
         // RT detail casters (render::detailCasterIndices; OU_RT_DETAIL=0: the original caster set only). Not of water.
         static const bool rtDetail = !std::getenv("OU_RT_DETAIL") || std::atoi(std::getenv("OU_RT_DETAIL")) != 0;
         if (rtStatus_.supported && rtDetail && !g.water) g.detail = detailCasterIndices(m);
@@ -6755,8 +6886,8 @@ private:
         });
     }
     void buryMesh(GpuMesh& g) {
-        bury([this, v = g.vertices, i = g.indices, di = g.detailIndices, prev = g.prevVertices, b = std::move(g.blases), gen = std::move(g.gen)] {
-            for (const Buffer& x : {v, i, di, prev}) vkDestroyBuffer(device_, x.buffer, nullptr);
+        bury([this, v = g.vertices, i = g.indices, di = g.detailIndices, c = g.clusters, prev = g.prevVertices, b = std::move(g.blases), gen = std::move(g.gen)] {
+            for (const Buffer& x : {v, i, di, c, prev}) vkDestroyBuffer(device_, x.buffer, nullptr);
             destroyBlases(b);
         });
     }
@@ -6980,8 +7111,9 @@ private:
         swapMemory_.init(device_, gpu_, 0);
         depth_ = createImage(swapMemory_, depthFormat_, extent_.width, extent_.height, 1,
                              VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                                 (fsrActiveRequest() || prepassPipelines_ ? VK_IMAGE_USAGE_SAMPLED_BIT : 0), // + pre-pass readers
+                                 (fsrActiveRequest() || prepassPipelines_ || cullSupported_ ? VK_IMAGE_USAGE_SAMPLED_BIT : 0), // + pre-pass readers
                              VK_IMAGE_ASPECT_DEPTH_BIT, samples_);
+        if (cull_.ready()) cull_.setTarget(depth_.view, extent_, samples_);
         sceneColor_ = createImage(swapMemory_, sceneFormat_, extent_.width, extent_.height, 1,
                                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                                       VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
@@ -7470,6 +7602,10 @@ private:
     // ... and the screen-space AO passes' (queries kGpuMarks + kFluidMarks + 0..1: around recordCortao).
     static constexpr uint32_t kAoMarks = 2, kAoQuery = kGpuMarks + kFluidMarks;
     std::vector<std::array<double, kGpuSegments>> gpuMs_; // per timed frame
+    vkcull::Culler cull_;        // GPU culling of the camera draws (docs/RENDERING.md "Culling")
+    bool cullSupported_ = false; // the device has what it needs (and OU_VK_NO_CULL is unset)
+    std::vector<DrawRef> viewOrder_, mirrorOrder_; // order_ less what FrameOptions::culling drops from the main / a mirrored view
+    std::vector<uint8_t> viewCulled_;              // per GPU mesh: its sphere is culled from the main view
     std::vector<double> fieldMs_;                         // the wave field per timed frame
     double fluidSimMs_ = 0, fluidDrawMs_ = 0;
     uint64_t fluidTimedFrames_ = 0;
@@ -7595,6 +7731,9 @@ private:
                          "FSR/end %.2f; wave field %.3f\n",
                          n, s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], field);
         }
+        if (const vkcull::Stats& c = cull_.stats(); c.frames)
+            std::fprintf(stderr, "ou: GPU culling, main view triangles per frame (%llu frames): %.0f submitted, %.0f drawn, %.0f of them by the late pass\n",
+                         (unsigned long long)c.frames, double(c.submitted) / double(c.frames), double(c.drawn) / double(c.frames), double(c.late) / double(c.frames));
         if (fluidTimedFrames_) {
             const double n = double(fluidTimedFrames_);
             std::fprintf(stderr, "ou: splash fluid GPU ms per drawing frame (%llu frames): simulation %.3f, drawing %.3f, total %.3f\n",

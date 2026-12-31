@@ -1,0 +1,30 @@
+#version 460
+// One level of the culling depth pyramid (VkCull.cpp): the farthest depth of 2 x 2 texels of the level before (level 0: of
+// the depth buffer; all samples with OU_MSAA). The pyramid's sides are powers of two, so a texel of level n covers exactly
+// 2^(n + 1) pixels a side; the part beyond the target holds 0 and hides nothing.
+layout(local_size_x = 8, local_size_y = 8) in;
+#ifdef OU_MSAA
+layout(set = 0, binding = 0) uniform sampler2DMS uSource;
+#else
+layout(set = 0, binding = 0) uniform sampler2D uSource;
+#endif
+layout(set = 0, binding = 1, r32f) uniform writeonly image2D uLevel;
+layout(push_constant) uniform Push { ivec2 size; } pc; // the source's texels
+
+float depthAt(ivec2 p) {
+    if (any(greaterThanEqual(p, pc.size))) return 0.0;
+#ifdef OU_MSAA
+    float d = 0.0;
+    for (int s = 0; s < textureSamples(uSource); ++s) d = max(d, texelFetch(uSource, p, s).r);
+    return d;
+#else
+    return texelFetch(uSource, p, 0).r;
+#endif
+}
+
+void main() {
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, imageSize(uLevel)))) return;
+    const ivec2 s = p * 2;
+    imageStore(uLevel, p, vec4(max(max(depthAt(s), depthAt(s + ivec2(1, 0))), max(depthAt(s + ivec2(0, 1)), depthAt(s + ivec2(1, 1))))));
+}

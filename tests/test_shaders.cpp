@@ -3,6 +3,7 @@
 #include "cine/Mirror.hpp"
 #include "formats/Shader.hpp"
 #include "formats/Formats.hpp"
+#include "render/Clusters.hpp"
 #include "render/Fluid.hpp"
 #include "render/OriginalShading.hpp"
 #include "render/Ocean.hpp"
@@ -24,6 +25,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <random>
 #include <set>
 #include <thread>
 
@@ -209,6 +211,78 @@ TEST(Sm3Translate, SyntheticProgramsCompile) {
     }
 }
 
+// GPU culling trusts plainPosition: a program that adds anything to WorldViewProject x position must not pass.
+TEST(Sm3Translate, PlainPositionRejectsDisplacement) {
+    enum Kind { Plain, Wind, Offset, Scaled, Rows };
+    auto program = [](Kind kind) {
+        std::vector<uint32_t> t{0xFFFE0300};
+        t.insert(t.end(), {ins(Def, 5), dst(Reg::Const, 200), fbits(1.f), fbits(0.f), fbits(2.f), fbits(0.f)});
+        t.insert(t.end(), {ins(Dcl, 2), 0x80000000u, dst(Reg::Input, 0)});
+        t.insert(t.end(), {ins(Dcl, 2), 0x80000000u, dst(Reg::Output, 0)});
+        // r0 = v0.xyz, 1, then the kind's change
+        t.insert(t.end(), {ins(Mad, 4), dst(Reg::Temp, 0), src(Reg::Input, 0, 0x24 /*xyzx*/), src(Reg::Const, 200, 0x40 /*xxxy*/), src(Reg::Const, 200, 0x15 /*yyyx*/)});
+        if (kind == Wind) t.insert(t.end(), {ins(Mad, 4), dst(Reg::Temp, 0, 0x1), src(Reg::Const, 23), src(Reg::Const, 200, 0x55), src(Reg::Temp, 0)}); // time x 0
+        if (kind == Offset) t.insert(t.end(), {ins(Add, 3), dst(Reg::Temp, 0, 0x4), src(Reg::Temp, 0), src(Reg::Const, 200, 0xAA)});
+        if (kind == Scaled) t.insert(t.end(), {ins(Mul, 3), dst(Reg::Temp, 0, 0x7), src(Reg::Temp, 0), src(Reg::Const, 200, 0xAA)});
+        if (kind == Rows) {
+            for (uint32_t c = 0; c < 4; ++c) t.insert(t.end(), {ins(Dp4, 3), dst(Reg::Output, 0, 1u << c), src(Reg::Temp, 0), src(Reg::Const, c)});
+        } else { // as l2_junglehub's lib 6: c0-c3 are the matrix's columns
+            t.insert(t.end(), {ins(Mul, 3), dst(Reg::Temp, 1), src(Reg::Const, 1), src(Reg::Temp, 0, 0x55)});
+            t.insert(t.end(), {ins(Mad, 4), dst(Reg::Temp, 1), src(Reg::Temp, 0, 0x00), src(Reg::Const, 0), src(Reg::Temp, 1)});
+            t.insert(t.end(), {ins(Mad, 4), dst(Reg::Temp, 1), src(Reg::Temp, 0, 0xAA), src(Reg::Const, 2), src(Reg::Temp, 1)});
+            t.insert(t.end(), {ins(Add, 3), dst(Reg::Output, 0), src(Reg::Temp, 1), src(Reg::Const, 3)});
+        }
+        t.push_back(0x0000FFFF);
+        return parse(std::span<const uint32_t>(t));
+    };
+    EXPECT_TRUE(render::sm3::plainPosition(program(Plain)));
+    for (Kind k : {Wind, Offset, Scaled, Rows}) EXPECT_FALSE(render::sm3::plainPosition(program(k))) << int(k);
+    EXPECT_FALSE(render::sm3::plainPosition(parse(std::span<const uint32_t>(syntheticVs())))); // flow control
+}
+
+// A cluster's cone may only reject eyes that see nothing but back faces, its box and sphere hold every corner, and the
+// clusters cover the index list in order.
+TEST(Clusters, BoundsAndConesAreConservative) {
+    std::mt19937 rng(7);
+    auto random = [&](float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(rng); };
+    size_t rejected = 0;
+    for (int mesh = 0; mesh < 60; ++mesh) {
+        // A bumpy patch: from almost flat to wildly folded.
+        const float bump = mesh % 3 == 0 ? 0.02f : mesh % 3 == 1 ? 0.5f : 4.0f;
+        constexpr uint32_t n = 14;
+        std::vector<scene::Vertex> v(n * n);
+        for (uint32_t i = 0; i < n * n; ++i) v[i].position[0] = float(i % n), v[i].position[1] = float(i / n), v[i].position[2] = random(-bump, bump);
+        std::vector<uint32_t> idx;
+        for (uint32_t y = 0; y + 1 < n; ++y)
+            for (uint32_t x = 0; x + 1 < n; ++x) {
+                const uint32_t a = y * n + x;
+                idx.insert(idx.end(), {a, a + 1, a + n + 1, a, a + n + 1, a + n});
+            }
+        idx.insert(idx.end(), {0, 0, 1}); // no area
+        std::vector<render::Cluster> clusters;
+        render::buildClusters(v, idx, clusters);
+        ASSERT_EQ(clusters.size(), render::clusterCount(uint32_t(idx.size())));
+        auto at = [&](size_t i) { return glm::make_vec3(v[idx[i]].position); };
+        for (size_t c = 0; c < clusters.size(); ++c) {
+            const render::Cluster& k = clusters[c];
+            const glm::vec3 center = glm::make_vec3(k.center), extent = glm::make_vec3(k.extent), axis = glm::make_vec3(k.axis);
+            const size_t begin = c * render::kClusterTriangles * 3, end = std::min(idx.size(), begin + render::kClusterTriangles * 3);
+            for (size_t i = begin; i < end; ++i) {
+                ASSERT_LE(glm::distance(at(i), center), k.radius);
+                ASSERT_TRUE(glm::all(glm::lessThanEqual(glm::abs(at(i) - center), extent + 1e-5f)));
+            }
+            for (int e = 0; e < 200; ++e) {
+                const glm::vec3 eye = center + glm::vec3(random(-1, 1), random(-1, 1), random(-1, 1)) * (e % 2 ? 12.0f : 60.0f), d = center - eye;
+                if (glm::dot(d, axis) < k.coneCutoff * glm::length(d) + k.radius) continue;
+                ++rejected;
+                for (size_t i = begin; i < end; i += 3)
+                    ASSERT_LE(glm::dot(glm::cross(at(i + 1) - at(i), at(i + 2) - at(i)), eye - at(i)), 0) << "front face rejected";
+            }
+        }
+    }
+    EXPECT_GT(rejected, 1000u); // the cones do reject
+}
+
 // Every ShaderLib shader of the install parses, translates (both flavours) and compiles to SPIR-V.
 TEST(Sm3Real, EveryInstallShaderTranslates) {
     const char* g = std::getenv("OU_GAME_DIR");
@@ -217,7 +291,7 @@ TEST(Sm3Real, EveryInstallShaderTranslates) {
     EXPECT_EQ(all.errors.size(), 0u);
     EXPECT_EQ(all.hashMismatches, 0u);
     EXPECT_GT(all.shaders.size(), 5000u);
-    std::atomic<size_t> next{0}, vs{0}, ps{0};
+    std::atomic<size_t> next{0}, vs{0}, ps{0}, plain{0};
     std::mutex m;
     std::map<std::string, size_t> failures;
     auto work = [&] {
@@ -242,6 +316,7 @@ TEST(Sm3Real, EveryInstallShaderTranslates) {
                     }
                 }
                 (p.pixel ? ps : vs)++;
+                plain += render::sm3::plainPosition(p);
             } catch (const std::exception& e) {
                 why = std::string("parse: ") + e.what();
             }
@@ -259,6 +334,7 @@ TEST(Sm3Real, EveryInstallShaderTranslates) {
     for (const auto& [k, n] : failures) failed += n;
     std::printf("%zu DRMs, %zu ShaderLib sections, %zu entries -> %zu distinct shaders: %zu vs + %zu ps parsed, %zu failed\n",
                 all.drms, all.libs, all.entries, all.shaders.size(), size_t(vs), size_t(ps), failed);
+    std::printf("%zu vertex shaders place their vertices by WorldViewProject alone (GPU culling)\n", size_t(plain));
     EXPECT_EQ(failed, 0u);
 }
 

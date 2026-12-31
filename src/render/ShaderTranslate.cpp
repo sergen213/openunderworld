@@ -7,10 +7,13 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <set>
 #include <stdexcept>
 
+#include <glm/glm.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <shaderc/shaderc.h>
 
 namespace ou::render::sm3 {
@@ -667,8 +670,57 @@ private:
 
 } // namespace
 
+bool plainPosition(const Program& p) {
+    if (p.pixel) return false;
+    constexpr float kUnknown = std::numeric_limits<float>::quiet_NaN(); // spreads through every result that depends on it
+    const float wvp[4][4] = {{1.25f, -0.5f, 0.75f, 3}, {0.5f, 1.5f, -0.25f, -7}, {-0.75f, 0.25f, 1.75f, 11}, {0.625f, -1.125f, 0.375f, 5}};
+    const float position[4] = {17, -29, 41, 1};
+    std::map<std::pair<Reg, unsigned>, glm::vec4> regs;
+    int out = -1;
+    for (unsigned i = 0; i < 4; ++i) regs[{Reg::Const, i}] = glm::make_vec4(wvp[i]);
+    for (const Instruction& in : p.instructions) {
+        if (in.op == Dcl) {
+            if (in.usage != Usage::Position || in.usageIndex != 0) continue;
+            if (in.dst.type == Reg::Input) regs[{Reg::Input, in.dst.num}] = glm::make_vec4(position);
+            else if (in.dst.type == Reg::Output) out = int(in.dst.num);
+            continue;
+        }
+        if (in.op == Def) {
+            for (int c = 0; c < 4; ++c) regs[{in.dst.type, in.dst.num}][c] = std::bit_cast<float>(in.value[c]);
+            continue;
+        }
+        if (in.op == DefI || in.op == DefB || in.op == Nop) continue;
+        if (in.predicated || !in.hasDst) return false; // flow control has no destination
+        glm::vec4 s[3] = {glm::vec4(kUnknown), glm::vec4(kUnknown), glm::vec4(kUnknown)}, r(kUnknown);
+        for (size_t k = 0; k < std::min<size_t>(in.src.size(), 3); ++k) {
+            const Src& a = in.src[k];
+            const auto it = regs.find({a.type, a.num});
+            if (a.relative || a.mod > 1 || it == regs.end()) continue;
+            for (int c = 0; c < 4; ++c) s[k][c] = (a.mod == 1 ? -1.0f : 1.0f) * it->second[a.swizzle >> (2 * c) & 3];
+        }
+        switch (in.op) {
+        case Mov: r = s[0]; break;
+        case Add: r = s[0] + s[1]; break;
+        case Mul: r = s[0] * s[1]; break;
+        case Mad: r = s[0] * s[1] + s[2]; break;
+        case Dp3: r = glm::vec4(glm::dot(glm::vec3(s[0]), glm::vec3(s[1]))); break;
+        case Dp4: r = glm::vec4(glm::dot(s[0], s[1])); break;
+        default: break;
+        }
+        glm::vec4& d = regs.try_emplace({in.dst.type, in.dst.num}, glm::vec4(kUnknown)).first->second;
+        for (int c = 0; c < 4; ++c)
+            if (in.dst.mask >> c & 1) d[c] = in.dst.mod & 1 ? kUnknown : r[c];
+    }
+    const auto it = regs.find({Reg::Output, unsigned(out)});
+    if (out < 0 || it == regs.end()) return false;
+    for (int c = 0; c < 4; ++c)
+        if (const float want = (glm::make_mat4(&wvp[0][0]) * glm::make_vec4(position))[c]; !(std::abs(it->second[c] - want) < 1e-3f)) return false; // c0-c3: columns
+    return true;
+}
+
 Glsl translate(const Program& p, bool vulkan, bool colorFromVertex) {
     Glsl g;
+    g.plainPosition = plainPosition(p);
     try {
         if (p.major != 3) throw Fail("only shader model 3 is translated");
         Translator t(p, g, colorFromVertex);

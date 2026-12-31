@@ -100,7 +100,12 @@ struct Glsl {
     bool sunLit = false;         // PS reads the SunLight colour c212 (scaled by ouSunVis, render/sun.glsl)
     bool readsDepth = false;     // PS reads DepthToW c77 (decodes the depth buffer; original::screenSamplers)
     bool readsIrradiance = false; // PS reads IrradianceState c70-c76 (the object gets a slot: original::IrradianceSlots)
+    bool plainPosition = false;   // VS position = WorldViewProject x vertex (plainPosition()): culling knows where it draws
 };
+
+// Whether a vertex program's position output is just WorldViewProject (c0-c3) x POSITION0: no wind, waves or other
+// displacement. Decided by running it on the CPU with every other input undefined; false when it uses flow control.
+bool plainPosition(const formats::d3d9::Program& p);
 
 // `vulkan` only selects the #define in the prelude; the body is identical. `colorFromVertex` (VS, scene::Material::
 // skinParams): the COLOR0 output is the vertex's color0 attribute instead of what the program writes.

@@ -116,7 +116,8 @@ std::string originalPrepassVertex(const std::string& translated);
 // its translucent pass; per-mesh granularity here); exterior ones are ordered the same way among themselves.
 // Shadow-only submeshes (SubMesh::shadowOnly) are left out.
 // `opacity`: per mesh (empty = all 1); meshes below 1 draw all their submeshes in the blended part, 0 not at all.
-struct DrawRef { uint32_t mesh, sub; };
+// `cull`: its slot in the Vulkan GPU culler (vkcull::Culler::add) for the view being drawn; kNone = drawn whole.
+struct DrawRef { uint32_t mesh, sub, cull = ~0u; };
 // The blend a submesh draws with at `opacity` (FrameOptions::meshOpacity): opaque materials alpha-blend while fading.
 inline scene::Blend drawBlend(const scene::SubMesh& s, float opacity) {
     return opacity < 1 && s.blend == scene::Blend::Opaque ? scene::Blend::Alpha : s.blend;
