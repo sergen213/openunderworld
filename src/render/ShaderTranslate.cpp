@@ -636,6 +636,7 @@ private:
                                      src(s[3]) + ")" + c + ")");
         }
         case TexKill: {
+            out_.kills = true;
             const std::string m = mask(in.dst.mask);
             return "if (any(lessThan((" + dstName(in.dst) + ")" + m + ", vec" + std::to_string(m.size() - 1) + "(0.0)))) discard;";
         }

@@ -1584,6 +1584,9 @@ scene. Default `basic`.
   pyramid (farthest depth, sides rounded up to powers of two) is built from it, late retests everything and draws what
   came into view, in the same frame. Without a pre-pass it stays off: colour drawn in two passes reorders coplanar surfaces.
   In the pre-pass that order still picks the AO normal where surfaces coincide (at most 8 pixels of 960 x 540).
+- **full, OpenGL**: occlusion queries only (no clusters, no indirect draws), in frames with the AO pre-pass: depth of up to 16
+  large solid occluders, a conservative query on the box of every other interior mesh of 1500+ indices, then the main pass from
+  a clear depth buffer in its original order with conditional rendering.
 - `OU_CULL_STAGES` (Vulkan, a sum of 1 frustum, 2 clusters, 4 triangles, 8 occlusion) replaces the setting's stages, `OU_VK_NO_CULL=1`
   disables the GPU part, `OU_VK_PRESENT_STATS=1` prints the triangles tested and drawn.
 
@@ -1599,6 +1602,9 @@ Mean frame time in ms [O], RX 7900 XTX, 1080p, Enhanced, RT full, turning camera
 
 `full` draws 190k of junglehub's 526k submitted triangles, but triangles are not what these frames wait for: the
 second pre-pass and the pyramid cost more than the hidden triangles did. It may pay on slower geometry hardware [I].
+
+OpenGL [O], Enhanced, 1080p, level start, median of 5 runs, off / basic / full: l2_junglehub 7.34 / 6.38 / 6.49 ms, l4_ballcourt
+6.34 / 5.54 / 5.60, l3_main_bedroom 3.01 / 2.84 / 2.88, l2_hubhall 9.73 / 9.18 / 9.04.
 
 **Light clusters**: the loops over the whole light table run only at ray hits (GI, probe volume, reflections), on or off the
 screen. So the clusters are world cells: 16 x 16 x 8 of 800 units around the camera, plus one for everywhere outside, each

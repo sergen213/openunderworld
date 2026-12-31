@@ -103,6 +103,7 @@ struct Glsl {
     bool plainPosition = false;   // VS position = WorldViewProject x vertex (plainPosition()): culling knows where it draws
     bool readsTime = false;      // VS reads TimeVector c23 (wind; original::vertexMotion)
     bool readsWaves = false;     // VS reads InstanceParams 3-6 c60-c63 (sea waves; original::vertexMotion)
+    bool kills = false;          // PS has a texkill: not every fragment writes depth
 };
 
 // Whether a vertex program's position output is just WorldViewProject (c0-c3) x POSITION0: no wind, waves or other

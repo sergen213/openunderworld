@@ -282,9 +282,9 @@ struct Culling {
     bool frustum = false;    // bounding spheres against each camera view (main, planar reflection, monitor view)
     float maxDistance = 0;   // world units from the eye to the sphere; 0 = no limit (models' own LOD ranges still apply)
     float minPixels = 0;     // smallest projected sphere diameter drawn, in pixels of the view's target; 0 = no limit
-    bool occlusion = false;  // Vulkan: two-pass Hi-Z over the clusters, in frames with a depth pre-pass (AO, RT); OpenGL: occlusion queries
-    bool clusters = false;   // GPU: clusters of 64 triangles against the frustum and their normal cones
-    bool triangles = false;  // GPU, with `clusters`: back faces, off-screen triangles and those between pixel centres
+    bool occlusion = false;  // in frames with a depth pre-pass (AO, RT): Vulkan two-pass Hi-Z over the clusters, OpenGL queries
+    bool clusters = false;   // Vulkan: clusters of 64 triangles against the frustum and their normal cones
+    bool triangles = false;  // Vulkan, with `clusters`: back faces, off-screen triangles and those between pixel centres
 };
 // config::GraphicsSettings::culling / cullDistance / cullPixels: 0 off, 1 basic (frustum and the two limits), 2 full.
 inline Culling cullingLevel(int level, float maxDistance, float minPixels) {

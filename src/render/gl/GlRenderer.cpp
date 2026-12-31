@@ -25,6 +25,7 @@
 
 #include <SDL3/SDL.h>
 #include <epoxy/gl.h>
+#include <glm/gtc/matrix_access.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include "render/Cortao.hpp"
 
@@ -149,6 +150,30 @@ in vec2 vUv;
 layout(location = 3) uniform float uAlphaRef;
 layout(binding = 0) uniform sampler2D uTex;
 void main() { if (texture(uTex, vUv).a < uAlphaRef) discard; })";
+
+// Occlusion culling (occlusionQueries): the occluders' depth. uMvp is D3D clip as the translated programs' c0-c3, applied
+// in their order (mul y, mad x, mad z, add): the same x, y and w to the bit, so the same samples covered.
+const char* kOccluderVs = R"(#version 460 core
+layout(location = 0) in vec3 aPos;
+layout(location = 0) uniform mat4 uMvp;
+void main() {
+    vec4 p = aPos.y * uMvp[1];
+    p = aPos.x * uMvp[0] + p;
+    p = aPos.z * uMvp[2] + p;
+    p += uMvp[3];
+    gl_Position = vec4(p.xy, 2.0 * p.z - p.w, p.w);
+})";
+// ... and the queried boxes: box gl_VertexID / 36, world space.
+const char* kBoxVs = R"(#version 460 core
+layout(location = 0) uniform mat4 uViewProj;
+layout(std430, binding = 5) readonly buffer Boxes { vec4 box[]; }; // lo, hi
+void main() {
+    const int kCorner[36] = int[36](0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3);
+    int b = gl_VertexID / 36, c = kCorner[gl_VertexID % 36];
+    gl_Position = uViewProj * vec4(mix(box[2 * b].xyz, box[2 * b + 1].xyz, vec3(c & 1, c >> 1 & 1, c >> 2)), 1.0);
+})";
+const char* kDepthOnlyFs = R"(#version 460 core
+void main() {})";
 
 // Final pass: resolved scene -> default framebuffer; optional tone mapping (AgX: shaders/tonemap.glsl, or the ACES fit with
 // HDR) and FXAA.
@@ -541,6 +566,7 @@ struct GpuMesh {
     bool water = false;                 // *watersurface* mesh (render/Water.hpp): Enhanced water draws it separately
     bool irradiance = false;            // a submesh's program reads IrradianceState (original::IrradianceSlots)
     std::vector<uint8_t> reflective;    // per submesh: a planar-reflection material (render::reflectsWater candidates)
+    std::vector<uint8_t> solid;         // per submesh: opaque with depth in every fragment (occlusionQueries' occluders)
     size_t source = 0, vertexCount = 0, indexCount = 0; // SceneData::meshes index, vertex / index counts
     // Residency (Renderer::upload): MeshData::key (0: sent each upload), the part holding it (0: none), changed by
     // updateVertices since it was sent (then sent again), world bounds of its vertices under `model`.
@@ -603,6 +629,10 @@ struct Targets {
 
 struct Resources {
     Program sceneProgram, textProgram, lineProgram, shadowProgram, postProgram, overlayProgram;
+    // Occlusion culling (occlusionQueries): programs, the queries (grown as needed) and the frame's boxes.
+    Program occluderProgram, boxProgram;
+    std::vector<Query> occlusionQueries;
+    Buffer occlusionBoxes;
     Program waterProgram, splashSplatProgram, splashBlurProgram, splashCompositeProgram; // Enhanced water (render/Water.cpp sources)
     Program waterTessProgram; // water.tesc / water.tese (null: no tessellation): draws GL_PATCHES of 3
     std::array<Program, 2> shaftPrograms; // under-water sun shafts: march, blur (render/Water.hpp)
@@ -764,6 +794,11 @@ public:
         if (!r.lineProgram.get()) return false;
         r.shadowProgram = linkProgram(kShadowVs, kShadowFs, error);
         if (!r.shadowProgram.get()) return false;
+        r.occluderProgram = linkProgram(kOccluderVs, kDepthOnlyFs, error);
+        if (!r.occluderProgram.get()) return false;
+        r.boxProgram = linkProgram(kBoxVs, kDepthOnlyFs, error);
+        if (!r.boxProgram.get()) return false;
+        r.occlusionBoxes = newBuffer();
         const std::string postFs = std::string(kPostFsHead) + kTonemapGlsl + kPostFs + sunGlsl() + underwaterPostSource(false) +
                                    kPostFsMain; // sun: shafts
         r.postProgram = linkProgram(kPostVs, postFs.c_str(), error);
@@ -1215,6 +1250,8 @@ public:
         const size_t skyAt = exteriorBlendStart(r.meshes, std::span<const DrawRef>(r.order), exterior,
                                                 [&](uint32_t m) { return m < opacity_.size() ? opacity_[m] : 1.0f; });
         if (!exterior && drawSky(camera, vp, options, 3, false)) program = -3, boundMesh = UINT32_MAX;
+        query_.assign(r.meshes.size(), 0);
+        GLuint query = 0; // the conditional rendering the draws are in, 0 = none
         for (const DrawRef& d : r.order) {
             const size_t i = size_t(&d - r.order.data());
             if (exterior && i == skyAt && skyAt < exterior) {
@@ -1229,7 +1266,13 @@ public:
                 if (drawSky(camera, vp, options, skyAt < exterior ? 2 : 3, true)) program = -3, boundMesh = UINT32_MAX;
                 state = -1;
             }
+            if (i == exterior && options.culling.occlusion && aoDrawn_ && occlusionQueries(camera, vp, viewProj, options, exterior))
+                program = -3, boundMesh = UINT32_MAX, state = -1;
             if (hidden_[d.mesh]) continue;
+            if (query_[d.mesh] != query) {
+                if (query) glEndConditionalRender();
+                if ((query = query_[d.mesh])) glBeginConditionalRender(query, GL_QUERY_WAIT); // the GPU waits, not the CPU
+            }
             const GpuMesh& m = r.meshes[d.mesh];
             const scene::SubMesh& s = m.submeshes[d.sub];
             const float op = d.mesh < opacity_.size() ? opacity_[d.mesh] : 1.0f;
@@ -1267,6 +1310,7 @@ public:
             glUniform2f(4, op, s.blend == scene::Blend::Opaque ? 1.0f : 0.0f);
             drawSides(s, op, options.cullBackFaces, [&] { drawSubmesh(s); });
         }
+        if (query) glEndConditionalRender();
         scissorFor(UINT32_MAX, vp); // off: blits obey the scissor
         if (originals && !deferred_.empty()) drawScreenReaders(vp, options.cullBackFaces);
         setBlend(int(scene::Blend::Opaque));
@@ -2114,7 +2158,7 @@ private:
     // The per-upload state of a mesh: its submeshes' programs, material blocks and samplers, reflection plane.
     void bindOriginals(GpuMesh& g, const scene::MeshData& m) {
         g.program.clear(), g.materialOffset.clear(), g.samplers.clear(), g.screenSamplers.clear(), g.reflection.clear();
-        g.reflective.clear();
+        g.reflective.clear(), g.solid.clear();
         g.irradiance = false;
         for (const auto& s : g.submeshes) addOriginal(g, s);
         g.reflectZ = original::reflectionPlaneZ(m, g.model, prepared_.materials);
@@ -2123,6 +2167,9 @@ private:
         for (const auto& s : g.submeshes) {
             const auto it = prepared_.materials.find(s.materialId);
             g.reflective.push_back(it != prepared_.materials.end() && original::reflectionSamplers(*it->second) != 0);
+            const int program = prepared_.program(s.materialId);
+            g.solid.push_back(s.blend == scene::Blend::Opaque && !s.alphaRef && !s.shadowOnly &&
+                              (program < 0 || !prepared_.programs[size_t(program)].psGlsl.kills));
         }
     }
 
@@ -2265,6 +2312,93 @@ private:
             drawSides(s, op, cullBackFaces, [&] { drawElements(s); }, true);
         }
         scissorFor(UINT32_MAX, vp);
+    }
+
+    // Occlusion culling of the main view's interior (Culling::occlusion; the reflections do without; as on Vulkan only in
+    // frames with the AO pre-pass, so never in the Original preset), decided on the GPU within the frame: the depth of the best occluders, then a query per other heavy mesh, its box against that depth.
+    // The main pass then starts from a cleared depth buffer in its own order and draws each queried mesh on condition of
+    // its query (query_). So nothing depends on earlier frames (camera cuts, doors) and surfaces of equal depth keep
+    // their winner, which drawing last frame's visible meshes first would change. false: nothing to query, no state
+    // changed; else the depth is clear and the program, vertex array, blend and depth state are not the caller's.
+    bool occlusionQueries(const Camera& camera, Viewport vp, const glm::mat4& viewProj, const FrameOptions& o, size_t exterior) {
+        Resources& r = *res_;
+        occluders_.clear(), candidates_.clear(), boxes_.clear();
+        const glm::vec4 nearPlane = glm::row(viewProj, 2) + glm::row(viewProj, 3); // GL clip: z >= -w
+        uint32_t last = UINT32_MAX;
+        for (size_t i = exterior; i < r.order.size(); ++i) {
+            const uint32_t mesh = r.order[i].mesh;
+            const GpuMesh& m = r.meshes[mesh];
+            if (mesh == last || query_[mesh] || hidden_[mesh]) continue;
+            last = mesh, query_[mesh] = 1; // looked at
+            // Occluders: solid where the main pass draws them (no wind, waves, fading), most screen area per index first.
+            const bool still = !m.motion.wind && !m.motion.waves && !(o.water == WaterQuality::Enhanced && (m.water || sea_[mesh]));
+            if (still && (mesh >= opacity_.size() || opacity_[mesh] >= 1) && std::ranges::find(m.solid, 1) != m.solid.end()) {
+                const float size = std::min(m.radius / std::max(glm::distance(m.center, camera.position), 1.0f), 1.0f);
+                if (size > kOccluderSize) occluders_.push_back({size * size / float(m.indexCount + 300), mesh});
+            }
+            // Candidates. Posed meshes (dirty) left their upload's bounds; the few sea meshes are too large to hide.
+            if (m.indexCount < kQueryIndices || m.dirty || m.motion.waves) continue;
+            // Grown past the wind's reach and the rounding of either transform.
+            const glm::vec3 grow(m.motion.wind + 0.1f + 0.001f * m.radius), lo = m.bounds.lo - grow, hi = m.bounds.hi + grow;
+            const glm::vec3 n(nearPlane), nearest(n.x < 0 ? hi.x : lo.x, n.y < 0 ? hi.y : lo.y, n.z < 0 ? hi.z : lo.z);
+            if (glm::dot(n, nearest) + nearPlane.w > 0) candidates_.push_back(mesh); // else it reaches the near plane: visible
+        }
+        std::ranges::fill(query_, 0);
+        if (occluders_.size() > kOccluders) {
+            std::ranges::nth_element(occluders_, occluders_.begin() + std::ptrdiff_t(kOccluders), std::greater{});
+            occluders_.resize(kOccluders);
+        }
+        for (const auto& [score, mesh] : occluders_) query_[mesh] = 1; // draws anyway: its box would show
+        std::erase_if(candidates_, [&](uint32_t mesh) { return query_[mesh] != 0; });
+        for (const auto& [score, mesh] : occluders_) query_[mesh] = 0;
+        if (occluders_.empty() || candidates_.empty()) return false;
+
+        setBlend(int(scene::Blend::Opaque));
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glUseProgram(r.occluderProgram.get());
+        const glm::mat4 vpD3D = original::viewProjD3D(camera, float(vp.width) / float(vp.height));
+        for (const auto& [score, mesh] : occluders_) {
+            const GpuMesh& m = r.meshes[mesh];
+            scissorFor(mesh, vp);
+            glUniformMatrix4fv(0, 1, GL_FALSE, glm::value_ptr(vpD3D * m.model));
+            glBindVertexArray(m.vao.get());
+            for (size_t s = 0; s < m.submeshes.size(); ++s)
+                if (m.solid[s]) drawSides(m.submeshes[s], 1, o.cullBackFaces, [&] { drawElements(m.submeshes[s]); });
+        }
+
+        for (const uint32_t mesh : candidates_) {
+            const GpuMesh& m = r.meshes[mesh];
+            const glm::vec3 grow(m.motion.wind + 0.1f + 0.001f * m.radius);
+            boxes_.push_back(glm::vec4(m.bounds.lo - grow, 0)), boxes_.push_back(glm::vec4(m.bounds.hi + grow, 0));
+        }
+        while (r.occlusionQueries.size() < candidates_.size()) {
+            GLuint id = 0;
+            glCreateQueries(GL_ANY_SAMPLES_PASSED_CONSERVATIVE, 1, &id);
+            r.occlusionQueries.emplace_back(id);
+        }
+        glNamedBufferData(r.occlusionBoxes.get(), GLsizeiptr(boxes_.size() * sizeof(glm::vec4)), boxes_.data(), GL_STREAM_DRAW);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, r.occlusionBoxes.get());
+        glUseProgram(r.boxProgram.get());
+        glUniformMatrix4fv(0, 1, GL_FALSE, glm::value_ptr(viewProj));
+        glBindVertexArray(r.emptyVao.get());
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_LEQUAL);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_POLYGON_OFFSET_FILL); // far away the margin is less than a depth step: a few steps nearer
+        glPolygonOffset(-1.0f, -4.0f);
+        for (size_t i = 0; i < candidates_.size(); ++i) {
+            scissorFor(candidates_[i], vp);
+            const GLuint id = query_[candidates_[i]] = r.occlusionQueries[i].get();
+            glBeginQuery(GL_ANY_SAMPLES_PASSED_CONSERVATIVE, id);
+            glDrawArrays(GL_TRIANGLES, GLint(36 * i), 36);
+            glEndQuery(GL_ANY_SAMPLES_PASSED_CONSERVATIVE);
+        }
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthMask(GL_TRUE);
+        scissorFor(UINT32_MAX, vp);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        return true;
     }
 
     // Whether the reflection a reflecting submesh reads was drawn this frame: the monitor view for its readers, else the water's.
@@ -2929,6 +3063,15 @@ private:
     std::vector<uint8_t> objectScratch_;
     size_t objectSlots_ = 0; // objectUbo blocks: 2 x meshes + terrain light groups (finishOriginals)
     std::vector<DrawRef> deferred_; // per frame: back/depth-buffer readers (drawScreenReaders)
+    // Occlusion culling, per frame (occlusionQueries): occluders with their score, the queried meshes and their boxes
+    // (lo, hi), and per mesh the query its main-pass draws depend on (0: none).
+    std::vector<std::pair<float, uint32_t>> occluders_;
+    std::vector<uint32_t> candidates_;
+    std::vector<glm::vec4> boxes_;
+    std::vector<GLuint> query_;
+    static constexpr uint32_t kQueryIndices = 1500; // lighter meshes cost less than their query
+    static constexpr size_t kOccluders = 16; // 64 hid no more meshes, with up to 14 times the triangles
+    static constexpr float kOccluderSize = 0.05f; // least bounding radius / distance
     std::span<const UnitClip> unitClips_; // per frame: FrameOptions::unitClips
     std::vector<int> meshClip_;           // per frame and GPU mesh: index into unitClips_, -1 = unclipped
     int scissorClip_ = -1;                // clip the GL scissor is set to, -1 = scissor test off
