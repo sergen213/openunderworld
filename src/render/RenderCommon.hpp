@@ -60,6 +60,16 @@ glm::mat4 shadowViewProj(const Camera& camera, float aspect, const Bounds& scene
 bool outsideOrtho(const glm::mat4& viewProj, glm::vec3 center, float radius);
 // Same for any D3D clip volume (|x|, |y| <= w, 0 <= z <= w; perspective views: spot shadow maps).
 bool outsideClip(const glm::mat4& viewProjD3D, glm::vec3 center, float radius);
+// One camera view of a frame for culled(): `height` = its target's pixel rows. A mirrored view passes its own camera.
+struct CullView {
+    glm::mat4 viewProjD3D{1};
+    glm::vec3 eye{0};
+    float pixels = 0; // projected pixels of a unit length at distance 1
+};
+CullView cullView(const glm::mat4& viewProjD3D, const Camera& camera, float height);
+// Whether FrameOptions::culling drops a mesh with this world bounding sphere from the view. `exterior`: the backdrop
+// (SubMesh::exterior) keeps to the frustum test, its distance and size mean nothing.
+bool culled(const Culling& c, const CullView& v, glm::vec3 center, float radius, bool exterior);
 
 // std140 `OuShadow` block of src/render/sun.glsl (keep in step).
 struct SunShadowBlock {

@@ -174,6 +174,19 @@ bool outsideClip(const glm::mat4& m, glm::vec3 center, float radius) {
     return false;
 }
 
+CullView cullView(const glm::mat4& viewProjD3D, const Camera& camera, float height) {
+    return {viewProjD3D, camera.position, 0.5f * height / std::tan(glm::radians(camera.verticalFovDeg) * 0.5f)};
+}
+
+bool culled(const Culling& c, const CullView& v, glm::vec3 center, float radius, bool exterior) {
+    // The spheres are rounded floats at world coordinates up to 1e5: a tenth of a unit covers it.
+    if (c.frustum && outsideClip(v.viewProjD3D, center, radius * 1.001f + 0.1f)) return true;
+    if (exterior || (c.maxDistance <= 0 && c.minPixels <= 0)) return false;
+    const float d = glm::distance(center, v.eye);
+    if (c.maxDistance > 0 && d - radius > c.maxDistance) return true;
+    return c.minPixels > 0 && d > radius && 2.0f * radius * v.pixels < c.minPixels * d;
+}
+
 glm::mat4 shadowViewProj(const Camera& camera, float aspect, const Bounds& scene, glm::vec3 toSun, float sliceNear, float sliceFar) {
     // Bounding sphere of the view frustum slice; a sphere keeps the box size fixed while the camera
     // turns, which together with texel snapping keeps shadow edges stable.

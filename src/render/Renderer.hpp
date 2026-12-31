@@ -275,6 +275,18 @@ struct MonitorView {
     Camera camera;               // Camera mode's view
 };
 
+// Camera-pass culling (docs/RENDERING.md "Culling"); all off = every submesh of the draw list is drawn. Shadow maps cull
+// against their own volumes and ray tracing keeps the whole scene. All but maxDistance / minPixels are conservative:
+// they drop only what leaves no pixel.
+struct Culling {
+    bool frustum = false;    // bounding spheres against each camera view (main, planar reflection, monitor view)
+    float maxDistance = 0;   // world units from the eye to the sphere; 0 = no limit (models' own LOD ranges still apply)
+    float minPixels = 0;     // smallest projected sphere diameter drawn, in pixels of the view's target; 0 = no limit
+    bool occlusion = false;  // Vulkan: two-pass Hi-Z in the cluster pass; OpenGL: occlusion queries
+    bool clusters = false;   // GPU: clusters of up to 124 triangles against the frustum and their normal cones
+    bool triangles = false;  // GPU, with `clusters`: back faces, off-screen triangles and those between pixel centres
+};
+
 struct FrameOptions {
     bool lighting = true;                   // simple lambert vs unlit
     bool cullBackFaces = true;              // front = counter-clockwise (cdc meshes are CCW)
@@ -367,6 +379,7 @@ struct FrameOptions {
     // Time of day in an outdoor unit (render/TimeOfDay.hpp): sun, light-map / light-probe scales, the backdrop pass after
     // the exterior terrain. nullptr = the game's own lighting.
     const Sky* sky = nullptr;
+    Culling culling;
     // Strand hair this frame (docs/RENDERING.md "Strand hair"; hair::Controller fills it). nullptr = the original hair
     // cards, no hair work at all. Last field.
     const hair::Frame* hair = nullptr;
