@@ -703,6 +703,31 @@ Prepared prepare(const scene::SceneData& scene, bool vulkan) {
     return out;
 }
 
+VertexMotion vertexMotion(const scene::MeshData& m, const glm::mat4& model, const Prepared& p) {
+    VertexMotion out;
+    for (const auto& s : m.submeshes) {
+        const int program = p.program(s.materialId);
+        if (program < 0) continue;
+        const sm3::Glsl& vs = p.programs[size_t(program)].vsGlsl;
+        out.waves |= vs.readsWaves;
+        if (!vs.readsTime) continue;
+        const auto& c = p.materials.at(s.materialId)->vsParams; // from c25
+        float reach = 0;
+        for (size_t i = 0; i < std::min<size_t>(c.size(), 5); ++i) reach += std::abs(c[i]);
+        out.wind = std::max(out.wind, reach);
+    }
+    out.wind *= std::max({glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1])), glm::length(glm::vec3(model[2]))});
+    return out;
+}
+
+float waveReach(std::span<const WaterVolume> volumes, glm::vec3 center, float radius) {
+    sm3::ObjectBlock o{};
+    fillWaves(o, volumes, center, radius);
+    float h = 0;
+    for (const float c63 : o.waves[3]) h += std::abs(c63);
+    return 2 * h;
+}
+
 uint32_t samplerTexture(const scene::Material& mat, std::span<const uint32_t> inst, int reg) {
     for (const auto& s : mat.samplers) {
         if (s.reg != reg) continue;

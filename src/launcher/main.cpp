@@ -344,6 +344,7 @@ private:
     // Strand hair (config graphics.hair*, docs/RENDERING.md "Strand hair"; also ou-game's QUALITY > HAIR QUALITY)
     QComboBox *hair_, *hairSimRate_, *hairCollision_, *hairTransparency_, *hairShadows_, *hairWind_, *hairWetness_, *hairRt_;
     QComboBox* hairStyle_; // graphics.hair_style (docs/hair/BRAID.md)
+    QComboBox* culling_;   // graphics.culling
     QSpinBox* hairIterations_;
     QDoubleSpinBox *hairThickness_, *hairBudget_;
     QDoubleSpinBox* dayLength_;
@@ -566,6 +567,9 @@ private:
         hairStyle_ = choice({{"Ponytail (Underworld)", "ponytail"}, {"Braid (classic)", "braid"}}, g.hairStyle);
         hairStyle_->setToolTip("Lara's hairstyle: her Underworld ponytail or a classic braid (cosmetic; also in-game under "
                                "AUDIO/VISUAL > APPEARANCE)");
+        culling_ = choice({{"Off (draw everything)", "off"}, {"Basic: out of view, too small", "basic"},
+                           {"Full: + hidden objects and triangles", "full"}}, g.culling);
+        culling_->setToolTip("Skips what the camera cannot see: faster, same picture");
         hairSimRate_ = new QComboBox;
         for (const int hz : {0, 60, 120, 240}) hairSimRate_->addItem(hz ? QString("%1 Hz").arg(hz) : QString("Preset default"), hz);
         hairSimRate_->setCurrentIndex(std::max(0, hairSimRate_->findData(g.hairSimRate)));
@@ -679,6 +683,7 @@ private:
         f->addRow("", bloom_);
         f->addRow("Tone mapping", tonemap_);
         f->addRow("Brightness", brightness_);
+        f->addRow("Culling", culling_);
         f->addRow("Hair quality", hair_);
         f->addRow("Hair style", hairStyle_);
         f->addRow("Hair sim rate", hairSimRate_);
@@ -1131,6 +1136,7 @@ private:
         g.bloom = bloom_->isChecked();
         g.hair = s(hair_->currentData().toString());
         g.hairStyle = s(hairStyle_->currentData().toString());
+        g.culling = s(culling_->currentData().toString());
         g.hairSimRate = hairSimRate_->currentData().toInt();
         g.hairIterations = hairIterations_->value();
         g.hairThickness = float(hairThickness_->value());
@@ -1226,6 +1232,7 @@ private:
             if (d.bloom != o.bloom) bloom_->setChecked(d.bloom);
             if (d.hair != o.hair) pick(hair_, q(d.hair));
             if (d.hairStyle != o.hairStyle) pick(hairStyle_, q(d.hairStyle));
+            if (d.culling != o.culling) pick(culling_, q(d.culling));
             if (d.hairSimRate != o.hairSimRate) pick(hairSimRate_, d.hairSimRate);
             if (d.hairIterations != o.hairIterations) hairIterations_->setValue(d.hairIterations);
             if (d.hairThickness != o.hairThickness) hairThickness_->setValue(d.hairThickness);

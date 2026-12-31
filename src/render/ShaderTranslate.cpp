@@ -332,7 +332,8 @@ private:
         if (floatDefs_.count(n)) return "c" + std::to_string(n) + "_def";
         if (!p_.pixel) {
             if (n < unsigned(kObjectVs)) return "ouObj.v[" + std::to_string(n) + "]";
-            if (n >= 60 && n <= 63) return "ouObj.waves[" + std::to_string(n - 60) + "]"; // InstanceParams 3-6 (per draw)
+            if (n >= 60 && n <= 63) return out_.readsWaves = true, "ouObj.waves[" + std::to_string(n - 60) + "]"; // InstanceParams 3-6 (per draw)
+            if (n == 23) out_.readsTime = true;
             if (n >= unsigned(kMaterialVsBase) && n < unsigned(kMaterialVsBase + kMaterialVs))
                 return "ouMat.vs[" + std::to_string(n - kMaterialVsBase) + "]";
             if (n >= unsigned(kFrameVs)) throw Fail("VS constant out of range");

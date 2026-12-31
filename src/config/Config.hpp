@@ -21,6 +21,8 @@ inline constexpr std::array<std::string_view, 8> kWaterColors{"auto",         "o
 inline constexpr std::array<std::string_view, 4> kTimesOfDay{"default", "day", "night", "cycle"};
 // GraphicsConfig::hair spellings; the index is GraphicsSettings::hair (= hair::Quality).
 inline constexpr std::array<std::string_view, 7> kHairQualities{"original", "low", "medium", "high", "ultra", "cinematic", "adaptive"};
+// GraphicsConfig::culling spellings; the index is GraphicsSettings::culling.
+inline constexpr std::array<std::string_view, 3> kCullings{"off", "basic", "full"};
 // GraphicsConfig::hairStyle spellings; the index is GraphicsSettings::hairStyle (docs/hair/BRAID.md).
 inline constexpr std::array<std::string_view, 2> kHairStyles{"ponytail", "braid"};
 
@@ -94,6 +96,12 @@ struct GraphicsConfig {
     std::optional<bool> hairRt;             // unset = preset; needs rt on (silently off without it)
     float hairBudgetMs = 0;                 // 0 = preset, else 0.1..5.0 (adaptive's GPU time target)
     std::string hairStyle = "ponytail";     // kHairStyles: Lara's Underworld ponytail or a classic braid (cosmetic only)
+    // Camera culling (docs/RENDERING.md "Culling"): "off" | "basic" (view frustum, cullDistance, cullPixels) | "full" (basic
+    // + occlusion, triangle clusters and triangles, where the renderer has them).
+    std::string culling = "basic";          // kCullings
+    float cullDistance = 0;                 // meshes farther than this many world units are not drawn; 0 = no limit
+    std::optional<float> cullPixels;        // meshes smaller than this many pixels are not drawn, 0 = no limit; unset =
+                                            // preset default (enhanced 1, original 0: its picture stays the game's)
 };
 struct GraphicsSettings {
     int msaa = 1;
@@ -141,11 +149,14 @@ struct GraphicsSettings {
     int hairStyle = 0;          // 0 ponytail 1 braid (kHairStyles; docs/hair/BRAID.md); last, as above
     bool fsr4 = false;          // with fsr: the FSR 4.1 INT8 upscaler (render::Upscaler::Fsr4); last, as above
     bool bloom = true;          // render::FrameOptions::bloom; last, as above
+    int culling = 1;            // kCullings index (render::cullingLevel); last, as above
+    float cullDistance = 0, cullPixels = 0; // render::Culling::maxDistance / minPixels; last, as above
     bool operator==(const GraphicsSettings&) const = default;
 };
 // Throws std::runtime_error on an unknown preset, msaa, rt, rtQuality, rtProfile, ao, aoQuality, upscaler, fsrQuality, tonemap or
 // timeOfDay value, explicit rt without the enhanced preset, frame generation without FSR, brightness outside [0.5, 2.0],
-// sharpness outside [0, 1] or dayLength outside [1, 240], and on an unknown hair value or an out-of-range hair number.
+// sharpness outside [0, 1] or dayLength outside [1, 240], on an unknown hair value or an out-of-range hair number, and on
+// an unknown culling value or a culling limit outside [0, 1e6].
 GraphicsSettings resolve(const GraphicsConfig& g);
 // Play camera vertical field of view (degrees) when the player has not chosen one: the original preset uses tru.exe's
 // 45 [O] (camera DTP 0x14 +0x64), enhanced 60. Cutscene cameras carry their own FOV.
@@ -156,7 +167,8 @@ inline float defaultFov(std::string_view preset) { return preset == "original" ?
 // --atmosphere, --shafts on|off, --weather, --brightness, --upscaler off|fsr|fsr4, --fsr-quality, --sharpness, --frame-generation on|off, --fx on|off,
 // --bloom on|off, --anti-lag on|off, --tonemap original|agx, --time-of-day default|day|night|cycle, --day-length MINUTES, --hair QUALITY,
 // --hair-sim-rate N, --hair-iterations N, --hair-thickness X, --hair-collision / --hair-transparency / --hair-shadows V,
-// --hair-wind / --hair-wetness / --hair-rt on|off, --hair-budget MS, --hair-style ponytail|braid. false = not a
+// --hair-wind / --hair-wetness / --hair-rt on|off, --hair-budget MS, --hair-style ponytail|braid,
+// --culling off|basic|full, --cull-distance UNITS, --cull-pixels PIXELS. false = not a
 // graphics flag. Throws std::runtime_error on a bad value (on/off flags
 // only; the rest via resolve()).
 bool applyGraphicsFlag(GraphicsConfig& g, std::string_view flag, std::string_view value);

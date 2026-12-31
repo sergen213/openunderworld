@@ -167,6 +167,12 @@ GraphicsSettings resolve(const GraphicsConfig& g) {
     if (!(g.dayLength >= 1.0f && g.dayLength <= 240.0f)) throw std::runtime_error("day length must be within 1..240 minutes");
     s.dayLength = g.dayLength;
     resolveHair(g, s);
+    const auto cull = std::find(kCullings.begin(), kCullings.end(), g.culling);
+    if (cull == kCullings.end()) throw std::runtime_error("culling must be off, basic or full, got " + g.culling);
+    s.culling = int(cull - kCullings.begin());
+    s.cullDistance = g.cullDistance, s.cullPixels = g.cullPixels.value_or(enhanced ? 1.0f : 0.0f);
+    if (!(s.cullDistance >= 0 && s.cullDistance <= 1e6f)) throw std::runtime_error("cull distance must be within 0..1000000");
+    if (!(s.cullPixels >= 0 && s.cullPixels <= 1e6f)) throw std::runtime_error("cull pixels must be within 0..1000000");
     return s;
 }
 
@@ -223,6 +229,9 @@ bool applyGraphicsFlag(GraphicsConfig& g, std::string_view flag, std::string_vie
     else if (flag == "--hair-shadows") g.hairShadows = value;
     else if (flag == "--hair-budget") g.hairBudgetMs = std::strtof(std::string(value).c_str(), nullptr);
     else if (flag == "--hair-style") g.hairStyle = value;
+    else if (flag == "--culling") g.culling = value;
+    else if (flag == "--cull-distance") g.cullDistance = std::strtof(std::string(value).c_str(), nullptr);
+    else if (flag == "--cull-pixels") g.cullPixels = std::strtof(std::string(value).c_str(), nullptr);
     else if (flag == "--ao") g.ao = value;
     else if (flag == "--ao-quality") g.aoQuality = value;
     else if (flag == "--time-of-day") g.timeOfDay = value;
@@ -360,6 +369,9 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
             if (g->contains("hair_rt")) c.graphics.hairRt = g->at("hair_rt").get<bool>();
             c.graphics.hairBudgetMs = g->value("hair_budget_ms", c.graphics.hairBudgetMs);
             c.graphics.hairStyle = g->value("hair_style", c.graphics.hairStyle);
+            c.graphics.culling = g->value("culling", c.graphics.culling);
+            c.graphics.cullDistance = g->value("cull_distance", c.graphics.cullDistance);
+            if (g->contains("cull_pixels")) c.graphics.cullPixels = g->at("cull_pixels").get<float>();
         }
         if (auto in = j.find("controls"); in != j.end()) {
             c.controls.mouseSensitivity = in->value("mouse_sensitivity", c.controls.mouseSensitivity);
@@ -434,7 +446,8 @@ nlohmann::json toJson(const Config& c) {
                                {"hair_iterations", c.graphics.hairIterations}, {"hair_thickness", c.graphics.hairThickness},
                                {"hair_collision", c.graphics.hairCollision}, {"hair_transparency", c.graphics.hairTransparency},
                                {"hair_shadows", c.graphics.hairShadows}, {"hair_budget_ms", c.graphics.hairBudgetMs},
-                               {"hair_style", c.graphics.hairStyle}};
+                               {"hair_style", c.graphics.hairStyle}, {"culling", c.graphics.culling},
+                               {"cull_distance", c.graphics.cullDistance}};
     for (auto [key, field] : {std::pair{"shadows", &c.graphics.shadows}, std::pair{"fxaa", &c.graphics.fxaa}, std::pair{"hdr", &c.graphics.hdr}})
         if (*field) g[key] = **field;
     if (c.fov) j["fov"] = *c.fov; // unset: the preset's default (defaultFov)
@@ -448,6 +461,7 @@ nlohmann::json toJson(const Config& c) {
     if (c.graphics.hairWind) g["hair_wind"] = *c.graphics.hairWind;
     if (c.graphics.hairWetness) g["hair_wetness"] = *c.graphics.hairWetness;
     if (c.graphics.hairRt) g["hair_rt"] = *c.graphics.hairRt;
+    if (c.graphics.cullPixels) g["cull_pixels"] = *c.graphics.cullPixels;
     j["controls"] = {{"mouse_sensitivity", c.controls.mouseSensitivity}, {"invert_y", c.controls.invertY},
                      {"invert_x", c.controls.invertX}, {"vibration", c.controls.vibration}, {"move_stick", c.controls.moveStick},
                      {"look_stick", c.controls.lookStick}, {"bindings", c.controls.bindings}};

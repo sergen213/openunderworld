@@ -168,6 +168,7 @@ void usage() {
                  "               [--snow-accumulation on|off]\n"
                  "               [--upscaler off|fsr|fsr4] [--fsr-quality native|quality|balanced|performance|ultra_performance]\n"
                  "               [--sharpness 0..1] [--frame-generation on|off] (FSR: Vulkan only) [--fx on|off] [--bloom on|off] [--anti-lag on|off]\n"
+                 "               [--culling off|basic|full] [--cull-distance UNITS] [--cull-pixels PIXELS] (0 = no limit)\n"
                  "               [--lang en|fr|de|it|es|nl|pl|ru|cs|hu] (text, voice, subtitles)\n"
                  "               [--config config.json]\n"
                  "without --level/--chapter/--load: main menu (New Game plays Movies\\explode.bik, then chapter 0)\n"
@@ -3966,6 +3967,7 @@ int main(int argc, char** argv) {
         fo.tonemap = ou::render::Tonemap(opt.gfx.tonemap), fo.bloom = opt.gfx.bloom;
         fo.upscaler = opt.gfx.fsr4 ? ou::render::Upscaler::Fsr4 : opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off; // FSR history resets at camera cuts (VkRenderer)
         fo.fsrQuality = opt.gfx.fsrQuality, fo.sharpness = opt.gfx.sharpness;
+        fo.culling = ou::render::cullingLevel(opt.gfx.culling, opt.gfx.cullDistance, opt.gfx.cullPixels);
     };
     // Strand hair for Lara (docs/RENDERING.md "Strand hair", docs/hair/ENGINE_ARCHITECTURE.md §2.4 / §2.6): the renderer
     // can and the quality asks for it, else the original hair cards and no hair work at all (OpenGL, OU_VK_NO_HAIR, a

@@ -650,9 +650,9 @@ TEST(Config, ControlsMigrateOldDefaults) {
     fs::remove_all(p.parent_path());
 }
 
-// Enhanced presets resolve ao "auto" to CORTAO.
+// Enhanced presets resolve ao "auto" to CORTAO and leave out meshes smaller than a pixel.
 ou::config::GraphicsSettings enhancedAo(ou::config::GraphicsSettings s) {
-    s.ao = 1;
+    s.ao = 1, s.cullPixels = 1;
     return s;
 }
 
@@ -687,6 +687,7 @@ TEST(Config, GraphicsPresets) {
     GraphicsSettings full{4, true, false, false, 2, 4, true, 1, 1.0f, true, 2, true, 1};
     full.rtGi = full.rtLights = full.rtReflections = true; // rt full turns on every RT feature whose override is unset
     full.ao = 1; // ao auto = CORTAO, independent of rt
+    full.cullPixels = 1;
     EXPECT_EQ(resolve(rt("enhanced", "full", "high")), full);
     auto feature = rt("enhanced", "full");
     feature.rtGi = false; // per-feature override
@@ -851,6 +852,43 @@ TEST(Config, GraphicsPresets) {
     ou::config::save(al, alc);
     EXPECT_TRUE(ou::config::load(al).graphics.antiLag);
     fs::remove_all(al.parent_path());
+}
+
+TEST(Config, Culling) {
+    using ou::config::resolve;
+    ou::config::GraphicsConfig g;
+    EXPECT_EQ(resolve(g).culling, 1); // basic
+    EXPECT_EQ(resolve(g).cullDistance, 0);
+    EXPECT_EQ(resolve(g).cullPixels, 1);
+    g.preset = "original"; // its picture stays the game's: no size threshold unless asked for
+    EXPECT_EQ(resolve(g).culling, 1);
+    EXPECT_EQ(resolve(g).cullPixels, 0);
+    EXPECT_TRUE(ou::config::applyGraphicsFlag(g, "--culling", "full"));
+    EXPECT_TRUE(ou::config::applyGraphicsFlag(g, "--cull-distance", "25000"));
+    EXPECT_TRUE(ou::config::applyGraphicsFlag(g, "--cull-pixels", "2.5"));
+    EXPECT_EQ(resolve(g).culling, 2);
+    EXPECT_EQ(resolve(g).cullDistance, 25000);
+    EXPECT_EQ(resolve(g).cullPixels, 2.5f);
+    for (auto [flag, value] : {std::pair{"--culling", "on"}, std::pair{"--cull-distance", "-1"}, std::pair{"--cull-pixels", "-1"},
+                               std::pair{"--cull-pixels", "nan"}}) {
+        auto bad = g;
+        EXPECT_TRUE(ou::config::applyGraphicsFlag(bad, flag, value));
+        EXPECT_THROW(resolve(bad), std::runtime_error) << flag << " " << value;
+    }
+    const fs::path p = fs::temp_directory_path() / ("ou_config_cull_" + std::to_string(::getpid()) + "/config.json");
+    ou::config::Config c;
+    ou::config::save(p, c);
+    EXPECT_EQ(ou::config::load(p).graphics.culling, "basic");
+    EXPECT_FALSE(ou::config::load(p).graphics.cullPixels.has_value()); // unset stays unset: the preset decides
+    c.graphics = g;
+    ou::config::save(p, c);
+    const auto d = ou::config::load(p).graphics;
+    EXPECT_EQ(d.culling, "full");
+    EXPECT_EQ(d.cullDistance, 25000);
+    EXPECT_EQ(d.cullPixels, std::optional(2.5f));
+    std::ofstream(p) << R"({"graphics":{"culling":"some"}})";
+    EXPECT_THROW(ou::config::load(p), std::runtime_error);
+    fs::remove_all(p.parent_path());
 }
 
 TEST(Config, Tonemap) {

@@ -101,6 +101,8 @@ struct Glsl {
     bool readsDepth = false;     // PS reads DepthToW c77 (decodes the depth buffer; original::screenSamplers)
     bool readsIrradiance = false; // PS reads IrradianceState c70-c76 (the object gets a slot: original::IrradianceSlots)
     bool plainPosition = false;   // VS position = WorldViewProject x vertex (plainPosition()): culling knows where it draws
+    bool readsTime = false;      // VS reads TimeVector c23 (wind; original::vertexMotion)
+    bool readsWaves = false;     // VS reads InstanceParams 3-6 c60-c63 (sea waves; original::vertexMotion)
 };
 
 // Whether a vertex program's position output is just WorldViewProject (c0-c3) x POSITION0: no wind, waves or other

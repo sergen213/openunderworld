@@ -472,6 +472,7 @@ struct GpuMesh {
     glm::vec3 exteriorShift{0.0f}; // exterior terrain: translation added to `model` (followExterior)
     glm::vec3 center{0.0f}; // world-space bounds centre (blended draw sorting; light sets with `radius`)
     float radius = 0.0f;    // world-space bounding-sphere radius (original::lightSet)
+    original::VertexMotion motion; // how far its vertex programs leave that sphere (cullMeshes)
     float lodNear = 0, lodFar = std::numeric_limits<float>::max(); // batch LOD (render::setLod)
     glm::vec3 lodOffset{0.0f};
     uint32_t lightMask = ~0u; // scene::MeshData::lightMask
@@ -1374,7 +1375,7 @@ public:
             return od && od->program >= 0 ? od : nullptr;
         };
         // FrameOptions::culling for one view: what its sphere test leaves of order_, each draw with its slot in the GPU
-        // culler. The backdrop stays whole (it follows the camera), as do draws whose program moves its vertices.
+        // culler. Draws whose program moves its vertices stay whole; their spheres grow by the motion (cullMeshes).
         // OU_CULL_STAGES (measurements): 1 frustum + 2 clusters + 4 triangles + 8 occlusion instead of the setting's.
         static const char* const cullStages = std::getenv("OU_CULL_STAGES");
         Culling culling = options.culling;
@@ -1383,36 +1384,31 @@ public:
             culling.frustum = s & 1, culling.clusters = s & 2, culling.triangles = s & 4, culling.occlusion = s & 8;
         }
         const bool gpuCull = culling.clusters && cull_.ready(), occlude = gpuCull && culling.occlusion;
-        viewCulled_.assign(meshes_.size(), 0);
-        auto cullDraws = [&](const Camera& c, VkExtent2D size, std::vector<DrawRef>& out, bool mainView) {
+        auto cullDraws = [&](const Camera& c, VkExtent2D size, std::vector<DrawRef>& out, std::vector<uint8_t>& hide, bool mainView) {
             const CullView v = cullView(original::viewProjD3D(c, aspect), c, float(size.height));
+            cullMeshes(culling, v, options, hide);
             out.clear();
             if (gpuCull) cull_.beginView();
             uint32_t mesh = UINT32_MAX;
-            bool hidden = false, mirrored = false;
+            bool mirrored = false;
             glm::mat4 clip{1};
             glm::vec3 eye{0};
             for (DrawRef d : order_) {
                 const GpuMesh& m = meshes_[d.mesh];
                 const scene::SubMesh& s = m.submeshes[d.sub];
                 const OrigDraw* od = origDraw(d);
-                if (!s.exterior && (!od || origPrograms_[size_t(od->program)].plainPosition) && !(enhancedWater && waterDraw(d.mesh, d.sub))) {
-                    if (d.mesh != mesh) {
-                        mesh = d.mesh, hidden = culled(culling, v, m.center, m.radius, false);
-                        if (mainView) viewCulled_[mesh] = hidden;
-                        if (gpuCull && !hidden)
-                            clip = v.viewProjD3D * m.model, eye = glm::vec3(glm::inverse(m.model) * glm::vec4(v.eye, 1)),
-                            mirrored = glm::determinant(glm::mat3(m.model)) <= 0;
-                    }
-                    if (hidden) continue;
-                    if (gpuCull && m.clusters.buffer) {
-                        const bool opaque = drawBlend(s, opacityOf(d.mesh)) == scene::Blend::Opaque, back = opaque && options.cullBackFaces && !s.doubleSided;
-                        d.cull = cull_.add({clip, eye, address(m.vertices.buffer), address(m.indices.buffer),
-                                            address(m.clusters.buffer) + m.clusterFirst[d.sub] * sizeof(Cluster), s.firstIndex, s.indexCount,
-                                            (back ? vkcull::kBackfaces : 0u) | (m.dirty ? 0u : vkcull::kBounds) |
-                                                (back && mainView && !m.dirty && !mirrored ? vkcull::kCone : 0u) |
-                                                (opaque && !(od && od->screen) ? vkcull::kOccluder : 0u)});
-                    }
+                if (hide[d.mesh]) continue;
+                if (gpuCull && m.clusters.buffer && !s.exterior && (!od || origPrograms_[size_t(od->program)].plainPosition) &&
+                    !(enhancedWater && waterDraw(d.mesh, d.sub))) {
+                    if (d.mesh != mesh)
+                        mesh = d.mesh, clip = v.viewProjD3D * m.model, eye = glm::vec3(glm::inverse(m.model) * glm::vec4(v.eye, 1)),
+                        mirrored = glm::determinant(glm::mat3(m.model)) <= 0;
+                    const bool opaque = drawBlend(s, opacityOf(d.mesh)) == scene::Blend::Opaque, back = opaque && options.cullBackFaces && !s.doubleSided;
+                    d.cull = cull_.add({clip, eye, address(m.vertices.buffer), address(m.indices.buffer),
+                                        address(m.clusters.buffer) + m.clusterFirst[d.sub] * sizeof(Cluster), s.firstIndex, s.indexCount,
+                                        (back ? vkcull::kBackfaces : 0u) | (m.dirty ? 0u : vkcull::kBounds) |
+                                            (back && mainView && !m.dirty && !mirrored ? vkcull::kCone : 0u) |
+                                            (opaque && !(od && od->screen) ? vkcull::kOccluder : 0u)});
                 }
                 out.push_back(d);
             }
@@ -1460,7 +1456,7 @@ public:
             original::fillPssm(fb, pssm, camera);
             irradiance_.fill(fb, options.sky ? options.sky->probes : nullptr);
             std::memcpy((monitorPass ? monFrameUbo_ : reflFrameUbo_)[frameIndex_].mapped, &fb, sizeof fb);
-            cullDraws(refl.camera, size, mirrorOrder_, false);
+            cullDraws(refl.camera, size, mirrorOrder_, mirrorCulled_, false);
             cull_.record(cmd, vkcull::Phase::Single, {float(size.width), float(size.height)}, culling.triangles, samples_, false);
             std::vector<VkImageMemoryBarrier2> rb = {
                 imageBarrier(target.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -1555,7 +1551,7 @@ public:
         if (monitor) reflectionPass(*(monitorView = original::monitorReflection(camera, aspect, options.monitorView, false)), true);
         gpuMark(cmd, 4);
         const glm::vec2 viewSize(extent_.width, extent_.height);
-        cullDraws(camera, extent_, viewOrder_, true);
+        cullDraws(camera, extent_, viewOrder_, viewCulled_, true);
         cull_.record(cmd, occlude ? vkcull::Phase::Early : vkcull::Phase::Single, viewSize, culling.triangles, samples_, true);
         // Between the early pass, whose depth it reads, and the late one.
         auto occlusionPass = [&] {
@@ -1817,6 +1813,10 @@ public:
             for (uint32_t mi = 0; mi < meshes_.size(); ++mi) {
                 const GpuMesh& m = meshes_[mi];
                 if (!(m.water || sea_[mi]) || clippedAway(mi)) continue;
+                if (viewCulled_[mi]) {
+                    for (uint32_t s = 0; s < m.submeshes.size(); ++s) rtStatus_.waterSurfaces += waterDraw(mi, s);
+                    continue;
+                }
                 const VkPipeline want = tessellated && waterfield::touches(options, m.center, m.radius) ? tessellated : flat;
                 if (want != bound) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = want);
                 bindMesh({mi, 0});
@@ -2637,7 +2637,7 @@ private:
         std::vector<std::vector<size_t>> slot(meshes_.size());
         origDraws_.assign(meshes_.size(), {});
         for (size_t mi = 0; mi < meshes_.size(); ++mi) {
-            meshes_[mi].irradiance = false;
+            meshes_[mi].irradiance = false, meshes_[mi].motion = {};
             for (const auto& s : meshes_[mi].submeshes) {
                 OrigDraw d;
                 d.program = prep.program(s.materialId);
@@ -2663,6 +2663,8 @@ private:
                 slot[mi].push_back(k);
             }
         }
+        for (size_t si = 0; si < scene.meshes.size() && si < meshSlot_.size(); ++si)
+            if (meshSlot_[si] < meshes_.size()) meshes_[meshSlot_[si]].motion = original::vertexMotion(scene.meshes[si], meshes_[meshSlot_[si]].model, prep);
         if (unique.empty()) return;
         origMaterialUbo_ = createBuffer(gen_->memory, stride * unique.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                                         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -4856,6 +4858,21 @@ private:
         return mesh < meshClip_.size() && meshClip_[mesh] >= 0 && clipHidden(unitClips_[size_t(meshClip_[mesh])]);
     }
 
+    // The sphere test of one camera view, as GlRenderer::cullMeshes: hide[i] = mesh i is not drawn there. The backdrop
+    // always is: the sky passes go by its draws.
+    void cullMeshes(const Culling& c, const CullView& view, const FrameOptions& o, std::vector<uint8_t>& hide) const {
+        hide.assign(meshes_.size(), 0);
+        if (!c.frustum && c.maxDistance <= 0 && c.minPixels <= 0) return;
+        for (size_t i = 0; i < meshes_.size(); ++i) {
+            const GpuMesh& m = meshes_[i];
+            if (!m.submeshes.empty() && m.submeshes[0].exterior) continue;
+            const bool surface = o.water == WaterQuality::Enhanced && (m.water || sea_[i]);
+            float radius = m.radius + m.motion.wind + (surface ? kSurfaceReach : 0);
+            if (surface || m.motion.waves) radius += original::waveReach(o.waterVolumes, m.center, m.radius);
+            hide[i] = culled(c, view, m.center, radius, false);
+        }
+    }
+
     // What the mesh draws of recordFsrMasks / recordMovedMotion share: view-projections as FsrMaskPush, the frame's options.
     struct FsrMeshView {
         glm::mat4 jittered, current, previous;
@@ -4869,7 +4886,7 @@ private:
         vkCmdSetDepthBias(cmd, exterior ? 0.0f : -64.0f, 0.0f, exterior ? 0.0f : -1.0f);
     }
     void drawFsrMesh(VkCommandBuffer cmd, const FsrMeshView& v, uint32_t mi, const scene::SubMesh& s, glm::vec4 params) {
-        if (clippedAway(mi) || (viewCulled_[mi] && !s.exterior)) return;
+        if (clippedAway(mi) || viewCulled_[mi]) return;
         const GpuMesh& m = meshes_[mi];
         const VkRect2D clip = clipScissor(mi);
         vkCmdSetScissor(cmd, 0, 1, &clip);
@@ -7605,7 +7622,7 @@ private:
     vkcull::Culler cull_;        // GPU culling of the camera draws (docs/RENDERING.md "Culling")
     bool cullSupported_ = false; // the device has what it needs (and OU_VK_NO_CULL is unset)
     std::vector<DrawRef> viewOrder_, mirrorOrder_; // order_ less what FrameOptions::culling drops from the main / a mirrored view
-    std::vector<uint8_t> viewCulled_;              // per GPU mesh: its sphere is culled from the main view
+    std::vector<uint8_t> viewCulled_, mirrorCulled_; // per GPU mesh: its sphere is culled from that view (cullMeshes)
     std::vector<double> fieldMs_;                         // the wave field per timed frame
     double fluidSimMs_ = 0, fluidDrawMs_ = 0;
     uint64_t fluidTimedFrames_ = 0;
