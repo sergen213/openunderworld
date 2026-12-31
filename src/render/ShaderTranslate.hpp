@@ -102,6 +102,7 @@ struct Glsl {
     bool readsIrradiance = false; // PS reads IrradianceState c70-c76 (the object gets a slot: original::IrradianceSlots)
     bool readsTime = false;      // VS reads TimeVector c23 (wind; original::vertexMotion)
     bool readsWaves = false;     // VS reads InstanceParams 3-6 c60-c63 (sea waves; original::vertexMotion)
+    bool kills = false;          // PS has a texkill: not every fragment writes depth
 };
 
 // `vulkan` only selects the #define in the prelude; the body is identical. `colorFromVertex` (VS, scene::Material::

@@ -848,6 +848,9 @@ TEST(OriginalShading, VertexMotionCoversWindAndWaves) {
     EXPECT_FALSE(program(0).readsTime || program(0).readsWaves);
     EXPECT_TRUE(program(23).readsTime && !program(23).readsWaves);
     EXPECT_TRUE(program(63).readsWaves && !program(63).readsTime);
+    // A pixel program with a texkill may leave holes (no occluder).
+    const std::vector<uint32_t> kill{0xFFFF0300, ins(TexKill, 1), dst(Reg::Temp, 0), 0x0000FFFFu};
+    EXPECT_TRUE(render::sm3::translate(parse(std::span<const uint32_t>(kill)), true).kills);
     render::original::Prepared p;
     std::vector<scene::Material> mats(3);
     scene::MeshData m;

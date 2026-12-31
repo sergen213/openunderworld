@@ -282,7 +282,7 @@ struct Culling {
     bool frustum = false;    // bounding spheres against each camera view (main, planar reflection, monitor view)
     float maxDistance = 0;   // world units from the eye to the sphere; 0 = no limit (models' own LOD ranges still apply)
     float minPixels = 0;     // smallest projected sphere diameter drawn, in pixels of the view's target; 0 = no limit
-    bool occlusion = false;  // Vulkan: two-pass Hi-Z in the cluster pass; OpenGL: occlusion queries
+    bool occlusion = false;  // Vulkan: two-pass Hi-Z in the cluster pass; OpenGL: occlusion queries, in frames with AO
     bool clusters = false;   // GPU: clusters of up to 124 triangles against the frustum and their normal cones
     bool triangles = false;  // GPU, with `clusters`: back faces, off-screen triangles and those between pixel centres
 };
