@@ -51,7 +51,7 @@ uvec2 offsetOf(uint cluster) {
 
 #if STAGE == 0
 shared uint sMask[2];
-shared uint sAlive;
+shared uint sAlive, sHidden;
 
 // D3D clip volume, a hair wider than the rasteriser's.
 uint outside(vec4 p) {
@@ -60,7 +60,9 @@ uint outside(vec4 p) {
 }
 vec2 pixel(vec4 p) { return (vec2(p.x, -p.y) / p.w * 0.5 + 0.5) * pc.size; } // y down (negative-height viewport)
 
-bool clusterVisible(Draw d, Cluster c) {
+// `hidden`: in the view, but behind the pyramid's depth (late pass).
+bool clusterVisible(Draw d, Cluster c, out bool hidden) {
+    hidden = false;
     if ((d.flags & kBounds) == 0) return true;
     if ((d.flags & kCone) != 0) {
         const vec3 v = c.center.xyz - d.eye.xyz;
@@ -69,12 +71,12 @@ bool clusterVisible(Draw d, Cluster c) {
     uint all = 63u;
     bool front = true;
     vec2 lo = vec2(1e30), hi = vec2(-1e30);
-    float nearest = 1.0;
+    float nearest = 1.0, w = 1e30;
     for (int i = 0; i < 8; ++i) {
         const vec4 p = d.clip * vec4(c.center.xyz + c.extent.xyz * vec3((i & 1) * 2 - 1, (i & 2) - 1, (i >> 1 & 2) - 1), 1.0);
         all &= outside(p);
         if (p.w < 1e-2 || p.z < 0.0) front = false;
-        else lo = min(lo, pixel(p)), hi = max(hi, pixel(p)), nearest = min(nearest, p.z / p.w);
+        else lo = min(lo, pixel(p)), hi = max(hi, pixel(p)), nearest = min(nearest, p.z / p.w), w = min(w, p.w);
     }
     if (all != 0) return false;
     if (pc.phase != kLate || !front) return true;
@@ -87,7 +89,9 @@ bool clusterVisible(Draw d, Cluster c) {
     float farthest = 0.0;
     for (int y = s.y; y <= e.y; ++y)
         for (int x = s.x; x <= e.x; ++x) farthest = max(farthest, texelFetch(uPyramid, ivec2(x, y), level).r);
-    return nearest <= farthest + 2e-7; // a few steps of the depth format near 1
+    // A few steps of the depth format near 1, and the rounding of the matrix's large translation (coordinates of 1e4).
+    hidden = nearest > farthest + 2e-7 + 2.4e-7 * (abs(d.clip[3].z) + abs(d.clip[3].w)) / w;
+    return true;
 }
 
 vec4 corner(Draw d, uint i) {
@@ -122,7 +126,12 @@ void main() {
         sMask[0] = sMask[1] = 0;
         const Cluster c = d.clusters.at[k];
         const bool drawn = pc.phase != kEarly || ((d.flags & kOccluder) != 0 && c.visible != 0);
-        sAlive = uint(drawn && clusterVisible(d, c));
+        bool hidden;
+        const bool inView = clusterVisible(d, c, hidden);
+        sHidden = uint(hidden);
+        // What the early pass drew stays whatever the pyramid says: its depth is in the target, and without its colour a
+        // cluster wrongly found behind itself would be a hole.
+        sAlive = uint(drawn && inView && (!hidden || pc.work.at[id].early != 0));
     }
     barrier();
     if (sAlive != 0 && i < d.triangles - k * 64 && ((pc.flags & kTriangles) == 0 || triangleVisible(d, k * 64 + i)))
@@ -132,7 +141,7 @@ void main() {
     const uvec2 mask = uvec2(sMask[0], sMask[1]);
     pc.work.at[id].mask[0] = mask;
     if (pc.phase == kLate) {
-        d.clusters.at[k].visible = sAlive;
+        d.clusters.at[k].visible = sAlive & (1 - sHidden);
         pc.work.at[id].mask[1] = (d.flags & kOccluder) == 0 || pc.work.at[id].early != 0 ? uvec2(0) : mask;
     } else {
         pc.work.at[id].mask[1] = uvec2(0);

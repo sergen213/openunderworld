@@ -309,6 +309,58 @@ TEST(VulkanRenderer, GpuCullingDropsHiddenTrianglesAndNoPixels) {
     }
 }
 
+// A flat wall seen head-on far from the world origin: its clusters' nearest depth is the depth they drew themselves, to
+// the rounding of coordinates of 30000 units. The occlusion test must not find the wall hidden behind itself: the pre-pass
+// wrote its depth, so the colour pass would leave a hole.
+TEST(VulkanRenderer, GpuCullingKeepsFarFlatWallSeenHeadOn) {
+    constexpr uint32_t n = 48;
+    const glm::vec3 at(31234.5f, -28765.25f, 9876.75f);
+    ou::scene::SceneData scene;
+    ou::scene::MeshData& m = scene.meshes.emplace_back();
+    for (uint32_t i = 0; i <= n; ++i)
+        for (uint32_t j = 0; j <= n; ++j) {
+            ou::scene::Vertex& v = m.vertices.emplace_back();
+            v.position[0] = at.x, v.position[1] = at.y + (float(i) / n - 0.5f) * 6000, v.position[2] = at.z + (float(j) / n - 0.5f) * 6000;
+            v.normal[0] = -1, v.color = 0xFF000000u | (40 + i * 4) | (40 + j * 4) << 8 | 0x800000u;
+        }
+    for (uint32_t i = 0; i < n; ++i)
+        for (uint32_t j = 0; j < n; ++j) {
+            const uint32_t k = i * (n + 1) + j;
+            m.indices.insert(m.indices.end(), {k, k + n + 1, k + n + 2, k, k + n + 2, k + 1});
+        }
+    for (int c = 0; c < 4; ++c) m.transform[c * 5] = 1;
+    m.submeshes.push_back({0, uint32_t(m.indices.size()), 0});
+    m.submeshes[0].doubleSided = true;
+
+    std::string skip;
+    auto run = [&](const ou::render::Culling& culling) {
+        std::vector<ou::render::Image> images;
+        VkWindow v;
+        if (!v.skip.empty()) { skip = v.skip; return images; }
+        v.r->upload(scene);
+        ou::render::FrameOptions o;
+        o.ao = ou::render::AmbientOcclusion::Cortao, o.culling = culling;
+        for (int f = 0; f < 240; ++f) {
+            // 60 .. 9700 units away. The tiny turns bring the large y and z into the depth's rounding without tilting the
+            // wall by a depth step.
+            const float d = 60.0f * std::pow(1.09f, float(f / 4));
+            v.cam.position = at + glm::vec3(-d, 3.0f * float(f % 7), 2.0f * float(f % 5));
+            v.cam.yaw = 1.7e-5f * float(f % 11 - 5), v.cam.pitch = 2.3e-5f * float(f % 13 - 6);
+            images.push_back(v.frame(o));
+        }
+        return images;
+    };
+    const auto off = run({});
+    if (!skip.empty()) GTEST_SKIP() << skip;
+    const auto on = run({true, 0, 0, true, true, true});
+    ASSERT_EQ(on.size(), off.size());
+    for (size_t i = 0; i < off.size(); ++i) {
+        size_t bad = 0;
+        for (size_t p = 0; p < off[i].rgb.size(); ++p) bad += on[i].rgb[p] != off[i].rgb[p];
+        EXPECT_EQ(bad, 0u) << "frame " << i;
+    }
+}
+
 // An open wall far from the world origin has nothing to occlude it: the rays start from a point rebuilt from the depth,
 // whose rounding there (~10 units) must not put them behind the wall (l2_cliffclimb: cliff faces black for one frame while
 // the camera turned). Each frame starts without history, which would average the bad ones away.

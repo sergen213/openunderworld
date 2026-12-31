@@ -1582,7 +1582,8 @@ scene. Default `basic`.
   it on the CPU); meshes moved by `updateVertices` skip the cluster bounds.
 - **Occlusion, Vulkan**: two passes in the depth pre-pass (AO or RT on). Early draws the clusters visible last frame, the
   pyramid (farthest depth, sides rounded up to powers of two) is built from it, late retests everything and draws what
-  came into view, in the same frame. Without a pre-pass it stays off: colour drawn in two passes reorders coplanar surfaces.
+  came into view, in the same frame. What the early pass drew is always shaded, even if the pyramid now hides it: its depth
+  is already in the target. Without a pre-pass it stays off: colour drawn in two passes reorders coplanar surfaces.
   In the pre-pass that order still picks the AO normal where surfaces coincide (at most 8 pixels of 960 x 540).
 - **full, OpenGL**: occlusion queries only (no clusters, no indirect draws), in frames with the AO pre-pass: depth of up to 16
   large solid occluders, a conservative query on the box of every other interior mesh of 1500+ indices, then the main pass from
