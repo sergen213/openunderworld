@@ -230,10 +230,12 @@ void Culler::beginFrame(uint32_t frameIndex) {
     viewFirst_ = drawCount_ = clusterCount_ = triangles_ = 0;
     for (Buf& b : retired_[frame_]) destroy(b);
     retired_[frame_].clear();
+    stats_.lastSubmitted = stats_.lastDrawn = 0;
     if (const uint32_t n = std::exchange(submitted_[frame_], 0)) {
         uint32_t t[2];
         std::memcpy(t, counts_[frame_].mapped + size_t(last_[frame_]) * sizeof t, sizeof t);
         ++stats_.frames, stats_.submitted += n, stats_.drawn += t[0], stats_.late += t[1];
+        stats_.lastSubmitted = n, stats_.lastDrawn = t[0];
     }
 }
 

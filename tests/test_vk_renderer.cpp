@@ -233,6 +233,82 @@ TEST(VulkanRenderer, RayTracingTracesOneBatchLod) {
     EXPECT_EQ(v.r->rtStatus().tlasUpdates, 0u);
 }
 
+// GPU culling must not change a pixel, whatever the camera and the meshes do, and must really drop what a wall hides:
+// 36 dense bumpy balls behind a wall; a camera cut to their side of it (all appear in one frame), a turn away and back, a
+// ball moved in front of the wall by updateVertices.
+TEST(VulkanRenderer, GpuCullingDropsHiddenTrianglesAndNoPixels) {
+    constexpr uint32_t n = 40;
+    auto ball = [](glm::vec3 at, float r) {
+        ou::scene::MeshData m;
+        for (uint32_t i = 0; i <= n; ++i)
+            for (uint32_t j = 0; j <= n; ++j) {
+                const float a = float(i) / n * 6.2831853f, b = float(j) / n * 3.1415927f, s = r * (1 + 0.06f * std::sin(9 * a) * std::sin(b));
+                const glm::vec3 d(std::cos(a) * std::sin(b), std::sin(a) * std::sin(b), -std::cos(b)), p = at + s * d;
+                ou::scene::Vertex& v = m.vertices.emplace_back();
+                for (int c = 0; c < 3; ++c) v.position[c] = p[c], v.normal[c] = d[c];
+                v.color = 0xFF000000u | (i * 6) | (j * 6) << 8 | 0x600000u;
+            }
+        for (uint32_t i = 0; i < n; ++i)
+            for (uint32_t j = 0; j < n; ++j) {
+                const uint32_t k = i * (n + 1) + j;
+                m.indices.insert(m.indices.end(), {k, k + n + 1, k + n + 2, k, k + n + 2, k + 1});
+            }
+        for (int c = 0; c < 4; ++c) m.transform[c * 5] = 1;
+        m.submeshes.push_back({0, uint32_t(m.indices.size()), 0});
+        return m;
+    };
+    ou::scene::SceneData scene;
+    for (int y = 0; y < 6; ++y)
+        for (int z = 0; z < 6; ++z) scene.meshes.push_back(ball({600.0f, y * 220.0f - 550.0f, z * 220.0f - 550.0f}, 100));
+    ou::scene::MeshData wall = ball({0, 0, 0}, 1); // for its transform and submesh; a slab at x = 0 facing both ways
+    wall.vertices.clear(), wall.indices.clear();
+    for (const auto& [y, z] : {std::pair{-900.f, -900.f}, {900.f, -900.f}, {900.f, 900.f}, {-900.f, 900.f}}) {
+        ou::scene::Vertex& v = wall.vertices.emplace_back();
+        v.position[1] = y, v.position[2] = z, v.normal[0] = -1, v.color = 0xFF4080C0u;
+    }
+    wall.indices = {0, 1, 2, 0, 2, 3}, wall.submeshes = {{0, 6, 0}}, wall.submeshes[0].doubleSided = true;
+    scene.meshes.push_back(wall);
+    const auto moved = ball({-300.0f, 0.0f, 0.0f}, 100);
+
+    struct Run { std::vector<ou::render::Image> images; uint32_t submitted = 0, hidden = 0; std::string skip; };
+    auto run = [&](const ou::render::Culling& culling, int msaa, ou::render::AmbientOcclusion ao) {
+        Run out;
+        VkWindow v;
+        if (!v.skip.empty()) { out.skip = v.skip; return out; }
+        v.r->upload(scene);
+        ou::render::FrameOptions o;
+        o.msaa = msaa, o.ao = ao, o.culling = culling;
+        auto look = [&](glm::vec3 from, glm::vec3 to, int frames) {
+            v.cam.position = from, v.cam.lookAt(to);
+            for (int f = 0; f < frames; ++f) out.images.push_back(v.frame(o));
+        };
+        look({-1200, 30, 40}, {0, 0, 0}, 5); // the wall hides every ball
+        out.submitted = v.r->rtStatus().cullSubmitted, out.hidden = v.r->rtStatus().cullDrawn;
+        look({1500, 60, 80}, {600, 0, 0}, 3);
+        look({1500, 60, 80}, {3000, 0, 0}, 2);
+        look({1300, -400, 80}, {600, 0, 0}, 2);
+        v.r->updateVertices(0, moved.vertices);
+        look({-1200, 30, 40}, {0, 0, 0}, 4);
+        return out;
+    };
+    using ou::render::AmbientOcclusion;
+    for (const auto& [msaa, ao] : {std::pair{1, AmbientOcclusion::Cortao}, {4, AmbientOcclusion::Cortao}, {1, AmbientOcclusion::Off}}) {
+        const Run off = run({}, msaa, ao);
+        if (!off.skip.empty()) GTEST_SKIP() << off.skip;
+        EXPECT_EQ(off.submitted, 0u);
+        for (const bool occlusion : {false, true}) {
+            const Run on = run({true, 0, 0, occlusion, true, true}, msaa, ao);
+            if (!on.submitted) GTEST_SKIP() << "no GPU culling on this device";
+            ASSERT_EQ(on.images.size(), off.images.size());
+            for (size_t i = 0; i < off.images.size(); ++i)
+                EXPECT_EQ(on.images[i].rgb, off.images[i].rgb) << "frame " << i << " msaa " << msaa << " occlusion " << occlusion;
+            EXPECT_EQ(on.submitted, 36 * n * n * 2 + 2);
+            EXPECT_LT(on.hidden, on.submitted * 3 / 5); // back faces go
+            if (occlusion && ao != AmbientOcclusion::Off) EXPECT_LE(on.hidden, 2u); // only the wall is left
+        }
+    }
+}
+
 // An open wall far from the world origin has nothing to occlude it: the rays start from a point rebuilt from the depth,
 // whose rounding there (~10 units) must not put them behind the wall (l2_cliffclimb: cliff faces black for one frame while
 // the camera turned). Each frame starts without history, which would average the bad ones away.

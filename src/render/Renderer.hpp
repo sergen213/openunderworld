@@ -282,7 +282,7 @@ struct Culling {
     bool frustum = false;    // bounding spheres against each camera view (main, planar reflection, monitor view)
     float maxDistance = 0;   // world units from the eye to the sphere; 0 = no limit (models' own LOD ranges still apply)
     float minPixels = 0;     // smallest projected sphere diameter drawn, in pixels of the view's target; 0 = no limit
-    bool occlusion = false;  // Vulkan: two-pass Hi-Z in the cluster pass; OpenGL: occlusion queries
+    bool occlusion = false;  // Vulkan: two-pass Hi-Z over the clusters, in frames with a depth pre-pass (AO, RT); OpenGL: occlusion queries
     bool clusters = false;   // GPU: clusters of 64 triangles against the frustum and their normal cones
     bool triangles = false;  // GPU, with `clusters`: back faces, off-screen triangles and those between pixel centres
 };
@@ -411,6 +411,8 @@ struct RtStatus {
     RtProfile profile = RtProfile::Quality; // the profile the last frame ran with
     uint64_t screenBytes = 0, probeBytes = 0; // memory of the screen pass's targets / the GI probe volume
     uint64_t blasBytes = 0, tlasBytes = 0;    // ... of the live bottom-level structures / the top-level one (without scratch)
+    // Vulkan GPU culling (Culling::clusters), the main view a few frames ago: triangles tested / left; 0 = did not run.
+    uint32_t cullSubmitted = 0, cullDrawn = 0;
     std::string reason; // why unsupported
 };
 // One overlay line: requested mode, whether it is traced or falls back to the shadow map, scene counts.

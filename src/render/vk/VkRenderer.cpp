@@ -928,7 +928,10 @@ public:
             fenceNs_ += (std::chrono::steady_clock::now() - start).count();
         }
         retire(false);
-        if (cull_.ready()) cull_.beginFrame(frameIndex_);
+        if (cull_.ready()) {
+            cull_.beginFrame(frameIndex_);
+            rtStatus_.cullSubmitted = cull_.stats().lastSubmitted, rtStatus_.cullDrawn = cull_.stats().lastDrawn;
+        }
         hair_.beginFrame(options.hair, frameIndex_); // nullptr (original hair): every hair_ call below records nothing
         // HairRt: this frame's deep hair shadow fit and its shadow set bindings (before anything binds the set).
         hairDeep_.beginFrame(options.hair, hair_.active(), frameIndex_, sunToward(environment_), options.shadows || options.rt != RayTracing::Off,
@@ -1383,7 +1386,8 @@ public:
             const int s = std::atoi(cullStages);
             culling.frustum = s & 1, culling.clusters = s & 2, culling.triangles = s & 4, culling.occlusion = s & 8;
         }
-        const bool gpuCull = culling.clusters && cull_.ready(), occlude = gpuCull && culling.occlusion;
+        // Occlusion needs the depth pre-pass: drawing colour in two passes would reorder coplanar surfaces (Original preset).
+        const bool gpuCull = culling.clusters && cull_.ready(), occlude = gpuCull && culling.occlusion && prepassPipelines_;
         auto cullDraws = [&](const Camera& c, VkExtent2D size, std::vector<DrawRef>& out, std::vector<uint8_t>& hide, bool mainView) {
             const CullView v = cullView(original::viewProjD3D(c, aspect), c, float(size.height));
             cullMeshes(culling, v, options, hide);
@@ -1571,7 +1575,7 @@ public:
         // AO / GI passes read them, and the draws load the targets and test against the depth. No resolves before the last.
         VkRenderingAttachmentInfo color1 = color, depth1 = depth;
         VkRenderingInfo ri1 = ri;
-        if (prepassPipelines_ || occlude) { // the early pass's targets are loaded again
+        if (prepassPipelines_) {
             color1.resolveMode = depth1.resolveMode = VK_RESOLVE_MODE_NONE;
             color1.resolveImageView = depth1.resolveImageView = VK_NULL_HANDLE;
             color1.storeOp = depth1.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1732,27 +1736,7 @@ public:
                 hairRebind(), scissorClip = -1; // HairOit hook: the scissor is the whole target again
             hairMark(cmd, vkhair::HairRenderer::kDraw, 1);
         };
-        std::span<const DrawRef> rest = inside;
-        if (occlude && !prepassPipelines_) { // no pre-pass: the opaque draws themselves are the early and the late pass
-            size_t opaque = 0;
-            for (; opaque < inside.size(); ++opaque) {
-                const DrawRef& d = inside[opaque];
-                if (drawBlend(meshes_[d.mesh].submeshes[d.sub], opacityOf(d.mesh)) != scene::Blend::Opaque) break;
-                drawMain(d);
-            }
-            vkCmdEndRendering(cmd);
-            occlusionPass();
-            color.loadOp = depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-            vkCmdBeginRendering(cmd, &ri);
-            vkCmdSetViewport(cmd, 0, 1, &flipped);
-            vkCmdSetScissor(cmd, 0, 1, &scissor);
-            scissorClip = -1, cullList = 1;
-            for (const DrawRef& d : inside.first(opaque))
-                if (const OrigDraw* od = origDraw(d); d.cull != vkcull::kNone && !(od && od->screen)) drawMain(d);
-            cullList = 0;
-            rest = inside.subspan(opaque);
-        }
-        for (const DrawRef& d : rest) {
+        for (const DrawRef& d : inside) {
             if (!hairDrawn && drawBlend(meshes_[d.mesh].submeshes[d.sub], opacityOf(d.mesh)) != scene::Blend::Opaque) drawHair();
             drawMain(d);
         }

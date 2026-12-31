@@ -29,7 +29,10 @@ struct Draw {
     VkDeviceAddress vertices, indices, clusters; // clusters: the submesh's first (render::Cluster)
     uint32_t firstIndex, indexCount, flags;
 };
-struct Stats { uint64_t frames = 0, submitted = 0, drawn = 0, late = 0; }; // triangles of the main view
+struct Stats { // triangles of the main view
+    uint64_t frames = 0, submitted = 0, drawn = 0, late = 0;
+    uint32_t lastSubmitted = 0, lastDrawn = 0; // the last retired frame, 0 = not culled
+};
 
 class Culler {
 public:
