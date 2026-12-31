@@ -6,7 +6,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
-- Faster: the game no longer draws what is outside the camera's view, about 4 to 9 % less time per frame in large levels with the same picture. New graphics setting Culling (launcher, `--culling off|basic|full`): Basic is the default; Full also skips hidden objects and triangles on the graphics card, which was slower than Basic on the card we tested
+## [0.86.0] - 2026-12-31
+
+- Performance improvements: higher frame rates in large levels, with the same picture.
 
 ## [0.85.0] - 2026-12-23
 
