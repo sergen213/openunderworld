@@ -403,6 +403,7 @@ public:
         fo.rt = render::RayTracing(gfx_.rt), fo.rtRays = gfx_.rtRays, fo.rtProfile = render::RtProfile(gfx_.rtProfile);
         fo.ao = render::AmbientOcclusion(gfx_.ao), fo.aoSamples = gfx_.aoSamples;
         fo.tonemap = render::Tonemap(gfx_.tonemap), fo.brightness = gfx_.brightness;
+        fo.culling = render::cullingLevel(gfx_.culling, gfx_.cullDistance, gfx_.cullPixels);
         fo.time = gameTime_;
         fo.hair = f;
         renderer_->drawFrame(camera(), viewport_, fo);

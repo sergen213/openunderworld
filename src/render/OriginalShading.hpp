@@ -180,6 +180,17 @@ struct Prepared {
     }
 };
 Prepared prepare(const scene::SceneData& scene, bool vulkan);
+// Vertex motion the bounding sphere of the stored positions misses: culling adds it to the radius. The install's 2248
+// materials have two kinds (every other program places v0 by World alone; the bend_* foliage moves on the CPU):
+struct VertexMotion {
+    // The ten wind programs (58 materials) push a vertex along its normal by cosines of time, at most
+    // |c25.x| + |c25.y|, |c25.w| + |c26.x|, |c25.x| + |c25.z| or |c25.x| units: the sum of c25 and c26.x covers them all.
+    float wind = 0;     // world units
+    bool waves = false; // a sea program: lowers its vertices by the draw's waves (waveReach)
+};
+VertexMotion vertexMotion(const scene::MeshData& m, const glm::mat4& model, const Prepared& p);
+// The farthest the waves a draw with these bounds gets (fillWaves) lower a vertex: 2 sum |c63|; 0 = none.
+float waveReach(std::span<const WaterVolume> volumes, glm::vec3 center, float radius);
 // Vulkan SPIR-V of a translated source (sm3::compileSpirv), memoised process-wide; thread-safe. VkRenderer compiles
 // through it, and warmSpirv fills it ahead with what uploading `scene` will compile (`rays`: the ray-query variants
 // too): ou-game's unit streamer calls it on its worker, so a streamed unit's new programs cost the render thread nothing.

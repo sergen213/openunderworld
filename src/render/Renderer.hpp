@@ -286,6 +286,12 @@ struct Culling {
     bool clusters = false;   // GPU: clusters of up to 124 triangles against the frustum and their normal cones
     bool triangles = false;  // GPU, with `clusters`: back faces, off-screen triangles and those between pixel centres
 };
+// config::GraphicsSettings::culling / cullDistance / cullPixels: 0 off, 1 basic (frustum and the two limits), 2 full.
+inline Culling cullingLevel(int level, float maxDistance, float minPixels) {
+    if (level <= 0) return {};
+    const bool full = level >= 2;
+    return {true, maxDistance, minPixels, full, full, full};
+}
 
 struct FrameOptions {
     bool lighting = true;                   // simple lambert vs unlit
@@ -392,7 +398,8 @@ struct RtStatus {
     bool lights = false;      // the last frame traced local-light shadows (FrameOptions::rtLights)
     bool gi = false; // the last frame traced the RT GI (rt_indirect.comp: sun + local lights + probe volume)
     AmbientOcclusion ao = AmbientOcclusion::Off; // the AO the last frame drew (both renderers; Rt only with RT)
-    uint32_t waterSurfaces = 0; // the last frame: water surface draws with Enhanced water's own shading (0 with Original)
+    uint32_t waterSurfaces = 0; // the last frame: water surface draws with Enhanced water's own shading (0 with Original),
+                                // those culled out of view included
     uint32_t blas = 0, instances = 0, geometries = 0, waterInstances = 0; // current scene
     uint32_t lodHidden = 0; // last frame: TLAS instances masked out by their batch LOD (Vulkan)
     bool reflections = false; // the last frame traced water reflections (FrameOptions::rtReflections)

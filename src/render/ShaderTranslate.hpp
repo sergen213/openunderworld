@@ -100,6 +100,8 @@ struct Glsl {
     bool sunLit = false;         // PS reads the SunLight colour c212 (scaled by ouSunVis, render/sun.glsl)
     bool readsDepth = false;     // PS reads DepthToW c77 (decodes the depth buffer; original::screenSamplers)
     bool readsIrradiance = false; // PS reads IrradianceState c70-c76 (the object gets a slot: original::IrradianceSlots)
+    bool readsTime = false;      // VS reads TimeVector c23 (wind; original::vertexMotion)
+    bool readsWaves = false;     // VS reads InstanceParams 3-6 c60-c63 (sea waves; original::vertexMotion)
 };
 
 // `vulkan` only selects the #define in the prelude; the body is identical. `colorFromVertex` (VS, scene::Material::

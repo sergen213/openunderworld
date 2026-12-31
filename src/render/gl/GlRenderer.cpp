@@ -531,6 +531,7 @@ struct GpuMesh {
     glm::vec3 exteriorShift{0.0f};      // exterior terrain: translation added to `model` (followExterior)
     glm::vec3 center{0.0f};             // world-space bounds centre (blended draw sorting; light sets with `radius`)
     float radius = 0.0f;                // world-space bounding-sphere radius (original::lightSet)
+    original::VertexMotion motion;      // what the vertex programs add to it (cullMeshes)
     float lodNear = 0, lodFar = std::numeric_limits<float>::max(); // batch LOD (render::setLod)
     glm::vec3 lodOffset{0.0f};
     uint32_t lightMask = ~0u;           // scene::MeshData::lightMask
@@ -1168,6 +1169,7 @@ public:
         meshClip_.resize(r.meshes.size());
         for (size_t i = 0; i < r.meshes.size(); ++i) meshClip_[i] = clipIndex(unitClips_, r.meshes[i].source);
         std::erase_if(r.order, [&](const DrawRef& d) { return clippedAway(d.mesh); });
+        cullMeshes(options, camera, vp, float(vp.width) / float(vp.height), hidden_);
         // No ray tracing here: a requested RT mode renders with the shadow map (as Vulkan without RT support).
         const bool shadows = options.shadows || options.rt != RayTracing::Off;
         SunShadow sun = sunShadow(camera, vp, r.bounds, sunToward(environment_), false, shadows, 0, 0);
@@ -1204,7 +1206,7 @@ public:
         glUniform1i(2, options.lighting ? 1 : 0);
         glBlendColor(0.5f, 0.5f, 0.5f, 0.5f); // Blend::Average = D3DBLEND_BLENDFACTOR 0x80808080
         const bool originals = options.originalShaders && !r.originals.empty();
-        if (originals) beginOriginals(camera, vp, options, reflection.water ? &*reflection.water : nullptr, reflection.monitor ? &*reflection.monitor : nullptr);
+        if (originals) beginOriginals(camera, vp, options, hidden_, reflection.water ? &*reflection.water : nullptr, reflection.monitor ? &*reflection.monitor : nullptr);
         uint32_t boundMesh = UINT32_MAX, boundObject = UINT32_MAX;
         int state = -1, program = -1; // -1 = generic scene program
         deferred_.clear();
@@ -1227,6 +1229,7 @@ public:
                 if (drawSky(camera, vp, options, skyAt < exterior ? 2 : 3, true)) program = -3, boundMesh = UINT32_MAX;
                 state = -1;
             }
+            if (hidden_[d.mesh]) continue;
             const GpuMesh& m = r.meshes[d.mesh];
             const scene::SubMesh& s = m.submeshes[d.sub];
             const float op = d.mesh < opacity_.size() ? opacity_[d.mesh] : 1.0f;
@@ -1768,6 +1771,7 @@ private:
         uint32_t bound = UINT32_MAX;
         for (size_t i = exteriorCount(r.meshes, std::span<const DrawRef>(r.order)); i < r.order.size(); ++i) {
             const DrawRef& d = r.order[i];
+            if (hidden_[d.mesh]) continue;
             const GpuMesh& m = r.meshes[d.mesh];
             const scene::SubMesh& s = m.submeshes[d.sub];
             const float op = d.mesh < opacity_.size() ? opacity_[d.mesh] : 1.0f;
@@ -2115,6 +2119,7 @@ private:
         for (const auto& s : g.submeshes) addOriginal(g, s);
         g.reflectZ = original::reflectionPlaneZ(m, g.model, prepared_.materials);
         g.waterRestZ = waterRestZ(m, prepared_.materials);
+        g.motion = original::vertexMotion(m, g.model, prepared_);
         for (const auto& s : g.submeshes) {
             const auto it = prepared_.materials.find(s.materialId);
             g.reflective.push_back(it != prepared_.materials.end() && original::reflectionSamplers(*it->second) != 0);
@@ -2286,9 +2291,10 @@ private:
     static Viewport monitorSize(Viewport vp) { return {std::max(1, vp.width * 3 / 4), std::max(1, vp.height * 3 / 4)}; } // Targets::monitor
 
     struct Reflections { std::optional<original::Reflection> water, monitor; };
-    // Planar reflection (original::reflection): the plane of the nearest drawn water reflecting submesh, when the camera is
-    // above it; the opaque and blended scene except the water surfaces and screen readers, from the mirrored camera,
-    // into Targets::reflection (reflecting_). A drawn monitor view reader (a cutscene mirror / camera monitor): the monitor view the
+    // Planar reflection (original::reflection): the plane of the nearest drawn water reflecting submesh (culled ones count:
+    // the plane must not change with the culling), when the camera is above it and a reader is in view; the opaque and
+    // blended scene except the water surfaces and screen readers, from the mirrored camera, into Targets::reflection
+    // (reflecting_). A monitor view reader in view (a cutscene mirror / camera monitor): the monitor view the
     // same way into Targets::monitor (monitorDrawn_), 75 % of the screen (tru.exe 0x6D1AC0 CreateRenderTarget(75, 75)), in the same
     // frame as the water's (the yacht cutscenes have both).
     Reflections drawReflections(const Camera& camera, Viewport vp, const FrameOptions& options) {
@@ -2296,21 +2302,22 @@ private:
         reflecting_ = monitorDrawn_ = cameraMonitor_ = false;
         if (!options.originalShaders || r.originals.empty()) return {};
         float planeZ = 0, best = std::numeric_limits<float>::max();
-        bool monitor = false; // a monitor view reader is drawn
+        bool water = false, monitor = false; // a reader is in view
         for (const DrawRef& d : r.order) {
             const GpuMesh& m = r.meshes[d.mesh];
             if (m.program[d.sub] < 0 || !m.reflection[d.sub]) continue;
             if (m.monitor) {
-                monitor |= options.monitorView.mode != MonitorView::Mode::None;
+                monitor |= options.monitorView.mode != MonitorView::Mode::None && !hidden_[d.mesh];
                 continue;
             }
+            water |= !hidden_[d.mesh];
             const float dist = glm::distance(m.center, camera.position) - m.radius;
             if (dist < best) best = dist, planeZ = m.reflectZ;
         }
         Targets& t = r.targets;
         const float aspect = float(vp.width) / float(vp.height);
         Reflections out;
-        if (best < std::numeric_limits<float>::max() && camera.position.z > planeZ) {
+        if (water && best < std::numeric_limits<float>::max() && camera.position.z > planeZ) {
             out.water = original::reflection(camera, aspect, planeZ, true);
             drawReflectedScene(*out.water, t.reflectionFbo.get(), {std::max(1, vp.width / 2), std::max(1, vp.height / 2)}, aspect, options);
             reflecting_ = true;
@@ -2341,7 +2348,9 @@ private:
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_SCISSOR_TEST);
         scissorClip_ = -1;
-        beginOriginals(refl.camera, size, options);
+        // The translated programs project with the target's own rounded aspect, the generic one with `aspect`: the wider.
+        cullMeshes(options, refl.camera, size, std::max(aspect, float(size.width) / float(size.height)), reflHidden_);
+        beginOriginals(refl.camera, size, options, reflHidden_);
         int state = -1, program = -2;
         const size_t exterior = exteriorCount(r.meshes, std::span<const DrawRef>(r.order));
         const size_t skyAt = exteriorBlendStart(r.meshes, std::span<const DrawRef>(r.order), exterior,
@@ -2359,6 +2368,7 @@ private:
                 if (drawSky(refl.camera, size, options, skyAt < exterior ? 2 : 3, true)) program = -3;
                 state = -1;
             }
+            if (reflHidden_[d.mesh]) continue;
             const GpuMesh& m = r.meshes[d.mesh];
             const scene::SubMesh& s = m.submeshes[d.sub];
             const int p = m.program[d.sub];
@@ -2386,6 +2396,24 @@ private:
             drawSides(s, op, options.cullBackFaces, [&] { drawSubmesh(s); });
         }
         setBlend(int(scene::Blend::Opaque));
+    }
+
+    // FrameOptions::culling for one camera view (its own camera, target `size` drawn with `aspect`): hide[i] = mesh i is not
+    // drawn there. The shared draw list keeps everything, other views may see what this one does not. The sphere grows by
+    // what the vertex shaders add (original::VertexMotion, Enhanced water's surface).
+    void cullMeshes(const FrameOptions& o, const Camera& camera, Viewport size, float aspect, std::vector<uint8_t>& hide) const {
+        const auto& meshes = res_->meshes;
+        hide.assign(meshes.size(), 0);
+        const Culling& c = o.culling;
+        if (!c.frustum && c.maxDistance <= 0 && c.minPixels <= 0) return;
+        const CullView view = cullView(original::viewProjD3D(camera, aspect), camera, float(size.height));
+        for (size_t i = 0; i < meshes.size(); ++i) {
+            const GpuMesh& m = meshes[i];
+            const bool surface = o.water == WaterQuality::Enhanced && (m.water || sea_[i]);
+            float radius = m.radius + m.motion.wind + (surface ? kSurfaceReach : 0);
+            if (surface || m.motion.waves) radius += original::waveReach(o.waterVolumes, m.center, m.radius);
+            hide[i] = culled(c, view, m.center, radius, !m.submeshes.empty() && m.submeshes[0].exterior);
+        }
     }
 
     // Portal clip of GPU mesh `mesh` (FrameOptions::unitClips via meshClip_) as the GL scissor; UINT32_MAX: off.
@@ -2423,10 +2451,11 @@ private:
         materialBlocks_.shrink_to_fit();
     }
 
+    // `hidden`: the meshes this view does not draw (cullMeshes); their object blocks stay unset.
     // `reflection`: the planar reflection the reflecting draws sample (their second-half object blocks), or none.
     // `monitor`: the monitor view its readers sample (FrameOptions::monitorView), or none.
-    void beginOriginals(const Camera& camera, Viewport vp, const FrameOptions& o, const original::Reflection* reflection = nullptr,
-                        const original::Reflection* monitor = nullptr) {
+    void beginOriginals(const Camera& camera, Viewport vp, const FrameOptions& o, const std::vector<uint8_t>& hidden,
+                        const original::Reflection* reflection = nullptr, const original::Reflection* monitor = nullptr) {
         Resources& r = *res_;
         sm3::FrameBlock f;
         original::fillFrame(f, camera, vp, o.time, environment_, true, o.underwater, cookieIds_, o.fog, o.sky); // screen copies are bottom-up
@@ -2440,6 +2469,7 @@ private:
         const size_t stride = size_t(objectStride()), n = r.meshes.size();
         objectScratch_.assign(std::max(objectSlots_, 2 * n) * stride, 0);
         for (size_t i = 0; i < n; ++i) {
+            if (hidden[i]) continue;
             auto& block = *reinterpret_cast<sm3::ObjectBlock*>(&objectScratch_[i * stride]);
             original::fillObject(block, vpD3D, r.meshes[i].model,
                                  original::lightSet(environment_, r.meshes[i].center, r.meshes[i].radius, r.meshes[i].lightMask, &camera.position),
@@ -2597,6 +2627,10 @@ private:
         for (uint32_t i = 0; i < r.meshes.size(); ++i) {
             const GpuMesh& m = r.meshes[i];
             if (!(m.water || sea_[i]) || clippedAway(i)) continue;
+            if (hidden_[i]) { // out of view, yet a surface with our shading (RtStatus::waterSurfaces)
+                for (uint32_t s = 0; s < m.submeshes.size(); ++s) waterSurfaces_ += waterDraw(i, s);
+                continue;
+            }
             // Tessellated where the mesh reaches into the wave field's window (water.tesc), else per vertex.
             const bool tess = r.waterTessProgram.get() && waterfield::touches(options, m.center, m.radius);
             if (const GLuint want = tess ? r.waterTessProgram.get() : r.waterProgram.get(); want != program) glUseProgram(program = want);
@@ -2904,6 +2938,7 @@ private:
     std::vector<float> opacity_;    // per frame: FrameOptions::meshOpacity per mesh (empty: all 1)
     glm::vec3 lodEye_{0.0f};        // per frame: the camera batch LODs are measured from (every pass, 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists)
     std::vector<uint8_t> sea_;      // per frame (Enhanced): render::reflectsWater per mesh
+    std::vector<uint8_t> hidden_, reflHidden_; // per frame and mesh: not drawn in the main view / the reflection being drawn (cullMeshes)
     // Enhanced water draws this submesh (water pass, not the scene pass).
     bool waterDraw(uint32_t mesh, uint32_t sub) const {
         const GpuMesh& m = res_->meshes[mesh];

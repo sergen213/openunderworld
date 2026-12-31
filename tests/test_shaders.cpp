@@ -760,6 +760,118 @@ TEST(RenderCommon, OutsideOrtho) {
     EXPECT_FALSE(render::outsideOrtho(vp, {0, 0, 5000}, 10)); // depth is never culled
 }
 
+// Camera culling (render::culled). The camera looks down +X from the origin with a 90 degree square view: side planes |y|, |z| = x.
+struct CullTest : testing::Test {
+    render::Camera camera;
+    render::Culling all{.frustum = true};
+    CullTest() { camera.verticalFovDeg = 90, camera.nearZ = 1, camera.farZ = 10000; }
+    bool culled(const render::Culling& c, glm::vec3 p, float r, bool exterior = false, float height = 1000) const {
+        return render::culled(c, render::cullView(render::original::viewProjD3D(camera, 1.0f), camera, height), p, r, exterior);
+    }
+};
+
+TEST_F(CullTest, FrustumDropsOnlySpheresWhollyOutsideAPlane) {
+    EXPECT_FALSE(culled(all, {100, 0, 0}, 5));
+    EXPECT_TRUE(culled(all, {-100, 0, 0}, 5)); // behind
+    EXPECT_FALSE(culled(all, {-4, 0, 0}, 10)); // behind, reaching past the near plane
+    EXPECT_TRUE(culled(all, {10100, 0, 0}, 50));
+    EXPECT_FALSE(culled(all, {10040, 0, 0}, 50)); // across the far plane
+    // Centre 10 beside the |y|, |z| = x plane at x = 100: 7.07 from it. The plane distance counts, not the axis one.
+    for (const glm::vec3 p : {glm::vec3(100, 110, 0), glm::vec3(100, -110, 0), glm::vec3(100, 0, 110), glm::vec3(100, 0, -110)}) {
+        EXPECT_FALSE(culled(all, p, 7.5f));
+        EXPECT_TRUE(culled(all, p, 6.5f));
+    }
+    EXPECT_FALSE(culled({}, {-100, 0, 0}, 5)); // culling off
+}
+
+TEST_F(CullTest, EachViewUsesItsOwnCamera) {
+    // Above water (z = 0) looking down; the reflection's camera is its mirror image with the water plane as near plane.
+    camera.position = {0, 0, 100}, camera.pitch = -0.5f;
+    const auto mirror = render::original::reflection(camera, 1.0f, 0.0f, true).camera;
+    const auto view = render::cullView(render::original::viewProjD3D(mirror, 1.0f), mirror, 500);
+    auto reflected = [&](glm::vec3 p, float r) { return render::culled(all, view, p, r, false); };
+    EXPECT_FALSE(reflected({200, 0, 30}, 10));
+    EXPECT_TRUE(reflected({200, 0, -30}, 10)); // under water, in front of the mirrored camera
+    EXPECT_FALSE(reflected({200, 0, -5}, 10)); // reaches out of the water
+    EXPECT_FALSE(culled(all, {200, 0, -30}, 10));
+    // Overhead: out of the main view, yet in the reflection.
+    EXPECT_TRUE(culled(all, {200, 0, 200}, 10));
+    EXPECT_FALSE(reflected({200, 0, 200}, 10));
+}
+
+TEST_F(CullTest, DistanceIsMeasuredToTheSphereSurface) {
+    const render::Culling c{.maxDistance = 100};
+    EXPECT_FALSE(culled(c, {150, 0, 0}, 60));
+    EXPECT_TRUE(culled(c, {150, 0, 0}, 40));
+    EXPECT_FALSE(culled(c, {-50, 0, 0}, 1)); // no frustum test asked
+}
+
+TEST_F(CullTest, SizeThresholdIsInPixelsOfTheTarget) {
+    const render::Culling c{.minPixels = 1};
+    EXPECT_FALSE(culled(c, {1000, 0, 0}, 1.01f)); // 1000 rows over 2 x 1000 units: a diameter of 2 is a pixel
+    EXPECT_TRUE(culled(c, {1000, 0, 0}, 0.99f));
+    EXPECT_TRUE(culled(c, {1000, 0, 0}, 1.5f, false, 500)); // half the rows
+    camera.verticalFovDeg = 30; // zoomed in: larger
+    EXPECT_FALSE(culled(c, {1000, 0, 0}, 0.5f));
+}
+
+TEST_F(CullTest, CameraInsideTheSphereKeepsIt) {
+    const render::Culling c{.frustum = true, .maxDistance = 1, .minPixels = 5000};
+    EXPECT_FALSE(culled(c, {-50, 0, 0}, 60));
+    EXPECT_FALSE(culled(c, {0, 0, 0}, 10)); // distance 0
+}
+
+TEST_F(CullTest, ExteriorKeepsToTheFrustum) {
+    const render::Culling c{.frustum = true, .maxDistance = 100, .minPixels = 10};
+    EXPECT_TRUE(culled(c, {5000, 0, 0}, 1));
+    EXPECT_FALSE(culled(c, {5000, 0, 0}, 1, true));
+    EXPECT_TRUE(culled(c, {-5000, 0, 0}, 1, true));
+}
+
+TEST(RenderCommon, CullingLevels) {
+    const auto off = render::cullingLevel(0, 100, 1), basic = render::cullingLevel(1, 100, 2), full = render::cullingLevel(2, 100, 2);
+    EXPECT_TRUE(!off.frustum && !off.occlusion && !off.clusters && !off.triangles && off.maxDistance == 0 && off.minPixels == 0);
+    EXPECT_TRUE(basic.frustum && !basic.occlusion && !basic.clusters && !basic.triangles && basic.maxDistance == 100 && basic.minPixels == 2);
+    EXPECT_TRUE(full.frustum && full.occlusion && full.clusters && full.triangles && full.maxDistance == 100 && full.minPixels == 2);
+}
+
+// What the vertex programs add to the bounding sphere (original::vertexMotion / waveReach).
+TEST(OriginalShading, VertexMotionCoversWindAndWaves) {
+    // mov o0, c<n>: only the registers a program reads matter.
+    auto program = [](uint32_t reg) {
+        const std::vector<uint32_t> t{0xFFFE0300, ins(Dcl, 2), 0x80000000u | uint32_t(Usage::Position), dst(Reg::Output, 0),
+                                      ins(Mov, 2), dst(Reg::Output, 0), src(Reg::Const, reg), 0x0000FFFFu};
+        const auto g = render::sm3::translate(parse(std::span<const uint32_t>(t)), true);
+        EXPECT_EQ(g.error, "");
+        return g;
+    };
+    EXPECT_FALSE(program(0).readsTime || program(0).readsWaves);
+    EXPECT_TRUE(program(23).readsTime && !program(23).readsWaves);
+    EXPECT_TRUE(program(63).readsWaves && !program(63).readsTime);
+    render::original::Prepared p;
+    std::vector<scene::Material> mats(3);
+    scene::MeshData m;
+    for (uint32_t i = 0; i < 3; ++i) {
+        mats[i].id = i, mats[i].vsParams = {90, -200, 3, 1, 100, 60, 0, 0}; // material 18573's wind: 290 units
+        p.programs.push_back({0, 0, program(i == 0 ? 0 : i == 1 ? 23 : 63), {}});
+        p.materials[i] = &mats[i], p.materialProgram[i] = int(i);
+    }
+    auto motion = [&](std::vector<uint32_t> ids, float scale = 1) {
+        m.submeshes.clear();
+        for (const uint32_t id : ids) m.submeshes.push_back({.materialId = id});
+        return render::original::vertexMotion(m, glm::scale(glm::mat4(1.0f), glm::vec3(1, scale, 1)), p);
+    };
+    EXPECT_EQ(motion({0, 7}).wind, 0); // 7: no program, the generic shading
+    EXPECT_FALSE(motion({0, 1}).waves);
+    EXPECT_GE(motion({0, 1}).wind, 290);
+    EXPECT_GE(motion({0, 1}, 2).wind, 580);
+    EXPECT_TRUE(motion({0, 2}).waves);
+    EXPECT_EQ(motion({0, 2}).wind, 0);
+    const render::WaterVolume sea{{-100, -100, -100}, {100, 100, 0}, {{}, {}, {}, {100, 75, -50, 25}}};
+    EXPECT_FLOAT_EQ(render::original::waveReach({&sea, 1}, {150, 0, 0}, 60), 500);
+    EXPECT_EQ(render::original::waveReach({&sea, 1}, {150, 0, 0}, 40), 0); // beside the volume
+}
+
 // Neighbour units draw through their stream portals (RenderCommon portalClips, docs/RENDERING.md "Portal clipping").
 TEST(PortalClips, NeighbourSeenOnlyThroughItsPortal) {
     using render::PortalUnit;

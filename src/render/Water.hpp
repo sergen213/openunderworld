@@ -25,6 +25,10 @@ bool isWaterSurface(std::string_view meshOrigin);
 bool reflectsWater(glm::vec3 center, float radius, float reflectZ, std::span<const WaterVolume> volumes);
 // The sea waves water.vert lowers such a mesh by (columns c60-c63 as original::fillWaves; zero = flat).
 glm::mat4 waterWaves(glm::vec3 center, float radius, std::span<const WaterVolume> volumes);
+// How far, on top of those waves (original::waveReach), water.vert may move a surface off its mesh: the FFT ocean's or
+// afl_ext's sea, Godot's height layers (0.12 m) and the interactive field's rings and craters. Generous (5 m) [I]: the
+// field has no hard limit, and an off-screen surface costs only its few vertices.
+inline constexpr float kSurfaceReach = 5 * 290.0f;
 // The rest height of such a mesh's water (mesh-local z; float max: none): the most common z of the vertices of its
 // planar-reflection submeshes (as original::reflectionPlaneZ, whose mean the rim drags up). water.vert clamps the
 // surface to it: l2_cliffclimb's sea (z 108) curls up to z 5062 from ~98 000 units out, a rim that rose over the horizon
