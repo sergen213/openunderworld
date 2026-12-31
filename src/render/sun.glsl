@@ -72,6 +72,16 @@ layout(set = OU_RT_SET, binding = 0) uniform accelerationStructureEXT ouTlas;
 struct OuGeom { uint64_t vertices; uint64_t indices; uint firstIndex; uint texture; float alphaRef; uint skinned; uint64_t transform; uint emissive; uint pad; };
 layout(set = OU_RT_SET, binding = 1, std430) readonly buffer OuGeoms { OuGeom ouGeoms[]; };
 layout(set = OU_RT_SET, binding = 2) uniform sampler2D ouRtTextures[];
+// Light clusters (render/LightGrid.hpp): the lights of the frame's table that can reach each world cell around the camera,
+// for the loops over the table at ray hits; the last cell is everywhere outside the grid.
+layout(set = OU_SHADOW_SET, binding = 14, std430) readonly buffer OuLightGrid { ivec4 ouLightCell0; uvec2 ouLightCells[]; };
+const ivec3 kOuLightGrid = ivec3(16, 16, 8); // render::LightGrid::kDim, kCell
+const float kOuLightCell = 800.0;
+uvec2 ouLightsNear(vec3 p) {
+    ivec3 c = ivec3(floor(p / kOuLightCell)) - ouLightCell0.xyz;
+    bool outside = any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, kOuLightGrid));
+    return ouLightCells[outside ? kOuLightGrid.x * kOuLightGrid.y * kOuLightGrid.z : (c.z * kOuLightGrid.y + c.y) * kOuLightGrid.x + c.x];
+}
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer OuWords { uint w[]; };
 const uint kOuVertexWords = 18u; // scene::Vertex: position 0-2, normal 3-5, uv 6-7, RGBA8 colour 8, original-shader inputs 9-17
 // Instance masks (VkRenderer::buildRayTracing): 1 solid (reflection rays: not water, not shadow-only), 2 water (water never
@@ -656,8 +666,9 @@ vec3 ouRtLitTable(vec3 h, vec3 n, vec3 col) {
     float ndl = dot(n, ouShadow.sun.xyz);
     if (ndl > 0.0 && (ouFrame.bools.y & 64u) != 0u) sum = ouFrame.ps[212].rgb * (ndl * ouVisible(o, ouShadow.sun.xyz));
     float wSel = 0.0;
+    uvec2 lights = ouShadow.lit.xy & ouLightsNear(h);
     for (uint k = 0u; k < 2u; ++k) {
-        uint bits = k == 0u ? ouShadow.lit.x : ouShadow.lit.y;
+        uint bits = lights[k];
         while (bits != 0u) {
             int b = findLSB(bits);
             bits &= bits - 1u;

@@ -4,6 +4,7 @@
 // vkGetInstanceProcAddr. Output is meant to match the GL backend pixel-for-pixel modulo rasterisation.
 #include "render/Cortao.hpp"
 #include "render/Fluid.hpp"
+#include "render/LightGrid.hpp"
 #include "render/Ocean.hpp"
 #include "render/WaterField.hpp"
 #include "render/OriginalShading.hpp"
@@ -1246,6 +1247,20 @@ public:
             original::fillPssm(fb, pssm, camera);
             irradiance_.fill(fb, options.sky ? options.sky->probes : nullptr);
             std::memcpy(origFrameUbo_[frameIndex_].mapped, &fb, sizeof fb); // host-coherent, per frame in flight
+            if (rtStatus_.gi || (rtOn && options.rtReflections)) { // light clusters for the ray hits (sun.glsl ouLightsNear)
+                if (lightGrid_.build(fb, int(std::min(environment_.lights.size(), size_t(sm3::kMaxLights))), camera.position)) {
+                    if (!lightClusters_) lightGrid_.cells.assign(lightGrid_.cells.size(), glm::uvec2(~0u));
+                    constexpr VkPipelineStageFlags2 kReaders = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+                    const VkMemoryBarrier2 before{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, kReaders | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                                                  VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT};
+                    const VkMemoryBarrier2 after{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                                                 VK_ACCESS_2_TRANSFER_WRITE_BIT, kReaders, VK_ACCESS_2_SHADER_STORAGE_READ_BIT};
+                    barriers(cmd, {}, &before); // the frame before may still read it
+                    vkCmdUpdateBuffer(cmd, lightGridBuf_.buffer, 0, sizeof lightGrid_.origin, &lightGrid_.origin);
+                    vkCmdUpdateBuffer(cmd, lightGridBuf_.buffer, sizeof lightGrid_.origin, std::span(lightGrid_.cells).size_bytes(), lightGrid_.cells.data());
+                    barriers(cmd, {}, &after);
+                }
+            }
             if (options.hair && !options.hair->instances.empty() && !options.hair->instances[0].palette.empty()) { // HairLook hook
                 // Lara's original hair light (PS lib 56): sun colour c212 (w: b6 SunLightEnabled), the IrradianceState c70-c76 // HairLook hook
                 // of the character mesh nearest her head (the slot her body's programs read) + g_Ambient c15 + her light slots. // HairLook hook
@@ -2295,6 +2310,7 @@ public:
             for (auto& b : reflFrameUbo_) vkDestroyBuffer(device_, std::exchange(b, {}).buffer, nullptr);
             for (auto& b : monFrameUbo_) vkDestroyBuffer(device_, std::exchange(b, {}).buffer, nullptr);
             for (auto& b : shadowUbo_) vkDestroyBuffer(device_, std::exchange(b, {}).buffer, nullptr);
+            vkDestroyBuffer(device_, std::exchange(lightGridBuf_, {}).buffer, nullptr);
             vkDestroyDescriptorPool(device_, std::exchange(origStaticPool_, VK_NULL_HANDLE), nullptr);
             vkDestroyPipelineLayout(device_, std::exchange(origLayout_, VK_NULL_HANDLE), nullptr);
             for (VkDescriptorSetLayout* l : {&origFrameLayout_, &origMatLayout_})
@@ -3068,6 +3084,12 @@ private:
         // The same for the fragment programs' reflection hits (sun.glsl ouRtLitTable; zero in the block drawFrame copied).
         const glm::uvec4 lit(lights.x, lights.y, lights.w, 0);
         std::memcpy(shadowUbo_[frameIndex_].mapped + offsetof(SunShadowBlock, lit), &lit, sizeof lit);
+        // This pass reads the main frame's table only, so it can also leave out the lights that are black in it (switched
+        // off or faded out for this camera); the mirror frames' tables fade by their own cameras.
+        if (lightTable && lightClusters_)
+            for (size_t i = 0; i < std::min(e.lights.size(), size_t(sm3::kMaxLights)); ++i)
+                if (const scene::Light& l = e.lights[i]; (l.color[0] == 0 && l.color[1] == 0 && l.color[2] == 0) || original::lightFade(l, camera.position) <= 0)
+                    lights[int(i >> 5)] &= ~(1u << (i & 31));
         IndirectPush p{glm::mat4(indPrevVP_ * toWorld), {proj[2][2], proj[3][2], kAoRange, kGiRange},
                        {sunColor, kAoStrength}, {sky, 0.0f},
                        {(ao ? 1 : 0) | (o.rtGi ? 2 : 0) | (history ? 4 : 0) | (indSunMapped_ ? 8 : 0) | (every == 2 ? 16 : every == 4 ? 32 : 0),
@@ -4174,7 +4196,8 @@ private:
         // Binding 4: the screen-space AO map (sun.glsl ouAoMap; createCortaoTargets), always written.
         // Binding 5 / 6: the Enhanced snow layer's top-down depth and mask (sun.glsl ouSnowApply; createSnow), always written.
         // HairRt: 11 - 13 the deep hair shadow (sun.glsl ouHairDeepT; vkhair::HairDeep, writeHairDeepSet), always written.
-        const VkDescriptorSetLayoutBinding sb[14] = {
+        // Binding 14: the light clusters (sun.glsl ouLightsNear, OU_RT shaders), always written.
+        const VkDescriptorSetLayoutBinding sb[15] = {
             {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
             {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, fcs, nullptr},
             {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
@@ -4190,8 +4213,9 @@ private:
             {11, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
             {12, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
             {13, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, fcs, nullptr},
+            {14, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, fcs, nullptr},
         };
-        VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 14, sb};
+        VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 15, sb};
         VK_CHECK(vkCreateDescriptorSetLayout(device_, &sl, nullptr, &shadowSetLayout_));
         if (rtStatus_.supported) {
             constexpr VkShaderStageFlags fs = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT; // + rt_indirect.comp
@@ -5090,15 +5114,19 @@ private:
         // post, white, font, the three UI images, the screen overlays' frame copy, the under-water composite's 1 + kUwBloomLevels
         // images + the per-frame sun shadow sets (atlas + OuShadow UBO + the RT AO / GI map and geometry).
         constexpr uint32_t kUwSets = 1 + kUwBloomLevels;
-        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7 + kUwSets + 12 * kFramesInFlight},
-                                            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 * kFramesInFlight}}; // HairRt: + bindings 11 - 13
-        VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 7 + kUwSets + kFramesInFlight, 2, ps};
+        const VkDescriptorPoolSize ps[3] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7 + kUwSets + 12 * kFramesInFlight},
+                                            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 * kFramesInFlight}, // HairRt: + bindings 11 - 13
+                                            {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kFramesInFlight}};
+        VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 7 + kUwSets + kFramesInFlight, 3, ps};
         VK_CHECK(vkCreateDescriptorPool(device_, &pci, nullptr, &staticPool_));
 
         // Sun shadow atlas (kShadowCascades tiles side by side): always allocated so the shadow sets are valid; kept in
         // SHADER_READ_ONLY_OPTIMAL outside the shadow pass.
         shadow_ = createImage(staticMemory_, shadowFormat_, kShadowCascades * kShadowMapSize, kShadowMapSize, 1,
                               VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+        lightGridBuf_ = createBuffer(staticMemory_, sizeof(glm::ivec4) + sizeof(glm::uvec2) * (LightGrid::kCells + 1),
+                                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        lightGrid_ = {}; // a new buffer: filled by the next frame that needs it
         for (uint32_t i = 0; i < kFramesInFlight; ++i) {
             shadowUbo_[i] = createBuffer(staticMemory_, sizeof(SunShadowBlock), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -5106,15 +5134,17 @@ private:
             VK_CHECK(vkAllocateDescriptorSets(device_, &sai, &shadowSets_[i]));
             const VkDescriptorImageInfo ii{shadowSampler_, shadow_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             const VkDescriptorBufferInfo bi{shadowUbo_[i].buffer, 0, sizeof(SunShadowBlock)};
-            VkWriteDescriptorSet w[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
-            w[0].dstSet = w[1].dstSet = shadowSets_[i];
-            w[0].descriptorCount = w[1].descriptorCount = 1;
+            const VkDescriptorBufferInfo gi{lightGridBuf_.buffer, 0, VK_WHOLE_SIZE};
+            VkWriteDescriptorSet w[3] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
+            w[0].dstSet = w[1].dstSet = w[2].dstSet = shadowSets_[i];
+            w[0].descriptorCount = w[1].descriptorCount = w[2].descriptorCount = 1;
+            w[2].dstBinding = 14, w[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, w[2].pBufferInfo = &gi;
             w[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             w[0].pImageInfo = &ii;
             w[1].dstBinding = 1;
             w[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
             w[1].pBufferInfo = &bi;
-            vkUpdateDescriptorSets(device_, 2, w, 0, nullptr);
+            vkUpdateDescriptorSets(device_, 3, w, 0, nullptr);
         }
         createSnow();
         // tru.exe's PSSM atlas: sampled only after a frame's pass cleared and filled it (frame bools.z), so not cleared here.
@@ -7280,6 +7310,9 @@ private:
     VkDescriptorSet postSet_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout shadowSetLayout_ = VK_NULL_HANDLE;           // sun.glsl: atlas + OuShadow UBO
     std::array<Buffer, kFramesInFlight> shadowUbo_{};                 // OuShadow, host-coherent
+    LightGrid lightGrid_;                                             // which lights reach which world cell (ray hits)
+    Buffer lightGridBuf_;                                             // ... its origin + cells, device-local: rewritten when they change
+    const bool lightClusters_ = std::getenv("OU_VK_NO_LIGHT_CLUSTERS") == nullptr; // for comparison
     std::array<VkDescriptorSet, kFramesInFlight> shadowSets_{};
     // Enhanced snow layer (render/Snow.hpp; createSnow / recordSnow): top-down depth, world-anchored mask, the mask's compute.
     GpuImage snowTop_, snowMask_;

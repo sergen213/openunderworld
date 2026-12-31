@@ -4,6 +4,7 @@
 #include "formats/Shader.hpp"
 #include "formats/Formats.hpp"
 #include "render/Fluid.hpp"
+#include "render/LightGrid.hpp"
 #include "render/OriginalShading.hpp"
 #include "render/Ocean.hpp"
 #include "render/RenderCommon.hpp"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <filesystem>
 #include <cmath>
@@ -24,6 +26,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <random>
 #include <set>
 #include <thread>
 
@@ -758,6 +761,64 @@ TEST(RenderCommon, OutsideOrtho) {
     EXPECT_TRUE(render::outsideOrtho(vp, {120, 0, 0}, 10));
     EXPECT_TRUE(render::outsideOrtho(vp, {0, -70, 0}, 10));
     EXPECT_FALSE(render::outsideOrtho(vp, {0, 0, 5000}, 10)); // depth is never culled
+}
+
+// Light clusters: no light that reaches a point (sun.glsl OU_DEFINE_LIGHT_AT's tests on the light registers) is missing
+// from the mask of the point's cell. Points in the view frustum, at the lights' own edges, behind the camera (ray hits).
+TEST(LightGrid, EveryLightReachingAPointIsInItsCell) {
+    std::mt19937 rng(7);
+    const auto rnd = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
+    const auto unit = [&] {
+        for (;;)
+            if (const glm::vec3 v(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)); glm::length(v) > 0.1f && glm::length(v) < 1) return glm::normalize(v);
+    };
+    size_t reached = 0, kept = 0, tested = 0;
+    for (int round = 0; round < 40; ++round) {
+        const glm::vec3 eye(rnd(-50000, 50000), rnd(-50000, 50000), rnd(-9000, 9000)), fwd = unit(), side = glm::normalize(glm::cross(fwd, unit()));
+        const glm::vec3 up = glm::cross(side, fwd);
+        const float nearZ = 10;
+        scene::Environment env;
+        env.valid = true;
+        for (int i = 0; i < render::sm3::kMaxLights; ++i) {
+            scene::Light l;
+            glm::vec3 pos = eye + glm::vec3(rnd(-7000, 7000), rnd(-7000, 7000), rnd(-4000, 4000)), dir = unit();
+            l.type = uint8_t(i & 1), l.radius = std::exp(rnd(std::log(30.0f), std::log(9000.0f)));
+            if (i < 2) pos = eye, l.radius = 600;                                         // around the camera
+            else if (i < 4) pos = eye + fwd * (nearZ + 20), l.radius = 60, dir = -fwd;    // across the near plane
+            l.coneOuter = rnd(0.05f, 3.1f), l.coneInner = l.coneOuter * rnd(0.1f, 1.0f), l.nearWidth = i % 4 == 1 ? 0 : rnd(0, 200);
+            for (int k = 0; k < 3; ++k) l.position[k] = pos[k], l.direction[k] = dir[k], l.color[k] = 1;
+            env.lights.push_back(l);
+        }
+        render::sm3::FrameBlock f{};
+        render::original::fillLights(f, env, 0);
+        render::LightGrid grid;
+        EXPECT_TRUE(grid.build(f, render::sm3::kMaxLights, eye));
+        EXPECT_FALSE(grid.build(f, render::sm3::kMaxLights, eye));
+        const auto check = [&](glm::vec3 p) {
+            const glm::uvec2 mask = grid.at(p);
+            ++tested, kept += size_t(std::popcount(mask.x) + std::popcount(mask.y));
+            for (int i = 0; i < render::sm3::kMaxLights; ++i) {
+                const float(*r)[4] = f.lights + i * render::sm3::kLightRegs;
+                const glm::vec3 L = glm::make_vec3(r[0]) - p;
+                const float d = glm::length(L);
+                if (d * r[2][0] + r[2][2] >= 1 || d < 1e-3f) continue;
+                const float c = glm::dot(L / d, -glm::make_vec3(r[1]));
+                if (c * d - r[3][2] < 0 || c * r[3][0] + r[3][1] <= 0) continue;
+                ++reached;
+                ASSERT_TRUE(mask[i >> 5] >> (i & 31) & 1) << "round " << round << " light " << i << " d " << d;
+            }
+        };
+        for (int n = 0; n < 1500; ++n) {
+            const float z = nearZ * std::pow(800.0f, rnd(0, 1)); // 60 degrees high, 16:9
+            check(eye + fwd * z + side * (z * rnd(-1.03f, 1.03f)) + up * (z * rnd(-0.58f, 0.58f)));
+            const scene::Light& l = env.lights[size_t(n) % env.lights.size()];
+            check(glm::make_vec3(l.position) + unit() * (l.radius * rnd(0.98f, 1.0f)));
+            check(eye + glm::vec3(rnd(-6400, 6400), rnd(-6400, 6400), rnd(-3200, 3200)));
+            check(eye + glm::vec3(rnd(-15000, 15000), rnd(-15000, 15000), rnd(-15000, 15000))); // mostly outside the grid
+        }
+    }
+    EXPECT_GT(reached, 100000u);
+    EXPECT_LT(double(kept), 40.0 * double(tested)); // and it does leave lights out
 }
 
 // Neighbour units draw through their stream portals (RenderCommon portalClips, docs/RENDERING.md "Portal clipping").
