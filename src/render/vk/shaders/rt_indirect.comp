@@ -170,8 +170,9 @@ vec3 directAt(vec3 p, vec3 n, float bias, float xi) {
     if (!table) return sum;
     float wSum = 0.0, wSel = 0.0;
     vec3 sel = vec3(0.0), selPos = vec3(0.0);
+    uvec2 lights = pc.lights.xy & ouLightsNear(p); // the skipped ones have w = 0: the same light is picked
     for (uint k = 0u; k < 2u; ++k) {
-        uint bits = k == 0u ? pc.lights.x : pc.lights.y;
+        uint bits = lights[k];
         while (bits != 0u) {
             int b = findLSB(bits);
             bits &= bits - 1u;
